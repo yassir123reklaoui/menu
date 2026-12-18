@@ -1452,6 +1452,16 @@ function renderMenu() {
   const variant = item && item.photoVariants && item.photoVariants[kind === 'hero' ? 'hero1280' : (kind === 'thumb' ? 'thumb320' : 'card640')];
   if (variant && variant.width && variant.height) { img.width = variant.width; img.height = variant.height; }
   img.dataset.photoVariant = kind || 'card';
+  // Round 19: the frame is never left empty. A large photo still decoding (or
+  // one that failed) used to leave the hero's background showing as a band
+  // beside it; the small variant behind it fills the frame from the first
+  // paint and the full photo covers it when it is ready.
+  const placeholder = item ? photoOf(item, 'thumb') : '';
+  if (placeholder && placeholder !== src) {
+   img.style.backgroundImage = 'url("' + placeholder + '")';
+   img.style.backgroundSize = 'cover';
+   img.style.backgroundPosition = 'center';
+  }
   return src;
  }
  // A missing photo is a designed placeholder, never a broken image.

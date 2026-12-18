@@ -82,7 +82,11 @@ test('the hero pills sit on their own line, clear of the divider and the tab bar
 test('desktop uses the width: multi-column discovery, wider hero, roomier menu', () => {
  assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,400}body:not\(\.admin\) \.app \{ max-width: 1180px; \}/);
  assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,600}\.restaurant-list \{[^}]*grid-template-columns:\s*repeat\(auto-fill, minmax\(300px, 1fr\)\)/);
- assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}#menu \{[^}]*grid-template-columns:\s*1fr 1fr/);
+ // Round 19: the desktop rule that put #menu in two columns nested the section
+ // grid inside it and shrank every card to ~106px. The sections now carry the
+ // columns; the desktop block keeps #menu out of a grid of its own.
+ assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}#menu \{[^}]*display: block/);
+ assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}\.menu section \{[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
  assert.match(css, /\.hero-track \{ aspect-ratio: 21 \/ 9/);
  assert.match(css, /html \{ background: var\(--bg\); \}/);
 });

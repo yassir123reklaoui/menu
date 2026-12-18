@@ -1590,7 +1590,10 @@ body:not(.admin) {
 .dish-badges {
   position: absolute; top: 10px; inset-inline-start: 10px; z-index: 2;
   display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+  /* Round 19: on a narrow card the badge used to spill over the dish name. */
+  max-inline-size: calc(100% - 20px);
 }
+.dish-badges .dish-badge { max-inline-size: 100%; white-space: normal; }
 .dish-badge {
   padding: 3px 10px; border-radius: 999px; font-size: 0.68rem; font-weight: 800;
   letter-spacing: 0.03em; box-shadow: 0 4px 12px rgba(42, 15, 51, 0.3);
@@ -1626,7 +1629,12 @@ body:not(.admin) {
 .item-media .photo-letter { font-size: 3rem; color: var(--gold); opacity: 0.9; }
 .item-media .photo-mark { border-color: rgba(232, 180, 74, 0.65); width: 22px; height: 22px; }
 .item-body { display: flex; flex-direction: column; gap: 3px; padding: 12px 13px 4px; flex: 1 1 auto; }
-.item h3 { font-size: 1.04rem; }
+.item h3 {
+  font-size: 1.04rem; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden;
+}
+.item-body { min-inline-size: 0; }
+.item .price { white-space: nowrap; }
 .item p {
   font-size: 0.85rem; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2;
   -webkit-box-orient: vertical; overflow: hidden;
@@ -1965,7 +1973,7 @@ body:not(.admin) { padding-block-end: calc(148px + env(safe-area-inset-bottom));
 #lang-select { max-width: 92px; padding-inline: 8px; min-height: 40px; }
 @media (max-width: 420px) {
   .brand-name { max-width: none; font-size: 1rem; }
-  #lang-select { max-width: 76px; font-size: 0.86rem; }
+  #lang-select { max-width: 96px; font-size: 0.86rem; }
   .brand-mark { width: 32px; height: 32px; }
 }
 /* 5. No horizontal overflow anywhere on guest. */
@@ -2072,7 +2080,8 @@ input[inputmode="numeric"], input[inputmode="tel"],
 .appbar-actions { flex: 0 0 auto; }
 @media (max-width: 430px) {
   .appbar-actions .theme-btn, .appbar-actions .home-btn { width: 36px; height: 36px; }
-  #lang-select { max-width: 66px; padding-inline: 6px; font-size: 0.84rem; }
+  /* Round 19: 66px clipped "العربية" at 390 in Arabic. */
+  #lang-select { max-width: 88px; padding-inline: 6px; font-size: 0.84rem; text-overflow: ellipsis; }
   .brand-mark { width: 30px; height: 30px; }
   .brand-name { font-size: 0.98rem; }
 }
@@ -2151,8 +2160,11 @@ body.is-server-menu #search-bar, body.is-server-menu .allergen-bar, body.is-serv
   .hero h1, .hero-title { font-size: clamp(2.4rem, 3.4vw, 3.4rem); }
   .hero-copy { padding: 26px 30px 16px; max-width: 60ch; }
   .hero-meta { padding-inline: 30px; }
-  #menu { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; align-items: start; }
+  /* Round 19: the sections own their columns. A #menu grid here nested the
+     section grid inside it and shrank every card to ~106px at 1280. */
+  #menu { display: block; }
   #menu > section { break-inside: avoid; }
+  .menu section { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .item { margin-block: 0 10px; }
   .tabbar { max-width: 660px; margin-inline: auto; border-start-start-radius: 24px; border-start-end-radius: 24px; border-inline: 1px solid var(--line); }
   .cart-fab { inset-inline-end: 50%; transform: translateX(50%); bottom: calc(92px + env(safe-area-inset-bottom)); }
@@ -2160,7 +2172,8 @@ body.is-server-menu #search-bar, body.is-server-menu .allergen-bar, body.is-serv
   .server-hero-photo { max-height: 52vh; }
 }
 @media (min-width: 1240px) {
-  #menu { grid-template-columns: 1fr 1fr 1fr; }
+  /* Four cards across a wide desktop, each wide enough for a price. */
+  .menu section { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* 12. Skeletons and empty states: the same shape on both widths. */

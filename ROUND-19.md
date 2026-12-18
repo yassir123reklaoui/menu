@@ -1,8 +1,8 @@
 # Round 19 — Instinct
 
 Version **19.0.0**. Base **cf180c23** (18.0.1, the category-tile hotfix on top of
-Muse's round 18 at `9ea6741`). Suite: **888 tests green** (`npm test`), 854 on
-main plus 34 new. i18n: **991 keys** in each of EN/AR/FR/ES.
+Muse's round 18 at `9ea6741`). Suite: **892 tests green** (`npm test`), 854 on
+main plus 38 new. i18n: **991 keys** in each of EN/AR/FR/ES.
 
 Branch: `instinct/19-live-board-analytics-dish-perf`.
 
@@ -24,6 +24,21 @@ what a render plus the network log shows.
 | 6 | **A station-only pause said "reopen in about null minutes".** `capacityState` builds the reason from `retryAfterMinutes`, which only the whole-kitchen caps compute. | one grill order over a 20-minute grill ceiling → `grill is full: 45 prep-minutes queued (limit 20). New orders are paused; expected to reopen in about null minutes.` | a station-only pause now says "paused until that station clears" |
 | 7 | **A station's own `slots` was ignored.** `stationCapacity` read `maxWorkMinutes`/`maxTickets` from the stored entry but took `slots` from a different option, so the console's "at once" box changed nothing. | save `slots: 3` for grill, read the board: `slots: 2` | the stored entry's `slots` wins |
 | 8 | **`itemCard` regression found while reviewing my own change** (round-19 work in progress, not Muse's): the extracted card builder returned a card with no children, so every dish card rendered as an empty 2px line. | 390px render: sections showed headings and thin bars, no dishes | `card.append(main, star)` restored; the render was re-taken and inspected |
+| 9 | **The desktop menu nested two grids.** `#menu` was `grid-template-columns: 1fr 1fr` at ≥900px while each section was already a grid, so at 1280 every card was **106px** wide and prices clipped ("MAD 65.0"); names truncated and the Chef's Special badge covered the title. Pre-existing since the desktop block landed, invisible until the cards were actually rendered at 1280. | measured at 1280: `#menu` 1124px, section 346px, section columns `106px 106px 106px`, card 106px | `#menu` is `display: block` at ≥900; the sections own the columns: 2 at 390 (172px cards), 3 at ≥640, 4 at ≥1240 (261px cards). Measured after: card 172px at 390 and 261px at 1280, `priceClipped: false`, `scrollWidth === innerWidth` at both |
+| 10 | **A badge could cover the dish name** on a narrow card, and the language select clipped "العربية" to "العربي" at 390. | render: badge over the title; AR appbar cut at the right edge | `.dish-badges` is clipped to the card and may wrap; `#lang-select` is 88px at ≤430 |
+
+The Arabic hero band the owner reported could not be reproduced as a layout
+defect, and the measurements say why: at 390 in RTL the photo element is
+**389px wide inside a 366px track** (and 1048px inside 1008px at 1280), so the
+frame is filled and overflowed, in both directions, on the deployed site and in
+the local build. What the screenshot shows is the frame before the large photo
+has painted — a WebP still decoding, or one that failed, leaving the hero's
+background visible beside it. The fix is that the frame is never empty: the
+small variant of the same photo sits behind the hero photo
+(`background-size: cover`) and the full photo covers it when it is ready. The
+same placeholder now applies to every `setPhoto` call, so a dish card, sheet or
+discovery card cannot show a void either. A regression test pins the hero's
+`width/height/object-fit` and the placeholder.
 
 The rest of round 18 held up under the render: the offline queue's conflict
 resolution, the kitchen analytics digest, dish-level versioning, the ramp
@@ -112,21 +127,26 @@ alone.
   queue movement, multi-dish roll-forward, schedule lifecycle, dish history,
   analytics target), pure tests for the polling rule, staleness, movement,
   timeline, schedule plan, sparkline, staffing, CSV and chunk scheduling.
-- Renders inspected at 390px English, 390px Arabic and desktop 1280 against the
-  seeded platform with five live orders, a staged rollout and two versions:
-  `r19-final-en-390.png`, `r19-final-ar-390.png`, `r19-final-desktop-1280.png`,
-  plus the console cards (`r19-board-en.png`, `r19-analytics-en.png`,
-  `r19-versions-en.png`).
-- Honest gap: the guest queue card is covered by route, client and wiring tests
-  and by the console board render, but I did not capture a screenshot of the
-  card itself (it needs a guest order in that browser's local log). Its markup,
-  polling and announcements are tested; its pixels are not.
+- Renders inspected at 390px English, 390px Arabic (viewport capture, fixed bar
+  in place) and desktop 1280 against the seeded platform with five live orders,
+  a staged rollout and two versions: `r19-final-en-390.png`,
+  `r19-final-ar-390.png`, `r19-final-desktop-1280.png`, the scrolled menu at
+  both languages (`r19-menu-en-390.png`, `r19-menu-ar-390.png`), the guest queue
+  card (`r19-queue-en.png`, `r19-queue-ar.png`) and the console cards
+  (`r19-board-en.png`, `r19-analytics-en.png`).
+- Layout measured, not eyeballed: card 172px at 390 with a 105px price that is
+  not clipped, 261px at 1280, `scrollWidth === innerWidth` at both, hero photo
+  wider than its track in LTR and RTL at both widths.
+- The guest queue card is now captured: "Your order is #1 of 5 in the queue ·
+  You are next · ready in about 23 min · Updated 0s ago" and the Arabic
+  equivalent, from a real platform order through the tracking view.
 
 ## Assigned back for round 20 — 21 points (±10%)
 
-1. **Guest queue card on screen (5).** A captured 390px render of the tracking
-   queue card in both languages with a real order, a seat at the table for the
-   "ready" hand-off, and the push deep link opening that card.
+1. **Queue card hand-off (5).** The card is rendered in both languages now; what
+   is missing is the hand-off: when the kitchen marks the order ready, the card
+   becomes a "your order is ready" state with the table number, and the push
+   deep link opens that state directly.
 2. **Owner digest delivery (4).** The weekly digest sent as email or push on a
    schedule, with the CSV attached and the target verdict in the subject line.
 3. **Dish schedule safety (4).** A scheduled dish change that would break the
