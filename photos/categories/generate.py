@@ -11,7 +11,7 @@ SPEC = [
     ('pizza',     '25695601', 1.00,  0.00,  0.00),
     ('salads',    '3743537',  1.50,  0.00,  0.00),
     ('tagine',    '36984667', 1.10,  0.00,  0.00),
-    ('pastries',  '28869021', 1.00,  0.00,  0.00),
+    ('pastries',  '28869021', 1.00,  0.00,  0.00, 0.20),
     ('burgers',   '7828570',  1.00,  0.00,  0.00),
 ]
 
@@ -73,10 +73,10 @@ def normalise(im, cast=0.75, lift=1.0):
     out = from_lab(lab)
     return Image.fromarray(out.astype(np.uint8))
 
-def tile(name, pid, zoom, dx, dy):
+def tile(name, pid, zoom, dx, dy, cast=0.75):
     im = Image.open(f'/tmp/px/{pid}.jpg').convert('RGB')
     im = square(im, zoom, dx, dy).resize((640, 640), Image.LANCZOS)
-    im = normalise(im)
+    im = normalise(im, cast=cast)
     im = im.filter(ImageFilter.UnsharpMask(radius=1.6, percent=105, threshold=2))
     big = Image.new('L', (2560, 2560), 0)
     ImageDraw.Draw(big).ellipse((0, 0, 2559, 2559), fill=255)
@@ -85,7 +85,7 @@ def tile(name, pid, zoom, dx, dy):
     im.resize((320, 320), Image.LANCZOS).save(f'/tmp/cat2/{name}.webp', quality=86, method=6)
     return out
 
-tiles = [tile(*s) for s in SPEC]
+tiles = [tile(s[0], s[1], s[2], s[3], s[4], *(s[5:])) for s in SPEC]
 cell = 260
 sheet = Image.new('RGB', (cell * 5, (cell + 20) * 2), (252, 246, 238))
 d = ImageDraw.Draw(sheet)
@@ -94,5 +94,5 @@ for i, (spec, t) in enumerate(zip(SPEC, tiles)):
     small = t.resize((cell - 16, cell - 16), Image.LANCZOS)
     sheet.paste(small, (x + 8, y + 8), small)
     d.text((x + 8, y + cell + 4), spec[0], fill=(59, 16, 53))
-sheet.save('/tmp/shots/cat-set-9.png')
+sheet.save('/tmp/shots/cat-set-10.png')
 print('ok', [(s[0], os.path.getsize(f'/tmp/cat2/{s[0]}.webp')) for s in SPEC])
