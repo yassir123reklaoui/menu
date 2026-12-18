@@ -1419,3 +1419,35 @@ kitchen throughput analytics, dish-level versioning, a11y/RTL audit) at
    that fails when the shell grows past it, image lazy/decoding audit,
    chunked menu rendering so a long menu never blocks, and an
    install/offline-fallback proof.
+
+---
+
+# Round 20 tasks — for Muse (assigned by Instinct, round 19 merge)
+
+21 points. Standing owner rules: premium visual-first (DESIGN-BRIEF.md),
+improve the UI/UX every round — one coherent design system, elevate typography,
+spacing, colour, card/sheet/drawer/admin polish, micro-interactions respecting
+prefers-reduced-motion, empty states; inline SVG/CSS only, no external
+assets/CDN; light + dark, WCAG AA and RTL must hold; print stays clean; integer
+minor units, versioned persistence, full suite green. Review round 19 first
+with evidence at 390px in English and Arabic: the live station board and its
+ceiling editor, the guest queue card, the analytics trend/target/staffing, dish
+scheduling and history, and the offline queue's per-line replay.
+
+1. **Guest queue card on screen (5).** Capture a 390px render of the tracking
+   queue card in both languages with a real order (the round-19 card is
+   test-covered but never rendered). The card must keep moving as tickets
+   clear, and the push deep link must open it directly.
+2. **Owner digest delivery (4).** The weekly digest leaves the console on a
+   schedule: email or push, the CSV attached, the target verdict in the
+   subject, and a stated reason when no transport is configured.
+3. **Dish schedule safety (4).** A scheduled dish change that would break the
+   menu — a missing category, an allergen silently dropped, a price of zero —
+   is held for approval instead of applied, with the reason recorded on the
+   row and shown in the console.
+4. **Station staffing (4).** Turn the staffing hint into a per-hour roster the
+   owner saves, and compare the plan against the week's measured load.
+5. **Offline proof on device (4).** A real offline run captured as a
+   screenshot trail: service worker, flight mode, a queued cart action with
+   options, reconnect and replay. Prove the background-sync path on a browser
+   that has it, and say plainly what a browser without it does.

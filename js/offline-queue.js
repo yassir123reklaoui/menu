@@ -13,6 +13,11 @@
 //                          the synced value wins, the queued change is NOT
 //                          applied, and the guest is told ('conflict',
 //                          winner: 'other-device').
+// Round 19: a queued cart action carries the whole line it was made on — the
+// line key, its chosen options and its note — so replaying it rebuilds the
+// same line instead of a bare quantity. Two option sets of one dish are two
+// decisions, not one folded edit.
+//
 // Cart quantities are the one additive case: if both devices only added,
 // the adds combine (base 1, queued 3, current 2 -> 4) and that is reported
 // as 'merged', never silently. A queued removal (desired 0) against a
@@ -33,9 +38,17 @@
    if (!Number.isInteger(action.base) || action.base < 0) return null;
   } else if (typeof action.desired !== 'boolean'
    || typeof action.base !== 'boolean') return null;
+  const key = typeof action.key === 'string' ? action.key.slice(0, 160) : '';
+  const note = typeof action.note === 'string' ? action.note.slice(0, 140) : '';
+  const choices = action.choices && typeof action.choices === 'object'
+   && !Array.isArray(action.choices) ? { ...action.choices } : {};
   return { id: typeof action.id === 'string' && action.id ? action.id
-     : kind + ':' + itemId + ':' + (action.atMs || 0),
+     : kind + ':' + itemId + ':' + (key ? key.slice(-8) : '') + (action.atMs || 0),
    kind, itemId, base: action.base, desired: action.desired,
+   key, note, choices,
+   // The slot this action speaks about: the line when the cart made one, the
+   // dish otherwise. Replay compares against the same slot.
+   slot: key || itemId,
    atMs: Number.isFinite(action.atMs) ? action.atMs : 0,
    seq: Number.isInteger(action.seq) ? action.seq : 0 };
  }
@@ -57,10 +70,12 @@
   const incoming = cleanAction(action);
   if (!incoming) return next;
   const existing = next.find((entry) => entry.kind === incoming.kind
-   && entry.itemId === incoming.itemId);
+   && entry.itemId === incoming.itemId && entry.slot === incoming.slot);
   if (existing) {
    existing.desired = incoming.desired;
    existing.atMs = incoming.atMs || existing.atMs;
+   if (incoming.note) existing.note = incoming.note;
+   if (Object.keys(incoming.choices).length) existing.choices = incoming.choices;
    if (existing.desired === existing.base) {
     return next.filter((entry) => entry !== existing);
    }
@@ -97,7 +112,9 @@
      final: favourites.has(action.itemId) });
     continue;
    }
-   const now = Number.isInteger(cart[action.itemId]) ? cart[action.itemId] : 0;
+   const slot = action.slot || action.itemId;
+   const now = Number.isInteger(cart[slot]) ? cart[slot]
+    : (Number.isInteger(cart[action.itemId]) ? cart[action.itemId] : 0);
    let outcome; let winner; let final = now;
    if (now === action.desired) { outcome = 'already'; winner = 'same'; }
    else if (now === action.base) {
@@ -106,15 +123,33 @@
     final = now + (action.desired - action.base);
     outcome = 'merged'; winner = 'both';
    } else { outcome = 'conflict'; winner = 'other-device'; }
-   if (final > 0) cart[action.itemId] = final;
-   else delete cart[action.itemId];
+   if (final > 0) cart[slot] = final;
+   else { delete cart[slot]; if (slot !== action.itemId) delete cart[action.itemId]; }
    results.push({ action, outcome, winner, final });
   }
   return { results, cart, favourites: [...favourites],
    conflicts: results.filter((row) => row.outcome === 'conflict') };
  }
 
- const api = { MAX_QUEUE, clean, enqueue, resolve };
+ // favouriteConflicts(queue, favourites) -> the favourite decisions the guest
+ // must settle themselves, because another device set a third value while this
+ // one was offline. Round 18 announced the winner and moved on; round 19 keeps
+ // the decision open until the guest picks a side.
+ function favouriteConflicts(queue, favourites) {
+  const held = new Set(Array.isArray(favourites) ? favourites : []);
+  const out = [];
+  for (const action of clean(queue)) {
+   if (action.kind !== 'favourite') continue;
+   const now = held.has(action.itemId);
+   if (now === action.desired) continue;
+   if (now === action.base) continue;
+   out.push({ id: action.itemId, desired: action.desired, current: now,
+    queuedAtMs: action.atMs });
+  }
+  return out;
+ }
+
+ const api = { MAX_QUEUE, clean, enqueue, resolve, favouriteConflicts };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuOfflineQueue = api;
 })(typeof window !== 'undefined' ? window : globalThis);

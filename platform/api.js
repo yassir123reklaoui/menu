@@ -101,8 +101,11 @@
  const kitchenOps = isNode ? require('./kitchen-ops.js') : root.MenuPlatformKitchenOps;
  const guestPortability = isNode ? require('./guest-portability.js') : root.MenuPlatformGuestPortability;
  const kitchenAnalytics = isNode ? require('./kitchen-analytics.js') : root.MenuPlatformKitchenAnalytics;
+ // Round 19: the live board's polling rule and the dish history/schedule maths.
+ const liveBoard = isNode ? require('./live-board.js') : root.MenuLiveBoard;
+ const dishHistory = isNode ? require('./dish-history.js') : root.MenuDishHistory;
 
- const VERSION = '18.0.1';
+ const VERSION = '19.0.0';
  const PHOTO_PREFIX = '/api/photos/';
  const ORDER_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
  const ORDER_TRANSITIONS = orderSync && orderSync.ORDER_TRANSITIONS ? orderSync.ORDER_TRANSITIONS : {
@@ -333,6 +336,9 @@
     notificationPrefs: row.notification_prefs_json || {},
     quietHours: row.quiet_hours_json || {},
     kitchenCapacity: row.kitchen_capacity_json || {},
+    // Round 19: the console edits these, so it must be able to read them back.
+    stationCapacity: row.station_capacity_json || {},
+    analyticsTargets: row.analytics_targets_json || {},
     published: row.published === 1 || row.published === true,
     distanceKm: distanceKm === null ? null : Math.round(distanceKm * 10) / 10,
     updatedAt: row.updated_at,
@@ -944,6 +950,23 @@
      if (Object.keys(next).length) stations[key] = next;
     }
     patch.station_capacity_json = stations;
+   }
+   if (body.analyticsTargets !== undefined) {
+    if (!body.analyticsTargets || typeof body.analyticsTargets !== 'object'
+     || Array.isArray(body.analyticsTargets)) {
+     return fail(400, 'invalid-body', 'analyticsTargets: must be an object');
+    }
+    const targets = {};
+    const wanted = body.analyticsTargets.lateRatePct;
+    if (wanted === null) targets.lateRatePct = null;
+    else if (wanted !== undefined) {
+     const value = Number(wanted);
+     if (!Number.isFinite(value) || value < 0 || value > 100) {
+      return fail(400, 'invalid-body', 'analyticsTargets.lateRatePct: a percentage between 0 and 100, or null');
+     }
+     targets.lateRatePct = Math.round(value * 10) / 10;
+    }
+    patch.analytics_targets_json = targets;
    }
    if (body.published !== undefined) {
     // Publishing/unpublishing is the owner's call, even for a manager.
@@ -2259,9 +2282,12 @@
     status: order.status, placedAtMs: order.created_at,
     waitMinutes: queue[index].waitMinutes, readyInMinutes: queue[index].readyInMinutes,
     position: queue[index].position, lines: (order.lines || []).length }));
-   return ok({ restaurantId: owned.restaurant.id, nowMs, paused: capacity.paused,
+   return ok({ restaurantId: owned.restaurant.id, nowMs, boardUpdatedAtMs: nowMs,
+    paused: capacity.paused,
     reason: capacity.reason, retryAfterMinutes: capacity.retryAfterMinutes,
     stations: capacity.stations, stationFull: capacity.stationFull,
+    // Round 19: the ceilings themselves, so the console edits what the board reads.
+    limits: kitchenOps.stationCapacity({ menu, ...capacityOf(owned.restaurant) }),
     active, activeCount: active.length, queuedPrepMinutes: capacity.queuedPrepMinutes });
   }
   // Where a guest's own order stands right now: position, minutes ahead and a
@@ -2359,9 +2385,11 @@
      .push({ itemId: line.item_id, qty: line.qty, name: line.name });
    }
    const orders = orderRows.map((row) => ({ ...row, lines: linesByOrder[row.id] || [] }));
+   const targets = owned.restaurant.analytics_targets_json || {};
    const model = kitchenAnalytics.build({ orders, menu, nowMs, days,
     tzOffsetMinutes: tzOffsetMinutes(owned.restaurant, nowMs),
-    slaMinutes: owned.restaurant.prep_sla_minutes || 15 });
+    slaMinutes: owned.restaurant.prep_sla_minutes || 15,
+    lateTargetPct: targets.lateRatePct });
    return ok({ restaurantId: owned.restaurant.id, nowMs, ...model });
   }
   async function kitchenEstimate(request, ref) {
@@ -3543,63 +3571,206 @@
   // summary and audit row name the one dish that moved. A dish absent from
   // the source version rolls forward as a removal. Already-matching is a
   // stated no-op, never a redundant version.
-  async function rollForwardDish(request, ref, versionRef, itemRef) {
+  // Round 19 task 4: one dish keeps its round-18 shape, and several selected
+  // dishes roll forward as ONE version with one audit row. The whole document
+  // is still republished; only the named dishes change, and the version's
+  // summary lists every one of them.
+  async function rollForwardDishes(request, ref, versionRef, itemRefs) {
    const owned = await ownedRestaurant(request, ref, 'rollback');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const wanted = dishHistory.selection(itemRefs);
+   if (!wanted.length) return fail(400, 'invalid-body', 'itemIds: at least one dish is required');
    const source = await versionSnapshot(owned, versionRef);
    if (!source || !source.row) return fail(404, 'not-found', 'No such menu version.');
-   const matches = (item) => item.id === itemRef
-    || String(item.id).split(':').pop() === itemRef;
-   const sourceDish = (source.snapshot.items || []).find(matches) || null;
+   const matches = (item) => item && item.id && (wanted.indexOf(item.id) !== -1
+    || wanted.indexOf(String(item.id).split(':').pop()) !== -1);
    const live = await snapshotFromDb(owned.restaurant);
-   const liveDish = (live.items || []).find(matches) || null;
-   if (!sourceDish && !liveDish) {
+   const sourceDishes = (source.snapshot.items || []).filter(matches);
+   const liveDishes = (live.items || []).filter(matches);
+   if (!sourceDishes.length && !liveDishes.length) {
     return fail(404, 'not-found', 'That dish is in neither the version nor the live menu.');
    }
-   const dishId = (sourceDish || liveDish).id;
-   const categories = (live.categories || []).slice();
-   if (sourceDish && !categories.some((cat) => cat.id === sourceDish.categoryId)) {
-    const sourceCategory = (source.snapshot.categories || [])
-     .find((cat) => cat.id === sourceDish.categoryId);
-    if (sourceCategory) categories.push(sourceCategory);
+   // One id per dish: the platform id when the document carries one, so a
+   // caller that sends the local id still gets the right row.
+   const dishIds = [];
+   for (const dish of sourceDishes.concat(liveDishes)) {
+    const local = String(dish.id).split(':').pop();
+    if (wanted.indexOf(dish.id) === -1 && wanted.indexOf(local) === -1) continue;
+    if (dishIds.indexOf(dish.id) === -1) dishIds.push(dish.id);
    }
-   const items = (live.items || []).filter((item) => item.id !== dishId);
-   if (sourceDish) items.push(sourceDish);
+   const categories = (live.categories || []).slice();
+   for (const dish of sourceDishes) {
+    if (!categories.some((cat) => cat.id === dish.categoryId)) {
+     const sourceCategory = (source.snapshot.categories || [])
+      .find((cat) => cat.id === dish.categoryId);
+     if (sourceCategory) categories.push(sourceCategory);
+    }
+   }
+   const removed = new Set(liveDishes.map((dish) => dish.id));
+   const items = (live.items || []).filter((item) => !removed.has(item.id));
+   for (const dish of sourceDishes) items.push(dish);
    const normalized = await normalizeMenuDoc({
     restaurant: { ...(live.restaurant || {}), slug: owned.restaurant.slug },
     categories, items,
    }, owned.restaurant, owned.restaurant.slug, owned.restaurant.id);
    if (normalized.error) return normalized.error;
    if ((await fingerprint(normalized.snapshot)) === (await fingerprint(live))) {
-    return ok({ unchanged: true, alreadyLive: true, dishId,
-     name: dishName(sourceDish || liveDish),
+    return ok({ unchanged: true, alreadyLive: true, count: dishIds.length,
+     dishId: dishIds.length === 1 ? dishIds[0] : null,
+     dishes: dishIds.map((id) => ({ itemId: id,
+      name: dishName((sourceDishes.find((dish) => dish.id === id)
+       || liveDishes.find((dish) => dish.id === id))) })),
      fromVersionId: source.row.id, fromVersionNo: source.row.version_no });
    }
    const applied = await applyMenu(owned.restaurant, owned.restaurant.owner_id,
     owned.restaurant.slug, normalized, clock());
    if (applied.error) return applied.error;
    const summary = diffMenus(live, normalized.snapshot);
-   const change = !liveDish ? 'added' : (!sourceDish ? 'removed' : 'changed');
-   const moved = summary.dishes.find((dish) => dish.id === dishId);
-   summary.dishRollForward = { itemId: dishId, name: dishName(sourceDish || liveDish),
-    fromVersionId: source.row.id, fromVersionNo: source.row.version_no, change,
-    fields: moved ? Object.keys(moved.changes || {}) : [] };
-   summary.text = 'Dish roll-forward: ' + summary.dishRollForward.name
-    + ' (' + change + ', from version ' + source.row.version_no + ')';
+   const changes = dishIds.map((id) => {
+    const before = liveDishes.find((dish) => dish.id === id) || null;
+    const after = sourceDishes.find((dish) => dish.id === id) || null;
+    const moved = summary.dishes.find((dish) => dish.id === id);
+    return { itemId: id, name: dishName(after || before),
+     change: !before ? 'added' : (!after ? 'removed' : 'changed'),
+     fields: moved ? Object.keys(moved.changes || {}) : [] };
+   });
+   summary.dishRollForward = changes.length === 1
+    ? { ...changes[0], fromVersionId: source.row.id, fromVersionNo: source.row.version_no }
+    : { count: changes.length, dishes: changes, itemIds: changes.map((row) => row.itemId),
+     fromVersionId: source.row.id, fromVersionNo: source.row.version_no };
+   summary.text = changes.length === 1
+    ? 'Dish roll-forward: ' + changes[0].name + ' (' + changes[0].change
+     + ', from version ' + source.row.version_no + ')'
+    : 'Dish roll-forward: ' + changes.length + ' dishes (from version '
+     + source.row.version_no + ')';
    // Source stays 'publish' (the schema enum); summary.dishRollForward and
-   // the audit row are what name the single dish in the history.
+   // the audit row are what name the dishes in the history.
    const created = await createVersion(owned.restaurant.id, normalized.snapshot,
     summary, 'publish', source.row.id, actorOf(owned));
    if (created.error) return created.error;
    await audit(owned, owned.restaurant.id, 'menu.dish.roll-forward', 'menu_version',
-    created.row.id, { itemId: dishId, name: summary.dishRollForward.name,
-     fromVersionId: source.row.id, fromVersionNo: source.row.version_no, change,
-     fields: summary.dishRollForward.fields, version: created.row.version_no });
-   return ok({ unchanged: false, dishId, change,
-    name: summary.dishRollForward.name,
+    created.row.id, { dishes: changes, fromVersionId: source.row.id,
+     fromVersionNo: source.row.version_no, version: created.row.version_no });
+   return ok({ unchanged: false, count: changes.length, dishes: changes,
+    dishId: changes.length === 1 ? changes[0].itemId : null,
+    change: changes.length === 1 ? changes[0].change : null,
+    name: changes.length === 1 ? changes[0].name : null,
     fromVersionId: source.row.id, fromVersionNo: source.row.version_no,
     version: versionView(created.row, created.row.id, false),
     menu: await menuOf(owned.restaurant.id) });
+  }
+  // A single dish is the same path with one id, so the two can never drift.
+  async function rollForwardDish(request, ref, versionRef, itemRef) {
+   return rollForwardDishes(request, ref, versionRef, [itemRef]);
+  }
+
+  // ---- round 19 task 4: scheduled dish roll-forward, dish history ----------
+  function scheduleView(row) {
+   return { id: row.id, versionId: row.version_id, versionNo: row.version_no || 0,
+    itemId: row.item_id, atMs: row.scheduled_for, status: row.status || 'scheduled',
+    note: row.note || '', createdBy: row.created_by || '',
+    ranAtMs: Number.isFinite(row.ran_at) ? row.ran_at : null,
+    resultVersionId: row.result_version_id || null,
+    resultVersionNo: Number.isFinite(row.result_version_no) ? row.result_version_no : null,
+    error: row.error || '', createdAtMs: row.created_at };
+  }
+  async function scheduleDishRollForward(request, ref, versionRef, itemRef) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const raw = body.atMs !== undefined ? Number(body.atMs) : Date.parse(text(body.at || ''));
+   if (!Number.isFinite(raw)) {
+    return fail(400, 'invalid-body', 'atMs: the time the dish should go live is required');
+   }
+   const atMs = Math.round(raw);
+   if (atMs <= clock()) return fail(400, 'invalid-body', 'atMs: choose a time in the future');
+   const source = await versionSnapshot(owned, versionRef);
+   if (!source || !source.row) return fail(404, 'not-found', 'No such menu version.');
+   const dish = dishHistory.dishIn(source.snapshot, itemRef);
+   if (!dish) return fail(404, 'not-found', 'That dish is not in that version.');
+   const actor = actorOf(owned);
+   const inserted = await insertRow('dish_schedules', {
+    id: store.nextId('dsc'), restaurant_id: owned.restaurant.id,
+    version_id: source.row.id, item_id: dish.id,
+    scheduled_for: atMs, status: 'scheduled', note: text(body.note).slice(0, 140),
+    created_by: actor.email || '', version_no: source.row.version_no,
+    created_at: clock(), updated_at: clock(),
+   });
+   if (inserted.error) return fail(400, 'invalid-row', String(inserted.error), { fields: [String(inserted.error)] });
+   await audit(owned, owned.restaurant.id, 'menu.dish.schedule', 'dish_schedule', inserted.row.id,
+    { itemId: dish.id, fromVersionId: source.row.id, fromVersionNo: source.row.version_no, atMs });
+   return ok({ schedule: scheduleView(inserted.row) }, 201);
+  }
+  async function listDishSchedules(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = await store.all('dish_schedules', { restaurant_id: owned.restaurant.id });
+   const plan = dishHistory.schedulePlan(rows, clock());
+   const schedules = rows.map(scheduleView)
+    .sort((a, b) => a.atMs - b.atMs);
+   return ok({ restaurantId: owned.restaurant.id, nowMs: clock(), count: schedules.length,
+    dueCount: plan.due.length, nextAtMs: plan.nextAtMs, schedules });
+  }
+  async function cancelDishSchedule(request, ref, scheduleId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await store.get('dish_schedules', scheduleId);
+   if (!row || row.restaurant_id !== owned.restaurant.id) {
+    return fail(404, 'not-found', 'No such scheduled dish change.');
+   }
+   if (row.status !== 'scheduled') {
+    return fail(409, 'invalid-state', 'Only a scheduled dish change can be cancelled.');
+   }
+   const updated = await store.update('dish_schedules', row.id,
+    { status: 'cancelled', updated_at: clock() });
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, owned.restaurant.id, 'menu.dish.schedule.cancel', 'dish_schedule',
+    row.id, { itemId: row.item_id, atMs: row.scheduled_for });
+   return ok({ schedule: scheduleView(updated.row) });
+  }
+  // The due pass: every scheduled dish change whose time has come is applied
+  // as its own version, and the row records what it produced. A failure is
+  // recorded on the row, not swallowed.
+  async function runDishSchedules(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'rollback');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = await store.all('dish_schedules', { restaurant_id: owned.restaurant.id });
+   const plan = dishHistory.schedulePlan(rows, clock());
+   const results = [];
+   for (const row of plan.due) {
+    const outcome = await rollForwardDishes(request, ref, row.version_id, [row.item_id]);
+    const worked = outcome.status === 200;
+    const payload = outcome.body || {};
+    const patch = { status: worked ? 'done' : 'failed', ran_at: clock(), updated_at: clock(),
+     error: worked ? '' : ((payload.error && payload.error.code) || 'failed'),
+     result_version_id: worked && payload.version ? payload.version.id : null,
+     result_version_no: worked && payload.version ? payload.version.versionNo : null };
+    const updated = await store.update('dish_schedules', row.id, patch);
+    results.push({ id: row.id, itemId: row.item_id, ok: worked,
+     unchanged: !!(worked && payload.unchanged),
+     versionNo: patch.result_version_no, error: patch.error });
+   }
+   return ok({ ran: results.length, results,
+    nextAtMs: dishHistory.schedulePlan(
+     await store.all('dish_schedules', { restaurant_id: owned.restaurant.id }), clock()).nextAtMs });
+  }
+  // One dish's story across the menu's versions, oldest first.
+  async function dishHistoryView(request, ref, itemRef) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = await store.all('menu_versions', { restaurant_id: owned.restaurant.id });
+   const versions = rows.slice().sort((a, b) => a.version_no - b.version_no)
+    .map((row) => ({ id: row.id, versionNo: row.version_no, created_at: row.created_at,
+     source: row.source, snapshot: row.snapshot_json || {} }));
+   const timeline = dishHistory.timeline(versions, itemRef);
+   if (!timeline.length) return fail(404, 'not-found', 'That dish is not in any saved version.');
+   const live = await snapshotFromDb(owned.restaurant);
+   const liveDish = dishHistory.dishIn(live, itemRef);
+   return ok({ restaurantId: owned.restaurant.id, itemId: itemRef,
+    name: dishName(liveDish || {}), timeline,
+    livePriceMinor: liveDish ? liveDish.priceMinor || 0 : null,
+    liveAvailable: liveDish ? liveDish.available !== false : false,
+    count: timeline.length });
   }
   function base64Bytes(base64) {
    const clean = String(base64 || '').replace(/\s+/g, '');
@@ -4948,6 +5119,33 @@
     if (parts.length === 9 && parts[3] === 'menu' && parts[4] === 'versions'
      && parts[6] === 'dishes' && parts[8] === 'roll-forward' && method === 'POST') {
      return await rollForwardDish(normalized, id, parts[5], parts[7]);
+    }
+    // Round 19 task 4: several selected dishes as one version, a single dish
+    // scheduled for a set time, and a dish's own history across versions.
+    if (parts.length === 8 && parts[3] === 'menu' && parts[4] === 'versions'
+     && parts[6] === 'dishes' && parts[7] === 'roll-forward' && method === 'POST') {
+     const body = request.body || {};
+     return await rollForwardDishes(normalized, id, parts[5], body.itemIds || body.dishes);
+    }
+    if (parts.length === 9 && parts[3] === 'menu' && parts[4] === 'versions'
+     && parts[6] === 'dishes' && parts[8] === 'schedule' && method === 'POST') {
+     return await scheduleDishRollForward(normalized, id, parts[5], parts[7]);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'dishes'
+     && parts[6] === 'history' && method === 'GET') {
+     return await dishHistoryView(normalized, id, parts[5]);
+    }
+    if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'dish-schedules'
+     && method === 'GET') {
+     return await listDishSchedules(normalized, id);
+    }
+    if (parts.length === 6 && parts[3] === 'menu' && parts[4] === 'dish-schedules'
+     && parts[5] === 'run-due' && method === 'POST') {
+     return await runDishSchedules(normalized, id);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'dish-schedules'
+     && parts[6] === 'cancel' && method === 'POST') {
+     return await cancelDishSchedule(normalized, id, parts[5]);
     }
     if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'rollback' && method === 'POST') {
      return await rollbackMenu(normalized, id, null);

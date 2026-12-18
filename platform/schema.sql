@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS restaurants (
   quiet_hours_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(quiet_hours_json)),
   kitchen_capacity_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(kitchen_capacity_json)),
   station_capacity_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(station_capacity_json)),
+  -- Round 19: the owner's own targets, e.g. the weekly late-rate ceiling.
+  analytics_targets_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(analytics_targets_json)),
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL
 );
@@ -329,6 +331,28 @@ CREATE TABLE IF NOT EXISTS menu_schedules (
   updated_at        INTEGER NOT NULL
 );
 
+-- Round 19: one dish from one version, scheduled to go live at a set time.
+CREATE TABLE IF NOT EXISTS dish_schedules (
+  id                TEXT PRIMARY KEY,
+  restaurant_id     TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  version_id        TEXT NOT NULL REFERENCES menu_versions (id) ON DELETE CASCADE,
+  item_id           TEXT NOT NULL,
+  scheduled_for     INTEGER NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'scheduled'
+                    CHECK (status IN ('scheduled', 'done', 'failed', 'cancelled')),
+  note              TEXT NOT NULL DEFAULT '',
+  created_by        TEXT NOT NULL DEFAULT '',
+  version_no        INTEGER NOT NULL DEFAULT 0,
+  ran_at            INTEGER,
+  result_version_id TEXT,
+  result_version_no INTEGER,
+  error             TEXT NOT NULL DEFAULT '',
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_dish_schedules_due ON dish_schedules (restaurant_id, status, scheduled_for);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id            TEXT PRIMARY KEY,
   restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
@@ -516,3 +540,9 @@ CREATE INDEX IF NOT EXISTS idx_password_resets_owner ON password_resets (owner_i
 --   ALTER TABLE notifications ADD COLUMN updated_at INTEGER;
 --   (notifications.status CHECK gains 'suppressed'/'dead' on table rebuild;
 --    the four CREATE TABLEs above are new.)
+
+--
+-- Round 19 upgrades for an existing database:
+--   ALTER TABLE restaurants ADD COLUMN analytics_targets_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(analytics_targets_json));
+--   (plus the dish_schedules CREATE TABLE above and its index; migrations.js v7
+--    backfills analytics_targets_json so a target can be set without a repair)

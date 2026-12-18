@@ -24,7 +24,9 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '18.0.1';
+ let slots = [], lastFocus = null; const VERSION = '19.0.0';
+ // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
+ let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let priceSnapshots = MenuStore.load('cartPrices', {});
@@ -81,7 +83,8 @@ let serverMenuView = null, guestAccount = null;
  function profileId() { try { return MenuMenu.activeProfile().id; } catch (e) { return ''; } }
  let trackingView = null;
  // Round 14 live tracking + account v2 view state.
- let trackingLive = { source: 'device', unreachable: false, loading: false, orderId: '' };
+ let trackingLive = { source: 'device', unreachable: false, loading: false, orderId: '',
+  queue: null, queueAtMs: 0, lastQueue: null };
  let trackingTimer = null, ordersRefreshAtMs = 0, ordersRefreshing = false;
  let accountShareLink = '', sharedListView = null;
  function resolveLang() {
@@ -177,12 +180,69 @@ let serverMenuView = null, guestAccount = null;
   return cart.lines.filter((line) => line.itemId === itemId)
    .reduce((sum, line) => sum + line.qty, 0);
  }
- function queueOffline(kind, itemId, base, desired) {
+ // Round 19: the whole line travels with the action (key, options, note), so a
+ // queued change rebuilds the same line instead of a bare quantity.
+ function queueOffline(kind, itemId, base, desired, line) {
   if (!window.MenuOfflineQueue || navigator.onLine) return;
+  const extra = line || {};
   const queue = MenuOfflineQueue.enqueue(loadOfflineQueue(),
-   { kind, itemId, base, desired, atMs: Date.now() });
+   { kind, itemId, base, desired, atMs: Date.now(),
+    key: extra.key || '', choices: extra.choices || {}, note: extra.note || '' });
   MenuStore.save('offlineActions', queue);
   renderOfflineQueueNote();
+  // Round 19: ask the worker to wake us when the connection returns, so a
+  // closed tab still replays. A no-op where the API is missing.
+  if (typeof requestQueueSync === 'function') requestQueueSync();
+ }
+ // Favourite decisions another device made differently while this one was
+ // offline. Round 18 announced the winner; these stay open until the guest
+ // picks a side (keep mine / keep theirs).
+ function loadOfflineConflicts() {
+  const raw = MenuStore.load('offlineConflicts', []);
+  return (Array.isArray(raw) ? raw : []).filter((row) => row && typeof row.id === 'string');
+ }
+ function saveOfflineConflicts(list) { MenuStore.save('offlineConflicts', list.slice(0, 50)); }
+ function settleFavouriteConflict(id, side) {
+  const pending = loadOfflineConflicts();
+  const entry = pending.find((row) => row.id === id);
+  saveOfflineConflicts(pending.filter((row) => row.id !== id));
+  if (!entry) return;
+  if (side === 'mine') {
+   favourites = MenuFavourites.clean(entry.desired ? favourites.concat(id) : favourites.filter((other) => other !== id));
+   MenuStore.save('favourites', favourites);
+  }
+  renderAll();
+  announce(t(side === 'mine' ? 'guest.r19.conflictKeptMine' : 'guest.r19.conflictKeptTheirs',
+   { name: itemNameById(id) }));
+ }
+ function itemNameById(id) {
+  const item = itemsById()[id];
+  return item ? pick(item.name) : id;
+ }
+ function renderOfflineConflicts() {
+  const box = $('offline-conflicts');
+  if (!box) return;
+  const pending = loadOfflineConflicts();
+  box.hidden = !pending.length;
+  if (!pending.length) return;
+  setText('offline-conflicts-title', 'guest.r19.conflictTitle');
+  setText('offline-conflicts-note', 'guest.r19.conflictNote');
+  const list = $('offline-conflicts-list');
+  list.innerHTML = '';
+  for (const entry of pending) {
+   const item = el('li', 'account-conflict');
+   item.appendChild(el('span', 'account-conflict-name',
+    t('guest.r19.conflictLine', { name: itemNameById(entry.id),
+     side: entry.desired ? t('guest.r19.favourited') : t('guest.r19.unfavourited') })));
+   const actions = el('span', 'row-actions account-conflict-actions');
+   const mine = el('button', 'btn', t('guest.r19.keepMine')); mine.type = 'button';
+   mine.addEventListener('click', () => settleFavouriteConflict(entry.id, 'mine'));
+   const theirs = el('button', 'btn', t('guest.r19.keepTheirs')); theirs.type = 'button';
+   theirs.addEventListener('click', () => settleFavouriteConflict(entry.id, 'theirs'));
+   actions.append(mine, theirs);
+   item.appendChild(actions);
+   list.appendChild(item);
+  }
  }
  function renderOfflineQueueNote() {
   const note = $('offline-queue-note'); if (!note) return;
@@ -202,8 +262,11 @@ let serverMenuView = null, guestAccount = null;
   const storedCart = MenuStore.load('cart', null);
   const freshLines = storedCart && Array.isArray(storedCart.lines)
    ? storedCart.lines : cart.lines;
+  // Two views of the same cart: by line (key) for a queued change made on a
+  // specific option set, and by dish for an action that never had one.
   const totals = {};
   for (const line of freshLines) {
+   if (line.key) totals[line.key] = (totals[line.key] || 0) + line.qty;
    totals[line.itemId] = (totals[line.itemId] || 0) + line.qty;
   }
   const resolved = MenuOfflineQueue.resolve(queue,
@@ -212,14 +275,17 @@ let serverMenuView = null, guestAccount = null;
   MenuStore.save('favourites', favourites);
   for (const row of resolved.results) {
    if (row.action.kind !== 'cart') continue;
-   const current = cartQtyOf(row.action.itemId);
+   const slot = row.action.slot || row.action.itemId;
+   const line = cart.lines.find((entry) => entry.key === slot)
+    || cart.lines.find((entry) => entry.itemId === row.action.itemId);
+   const current = line ? line.qty : 0;
    if (row.final === current) continue;
-   const firstLine = cart.lines.find((line) => line.itemId === row.action.itemId);
-   if (firstLine) {
-    cart = MenuCart.setLineQty(cart, firstLine.key,
-     Math.max(0, firstLine.qty + (row.final - current)));
+   if (line) {
+    cart = MenuCart.setLineQty(cart, line.key, Math.max(0, row.final));
    } else if (row.final > 0) {
-    cart = MenuCart.addLine(cart, row.action.itemId, row.final, {});
+    // Rebuild the line the guest actually made, options and note included.
+    cart = MenuCart.addLine(cart, row.action.itemId, row.final,
+     { choices: row.action.choices || {}, note: row.action.note || '' });
    }
   }
   saveCart();
@@ -228,9 +294,19 @@ let serverMenuView = null, guestAccount = null;
   renderAll();
   const byId = itemsById();
   const nameOf = (id) => byId[id] ? pick(byId[id].name) : id;
+  // Favourite clashes are the guest's call, so they are kept as an open
+  // decision in the account sheet instead of only announced.
+  const pending = loadOfflineConflicts();
+  for (const row of resolved.conflicts) {
+   if (row.action.kind !== 'favourite') continue;
+   if (pending.some((entry) => entry.id === row.action.itemId)) continue;
+   pending.push({ id: row.action.itemId, desired: row.action.desired, atMs: Date.now() });
+  }
+  saveOfflineConflicts(pending);
   const conflict = resolved.conflicts[0];
   const merged = resolved.results.find((row) => row.outcome === 'merged');
-  if (conflict) announce(t('guest.r18.offlineConflict',
+  if (conflict) announce(t(conflict.action.kind === 'favourite'
+   ? 'guest.r19.conflictAsk' : 'guest.r18.offlineConflict',
    { name: nameOf(conflict.action.itemId) }));
   else if (merged) announce(t('guest.r18.offlineMerged',
    { name: nameOf(merged.action.itemId) }));
@@ -393,7 +469,57 @@ let serverMenuView = null, guestAccount = null;
  }
  // Search, allergen filter and category chip compose: an item shows only when it
  // passes all three, and the hidden count is the number that failed any of them.
- function renderMenu() {
+ // One dish card, built the same way wherever the menu is drawn. Round 19
+// pulled it out of the render loop so the loop can fill the list in chunks.
+// One dish card, built the same way wherever the menu is drawn. Round 19 pulled
+// it out of the render loop so the loop can fill the list in chunks.
+function itemCard(item) {
+ const state = itemStatus(item);
+ const card = el('div', 'item' + (state.available ? '' : ' unavailable'));
+ card.dataset.itemId = item.id; card.classList.add('reveal');
+ const main = el('button', 'item-main');
+ main.disabled = !state.available; main.setAttribute('aria-label', pick(item.name));
+ const body = el('div', 'item-body');
+ const title = el('h3', '', pick(item.name)); const desc = el('p', '', pick(item.desc)); const meta = el('div', 'item-meta');
+ const price = el('span', 'price');
+ price.textContent = money(item.priceMinor); meta.appendChild(price); for (const allergen of item.allergens || []) {
+  const tag = el('span', 'allergen-tag'); tag.textContent = t('allergen.' + allergen); meta.appendChild(tag);
+ }
+ for (const tag of item.diet || []) {
+  const pill = el('span', 'allergen-tag diet-tag'); pill.textContent = t('diet.' + tag); meta.appendChild(pill);
+ }
+ if (state.stock !== null && state.stock > 0 && state.stock <= MenuStock.threshold(menu.restaurant)) {
+  const left = el('span', 'allergen-tag stock-tag'); left.textContent = t('onlyLeft', { n: state.stock }); meta.appendChild(left);
+ }
+ body.append(title, desc, meta);
+ // One unavailable message only: the pill below carries the reason.
+ const hint = el('span', 'add-hint'); hint.textContent = state.available ? t('add') : reasonText(state);
+ const media = el('span', 'item-media');
+ const photo = photoOf(item, 'card');
+ if (photo) {
+  const img = el('img', 'item-photo'); setPhoto(img, item, 'card', '(max-width: 640px) 40vw, 320px'); img.alt = MenuPhotos.altFor(item, lang);
+  img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
+  img.width = 640; img.height = 480; img.loading = 'lazy'; img.decoding = 'async';
+  main.classList.add('has-photo'); media.appendChild(img);
+ } else {
+  media.appendChild(photoPlaceholder(item));
+ }
+ const badges = dishBadges(item);
+ if (badges.length) {
+  const stack = el('span', 'dish-badges');
+  for (const badge of badges) stack.appendChild(el('span', 'dish-badge ' + badge.cls, badge.text));
+  media.appendChild(stack);
+ }
+ main.append(media, body, hint); main.addEventListener('click', () => openSheet(item));
+ const star = el('button', 'fav-btn', MenuFavourites.has(favourites, item.id) ? '★' : '☆');
+ star.type = 'button';
+ star.setAttribute('aria-pressed', String(MenuFavourites.has(favourites, item.id)));
+ star.setAttribute('aria-label', t(MenuFavourites.has(favourites, item.id) ? 'favouriteRemove' : 'favouriteAdd', { name: pick(item.name) }));
+ star.addEventListener('click', () => toggleFavourite(item));
+ card.append(main, star);
+ return card;
+}
+function renderMenu() {
   const container = $('menu'); container.innerHTML = '';
   // Search, allergens, dietary tags, favourites and the category chip compose
   // in one pure selector, so the hidden count is the same number the tests see.
@@ -403,58 +529,26 @@ let serverMenuView = null, guestAccount = null;
   const favOnly = activeCat === '__fav';
   const hiddenCount = selection.hiddenCount;
   let shownCount = 0;
+  // Round 19: every card is built by one function, and the list is filled a
+  // chunk at a time, so a 300-dish menu paints its first screen immediately
+  // instead of blocking on every node.
+  const tasks = [];
   for (const entry of selection.sections) {
    const category = entry.category; const visible = entry.items;
    shownCount += visible.length;
    const section = el('section'); section.id = 'cat-' + category.id; const heading = el('h2');
-   heading.textContent = pick(category.name); section.appendChild(heading); for (const item of visible) {
-    const state = itemStatus(item);
-    const card = el('div', 'item' + (state.available ? '' : ' unavailable'));
-    card.dataset.itemId = item.id; card.classList.add('reveal');
-    const main = el('button', 'item-main');
-    main.disabled = !state.available; main.setAttribute('aria-label', pick(item.name));
-    const body = el('div', 'item-body');
-    const title = el('h3', '', pick(item.name)); const desc = el('p', '', pick(item.desc)); const meta = el('div', 'item-meta');
-    const price = el('span', 'price');
-    price.textContent = money(item.priceMinor); meta.appendChild(price); for (const allergen of item.allergens || []) {
-     const tag = el('span', 'allergen-tag'); tag.textContent = t('allergen.' + allergen); meta.appendChild(tag);
-    }
-    for (const tag of item.diet || []) {
-     const pill = el('span', 'allergen-tag diet-tag'); pill.textContent = t('diet.' + tag); meta.appendChild(pill);
-    }
-    if (state.stock !== null && state.stock > 0 && state.stock <= MenuStock.threshold(menu.restaurant)) {
-     const left = el('span', 'allergen-tag stock-tag'); left.textContent = t('onlyLeft', { n: state.stock }); meta.appendChild(left);
-    }
-    body.append(title, desc, meta);
-    // One unavailable message only: the pill below carries the reason.
-    const hint = el('span', 'add-hint'); hint.textContent = state.available ? t('add') : reasonText(state);
-    const media = el('span', 'item-media');
-    const photo = photoOf(item, 'card');
-    if (photo) {
-     const img = el('img', 'item-photo'); setPhoto(img, item, 'card', '(max-width: 640px) 40vw, 320px'); img.alt = MenuPhotos.altFor(item, lang);
-     img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
-     img.width = 640; img.height = 480; img.loading = 'lazy'; img.decoding = 'async';
-     main.classList.add('has-photo'); media.appendChild(img);
-    } else {
-     media.appendChild(photoPlaceholder(item));
-    }
-    const badges = dishBadges(item);
-    if (badges.length) {
-     const stack = el('span', 'dish-badges');
-     for (const badge of badges) stack.appendChild(el('span', 'dish-badge ' + badge.cls, badge.text));
-     media.appendChild(stack);
-    }
-    main.append(media, body, hint); main.addEventListener('click', () => openSheet(item));
-    const star = el('button', 'fav-btn', MenuFavourites.has(favourites, item.id) ? '★' : '☆');
-    star.type = 'button';
-    star.setAttribute('aria-pressed', String(MenuFavourites.has(favourites, item.id)));
-    star.setAttribute('aria-label', t(MenuFavourites.has(favourites, item.id) ? 'favouriteRemove' : 'favouriteAdd', { name: pick(item.name) }));
-    star.addEventListener('click', () => toggleFavourite(item));
-    card.append(main, star); section.appendChild(card);
-   }
+   heading.textContent = pick(category.name); section.appendChild(heading);
+   for (const item of visible) tasks.push({ section, item });
    container.appendChild(section);
   }
-  observeReveals();
+  if (menuRenderHandle) menuRenderHandle.cancel();
+  menuRenderHandle = MenuRenderChunks.schedule(tasks, (task) => {
+   task.section.appendChild(itemCard(task.item));
+   // Each chunk's new cards join the reveal observer as they land, so a card
+   // appended after the first frame still animates in instead of waiting for
+   // the next full render to be noticed.
+   observeReveals();
+  }, () => { observeReveals(); });
   const empty = $('menu-empty'); empty.hidden = shownCount > 0;
   if (shownCount === 0) {
    const art = $('menu-empty-art');
@@ -528,7 +622,9 @@ let serverMenuView = null, guestAccount = null;
   if (!sheet || !itemStatus(sheet.item).available) return;
   const baseQty = cartQtyOf(sheet.item.id);
   cart = MenuCart.addLine(cart, sheet.item.id, sheet.qty, { choices: sheet.choices, note: sheet.note });
-  queueOffline('cart', sheet.item.id, baseQty, cartQtyOf(sheet.item.id));
+  queueOffline('cart', sheet.item.id, baseQty, cartQtyOf(sheet.item.id),
+   { key: MenuCart.lineKey(sheet.item.id, sheet.choices, sheet.note),
+    choices: sheet.choices, note: sheet.note });
   snapshotPrices(); saveCart(); const name = pick(sheet.item.name); const itemId = sheet.item.id;
   // Capture the button's box before the sheet closes, so the dot starts where
   // the guest tapped even though the panel is gone a moment later.
@@ -671,14 +767,16 @@ let serverMenuView = null, guestAccount = null;
    minus.textContent = '−'; minus.setAttribute('aria-label', t('remove')); minus.addEventListener('click', () => {
     const baseQty = cartQtyOf(line.itemId);
     cart = MenuCart.setLineQty(cart, line.key, line.qty - 1);
-    queueOffline('cart', line.itemId, baseQty, cartQtyOf(line.itemId));
+    queueOffline('cart', line.itemId, baseQty, cartQtyOf(line.itemId),
+     { key: line.key, choices: line.choices, note: line.note });
     saveCart(); renderCart(); renderFab();
     announce(t('cart') + ': ' + MenuCart.cartCount(cart));
    }); const qty = el('b', '', line.qty); const plus = el('button');
    plus.textContent = '+'; plus.setAttribute('aria-label', t('add')); plus.addEventListener('click', () => {
     const baseQty = cartQtyOf(line.itemId);
     cart = MenuCart.setLineQty(cart, line.key, line.qty + 1);
-    queueOffline('cart', line.itemId, baseQty, cartQtyOf(line.itemId));
+    queueOffline('cart', line.itemId, baseQty, cartQtyOf(line.itemId),
+     { key: line.key, choices: line.choices, note: line.note });
     saveCart(); renderCart(); renderFab();
     announce(t('cart') + ': ' + MenuCart.cartCount(cart));
    }); stepper.append(minus, qty, plus); const amount = el('strong'); amount.textContent = money(MenuCart.lineTotalMinor(line, item));
@@ -1483,7 +1581,8 @@ let serverMenuView = null, guestAccount = null;
   if (MenuOptions.missingGroups(item, choices).length) { openSheet(item); return; }
   const baseQty = cartQtyOf(item.id);
   cart = MenuCart.addLine(cart, item.id, 1, { choices });
-  queueOffline('cart', item.id, baseQty, cartQtyOf(item.id));
+  queueOffline('cart', item.id, baseQty, cartQtyOf(item.id),
+   { key: MenuCart.lineKey(item.id, choices, ''), choices });
   snapshotPrices(); saveCart(); renderCart(); renderFab(); flashAdded(item.id);
   flyToCart(source); popBadge();
   announce(t('added', { name: pick(item.name) }));
@@ -2871,6 +2970,7 @@ function renderAccountBox() {
  $('account-code-input').placeholder = t('accountLinkPlaceholder');
  setText('account-link-save', 'accountLinkSave');
  renderAccountConflicts();
+ renderOfflineConflicts();
  // Share + my data (round 14). Sharing needs the platform; export always
  // works (the device copy when the platform cannot answer); delete needs
  // a code on the platform or it only clears this device, stated plainly.
@@ -3210,9 +3310,31 @@ async function deleteGuestData() {
  }, 60000); function updateOnline() {
   $('offline-banner').hidden = navigator.onLine; refreshCheckout();
  }
+ // Round 19: background sync. Where the browser has it, the queued offline
+ // actions are handed to the service worker so a replay happens even if the
+ // page was closed; the worker cannot read localStorage, so it wakes a client
+ // to do it. Where it does not exist, the online listener below is the whole
+ // story and nothing pretends otherwise.
+ const QUEUE_SYNC_TAG = 'menu-offline-queue';
+ function requestQueueSync() {
+  if (!swReg || !swReg.sync || typeof swReg.sync.register !== 'function') return false;
+  if (!loadOfflineQueue().length) return false;
+  swReg.sync.register(QUEUE_SYNC_TAG).catch(() => {});
+  return true;
+ }
+ if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (event) => {
+   const data = event.data || {};
+   if (data.type !== 'offline-queue') return;
+   // The queue survives a worker update because it lives in versioned storage,
+   // not in the worker: a replay always reads it fresh.
+   replayOfflineQueue().catch(() => {});
+  });
+ }
  window.addEventListener('online', () => {
   updateOnline(); renderOutbox(); reconcileOrderSync().catch(() => {});
   replayOfflineQueue().catch(() => {});
+  requestQueueSync();
  }); window.addEventListener('offline', () => {
   updateOnline(); renderOfflineQueueNote();
  });
@@ -3232,6 +3354,7 @@ async function deleteGuestData() {
  }); if (/^https?:$/.test(location.protocol)) {
   if ('serviceWorker' in navigator) {
    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { swReg = reg; reg.update().catch(() => {});
+   requestQueueSync();
     reg.addEventListener('updatefound', () => {
      const worker = reg.installing; if (worker) worker.addEventListener('statechange', () => {
       if (worker.state === 'installed' && navigator.serviceWorker.controller) $('update-banner').hidden = false;
@@ -3282,6 +3405,8 @@ async function deleteGuestData() {
   const live = trackingLive.source === 'platform' && !trackingLive.unreachable;
   $('tracking-title').textContent = snap.n ? snap.n + ' · ' + t('trackingTitle') : t('trackingTitle');
   setText('tracking-snapshot', live ? 'trackingLive' : 'trackingSnapshot');
+  // Round 19: the queue card sits with the status it explains.
+  renderQueueCard();
   setText('tracking-menu', 'trackingOpenMenu');
   setText('tracking-refresh', 'trackingRefresh');
   const refreshBtn = $('tracking-refresh');
@@ -3354,6 +3479,68 @@ async function deleteGuestData() {
   note.textContent = (live ? t('trackingLiveNote') : t('trackingNote')) +
    (snap.s === 'queued' ? ' ' + t('trackingQueued') : '');
  }
+ // Round 19: the guest's own place in the kitchen queue. Round 17 built the
+ // route and round 18 never read it, so the guest saw a status and never a
+ // position. It polls while the panel is visible and says how old the number
+ // is rather than showing a stale place as if it were live.
+ const TRACKING_POLL_MS = 15000;
+ function renderQueueCard() {
+  const box = $('tracking-queue');
+  if (!box) return;
+  const queue = trackingLive.queue;
+  const snap = trackingView;
+  const finished = !snap || ['ready', 'served', 'done', 'cancelled'].indexOf(
+   MenuTracking.currentStatus(snap)) !== -1;
+  if (!queue || !queue.ok || queue.position === null || finished) { box.hidden = true; return; }
+  box.hidden = false;
+  const total = Math.max(1, queue.total || 1);
+  $('tracking-queue-head').textContent = t('guest.r19.queueHead',
+   { position: queue.position, total });
+  $('tracking-queue-detail').textContent = queue.ahead
+   ? t('guest.r19.queueAhead', { ahead: queue.ahead, ready: queue.readyInMinutes })
+   : t('guest.r19.queueFirst', { ready: queue.readyInMinutes });
+  const bar = $('tracking-queue-bar');
+  bar.setAttribute('aria-valuemax', String(total));
+  bar.setAttribute('aria-valuenow', String(Math.min(total, Math.max(1, queue.position))));
+  const done = Math.round(((total - queue.position + 1) / total) * 100);
+  bar.style.setProperty('--done', done + '%');
+  const stations = (queue.byStation || []).filter((row) => row && row.minutes > 0);
+  $('tracking-queue-stations').textContent = stations.length
+   ? t('guest.r19.queueStations', { list: stations
+     .map((row) => t('station.' + row.station) + ' ' + row.minutes + '\u2032').join(' \u00b7 ') })
+   : '';
+  const age = MenuLiveBoard.stale({ lastPollMs: trackingLive.queueAtMs,
+   nowMs: Date.now(), intervalMs: TRACKING_POLL_MS });
+  $('tracking-queue-note').textContent = age.level === 'unknown' ? ''
+   : age.stale ? t('guest.r19.queueStale')
+    : t('guest.r19.queueUpdated', { when: age.ageSeconds < 60
+     ? t('guest.r19.secondsAgo', { n: age.ageSeconds })
+     : t('guest.r19.minutesAgo', { n: Math.round(age.ageSeconds / 60) }) });
+ }
+ // One queue read for the open order; a 404 means the kitchen has no ticket
+ // for it, which the card states instead of inventing a position.
+ async function refreshQueuePosition() {
+  const snap = trackingView;
+  if (!snap || !snap.i || !platformConfigured() || !navigator.onLine) return null;
+  let result;
+  try { result = await MenuPlatformClient.orderQueue(snap.i); }
+  catch (error) { result = { ok: false, unreachable: true }; }
+  if (result && result.ok) {
+   const move = MenuLiveBoard.movement(trackingLive.lastQueue, result);
+   trackingLive = { ...trackingLive, queue: result, queueAtMs: Date.now(),
+    lastQueue: { position: result.position, readyInMinutes: result.readyInMinutes,
+     status: result.payload && result.payload.status } };
+   renderQueueCard();
+   if (move.improved && result.position) {
+    announce(t('guest.r19.queueMoved', { position: result.position }));
+   }
+  } else {
+   trackingLive = { ...trackingLive, queue: result || null,
+    queueAtMs: result && result.notFound ? 0 : trackingLive.queueAtMs };
+   renderQueueCard();
+  }
+  return result;
+ }
  // Read the platform status for the open order and fold it into the view.
  // Any failure keeps the device snapshot on screen and says unreachable.
  async function refreshTracking() {
@@ -3371,7 +3558,8 @@ async function deleteGuestData() {
   catch (e) { result = { ok: false, unreachable: true }; }
   if (result && result.ok) {
    trackingView = MenuTracking.fromPlatform(result.payload || result.order, snap);
-   trackingLive = { source: 'platform', unreachable: false, loading: false, orderId: snap.i };
+   trackingLive = { ...trackingLive, source: 'platform', unreachable: false,
+    loading: false, orderId: snap.i };
    // Keep the device log in step, merged by id (never a duplicate row).
    const local = MenuOrders.loadLog().orders;
    if (local.some((order) => order.id === snap.i) && result.order) {
@@ -3383,6 +3571,9 @@ async function deleteGuestData() {
    trackingLive = { source: 'device', unreachable: true, loading: false, orderId: snap.i };
   }
   renderTracking();
+  // The queue moves on its own clock; a status read that lands is the moment
+  // to ask where the guest now stands.
+  await refreshQueuePosition();
   return result;
  }
  function startTrackingPoll() {
@@ -3392,8 +3583,10 @@ async function deleteGuestData() {
   trackingTimer = setInterval(() => {
    if (document.visibilityState === 'visible' && !$('tracking').hidden) {
     refreshTracking().catch(() => {});
+   } else {
+    renderQueueCard();
    }
-  }, 30000);
+  }, TRACKING_POLL_MS);
  }
  function showTracking() {
   document.body.classList.add('is-tracking');

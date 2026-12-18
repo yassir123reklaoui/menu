@@ -67,7 +67,9 @@ test('new strings have EN/AR/FR/ES parity, search placeholder included', () => {
 });
 
 test('unavailable reason renders once per card (the pill), not twice', () => {
-  const start = app.indexOf('function renderMenu()');
+  // Round 19 pulled the card out of the render loop; the invariant is about
+  // the card, so the slice starts there.
+  const start = app.indexOf('function itemCard(item)');
   const end = app.indexOf('function renderSheetFav()');
   const block = app.slice(start, end);
   assert.equal((block.match(/reasonText\(state\)/g) || []).length, 1,

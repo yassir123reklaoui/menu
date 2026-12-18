@@ -776,6 +776,28 @@
    return await request('/api/guest/' + encodeURIComponent(wanted) + '/keep',
     { method: 'POST', body: {} });
   }
+  // Round 19: where this order stands in the kitchen queue right now. The
+  // route existed since round 17 but nothing read it, so a guest saw a status
+  // and never their place. A missing order or a 404 is not an error: it means
+  // the kitchen has not got a ticket for it, and the caller says so.
+  async function orderQueue(orderId) {
+   const wanted = text(orderId);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-order-id', status: 0 };
+   const result = await request('/api/orders/' + encodeURIComponent(wanted) + '/queue');
+   if (!result.ok) {
+    return { ...result, unreachable: result.skipped === true || result.status === 0
+     || result.status >= 500, notFound: result.status === 404 };
+   }
+   const payload = result.payload || {};
+   const whole = (value) => (Number.isFinite(value) ? Math.round(value) : null);
+   return { ok: true, status: result.status, source: 'platform', unreachable: false,
+    orderId: wanted, position: whole(payload.position), ahead: whole(payload.ahead),
+    total: whole(payload.total), waitMinutes: whole(payload.waitMinutes),
+    readyInMinutes: whole(payload.readyInMinutes), readyAtMs: payload.readyAtMs || null,
+    byStation: Array.isArray(payload.byStation) ? payload.byStation : [],
+    ready: payload.ready === true, atMs: Number.isFinite(payload.nowMs) ? payload.nowMs : null,
+    payload };
+  }
   async function pushSubscribe(subscription, extra) {
    // Round 17: the whole object is the body, so restaurantId / guestCode /
    // prefs travel with the endpoint and keys instead of being dropped.
@@ -804,7 +826,7 @@
    register, signIn, signOut, refreshSession, requestReset, confirmReset,
    publishMenu, uploadPhoto, postEvent, analytics, serverRestaurants, serverMenu,
    guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, guestConflicts,
-   rotateGuestCode, orderStatus, guestConsent, guestExportFile, guestImport, guestAudit, guestKeepProfile,
+   rotateGuestCode, orderStatus, orderQueue, guestConsent, guestExportFile, guestImport, guestAudit, guestKeepProfile,
    pushSubscribe, pushUnsubscribe, pushState, vapidPublicKey,
    mergeOrders, mergeOrderPoll: mergeOrders, normalizeOrderStatus,
    CONFIG_KEY, SESSION_KEY,
@@ -863,6 +885,7 @@
   pushState: (query) => instance().pushState(query),
   vapidPublicKey: () => instance().vapidPublicKey(),
   orderStatus: (orderId) => instance().orderStatus(orderId),
+  orderQueue: (orderId) => instance().orderQueue(orderId),
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuPlatformClient = api;

@@ -18,7 +18,7 @@
  const isNode = typeof module !== 'undefined' && module.exports;
  const auth = isNode ? require('./auth.js') : root.MenuPlatformAuth;
 
- const VERSION = 6;
+ const VERSION = 7;
  const MIGRATIONS = [{
   version: 2,
   name: 'round-15-session-token-hash',
@@ -113,6 +113,22 @@
     if (result.ok) migrated += 1; else skipped += 1;
    }
    return { version: 6, migrated, skipped, total: rows.length };
+  },
+ }, {
+  version: 7,
+  name: 'round-19-analytics-targets',
+  description: 'Give every restaurant an empty analytics targets map so a late-rate target can be set without a migration later.',
+  async apply(store) {
+   const rows = await store.all('restaurants');
+   let migrated = 0; let skipped = 0;
+   for (const row of rows) {
+    if (row.analytics_targets_json && typeof row.analytics_targets_json === 'object') {
+     skipped += 1; continue;
+    }
+    const result = await store.update('restaurants', row.id, { analytics_targets_json: {} });
+    if (result.ok) migrated += 1; else skipped += 1;
+   }
+   return { version: 7, migrated, skipped, total: rows.length };
   },
  }];
 

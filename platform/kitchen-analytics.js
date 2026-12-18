@@ -74,6 +74,121 @@
       Math.floor(cycles.length * 0.9))]) : null };
  }
 
+ function dayKeyOf(ms, offsetMinutes) {
+  const shifted = ms + (Number.isFinite(offsetMinutes) ? offsetMinutes : 0) * 60000;
+  return new Date(shifted).toISOString().slice(0, 10);
+ }
+
+ // The weekly target the owner sets, and whether the last `days` breached it.
+ // A target of 0 or nothing set means "no target", never "zero late allowed".
+ function lateTarget(digest, targetPct) {
+  const target = Number.isFinite(targetPct) && targetPct > 0
+   ? Math.min(100, Math.round(targetPct * 10) / 10) : null;
+  if (target === null) {
+   return { targetPct: null, actualPct: null, breached: false, deltaPoints: null };
+  }
+  const actual = digest && Number.isFinite(digest.lateRate) ? digest.lateRate : 0;
+  const actualPct = Math.round(actual * 1000) / 10;
+  return { targetPct: target, actualPct, breached: actualPct > target,
+   deltaPoints: Math.round((actualPct - target) * 10) / 10 };
+ }
+
+ // The sparkline's geometry, as numbers the console turns into one inline SVG
+ // path. No CDN, no chart library, no canvas: a polyline over the daily series.
+ function sparkline(values, opts) {
+  const given = opts || {};
+  const width = Number.isFinite(given.width) ? given.width : 132;
+  const height = Number.isFinite(given.height) ? given.height : 34;
+  const pad = Number.isFinite(given.pad) ? given.pad : 3;
+  const numbers = (Array.isArray(values) ? values : [])
+   .map((value) => (Number.isFinite(value) ? value : 0));
+  if (!numbers.length) {
+   return { width, height, path: '', points: [], min: 0, max: 0, last: null };
+  }
+  const min = Math.min(...numbers);
+  const max = Math.max(...numbers);
+  const span = max - min || 1;
+  const stepX = numbers.length > 1 ? (width - pad * 2) / (numbers.length - 1) : 0;
+  const points = numbers.map((value, index) => ({
+   x: Math.round((pad + index * stepX) * 100) / 100,
+   y: Math.round((height - pad - ((value - min) / span) * (height - pad * 2)) * 100) / 100,
+   value,
+  }));
+  return { width, height, points, min, max, last: numbers[numbers.length - 1],
+   path: points.map((point, index) => (index ? 'L' : 'M') + point.x + ' ' + point.y).join(' ') };
+ }
+
+ // "Who should be on at the busiest hour": the busiest hour's order count,
+ // the station that carries the longest cycle, and how many pairs of hands
+ // that hour needs at that station's pace. A hint, and named as one.
+ function staffingHint(model) {
+  const hours = Array.isArray(model && model.byHour) ? model.byHour : [];
+  const busiest = hours.slice().sort((a, b) => b.orders - a.orders)[0] || null;
+  if (!busiest) return null;
+  const stations = Array.isArray(model && model.stations) ? model.stations : [];
+  const slowest = stations.slice().sort((a, b) =>
+   (b.medianCycleMinutes || 0) - (a.medianCycleMinutes || 0))[0] || null;
+  const pace = slowest && slowest.medianCycleMinutes ? slowest.medianCycleMinutes : 15;
+  const hands = Math.max(1, Math.min(6, Math.ceil((busiest.orders * pace) / 60)));
+  return { hour: busiest.hour, orders: busiest.orders, station: slowest ? slowest.station : null,
+   stationCycleMinutes: slowest ? slowest.medianCycleMinutes : null, hands };
+ }
+
+ function csvCell(value) {
+  const raw = value === null || value === undefined ? '' : String(value);
+  return /[",\n]/.test(raw) ? '"' + raw.replace(/"/g, '""') + '"' : raw;
+ }
+
+ // The weekly digest as CSV: one row per fact, plus a row per day so the
+ // owner can open it in a spreadsheet and keep their own history.
+ function digestCsv(model) {
+  const given = model || {};
+  const digest = given.digest || {};
+  const rows = [['section', 'key', 'value']];
+  const push = (section, key, value) => rows.push([section, key, value]);
+  push('window', 'days', digest.days);
+  push('window', 'orders', digest.orders);
+  push('window', 'late', digest.late);
+  push('window', 'lateRatePct', Math.round((digest.lateRate || 0) * 1000) / 10);
+  push('window', 'medianCycleMinutes', digest.medianCycleMinutes);
+  push('window', 'meanCycleMinutes', given.totals ? given.totals.meanCycleMinutes : '');
+  push('window', 'p90CycleMinutes', given.totals ? given.totals.p90CycleMinutes : '');
+  push('prior', 'orders', digest.prior ? digest.prior.orders : '');
+  push('prior', 'lateRatePct', digest.prior ? Math.round((digest.prior.lateRate || 0) * 1000) / 10 : '');
+  push('prior', 'medianCycleMinutes', digest.prior ? digest.prior.medianCycleMinutes : '');
+  if (given.target) {
+   push('target', 'lateRatePct', given.target.targetPct === null ? '' : given.target.targetPct);
+   push('target', 'breached', given.target.breached ? 'yes' : 'no');
+  }
+  if (given.staffing) {
+   push('staffing', 'busiestHour', given.staffing.hour);
+   push('staffing', 'station', given.staffing.station || '');
+   push('staffing', 'hands', given.staffing.hands);
+  }
+  for (const day of Array.isArray(given.byDay) ? given.byDay : []) {
+   push('day', day.dayKey, [day.orders + ' orders',
+    Math.round((day.lateRate || 0) * 1000) / 10 + '% late',
+    (day.medianCycleMinutes === null ? '-' : day.medianCycleMinutes) + ' min median'].join('; '));
+  }
+  for (const station of Array.isArray(given.stations) ? given.stations : []) {
+   push('station', station.station, [station.orders + ' orders',
+    Math.round((station.lateRate || 0) * 1000) / 10 + '% late',
+    (station.medianCycleMinutes === null ? '-' : station.medianCycleMinutes) + ' min median'].join('; '));
+  }
+  for (const row of Array.isArray(given.byHour) ? given.byHour : []) {
+   if (!row.late) continue;
+   push('hour', row.hour + ':00', [row.orders + ' orders',
+    Math.round((row.lateRate || 0) * 1000) / 10 + '% late'].join('; '));
+  }
+  for (const row of Array.isArray(given.byDish) ? given.byDish : []) {
+   if (!row.late) continue;
+   const name = typeof row.name === 'object' ? (row.name.en || '') : row.name;
+   push('dish', name || row.itemId, [row.orders + ' orders',
+    Math.round((row.lateRate || 0) * 1000) / 10 + '% late'].join('; '));
+  }
+  return rows.map((row) => row.map(csvCell).join(',')).join('\n') + '\n';
+ }
+
  // build({orders, menu|items, nowMs, tzOffsetMinutes, slaMinutes, days})
  // -> { window, totals, stations, byHour, byDish, digest }
  // digest compares the last `days` (default 7) with the same span before it.
@@ -139,6 +254,15 @@
    ...summarise(bucket.orders),
   })).sort((a, b) => b.lateRate - a.lateRate || b.orders - a.orders);
 
+  // Round 19: the day-by-day trend the sparkline draws, in kitchen time, with
+  // empty days kept so a quiet Tuesday reads as quiet rather than missing.
+  const byDay = [];
+  for (let index = days - 1; index >= 0; index -= 1) {
+   const dayStart = nowMs - index * DAY_MS;
+   const key = dayKeyOf(dayStart, offset);
+   const inDay = current.filter((order) => dayKeyOf(order.createdAt, offset) === key);
+   byDay.push({ dayKey: key, ...summarise(inDay) });
+  }
   const totals = summarise(current);
   const priorTotals = summarise(prior);
   const busiestHour = byHour.slice().sort((a, b) => b.orders - a.orders)[0] || null;
@@ -160,12 +284,22 @@
    latestDish: byDish.length && byDish[0].late > 0
     ? { itemId: byDish[0].itemId, name: byDish[0].name, lateRate: byDish[0].lateRate }
     : null,
+   byDay,
+   ordersTrend: byDay.map((row) => row.orders),
+   lateRateTrend: byDay.map((row) => Math.round(row.lateRate * 1000) / 10),
+   cycleTrend: byDay.map((row) => row.medianCycleMinutes || 0),
   };
-  return { window: { days, sinceMs, untilMs: nowMs, measured: measured.length },
-   totals, stations, byHour, byDish, digest };
+  const model = { window: { days, sinceMs, untilMs: nowMs, measured: measured.length },
+   totals, stations, byHour, byDish, digest, byDay };
+  model.target = lateTarget(digest, given.lateTargetPct);
+  model.staffing = staffingHint(model);
+  digest.target = model.target;
+  digest.staffing = model.staffing;
+  return model;
  }
 
- const api = { STATIONS, build, measuredOrder, summarise, median };
+ const api = { STATIONS, build, measuredOrder, summarise, median,
+  dayKeyOf, lateTarget, sparkline, staffingHint, digestCsv };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuPlatformKitchenAnalytics = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

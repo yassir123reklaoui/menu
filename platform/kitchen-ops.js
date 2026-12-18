@@ -437,9 +437,13 @@
    model.stationFull = stations.full;
   }
   const { config, backlog } = model;
+  // Round 19: a station-only pause has no whole-kitchen reopen estimate, and
+  // the old text said "about null minutes" for it.
   const reason = model.paused
-   ? model.reasons.join(' ') + ' New orders are paused; expected to reopen in about '
-     + model.retryAfterMinutes + ' minute' + (model.retryAfterMinutes === 1 ? '' : 's') + '.'
+   ? model.reasons.join(' ') + (Number.isFinite(model.retryAfterMinutes)
+    ? ' New orders are paused; expected to reopen in about ' + model.retryAfterMinutes
+      + ' minute' + (model.retryAfterMinutes === 1 ? '' : 's') + '.'
+    : ' New orders are paused until that station clears.')
    : null;
   return {
    state: model.paused ? 'paused' : 'open',
@@ -539,7 +543,10 @@
      : (Number.isFinite(entry.workMinutes) ? entry.workMinutes : null);
    out[station] = {
     station,
-    slots: slotsFor(station, given),
+    // Round 19: a station's own slot count is the one the console edits, so it
+    // wins over the restaurant-wide default instead of being ignored.
+    slots: Number.isFinite(entry.slots) && entry.slots > 0
+     ? Math.min(16, Math.floor(entry.slots)) : slotsFor(station, given),
     maxWorkMinutes: Number.isFinite(work) && work > 0 ? Math.round(work) : null,
     maxTickets: Number.isFinite(entry.maxTickets) && entry.maxTickets > 0
      ? Math.floor(entry.maxTickets) : null,

@@ -91,6 +91,9 @@
     // Round 17: per-station ceilings, so one station can pause new orders
     // without the whole kitchen stopping.
     station_capacity_json: { type: 'json', required: true, default: {} },
+    // Round 19: the owner's own targets, e.g. the weekly late-rate ceiling the
+    // console raises an alert against. Empty means "no target set".
+    analytics_targets_json: { type: 'json', required: true, default: {} },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },
@@ -628,13 +631,42 @@
    unique: [],
    foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
   },
+  dish_schedules: {
+   // Round 19: one dish, from one version, going live at a set time. The row
+   // keeps what it produced (result_version_id) so the console can say what
+   // happened instead of guessing, and a failure is recorded on the row.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    version_id: { type: 'text', required: true },
+    item_id: { type: 'text', required: true },
+    scheduled_for: { type: 'int', required: true },
+    status: { type: 'text', required: true,
+     oneOf: ['scheduled', 'done', 'failed', 'cancelled'], default: 'scheduled' },
+    note: { type: 'text', required: true, default: '' },
+    created_by: { type: 'text', required: true, default: '' },
+    version_no: { type: 'int', required: true, default: 0 },
+    ran_at: { type: 'int', required: false },
+    result_version_id: { type: 'text', required: false },
+    result_version_no: { type: 'int', required: false },
+    error: { type: 'text', required: true, default: '' },
+    created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [
+    { column: 'restaurant_id', table: 'restaurants' },
+    { column: 'version_id', table: 'menu_versions' },
+   ],
+  },
  };
 
  const TABLES_LIST = Object.keys(TABLES);
  // Insertion order matters for cascades: children go before parents.
  const DELETE_ORDER = ['menu_exposures', 'menu_rollouts', 'notification_attempts',
   'push_subscriptions', 'guest_conflicts', 'guest_shares', 'guest_profiles', 'photo_objects',
-  'notifications', 'menu_schedules', 'menu_versions',
+  'notifications', 'menu_schedules', 'dish_schedules', 'menu_versions',
   'staff_invites', 'staff_memberships', 'order_status_history', 'events', 'order_lines', 'orders',
   'items', 'categories', 'bookings', 'service_requests', 'feedback', 'sessions',
   'password_resets', 'restaurants', 'owners', 'audit_log'];

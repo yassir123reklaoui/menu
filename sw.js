@@ -1,8 +1,9 @@
 // SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
-const VERSION = '18.0.1'; const CACHE = 'menu-v' + VERSION;
+const VERSION = '19.0.0'; const CACHE = 'menu-v' + VERSION;
 const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg',
- 'photos/hero-1.webp','photos/hero-2.webp','photos/hero-3.webp','platform/order-sync.js','platform/funnel.js','platform/guest-sync.js']
- .concat(['money','i18n','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','kitchen','bookings','translations','matrix','close','profiles','tracking','prep','digest','illustrations','costs','health','service','feedback','outbox','pantry','split','pin','dayparts','backup','receiving','backupstate','photos','discovery','inbox','platform-client','guest-account','reorder','offline-queue','focus-trap','app','qr','admin'].map((n) => 'js/' + n + '.js'));
+ 'photos/hero-1.webp','photos/hero-2.webp','photos/hero-3.webp','platform/order-sync.js','platform/funnel.js','platform/guest-sync.js',
+ 'platform/live-board.js','platform/kitchen-analytics.js','platform/dish-history.js']
+ .concat(['money','i18n','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','kitchen','bookings','translations','matrix','close','profiles','tracking','prep','digest','illustrations','render-chunks','costs','health','service','feedback','outbox','pantry','split','pin','dayparts','backup','receiving','backupstate','photos','discovery','inbox','platform-client','guest-account','reorder','offline-queue','focus-trap','app','qr','admin'].map((n) => 'js/' + n + '.js'));
 self.addEventListener('install', (e) => {
  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))));
 }); self.addEventListener('activate', (e) => {
@@ -11,6 +12,18 @@ self.addEventListener('install', (e) => {
  )).then(() => self.clients.claim()));
 }); self.addEventListener('message', (e) => {
  if (e.data === 'skip-waiting') self.skipWaiting();
+});
+// Round 19: background sync for the guest's queued offline actions. The worker
+// cannot read localStorage, so it wakes every open client and lets the page do
+// the replay; a closed page is woken by the browser on its next visit, where
+// the online listener replays it. Same tag as app.js's QUEUE_SYNC_TAG.
+const QUEUE_SYNC_TAG = 'menu-offline-queue';
+self.addEventListener('sync', (e) => {
+ if (e.tag !== QUEUE_SYNC_TAG) return;
+ e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  .then((list) => {
+   for (const client of list) client.postMessage({ type: 'offline-queue', tag: QUEUE_SYNC_TAG });
+  }));
 }); self.addEventListener('fetch', (e) => {
  const url = new URL(e.request.url);
  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('version.json')) return;

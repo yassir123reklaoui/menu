@@ -141,6 +141,15 @@
         <span id="tracking-total" class="tracking-fact"></span>
       </div>
       <p id="tracking-current" class="tracking-current" role="status"></p>
+      <!-- Round 19: the guest's own place in the queue, moving as tickets clear. -->
+      <div id="tracking-queue" class="queue-card" hidden>
+        <p id="tracking-queue-head" class="queue-head"></p>
+        <p id="tracking-queue-detail" class="small muted"></p>
+        <div id="tracking-queue-bar" class="queue-bar" role="progressbar"
+             aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></div>
+        <p id="tracking-queue-stations" class="small muted"></p>
+        <p id="tracking-queue-note" class="small muted" role="status"></p>
+      </div>
       <p id="tracking-updated" class="small muted"></p>
       <p id="tracking-source" class="small muted" role="status"></p>
       <p id="tracking-note" class="small muted"></p>
@@ -217,6 +226,13 @@
           <h3 id="account-conflicts-title"></h3>
           <p id="account-conflicts-note" class="muted small"></p>
           <ul id="account-conflicts-list" class="account-conflicts-list"></ul>
+        </div>
+        <!-- Round 19: a favourite another device changed while this one was
+             offline stays the guest's decision, not an announcement. -->
+        <div id="offline-conflicts" class="account-conflicts" role="group" aria-labelledby="offline-conflicts-title" hidden>
+          <h3 id="offline-conflicts-title"></h3>
+          <p id="offline-conflicts-note" class="muted small"></p>
+          <ul id="offline-conflicts-list" class="account-conflicts-list"></ul>
         </div>
         <div class="account-share">
           <h3 id="account-share-title"></h3>
@@ -529,6 +545,7 @@
   <script src="js/backup.js"></script>
   <script src="js/receiving.js"></script>
   <script src="js/backupstate.js"></script>
+  <script src="js/render-chunks.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/orders.js"></script>
   <script src="js/bookings.js"></script>
@@ -543,6 +560,7 @@
   <script src="js/platform-client.js"></script>
   <script src="js/guest-account.js"></script>
   <script src="js/offline-queue.js"></script>
+  <script src="platform/live-board.js"></script>
   <script src="js/focus-trap.js"></script>
   <script src="js/reorder.js"></script>
   <script src="js/app.js"></script>
