@@ -198,7 +198,7 @@ test('round21: the console translates its older inline labels by their own text'
   assert.ok(table.ar[source] && arabic.test(table.ar[source]), 'Arabic for: ' + source);
   // A single word can be the same word in French or Spanish ("Restaurant",
   // "Total"); a phrase must actually be translated.
-  const phrase = /\s/.test(source);
+  const phrase = /\s/.test(source.trim());
   assert.ok(table.fr[source] && (!phrase || table.fr[source] !== source), 'French for: ' + source);
   assert.ok(table.es[source] && (!phrase || table.es[source] !== source), 'Spanish for: ' + source);
   const vars = (source.match(/\{\w+\}/g) || []).sort().join(',');
