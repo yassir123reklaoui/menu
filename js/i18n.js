@@ -2,6 +2,7 @@
 (function (root) {
  const STRINGS = {
   en: {
+   accountConflictsNote:'Choose what to keep when devices disagree.',accountConflictsTitle:'Sync conflicts',accountDataTitle:'My data',accountDeleteBtn:'Delete my data',accountDeleteNo:'Keep it',accountDeleteNote:'This removes your saved places and favourites from the platform.',accountDeleteTitle:'Delete everything?',accountDeleteYes:'Yes, delete',accountExportCopy:'Copy my data',accountExportDownload:'Download my data',accountShareBtn:'Create share link',accountShareCopy:'Copy link',accountShareOpenBtn:'Open shared list',accountShareOpenLabel:'Shared list code',accountShareTitle:'Share my saved places',sharedListDismiss:'Dismiss',sharedListSaveAll:'Save all places',sharedListTitle:'Shared saved places',trackingRefresh:'Refresh status',
    lang:'Language',themeLight:'Switch to light mode',themeDark:'Switch to dark mode',menu: 'Menu',table: 'Table', open:'Open now',closed: 'Closed now',
    closesAt:'Closes {time}',opensAt: 'Opens {time}',opensDay: 'Opens {day} at {time}',
    closedNotice:'The restaurant is closed right now. Orders resume {when}.',
@@ -24,6 +25,7 @@
    'allergen.dairy':'Dairy','allergen.eggs':'Eggs','allergen.fish':'Fish',
    'allergen.shellfish':'Shellfish','allergen.soy':'Soy','allergen.celery':'Celery', 'allergen.mustard':'Mustard',
   }, ar: {
+   accountConflictsNote:'اختر ما تريد الاحتفاظ به عند اختلاف الأجهزة.',accountConflictsTitle:'تعارضات المزامنة',accountDataTitle:'بياناتي',accountDeleteBtn:'حذف بياناتي',accountDeleteNo:'الاحتفاظ بها',accountDeleteNote:'سيؤدي هذا إلى إزالة أماكنك المحفوظة ومفضلاتك من المنصة.',accountDeleteTitle:'حذف كل شيء؟',accountDeleteYes:'نعم، احذف',accountExportCopy:'نسخ بياناتي',accountExportDownload:'تنزيل بياناتي',accountShareBtn:'إنشاء رابط المشاركة',accountShareCopy:'نسخ الرابط',accountShareOpenBtn:'فتح القائمة المشتركة',accountShareOpenLabel:'رمز القائمة المشتركة',accountShareTitle:'مشاركة أماكني المحفوظة',sharedListDismiss:'إغلاق',sharedListSaveAll:'حفظ كل الأماكن',sharedListTitle:'أماكن محفوظة مشتركة',trackingRefresh:'تحديث الحالة',
    lang:'اللغة',themeLight:'التبديل إلى الوضع الفاتح',themeDark:'التبديل إلى الوضع الداكن',menu: 'القائمة',table: 'طاولة', open:'مفتوح الآن',closed: 'مغلق الآن',
    closesAt:'يُغلق {time}',opensAt: 'يفتح {time}',opensDay: 'يفتح {day} {time}', closedNotice:'المطعم مغلق الآن. نستقبل الطلبات {when}.',
    filterAllergens:'تصفية مسببات الحساسية',clear: 'مسح',hiddenCount: 'مخفي: {n}',
@@ -44,6 +46,7 @@
    'allergen.dairy':'الحليب ومشتقاته','allergen.eggs':'البيض','allergen.fish':'السمك',
    'allergen.shellfish':'المحار','allergen.soy':'الصويا','allergen.celery':'الكرفس', 'allergen.mustard':'الخردل',
   }, fr: {
+   accountConflictsNote:'Choisissez quoi garder quand les appareils diffèrent.',accountConflictsTitle:'Conflits de synchronisation',accountDataTitle:'Mes données',accountDeleteBtn:'Supprimer mes données',accountDeleteNo:'Les garder',accountDeleteNote:'Cela retire vos lieux enregistrés et favoris de la plateforme.',accountDeleteTitle:'Tout supprimer ?',accountDeleteYes:'Oui, supprimer',accountExportCopy:'Copier mes données',accountExportDownload:'Télécharger mes données',accountShareBtn:'Créer un lien de partage',accountShareCopy:'Copier le lien',accountShareOpenBtn:'Ouvrir la liste partagée',accountShareOpenLabel:'Code de la liste partagée',accountShareTitle:'Partager mes lieux enregistrés',sharedListDismiss:'Fermer',sharedListSaveAll:'Enregistrer tous les lieux',sharedListTitle:'Lieux enregistrés partagés',trackingRefresh:'Actualiser le statut',
    lang:'Langue',themeLight:'Passer en mode clair',themeDark:'Passer en mode sombre',menu: 'Carte',table: 'Table', open:'Ouvert',closed: 'Fermé',
    closesAt:'Ferme à {time}',opensAt: 'Ouvre à {time}',opensDay: 'Ouvre {day} à {time}',
    closedNotice:'Le restaurant est fermé. Les commandes reprennent {when}.',
@@ -65,6 +68,7 @@
    'allergen.dairy':'Laitier','allergen.eggs':'Œufs','allergen.fish':'Poisson',
    'allergen.shellfish':'Crustacés','allergen.soy':'Soja','allergen.celery':'Céleri', 'allergen.mustard':'Moutarde',
   }, es: {
+   accountConflictsNote:'Elige qué conservar cuando los dispositivos difieran.',accountConflictsTitle:'Conflictos de sincronización',accountDataTitle:'Mis datos',accountDeleteBtn:'Eliminar mis datos',accountDeleteNo:'Conservarlos',accountDeleteNote:'Esto elimina tus lugares guardados y favoritos de la plataforma.',accountDeleteTitle:'¿Eliminar todo?',accountDeleteYes:'Sí, eliminar',accountExportCopy:'Copiar mis datos',accountExportDownload:'Descargar mis datos',accountShareBtn:'Crear enlace para compartir',accountShareCopy:'Copiar enlace',accountShareOpenBtn:'Abrir lista compartida',accountShareOpenLabel:'Código de la lista compartida',accountShareTitle:'Compartir mis lugares guardados',sharedListDismiss:'Cerrar',sharedListSaveAll:'Guardar todos los lugares',sharedListTitle:'Lugares guardados compartidos',trackingRefresh:'Actualizar estado',
    lang:'Idioma',themeLight:'Cambiar a modo claro',themeDark:'Cambiar a modo oscuro',menu: 'Carta',table: 'Mesa', open:'Abierto',closed: 'Cerrado',
    closesAt:'Cierra a las {time}',opensAt: 'Abre a las {time}',opensDay: 'Abre {day} a las {time}',
    closedNotice:'El restaurante está cerrado. Los pedidos se reanudan {when}.',

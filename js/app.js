@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '14.0.0';
+ let slots = [], lastFocus = null; const VERSION = '14.0.1';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let priceSnapshots = MenuStore.load('cartPrices', {});
@@ -2798,6 +2798,7 @@ async function deleteGuestData() {
   if (event.key !== 'Escape') return; if ($('sheet').classList.contains('is-open')) closeSheet();
   else if ($('booking').classList.contains('is-open')) closePanel('booking');
   else if ($('cart').classList.contains('is-open')) closePanel('cart');
+  else if ($('info').classList.contains('is-open')) closePanel('info');
  }); window.addEventListener('storage', (event) => {
   if (event.key && event.key.indexOf('menu.v1.menu') === 0) location.reload();
  }); let availabilitySignature = '';
