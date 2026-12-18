@@ -353,3 +353,49 @@ threshold, and the closure / special-hours editor. Items carry stock counts
 and dietary tags, with a "Stock left" card and a low-stock warning in the
 strip. Import / export carries the spreadsheet paste with its preview, and
 its JSON export is the working copy the owner is looking at.
+
+## Round 6 modules
+
+- `status` — kitchen status over `order.statusHistory`
+  (`[{status, atMs}]`, appended, never overwritten; older records read as
+  `new`). The legacy `order.status` field stays the delivery state
+  (`sent`/`queued`); a queued order cannot move to Ready. Transitions are
+  one step forward, or one step back only with explicit undo.
+- `bookings` — table booking requests: slot offer through the closures
+  resolver, validation (party 1–20, phone via guest rules, ≤90 days),
+  WhatsApp message, versioned local log with cap and discard notice.
+- `translations` — pure missing-field selector over every localized field
+  and copy-from-English (per field / per language, non-mutating).
+- `matrix` — pure allergen/dietary matrix model (columns shrink to what
+  the menu uses, canonical order, RTL flag); `print.renderMatrix` renders.
+- `close` — daily close records (last 30, double-close refused, reopen
+  recorded, order log untouched, closes refer to order ids) and
+  closed-vs-live comparison; `ticket.buildClose` renders the Z-report.
+
+## Contract additions in v6
+
+- Order records gained `statusHistory` (optional; older records valid).
+  `orders.update(id, next)`, `orders.kitchenStatus(order)`; CSV header is
+  now `time,table,status,item,options,note,qty,unit,line total` — the
+  last column still sums to the guest-owed total.
+- `analytics.report` gained `ready: {count, averageMinutes}` (orders that
+  never reached Ready are ignored).
+- Storage keys added: `menu.v1.bookings`, `menu.v1.bookingsCap`,
+  `menu.v1.closes` (each versioned, corrupt data discarded with notice).
+- i18n: 45 new keys in all four locales (168 -> 213).
+- Design evolution replaces the round-2 style freeze (see `CHARTER.md`):
+  elevation layer at the end of `styles.css`, print reset included.
+- `sw.js` precache extended; version bumped to 6.0.0 everywhere.
+
+## Guest flow in v6
+
+My orders shows the kitchen status (localized, device-only note). A Book a
+table sheet offers only real slots and sends a WhatsApp request; My
+bookings lists requests with their pending/confirmed/declined state.
+
+## Owner flow in v6
+
+Orders gains the kitchen board and the daily-close card; a Bookings tab
+confirms/declines requests; Items gains the Translations card; Print gains
+the allergen matrix; Analytics gains average order → Ready and closed
+days vs the live log.

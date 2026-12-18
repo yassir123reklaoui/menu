@@ -136,7 +136,7 @@
   const delimiter = given.delimiter || detectDelimiter(text);
   const rows = parseRows(text, delimiter);
   const result = {
-   ok: true, delimiter, rows: [], items: [], categories: [],
+   ok: true, delimiter, rows: [], items: [], categories: [], acceptedIds: [],
    adds: 0, changes: 0, same: 0, refused: 0, accepted: 0, empty: rows.length === 0,
   };
   if (!rows.length) return result;
@@ -147,6 +147,7 @@
   for (const item of Array.isArray(menu.items) ? menu.items : []) existing.set(item.id, item);
   const categoryIndex = categoriesIndex(menu);
   const seenIds = new Set();
+  const usedCategories = new Set();
   const newCategories = [];
   let sortBase = (Array.isArray(menu.categories) ? menu.categories : [])
    .reduce((top, category) => Math.max(top, Number.isFinite(category.sort) ? category.sort : 0), 0);
@@ -157,7 +158,7 @@
     result.rows.push({ row: line, status: 'refused', reason, field: field || null, value: value === undefined ? null : value });
    };
    const categoryText = cellAt(row, map, 'category');
-   const nameText = cellAt(row, map, 'name') || cellAt(row, map, 'name_en') || cellAt(row, map, 'name_ar');
+   const nameText = cellAt(row, map, 'name') || LANGS.map((l) => cellAt(row, map, 'name_' + l)).find(Boolean) || '';
    if (!categoryText) { refuse('category-missing'); return; }
    if (!nameText) { refuse('name-missing'); return; }
    const priceText = cellAt(row, map, 'price');
@@ -212,13 +213,31 @@
     // Match the dish the owner already has by its name in any language, so
     // re-pasting the same sheet updates the menu instead of duplicating it.
     const wanted = new Set(Object.values(names).map((value) => tags.normalize(value)).filter(Boolean));
+    const matches = [];
     for (const [existingId, existingItem] of existing) {
      const existingNames = typeof existingItem.name === 'string' ? { en: existingItem.name } : (existingItem.name || {});
-     if (Object.values(existingNames).some((value) => wanted.has(tags.normalize(value)))) { id = existingId; break; }
+     if (Object.values(existingNames).some((value) => wanted.has(tags.normalize(value)))) matches.push(existingItem);
+    }
+    // Same name in two categories ("Tea" in Mains and Drinks): only the dish
+    // already in the pasted category is the same dish. A name match elsewhere
+    // alone is ambiguous, so the row becomes a new dish instead of moving one.
+    const inCategory = matches.filter((item) => item.categoryId === categoryId);
+    if (inCategory.length === 1) id = inCategory[0].id;
+    else if (matches.length === 1 && !inCategory.length && matches[0].categoryId === categoryId) id = matches[0].id;
+   }
+   if (!id) id = slug(names.en || Object.values(names)[0] || '') || '';
+   if (!id) id = 'item-' + line;
+   // A slug that collides with a differently-named existing dish gets a
+   // suffix instead of overwriting that dish.
+   if (existing.has(id) && !cellAt(row, map, 'id')) {
+    const clash = existing.get(id);
+    const clashNames = typeof clash.name === 'string' ? { en: clash.name } : (clash.name || {});
+    const wanted = new Set(Object.values(names).map((value) => tags.normalize(value)).filter(Boolean));
+    if (!Object.values(clashNames).some((value) => wanted.has(tags.normalize(value)))) {
+     let n = 2; while (existing.has(id + '-' + n) || seenIds.has(id + '-' + n)) n += 1;
+     id = id + '-' + n;
     }
    }
-   if (!id) id = slug(names.en || '') || '';
-   if (!id) id = 'item-' + line;
    if (seenIds.has(id)) { refuse('duplicate-row', 'id', id); return; }
    seenIds.add(id);
    const item = {
@@ -240,6 +259,7 @@
     if (!hasAllergenColumn) item.allergens = Array.isArray(before.allergens) ? before.allergens.slice() : [];
     if (!hasDietColumn) item.diet = Array.isArray(before.diet) ? before.diet.slice() : [];
    }
+   result.acceptedIds.push(id); usedCategories.add(categoryId);
    if (!before) {
     result.adds += 1;
     result.rows.push({ row: line, status: 'new', id });
@@ -271,7 +291,7 @@
     stockQty: before.stockQty,
    });
   });
-  result.categories = newCategories;
+  result.categories = newCategories.filter((c) => usedCategories.has(c.id));
   result.accepted = result.adds + result.changes;
   return result;
  }
@@ -291,7 +311,7 @@
    else { byId.set(item.id, doc.items.length); doc.items.push(item); }
   }
   if (given.replace === true) {
-   const keep = new Set(((result && result.items) || []).map((item) => item.id));
+   const keep = new Set([...((result && result.items) || []).map((i) => i.id), ...((result && result.acceptedIds) || [])]);
    doc.items = doc.items.filter((item) => keep.has(item.id));
   }
   return doc;

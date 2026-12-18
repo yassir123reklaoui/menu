@@ -48,7 +48,8 @@
    guestName: typeof input.guestName === 'string' ? input.guestName : '',
    guestPhone: typeof input.guestPhone === 'string' ? input.guestPhone : '',
    address: typeof input.address === 'string' ? input.address : '',
-   timing: input.timing || { asap: true }, message: input.message || '', lines: (input.lines || []).map((l) => ({
+   timing: input.timing || { asap: true }, message: input.message || '',
+   statusHistory: Array.isArray(input.statusHistory) ? input.statusHistory : [{ status: 'new', atMs }], lines: (input.lines || []).map((l) => ({
     itemId: l.itemId || '', name: l.name, optionsLabel: l.optionsLabel || '',
     // Recorded so "order again" can restore the exact choices; orders logged
     // before round 4 simply have no choices field.
@@ -66,45 +67,60 @@
  function markSent(id) {
   const log = loadLog(); log.orders.forEach((o) => { if (o.id === id) o.status = 'sent'; }); save(log.orders);
  }
+ function kitchenStatus(o) {
+  const h = o && Array.isArray(o.statusHistory) ? o.statusHistory : [];
+  for (let i = h.length - 1; i >= 0; i -= 1) if (h[i] && typeof h[i].status === 'string') return h[i].status;
+  return 'new';
+ }
+ function update(id, next) {
+  const log = loadLog(); let found = null;
+  const orders = log.orders.map((o) => { if (o.id !== id) return o; found = typeof next === 'function' ? next(o) : next; return found; });
+  if (found) save(orders);
+  return { order: found, orders, notice: log.notice };
+ }
  function csvCell(v) {
-  const s = String(v === undefined || v === null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  let s = String(v === undefined || v === null ? '' : v);
+  // Guest-typed text starting with = + - @ would run as a spreadsheet formula
+  // when the owner opens the export; a leading apostrophe keeps it text.
+  if (/^[=+\-@\t\r]/.test(s) && !/^-\d/.test(s)) s = "'" + s;
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
  }
  // One row per line, plus trailer rows for discount, tax and service so the
  // last column still adds up to the money the guest actually owes. Tax that
  // is already inside the prices gets an information row with a blank total,
  // because adding it again would double-count it.
  function toCSV(orders) {
-  const rows = ['time,table,item,options,note,qty,unit,line total']; for (const o of orders || []) {
+  const rows = ['time,table,status,item,options,note,qty,unit,line total']; for (const o of orders || []) {
    const when = new Date(o.atMs).toISOString(); for (const l of o.lines) {
-    rows.push([when, o.table, l.name, l.optionsLabel,
+    rows.push([when, o.table, kitchenStatus(o), l.name, l.optionsLabel,
      l.note, l.qty, money.moneyInputValue(l.unitMinor, o.currency), money.moneyInputValue(l.lineMinor, o.currency)].map(csvCell).join(','));
    }
    if (Number.isInteger(o.discountMinor) && o.discountMinor > 0) {
-    rows.push([when, o.table, 'Discount' + (o.code ? ' (' + o.code + ')' : ''), '', '', '', '',
+    rows.push([when, o.table, kitchenStatus(o), 'Discount' + (o.code ? ' (' + o.code + ')' : ''), '', '', '', '',
      '-' + money.moneyInputValue(o.discountMinor, o.currency)].map(csvCell).join(','));
    }
    if (Number.isInteger(o.taxMinor) && o.taxMinor > 0) {
     const label = 'Tax' + (o.taxPercent ? ' (' + o.taxPercent + '%)' : '');
     if (o.pricesIncludeTax) {
-     rows.push([when, o.table, label + ' included in prices', '', '', '',
+     rows.push([when, o.table, kitchenStatus(o), label + ' included in prices', '', '', '',
       money.moneyInputValue(o.taxMinor, o.currency), ''].map(csvCell).join(','));
     } else {
-     rows.push([when, o.table, label, '', '', '', '',
+     rows.push([when, o.table, kitchenStatus(o), label, '', '', '', '',
       money.moneyInputValue(o.taxMinor, o.currency)].map(csvCell).join(','));
     }
    }
    if (Number.isInteger(o.serviceMinor) && o.serviceMinor > 0) {
-    rows.push([when, o.table, 'Service' + (o.servicePercent ? ' (' + o.servicePercent + '%)' : ''), '', '', '', '',
+    rows.push([when, o.table, kitchenStatus(o), 'Service' + (o.servicePercent ? ' (' + o.servicePercent + '%)' : ''), '', '', '', '',
      money.moneyInputValue(o.serviceMinor, o.currency)].map(csvCell).join(','));
    }
    if (o.guestName || o.guestPhone) {
-    rows.push([when, o.table, 'Guest', [o.guestName, o.guestPhone].filter(Boolean).join(' / '), '', '', '', ''].map(csvCell).join(','));
+    rows.push([when, o.table, kitchenStatus(o), 'Guest', [o.guestName, o.guestPhone].filter(Boolean).join(' / '), '', '', '', ''].map(csvCell).join(','));
    }
    if (o.mode === 'delivery') {
-    rows.push([when, o.table, 'Delivery to', o.address || '', '', '', '', ''].map(csvCell).join(','));
+    rows.push([when, o.table, kitchenStatus(o), 'Delivery to', o.address || '', '', '', '', ''].map(csvCell).join(','));
    }
    if (Number.isInteger(o.deliveryMinor) && o.deliveryMinor > 0) {
-    rows.push([when, o.table, 'Delivery fee', '', '', '', '',
+    rows.push([when, o.table, kitchenStatus(o), 'Delivery fee', '', '', '', '',
      money.moneyInputValue(o.deliveryMinor, o.currency)].map(csvCell).join(','));
    }
   }
@@ -129,6 +145,6 @@
   }
   return out;
  }
- const api = { KEY, DEFAULT_CAP, MAX_BYTES, cap, setCap, prune, validOrder, loadLog, append, makeOrder, clear, ackNotice, markSent, toCSV, summarize, dayKey };
+ const api = { KEY, DEFAULT_CAP, MAX_BYTES, cap, setCap, prune, validOrder, loadLog, append, makeOrder, clear, ackNotice, markSent, update, kitchenStatus, toCSV, summarize, dayKey };
  if (isNode) module.exports = api; root.MenuOrders = api;
 })(typeof window !== 'undefined' ? window : globalThis);

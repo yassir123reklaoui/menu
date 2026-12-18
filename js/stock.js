@@ -40,12 +40,20 @@
  // A cart line asking for more than remains. Never silently trimmed: the guest
  // sees the line flagged and the checkout is blocked until it is reduced.
  function cartProblems(lines, itemsById) {
+  // Aggregate per item first: two option lines of one dish draw on the same
+  // stock, so checking each line alone would let their sum oversell.
+  const totals = new Map();
+  for (const line of Array.isArray(lines) ? lines : []) {
+   if (!line || !line.itemId || !Number.isInteger(line.qty)) continue;
+   totals.set(line.itemId, (totals.get(line.itemId) || 0) + line.qty);
+  }
   const out = [];
   for (const line of Array.isArray(lines) ? lines : []) {
    const item = itemsById ? itemsById[line.itemId] : null;
    if (!item || !tracked(item)) continue;
    const left = remaining(item);
-   if (line.qty > left) out.push({ key: line.key, itemId: line.itemId, want: line.qty, remaining: left });
+   const want = totals.get(line.itemId) || line.qty;
+   if (want > left) out.push({ key: line.key, itemId: line.itemId, want, remaining: left });
   }
   return out;
  }

@@ -794,3 +794,96 @@ details.item-card summary .price { font-size: 0.9rem; }
 @page menu-sheet-a3 { size: A3; margin: 14mm; }
 @page menu-poster { size: A4; margin: 12mm; }
 @page kitchen-ticket { size: 80mm auto; margin: 4mm; }
+
+/* ---------- round 6: status board, bookings, translations, matrix, close ---------- */
+.board { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.board-col { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.board-col h3 { margin: 0 0 8px; font-size: 0.95rem; color: var(--accent); }
+.board-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-block-end: 8px; display: grid; gap: 4px; }
+.board-card p { margin: 0; font-size: 0.88rem; }
+.board-age { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.status-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.78rem; font-weight: 700; }
+.booking-box { display: grid; gap: 8px; }
+.booking-box .field { display: grid; gap: 4px; }
+.booking-box input, .booking-box select, .booking-box textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.translation-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 8px; border-block-end: 1px dashed var(--line); }
+.translation-row p { margin: 0; }
+.print-matrix-doc { color: var(--ink); }
+.matrix-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.matrix-table th, .matrix-table td { border: 1px solid var(--line); padding: 5px 6px; }
+.matrix-table thead th { background: var(--accent-soft); color: var(--accent); writing-mode: vertical-rl; text-align: start; }
+.matrix-table thead th.matrix-dish { writing-mode: horizontal-tb; }
+.matrix-dish { text-align: start; font-weight: 600; }
+.matrix-cell { text-align: center; color: var(--accent); }
+.matrix-category th { background: var(--bg); color: var(--accent); text-align: start; }
+.matrix-legend { margin-block-start: 10px; font-size: 0.85rem; color: var(--muted); }
+@media print {
+  .print-matrix-doc { page: allergen-matrix; }
+  body.print-a3 .print-matrix-doc { page: allergen-matrix-a3; font-size: 11pt; }
+  .matrix-table tr { break-inside: avoid; }
+  .matrix-table thead { display: table-header-group; }
+}
+@page allergen-matrix { size: A4 landscape; margin: 10mm; }
+@page allergen-matrix-a3 { size: A3 landscape; margin: 12mm; }
+
+/* ---------- round 6: design evolution (owner direction) ----------
+   Same warm identity, elevated: serif display hierarchy, softer depth,
+   gradient primary actions, pill tabs, gentle micro-interactions.
+   Contrast pairs unchanged or deepened; print stays clean. */
+:root {
+  --muted: #6e5c4c;
+  --accent-deep: #9a3412;
+  --radius: 18px;
+  --shadow: 0 12px 34px rgba(120, 53, 15, 0.13);
+  --shadow-soft: 0 3px 14px rgba(120, 53, 15, 0.08);
+  --display: Georgia, "Iowan Old Style", "Noto Naskh Arabic", "Times New Roman", serif;
+}
+body { line-height: 1.55; letter-spacing: 0.002em; }
+.brand h1, .menu h2, .drawer-head h2, .sheet-head h2, .card h2, .print-head h1 {
+  font-family: var(--display); font-weight: 700; letter-spacing: -0.01em;
+}
+.brand h1 { font-size: 2rem; }
+.menu h2 { font-size: 1.45rem; margin-block: 26px 12px; display: flex; align-items: baseline; gap: 10px; }
+.menu h2::after { content: ""; flex: 1 1 auto; border-block-end: 1px solid var(--line); }
+.topbar { border-block-end: 0; padding-block: 8px 16px; }
+.table-chip, .badge, .status-pill { letter-spacing: 0.02em; }
+.card, .item, .allergen-bar, .search-bar, .board-col, .today-chip {
+  box-shadow: var(--shadow-soft);
+}
+.item { transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease; }
+@media (hover: hover) {
+  .item:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--accent-soft); }
+  .chip:hover, .btn:hover, .today-chip:hover { border-color: var(--accent); }
+}
+.chip, .btn, .tab, .today-chip, .fav-btn { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease; }
+.chip:active, .btn:active, .primary:active { transform: scale(0.98); }
+.primary, .item .add-hint, .cart-fab {
+  background: linear-gradient(135deg, var(--accent), var(--accent-deep));
+  box-shadow: 0 8px 20px rgba(194, 65, 12, 0.28);
+}
+.primary { border-radius: 999px; padding-block: 13px; font-weight: 700; letter-spacing: 0.01em; }
+.btn { border-radius: 999px; }
+.tabs { gap: 6px; }
+.tab { border-radius: 999px; }
+.tab[aria-selected="true"] { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: var(--accent-ink); border-color: transparent; }
+.drawer, .sheet { box-shadow: var(--shadow); }
+.sheet { border-start-start-radius: 24px; border-start-end-radius: 24px; }
+input, select, textarea { border-radius: 12px; transition: border-color 140ms ease, box-shadow 140ms ease; }
+input:focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.price { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.allergen-tag { border-radius: 999px; padding: 2px 9px; }
+#menu-empty, .order-list .muted { padding-block: 28px; text-align: center; }
+.banner { border-radius: var(--radius); box-shadow: var(--shadow-soft); }
+.cat-nav { backdrop-filter: blur(8px); }
+.board-card { transition: box-shadow 140ms ease; }
+@media (hover: hover) { .board-card:hover { box-shadow: var(--shadow-soft); } }
+@media (prefers-reduced-motion: reduce) {
+  .item, .chip, .btn, .tab, .today-chip, .fav-btn, .board-card, input, select, textarea { transition: none; }
+  .item:hover, .chip:active, .btn:active, .primary:active { transform: none; }
+}
+@media print {
+  .card, .item, .banner, .primary, .cart-fab { box-shadow: none; background-image: none; }
+}

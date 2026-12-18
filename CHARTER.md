@@ -23,13 +23,18 @@ owners are the paying customers.
   taking easy ones.
 - A feature counts only when its acceptance criteria pass in full.
 
-## Design discipline (owner rule, round 2)
+## Design evolution (owner rule, round 6 — supersedes the round-2 freeze)
 
-- Respect the existing style/UI. New surfaces reuse the design system in
-  `styles.css`: same colours and CSS variables, typography, spacing, and
-  card/button/chip/drawer/sheet/admin tab-and-panel patterns. No new visual
-  language, and no restyling existing screens beyond what an accessibility
-  fix requires (keep the hue, adjust lightness only as needed for AA).
+- Each round should leave the UI more beautiful, creative and elegant than
+  it found it: typography hierarchy, spacing rhythm, colour refinement,
+  card/sheet/drawer polish, micro-interactions and empty states — while
+  staying one coherent design system in `styles.css` (shared variables and
+  card/button/chip/drawer/sheet/admin patterns, evolved not replaced).
+- Elevation must keep WCAG AA contrast, correct RTL, and
+  `prefers-reduced-motion` respect. Inline SVG/CSS iconography only; no
+  external assets or CDN. Print styles stay clean.
+- (Round 2 froze the style; the owner replaced that with this rule in
+  round 6. Coherence is still required — novelty for its own sake is not.)
 
 ## Architecture discipline
 

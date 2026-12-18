@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -59,7 +59,7 @@
   if (errors.length > 8) list.appendChild(el('li', { text: '…and ' + (errors.length - 8) + ' more' })); node.appendChild(list);
  }
  function commit(message) {
-  const result = MenuMenu.setMenu(doc); if (!result.ok) { showErrors(result.errors); return false; }
+  const result = MenuMenu.setMenu(doc, message ? { summary: message } : undefined); if (!result.ok) { showErrors(result.errors); return false; }
   setStatus(message || 'Saved', 'ok'); updateSubtitle(); renderToday(); return true;
  }
  function activateTab(panel) {
@@ -258,7 +258,9 @@
   });
   card.appendChild(el('button', { class: 'btn primary', text: '+ Add closure', onclick: () => {
    const today = MenuClosures.dayKey(Date.now(), restaurant.timezone);
-   restaurant.closures.push({ id: 'closure-' + (restaurant.closures.length + 1), from: today, to: today,
+   let n = restaurant.closures.length + 1;
+   while (restaurant.closures.some((c) => c.id === 'closure-' + n)) n += 1;
+   restaurant.closures.push({ id: 'closure-' + n, from: today, to: today,
     reason: { en: 'Holiday', ar: 'عطلة', fr: 'Jour férié', es: 'Festivo' } });
    commit('Closure added'); renderSettings();
   } }));
@@ -299,6 +301,7 @@
   }
   card.appendChild(el('button', { class: 'btn primary', text: '+ Add special hours', onclick: () => {
    const today = MenuClosures.dayKey(Date.now(), restaurant.timezone);
+   if (restaurant.specialHours[today]) { setStatus('Today already has special hours — edit them above', 'error'); return; }
    restaurant.specialHours[today] = [['10:00', '14:00']];
    commit('Special hours added'); renderSettings();
   } }));
@@ -357,7 +360,7 @@
   renderItems();
  }
  function renderItems() {
-  const panel = $('panel-items'); panel.innerHTML = '';
+  const panel = $('panel-items'); panel.innerHTML = ''; panel.appendChild(renderTranslations());
   const quick = el('div', { class: 'card' }, [
    el('h2', { text: 'Sold out today' }),
    el('p', { class: 'small muted', text: 'One tap marks a dish sold out for the rest of today (' +
@@ -479,7 +482,7 @@
       doc.items.splice(index, 1); commit('Item deleted'); renderItems();
      } }),
     ]),
-   ]); details.appendChild(body); panel.appendChild(details);
+   ]); details.id = 'item-' + item.id; details.appendChild(body); panel.appendChild(details);
   }); panel.appendChild(el('button', { class: 'btn primary', text: '+ Add item', onclick: () => {
    const id = 'item-' + (doc.items.length + 1); doc.items.push({
     id, categoryId: (doc.categories[0] || {}).id, priceMinor: 0, allergens: [], available: true,
@@ -661,6 +664,182 @@
    ]));
   }
   panel.appendChild(list);
+
+  // Kitchen board: age-ordered columns, one tap to advance, explicit undo.
+  const boardData = MenuStatus.board(log.orders, Date.now(), tz);
+  const boardCard = el('div', { class: 'card' }, [
+   el('h2', { text: 'Kitchen board' }),
+   el('p', { class: 'small muted', text: 'Oldest first. A queued (unsent) order cannot be marked Ready. Status lives on this device.' }),
+  ]);
+  const boardEl = el('div', { class: 'board' });
+  for (const status of MenuStatus.STATUSES) {
+   const col = el('div', { class: 'board-col' }, [
+    el('h3', { text: MenuI18n.t('en', 'status.' + status) + ' (' + boardData.columns[status].length + ')' }),
+   ]);
+   if (!boardData.columns[status].length) col.appendChild(el('p', { class: 'muted small', text: '—' }));
+   for (const entry of boardData.columns[status]) {
+    const o = entry.order;
+    const next = MenuStatus.next(o);
+    const undo = MenuStatus.undoTarget(o);
+    const actions = [];
+    if (next) {
+     const check = MenuStatus.canMove(o, next);
+     actions.push(el('button', {
+      class: 'btn primary', text: '→ ' + MenuI18n.t('en', 'status.' + next), disabled: !check.ok,
+      title: check.ok ? '' : 'Queued order: send it before marking Ready',
+      onclick: () => {
+       const moved = MenuStatus.move(o, next, { atMs: Date.now() });
+       if (moved && moved.ok !== false && moved.order) MenuOrders.update(o.id, moved.order);
+       else if (moved && moved.statusHistory) MenuOrders.update(o.id, moved);
+       renderOrders(); renderToday();
+      },
+     }));
+     if (!check.ok) actions.push(el('span', { class: 'small muted', text: 'Queued — send first' }));
+    }
+    if (undo) actions.push(el('button', {
+     class: 'btn', text: 'Undo', onclick: () => {
+      const moved = MenuStatus.move(o, undo, { undo: true, atMs: Date.now() });
+      if (moved && moved.order) MenuOrders.update(o.id, moved.order);
+      else if (moved && moved.statusHistory) MenuOrders.update(o.id, moved);
+      renderOrders();
+     },
+    }));
+    col.appendChild(el('div', { class: 'board-card' }, [
+     el('p', {}, [el('span', { class: 'status-pill', text: MenuI18n.t('en', 'status.' + status) }),
+      ' ' + (o.table ? 'Table ' + o.table + ' · ' : '') + fmt(o.totalMinor)]),
+     el('p', { text: o.lines.map((l) => l.qty + '× ' + l.name).join(', ') }),
+     el('p', { class: 'board-age', text: entry.ageMinutes + ' min ago · ' + MenuHours.formatDayTime(tz, o.atMs, 'en') +
+      (o.status === 'queued' ? ' · queued unsent' : '') }),
+     el('div', { class: 'row-actions' }, actions),
+    ]));
+   }
+   boardEl.appendChild(col);
+  }
+  boardCard.appendChild(boardEl);
+  panel.appendChild(boardCard);
+  panel.appendChild(renderCloseCard(log.orders));
+ }
+
+ function printClose(close) {
+  const model = MenuTicket.buildClose(close, { restaurant: doc.restaurant, lang: 'en', tz: doc.restaurant.timezone });
+  const sheet = $('ticket-sheet'); sheet.innerHTML = '';
+  const node = MenuTicket.renderClose(model, document); if (!node) return;
+  sheet.appendChild(node); document.body.classList.add('ticket-mode'); window.print();
+ }
+ function renderCloseCard(orders) {
+  const tz = doc.restaurant.timezone, cur = doc.restaurant.currency;
+  const fmt = (n) => MenuMoney.formatMoney(n, cur, 'en');
+  const today = MenuOrders.dayKey(Date.now(), tz);
+  const loaded = MenuClose.loadCloses();
+  const closes = loaded.closes;
+  const active = closes.filter((c) => c.day === today && !c.reopenedAtMs).pop();
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: 'Daily close & Z-report' }),
+   el('p', { class: 'small muted', text: 'Freezes today (' + today + ', ' + tz + ') into a close record. The order log is untouched; last ' + MenuClose.CAP + ' closes kept.' }),
+  ]);
+  if (loaded.notice) card.appendChild(el('p', { class: 'status-line error', text: 'Saved closes were corrupt and have been discarded.' }));
+  if (active) {
+   card.appendChild(el('p', { text: 'Today is closed: ' + active.count + ' orders · ' + fmt(active.totalMinor) +
+    ' · closed ' + MenuHours.formatDayTime(tz, active.closedAtMs, 'en') }));
+   card.appendChild(el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn primary', text: 'Print Z-report', onclick: () => printClose(active) }),
+    el('button', { class: 'btn', text: 'Reopen today', onclick: () => {
+     const result = MenuClose.reopen(closes, today, Date.now());
+     if (!result.ok) { setStatus('Cannot reopen: ' + result.reason, 'error'); return; }
+     MenuClose.saveCloses(result.closes); setStatus('Day reopened (recorded)', 'ok'); renderOrders();
+    } }),
+   ]));
+  } else {
+   card.appendChild(el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn primary', text: 'Close the day', onclick: () => {
+     const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur });
+     if (!result.ok) { setStatus('Already closed today — reopen first', 'error'); return; }
+     MenuClose.saveCloses(result.closes);
+     setStatus('Day closed: ' + result.close.count + ' orders · ' + fmt(result.close.totalMinor), 'ok');
+     renderOrders();
+    } }),
+   ]));
+  }
+  const past = closes.slice(-7).reverse();
+  if (past.length) {
+   card.appendChild(el('h3', { class: 'small muted', text: 'Recent closes' }));
+   for (const c of past) {
+    card.appendChild(el('div', { class: 'order-row' }, [
+     el('p', { class: 'small', text: c.day + ' · ' + c.count + ' orders · ' + fmt(c.totalMinor) +
+      (c.reopenedAtMs ? ' · reopened' : '') + (c.reopenCount ? ' · reopens ' + c.reopenCount : '') }),
+     el('button', { class: 'btn', text: 'Print Z-report', onclick: () => printClose(c) }),
+    ]));
+   }
+  }
+  return card;
+ }
+ function renderBookings() {
+  const panel = $('panel-bookings'); panel.innerHTML = '';
+  const tz = doc.restaurant.timezone;
+  const log = MenuBookings.loadLog();
+  const groups = MenuBookings.upcoming(log.bookings, Date.now(), tz);
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: 'Table bookings (this device)' }),
+   el('p', { class: 'small muted', text: 'Requests guests sent from this device. Confirming does not block menu ordering. Kept locally, cap ' + MenuBookings.cap() + '.' }),
+  ]);
+  if (log.notice) card.appendChild(el('p', { class: 'status-line error', text: 'Saved bookings were corrupt or oversized and have been discarded.' }));
+  const section = (title, items) => {
+   card.appendChild(el('h3', { class: 'small muted', text: title }));
+   if (!items.length) card.appendChild(el('p', { class: 'muted', text: 'None.' }));
+   for (const b of items) {
+    const actions = [];
+    if (b.status !== 'confirmed') actions.push(el('button', { class: 'btn primary', text: 'Confirm', onclick: () => { MenuBookings.setStatus(b.id, 'confirmed'); renderBookings(); } }));
+    if (b.status !== 'declined') actions.push(el('button', { class: 'btn danger', text: 'Decline', onclick: () => { MenuBookings.setStatus(b.id, 'declined'); renderBookings(); } }));
+    card.appendChild(el('div', { class: 'order-row' }, [
+     el('p', { class: 'small', text: MenuHours.formatDayTime(tz, b.atMs, 'en') + ' · ' + b.party + ' guests · ' +
+      b.name + ' · ' + b.phone + ' · ' + b.status + (b.note ? ' · ' + b.note : '') }),
+     el('div', { class: 'row-actions' }, actions),
+    ]));
+   }
+  };
+  section('Today', groups.today);
+  section('Upcoming', groups.upcoming);
+  panel.appendChild(card);
+ }
+ function renderTranslations() {
+  const report = MenuTranslations.missing(doc);
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: 'Translations' }),
+   el('p', { class: 'small muted', text: report.total === 0
+    ? 'Every localized field is filled in all four languages.'
+    : report.total + ' missing field(s): ' + LOCALES.map((code) => LOCALE_NAMES[code] + ' ' + report.byLanguage[code]).join(' · ') +
+      '. Copy from English fills the gap with the English text so nothing renders blank.' }),
+  ]);
+  if (report.total > 0) {
+   card.appendChild(el('div', { class: 'row-actions' }, LOCALES.filter((code) => code !== 'en' && report.byLanguage[code] > 0)
+    .map((code) => el('button', {
+     class: 'btn', text: 'Copy all missing ' + LOCALE_NAMES[code] + ' (' + report.byLanguage[code] + ')',
+     onclick: () => {
+      const result = MenuTranslations.copyAll(doc, code);
+      doc = result.doc;
+      if (commit('Copied ' + result.filled + ' field(s) into ' + LOCALE_NAMES[code])) renderAll();
+     },
+    }))));
+   for (const field of report.fields.slice(0, 8)) {
+    card.appendChild(el('div', { class: 'translation-row' }, [
+     el('p', { class: 'small', text: field.kind + ' · ' + field.label + ' · missing ' + LOCALE_NAMES[field.language] }),
+     el('div', { class: 'row-actions' }, [
+      field.itemId ? el('button', { class: 'btn', text: 'Jump to item', onclick: () => {
+       activateTab('items');
+       const target = document.getElementById('item-' + field.itemId);
+       if (target) { target.open = true; target.scrollIntoView({ block: 'center' }); }
+      } }) : null,
+      el('button', { class: 'btn', text: 'Copy from English', onclick: () => {
+       const result = MenuTranslations.copyField(doc, field);
+       doc = result.doc;
+       if (commit('Copied ' + result.filled + ' field(s)')) renderAll();
+      } }),
+     ]),
+    ]));
+   }
+   if (report.fields.length > 8) card.appendChild(el('p', { class: 'small muted', text: '…and ' + (report.fields.length - 8) + ' more' }));
+  }
+  return card;
  }
  function printTicket(order) {
   const model = MenuTicket.build(order, { restaurant: doc.restaurant, lang: 'en', tz: doc.restaurant.timezone });
@@ -783,12 +962,23 @@
     stat('Orders', String(report.total.count)), stat('Revenue', fmt(report.total.revenueMinor)),
     stat('Average order', fmt(report.averageMinor)),
     stat('Busiest hour', report.busiestHour ? String(report.busiestHour.hour).padStart(2, '0') + ':00' : '—'),
+    stat('Avg order → Ready', report.ready && report.ready.averageMinutes !== null
+     ? report.ready.averageMinutes + ' min (' + report.ready.count + ')' : '—'),
    ]),
   ]));
   panel.appendChild(bars('Orders per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.count, text: String(day.count) }))));
   panel.appendChild(bars('Revenue per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.revenueMinor, text: fmt(day.revenueMinor) }))));
   panel.appendChild(ranked('Top items by quantity', report.topItems, (item) => item.qty + '×'));
   panel.appendChild(ranked('Top items by revenue', report.topByRevenue, (item) => fmt(item.revenueMinor)));
+  const closedRows = MenuClose.compare(MenuClose.loadCloses().closes, MenuOrders.loadLog().orders,
+   { nowMs: Date.now(), days: analyticsDays, tz: doc.restaurant.timezone });
+  const closedCard = el('div', { class: 'card' }, [el('h2', { text: 'Closed days vs live log' })]);
+  for (const row of closedRows.filter((entry) => entry.closed || entry.liveCount > 0)) {
+   closedCard.appendChild(el('p', { class: 'small', text: row.day + ' · live ' + row.liveCount + ' orders · ' + fmt(row.liveTotalMinor) +
+    (row.closed ? ' · closed ' + row.closed.count + ' · ' + fmt(row.closed.totalMinor) + (row.matches ? ' · matches' : ' · differs') : ' · not closed') }));
+  }
+  if (closedCard.children.length === 1) closedCard.appendChild(el('p', { class: 'muted', text: 'No closed days in this window.' }));
+  panel.appendChild(closedCard);
  }
  let shareToken = 0;
  function renderShare() {
@@ -879,6 +1069,13 @@
     el('button', { class: 'btn primary', text: 'Print menu sheet', onclick: () => {
      const model = MenuPrint.buildSheet(doc, printLang);
      printDocument(MenuPrint.renderSheet(model, document), printPaper);
+    } }),
+    el('button', { class: 'btn primary', text: 'Print allergen matrix', onclick: () => {
+     const labels = { allergens: {}, diet: {} };
+     for (const a of MenuMenu.ALLERGENS) labels.allergens[a] = MenuI18n.t(printLang, 'allergen.' + a);
+     for (const d of MenuMenu.DIETARY) labels.diet[d] = MenuI18n.t(printLang, 'diet.' + d);
+     const model = MenuMatrix.build(doc, printLang, labels);
+     printDocument(MenuPrint.renderMatrix(model, document), printPaper);
     } }),
     el('button', { class: 'btn primary', text: 'Print poster', onclick: () => {
      MenuShare.encode(doc).then((result) => {
@@ -1024,7 +1221,7 @@
   updateSubtitle(); $('view-menu').href = 'index.html';
   renderToday();
   renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderOffers();
-  renderAnalytics(); renderShare(); renderPrint(); renderRevisions(); renderData();
+  renderBookings(); renderAnalytics(); renderShare(); renderPrint(); renderRevisions(); renderData();
  }
  $('tabs').addEventListener('click', (event) => {
   const tab = event.target.closest('.tab'); if (!tab) return;

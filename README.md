@@ -209,3 +209,34 @@ contracts. Round 0 (the bootstrap) does not count toward the 100.
   nearly full (with the measured size), an over-long share link, no
   WhatsApp number, no categories with items, and required option groups
   with no default.
+
+## Round 5 additions
+
+- **Holiday closures and special hours**, **guest details with
+  pickup/delivery** (fee after tax/service, free-over threshold), **stock
+  counts that run out**, **spreadsheet paste import** with preview, and
+  **dietary tags and filters**. Detail in `ROUND-5.md`.
+
+## Round 6 additions
+
+- **Kitchen status board**: New → Preparing → Ready → Served in the Orders
+  tab, age-ordered with minutes since order and explicit undo; a queued
+  order cannot be marked Ready before it is sent. Guest My orders shows the
+  localized status with a plain note that, without a backend, it lives on
+  this device. CSV gained a `status` column (last column still sums to the
+  total); analytics reports average order → Ready.
+- **Table booking requests**: guest sheet with date/time/party/name/phone,
+  slots only inside opening hours honouring closures and special hours,
+  WhatsApp message plus a local log; owner Bookings tab with
+  confirm/decline.
+- **Translation completeness**: owner card counting missing localized
+  fields per language, with per-field and per-language copy-from-English.
+- **Printable allergen and dietary matrix**: A4/A3 landscape, filled cells,
+  localized legend, RTL for Arabic.
+- **Daily close and Z-report**: freeze today into a close record (last 30,
+  double-close refused, reopen recorded), 80 mm Z-report, closed days vs
+  live log in analytics.
+- **Design evolution** (owner direction, superseding the round-2 style
+  freeze): serif display hierarchy, softer depth, gradient primary actions,
+  pill tabs, micro-interactions — one coherent system, AA contrast, RTL,
+  reduced-motion respected. See `CHARTER.md` and `ROUND-6.md`.

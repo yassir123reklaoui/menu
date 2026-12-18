@@ -98,7 +98,7 @@ test('a discounted order carries subtotal, discount and code into message, log a
   assert.equal(appended.order.discountMinor, 1830);
   assert.equal(appended.order.code, 'SAVE10');
   const rows = log.toCSV(appended.orders).trim().split('\n');
-  assert.equal(rows[0], 'time,table,item,options,note,qty,unit,line total');
+  assert.equal(rows[0], 'time,table,status,item,options,note,qty,unit,line total');
   assert.match(rows[rows.length - 1], /Discount \(SAVE10\)/);
   assert.match(rows[rows.length - 1], /-18\.30$/);
 });

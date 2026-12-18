@@ -2,7 +2,7 @@
 (function () {
  const { MenuMenu, MenuCart, MenuOptions, MenuOrder, MenuI18n, MenuHours, MenuMoney, MenuStore, MenuOrders,
   MenuOffers, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuFavourites,
-  MenuClosures, MenuGuest, MenuStock, MenuFilters } = window;
+  MenuClosures, MenuGuest, MenuStock, MenuFilters, MenuStatus, MenuBookings } = window;
  const LANG_LABELS = { en:'English', ar:'العربية', fr:'Français', es:'Español' }; const $ = (id) => document.getElementById(id);
  const params = new URLSearchParams(location.search); const rawTable = params.get('table');
  const table = rawTable ? String(rawTable).trim().slice(0, 12) : '';
@@ -12,7 +12,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '5.0.0';
+ let slots = [], lastFocus = null; const VERSION = '6.0.0';
  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
  function setText(id, key, vars) { $(id).textContent = t(key, vars); }
  function announce(msg) { $('live').textContent = ''; setTimeout(() => { $('live').textContent = msg; }, 30); }
@@ -88,7 +88,7 @@
   const name = pick(menu.restaurant.name); $('restaurant-name').textContent = name;
   document.title = name; const label = $('table-label'); label.hidden = !table;
   label.textContent = table ? t('table') + ' ' + table : ''; $('lang-select').setAttribute('aria-label', t('lang'));
-  setText('admin-link','ownerConsole'); setText('my-orders-btn','myOrders'); $('cart-close').setAttribute('aria-label', t('close'));
+  setText('admin-link','ownerConsole'); setText('my-orders-btn','myOrders'); setText('book-btn','bookTable'); $('cart-close').setAttribute('aria-label', t('close'));
   setText('offline-banner','offline'); setText('update-text','updateReady'); setText('update-reload','reload');
   $('admin-link').href = 'admin.html' + (lang === 'en' ? '' : '?lang=' + lang);
  }
@@ -508,19 +508,19 @@
     });
     menu = MenuMenu.getMenu();
    }
-   cart = MenuCart.clearCart(); saveCart(); closePanel('cart'); renderCart(); renderFab(); renderMyOrders();
+   cart = MenuCart.clearCart(); saveCart(); closePanel('cart'); renderMenu(); renderCart(); renderFab(); renderMyOrders(); renderMyBookings();
    announce(offline ? t('queuedNote') : t('orderSent')); if (!offline) window.open(url, '_blank', 'noopener');
    else { $('my-orders').hidden = false; $('my-orders-btn').setAttribute('aria-expanded', 'true'); }
   }; $('preview').hidden = count === 0; setText('preview-label','previewOrder');
   $('preview-text').textContent = count ? message : ''; setText('preview-copy','copy');
  }
  function renderMyOrders() {
-  setText('my-orders-title','myOrders'); const list = $('my-orders-list'); list.innerHTML = '';
+  setText('my-orders-title','myOrders'); setText('status-device-note','statusDeviceNote'); const list = $('my-orders-list'); list.innerHTML = '';
   const orders = MenuOrders.loadLog().orders.slice(-10).reverse();
   if (!orders.length) list.appendChild(el('li', 'muted', t('noOrders'))); for (const o of orders) {
    const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(o.atMs);
    const li = el('li', '', when + (o.table ? ' · ' + t('table') + ' ' + o.table : '') +
-    ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent'));
+    ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent') + ' · ' + t('status.' + MenuStatus.current(o)));
    const print = el('button', 'btn', t('printTicket')); print.addEventListener('click', () => printTicket(o));
    li.appendChild(print);
    const again = el('button', 'btn', t('orderAgain'));
@@ -536,6 +536,88 @@
    list.appendChild(li);
   }
  }
+ function renderMyBookings() {
+  setText('my-bookings-title', 'myBookings');
+  const list = $('my-bookings-list'); list.innerHTML = '';
+  const log = MenuBookings.loadLog();
+  const items = log.bookings.slice(-10).reverse();
+  if (!items.length) list.appendChild(el('li', 'muted', t('noOrders')));
+  for (const b of items) {
+   const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn', timeZone: menu.restaurant.timezone }).format(b.atMs);
+   const statusKey = b.status === 'confirmed' ? 'bookingConfirmed' : b.status === 'declined' ? 'bookingDeclined' : 'bookingPending';
+   list.appendChild(el('li', '', when + ' · ' + b.party + ' · ' + b.name + ' · ' + t(statusKey)));
+  }
+ }
+ let bookingSlots = [];
+ function bookingProblemText(problem) {
+  if (!problem) return '';
+  if (problem.field === 'party') return t('bookingParty');
+  if (problem.field === 'name') return t('bookingNameRequired');
+  if (problem.field === 'phone') return problem.code === 'phone-required' ? t('bookingPhoneRequired') : t('phoneInvalid');
+  if (problem.field === 'date') return t('bookingDateRange');
+  if (problem.field === 'slot') return t('bookingSlotGone');
+  return t('bookingSlotGone');
+ }
+ function renderBookingSlots() {
+  const date = $('booking-date').value;
+  const select = $('booking-time'); select.innerHTML = '';
+  const result = date ? MenuBookings.slotsFor(menu.restaurant, date, Date.now(), menu.restaurant.timezone)
+   : { slots: [], closed: false };
+  bookingSlots = result.slots || [];
+  for (const slot of bookingSlots) {
+   const option = el('option'); option.value = String(slot.atMs);
+   option.textContent = MenuHours.formatTime(menu.restaurant.timezone, slot.atMs, lang);
+   select.appendChild(option);
+  }
+  select.disabled = !bookingSlots.length;
+  const note = $('booking-slot-note');
+  if (result.closed) {
+   const reason = result.reason ? pick(result.reason) : '';
+   note.textContent = t('bookingClosed', { reason: reason ? ' (' + reason + ')' : '' });
+  } else if (!bookingSlots.length) note.textContent = t('bookingNoSlots');
+  else note.textContent = '';
+  $('booking-send').disabled = !bookingSlots.length;
+ }
+ function openBooking() {
+  setText('booking-title', 'bookTable'); setText('booking-date-label', 'bookingDate');
+  setText('booking-time-label', 'bookingTime'); setText('booking-party-label', 'partySize');
+  setText('booking-name-label', 'bookingName'); setText('booking-phone-label', 'bookingPhone');
+  setText('booking-note-label', 'bookingNote'); setText('booking-send', 'bookingSend');
+  $('booking-close').setAttribute('aria-label', t('close'));
+  const tz = menu.restaurant.timezone;
+  const today = MenuClosures.dayKey(Date.now(), tz);
+  const dateInput = $('booking-date');
+  dateInput.min = today;
+  const max = MenuClosures.addDays(MenuHours.localParts(tz, Date.now()), 90);
+  dateInput.max = MenuClosures.keyOf(max);
+  if (!dateInput.value) dateInput.value = today;
+  if (!$('booking-name').value) $('booking-name').value = guest.name;
+  if (!$('booking-phone').value) $('booking-phone').value = guest.phone;
+  $('booking-problem').textContent = '';
+  renderBookingSlots();
+  openPanel('booking');
+ }
+ function sendBooking() {
+  const input = {
+   date: $('booking-date').value, atMs: Number($('booking-time').value),
+   party: Number($('booking-party').value), name: $('booking-name').value,
+   phone: $('booking-phone').value, note: $('booking-note').value,
+  };
+  const check = MenuBookings.validate(input, menu.restaurant, Date.now(), menu.restaurant.timezone);
+  if (!check.ok) { $('booking-problem').textContent = bookingProblemText(check.problems[0]); renderBookingSlots(); return; }
+  const booking = MenuBookings.makeBooking(input);
+  MenuBookings.append(booking);
+  const message = MenuBookings.message(booking, menu.restaurant, lang, {
+   t: (key, vars) => t(key, vars), restaurantName: pick(menu.restaurant.name), tz: menu.restaurant.timezone,
+  });
+  const url = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, message);
+  closePanel('booking');
+  $('my-orders').hidden = false; $('my-orders-btn').setAttribute('aria-expanded', 'true');
+  renderMyOrders(); renderMyBookings();
+  if (url && navigator.onLine) { announce(t('bookingSaved')); window.open(url, '_blank', 'noopener'); }
+  else announce(t('bookingQueued'));
+ }
+
  function reorderReportText(report) {
   if (!report.restoredLines) return t('reorderNone');
   const parts = [t('reorderRestored', { n: report.restoredLines })];
@@ -592,7 +674,7 @@
  });
  function renderAll() {
   renderHeader(); renderLangSelect(); renderStatus(); renderClosure(); renderAllergens(); renderDiet();
-  renderSearch(); renderCatNav(); renderMenu(); renderCart(); renderFab(); renderMyOrders();
+  renderSearch(); renderCatNav(); renderMenu(); renderCart(); renderFab(); renderMyOrders(); renderMyBookings();
  }
  $('lang-select').addEventListener('change', (event) => {
   lang = event.target.value; MenuStore.save('lang', lang); renderAll();
@@ -602,8 +684,8 @@
   if (event.key === 'Escape' && query) { event.preventDefault(); event.stopPropagation(); clearSearch(); }
  }); $('search-clear').addEventListener('click', clearSearch);
  $('allergen-clear').addEventListener('click', () => {
-  filters.clear(); query = ''; activeCat = ''; $('search-input').value = '';
-  renderAllergens(); renderSearch(); renderCatNav(); renderMenu();
+  filters.clear(); dietFilters.clear(); query = ''; activeCat = ''; $('search-input').value = '';
+  renderAllergens(); renderDiet(); renderSearch(); renderCatNav(); renderMenu();
  });
  $('offer-apply').addEventListener('click', () => {
   offerCode = $('offer-code').value.trim(); MenuStore.save('offerCode', offerCode); refreshCheckout();
@@ -629,8 +711,13 @@
   announce(t('menuSaved')); renderAll();
  }); $('cart-fab').addEventListener('click', () => { renderCart(); openPanel('cart'); }); $('my-orders-btn').addEventListener('click', () => {
   const box = $('my-orders'); box.hidden = !box.hidden;
-  $('my-orders-btn').setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) renderMyOrders();
- }); $('cart-close').addEventListener('click', () => closePanel('cart'));
+  $('my-orders-btn').setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) { renderMyOrders(); renderMyBookings(); }
+ }); $('book-btn').addEventListener('click', openBooking);
+ $('booking-close').addEventListener('click', () => closePanel('booking'));
+ $('booking-overlay').addEventListener('click', () => closePanel('booking'));
+ $('booking-date').addEventListener('change', renderBookingSlots);
+ $('booking-send').addEventListener('click', sendBooking);
+ $('cart-close').addEventListener('click', () => closePanel('cart'));
  $('cart-overlay').addEventListener('click', () => closePanel('cart'));
  $('sheet-close').addEventListener('click', closeSheet); $('sheet-overlay').addEventListener('click', closeSheet);
  $('sheet-minus').addEventListener('click', () => {
@@ -663,6 +750,7 @@
  }); document.addEventListener('keydown', (event) => {
   if (event.key === 'Tab') { trapTab(event); return; }
   if (event.key !== 'Escape') return; if ($('sheet').classList.contains('is-open')) closeSheet();
+  else if ($('booking').classList.contains('is-open')) closePanel('booking');
   else if ($('cart').classList.contains('is-open')) closePanel('cart');
  }); window.addEventListener('storage', (event) => {
   if (event.key && event.key.indexOf('menu.v1.menu') === 0) location.reload();

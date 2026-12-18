@@ -8,7 +8,7 @@
  const NAME_MAX = 40, PHONE_DIGITS_MIN = 6, PHONE_DIGITS_MAX = 15;
  const MODES = ['pickup', 'delivery'];
  function cleanName(text) {
-  return String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+  return Array.from(String(text === undefined || text === null ? '' : text).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('');
  }
  function digitsOf(text) { return String(text === undefined || text === null ? '' : text).replace(/\D/g, ''); }
  // Loose on purpose: a leading +, digits, spaces, dashes, dots and brackets.
@@ -16,10 +16,16 @@
  function phoneProblem(text) {
   const raw = String(text === undefined || text === null ? '' : text).trim();
   if (!raw) return null;
-  if (!/^\+?[0-9 ().-]+$/.test(raw)) return 'phone-format';
+  if (raw.length > 25 || !/^\+?[0-9 ().-]+$/.test(raw)) return 'phone-format';
   const digits = digitsOf(raw);
   if (digits.length < PHONE_DIGITS_MIN || digits.length > PHONE_DIGITS_MAX) return 'phone-digits';
   return null;
+ }
+ // One line only: a newline in the address would inject fake lines (a second
+ // "Total:") into the WhatsApp order message.
+ function cleanAddress(text) {
+  return Array.from(String(text === undefined || text === null ? '' : text)
+   .replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 160).join('');
  }
  function cleanPhone(text) {
   return String(text === undefined || text === null ? '' : text).trim();
@@ -57,7 +63,7 @@
     problems.push({ field: 'address', code: 'address-required' });
    }
   }
-  return { ok: problems.length === 0, problems, name: cleanName(given.name), phone: String(given.phone || '').trim(), mode };
+  return { ok: problems.length === 0, problems, name: cleanName(given.name), phone: String(given.phone || '').trim(), address: cleanAddress(given.address), mode };
  }
  function problems(restaurant) {
   const E = [];
@@ -73,6 +79,6 @@
   }
   return E;
 }
-const api = { NAME_MAX, PHONE_DIGITS_MIN, PHONE_DIGITS_MAX, MODES, cleanName, cleanPhone, digitsOf, phoneProblem, settings, feeFor, check, problems };
+const api = { NAME_MAX, PHONE_DIGITS_MIN, PHONE_DIGITS_MAX, MODES, cleanName, cleanAddress, cleanPhone, digitsOf, phoneProblem, settings, feeFor, check, problems };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuGuest = api;
 })(typeof window !== 'undefined' ? window : globalThis);

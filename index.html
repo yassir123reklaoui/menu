@@ -26,6 +26,7 @@
       <div class="topbar-actions">
         <span id="status-badge" class="badge" hidden></span>
         <button id="my-orders-btn" class="chip" type="button" aria-expanded="false"></button>
+        <button id="book-btn" class="chip" type="button"></button>
         <select id="lang-select" aria-label="Language"></select>
       </div>
     </header>
@@ -52,7 +53,10 @@
 
     <section id="my-orders" class="card" hidden aria-labelledby="my-orders-title">
       <h2 id="my-orders-title"></h2>
+      <p id="status-device-note" class="muted small"></p>
       <ul id="my-orders-list" class="order-list"></ul>
+      <h2 id="my-bookings-title"></h2>
+      <ul id="my-bookings-list" class="order-list"></ul>
       <div id="reorder-box" class="reorder-box" hidden>
         <p id="reorder-report" role="status"></p>
         <div class="row-actions">
@@ -163,6 +167,32 @@
     </div>
   </div>
 
+
+  <div id="booking-overlay" class="overlay" hidden></div>
+  <div id="booking" class="sheet" role="dialog" aria-modal="true" aria-labelledby="booking-title" aria-hidden="true">
+    <div class="sheet-head">
+      <h2 id="booking-title"></h2>
+      <button id="booking-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="sheet-body booking-box">
+      <label class="field"><span id="booking-date-label" class="field-label"></span>
+        <input id="booking-date" type="date"></label>
+      <label class="field"><span id="booking-time-label" class="field-label"></span>
+        <select id="booking-time"></select></label>
+      <p id="booking-slot-note" class="small muted" role="status"></p>
+      <label class="field"><span id="booking-party-label" class="field-label"></span>
+        <input id="booking-party" type="number" min="1" max="20" step="1" value="2" inputmode="numeric"></label>
+      <label class="field"><span id="booking-name-label" class="field-label"></span>
+        <input id="booking-name" type="text" autocomplete="name" maxlength="40"></label>
+      <label class="field"><span id="booking-phone-label" class="field-label"></span>
+        <input id="booking-phone" type="tel" autocomplete="tel" inputmode="tel"></label>
+      <label class="field"><span id="booking-note-label" class="field-label"></span>
+        <textarea id="booking-note" rows="2" maxlength="200"></textarea></label>
+      <p id="booking-problem" class="small offer-warn" role="alert"></p>
+      <button id="booking-send" class="primary" type="button"></button>
+    </div>
+  </div>
+
   <div id="ticket-sheet" class="ticket-sheet"></div>
 
   <script src="js/money.js"></script>
@@ -185,6 +215,8 @@
   <script src="js/filters.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/orders.js"></script>
+  <script src="js/status.js"></script>
+  <script src="js/bookings.js"></script>
   <script src="js/ticket.js"></script>
   <script src="js/share.js"></script>
   <script src="js/app.js"></script>

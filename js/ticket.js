@@ -111,6 +111,71 @@
   article.append(head, list, foot);
   return article;
  }
- const api = { build, text, render, whenText };
+
+ function buildClose(close, opts) {
+  const c = close || {}, given = opts || {}, lang = given.lang || 'en', restaurant = given.restaurant || {};
+  const t = (key, vars) => i18n.t(lang, key, vars);
+  const rows = [{ label: t('ordersCount'), text: String(c.count || 0) },
+   { label: t('subtotal'), minor: c.subtotalMinor || 0, sign: '' }];
+  if (c.discountMinor > 0) rows.push({ label: t('discount'), minor: c.discountMinor, sign: '−' });
+  if (c.taxMinor > 0) rows.push({ label: t('tax'), minor: c.taxMinor, sign: '+' });
+  if (c.serviceMinor > 0) rows.push({ label: t('service'), minor: c.serviceMinor, sign: '+' });
+  if (c.deliveryMinor > 0) rows.push({ label: t('deliveryFee'), minor: c.deliveryMinor, sign: '+' });
+  return {
+   restaurant: i18n.pickName(restaurant.name, lang), day: c.day || '', lang, dir: i18n.dirFor(lang),
+   currency: c.currency || restaurant.currency || 'MAD', rows,
+   totalMinor: Number.isInteger(c.totalMinor) ? c.totalMinor : 0,
+   topItems: Array.isArray(c.topItems) ? c.topItems : [],
+   first: c.firstAtMs ? whenText(c.firstAtMs, given.tz, lang) : '',
+   last: c.lastAtMs ? whenText(c.lastAtMs, given.tz, lang) : '',
+   closedAt: c.closedAtMs ? whenText(c.closedAtMs, given.tz, lang) : '',
+  };
+ }
+ function closeText(model) {
+  const t = (key) => i18n.t(model.lang, key);
+  const out = [model.restaurant, t('zReport') + ' · ' + model.day, '—'];
+  for (const row of model.rows) {
+   out.push(row.label + ': ' + (row.text !== undefined ? row.text
+    : row.sign + money.formatMoney(row.minor, model.currency, model.lang)));
+  }
+  out.push(t('total') + ': ' + money.formatMoney(model.totalMinor, model.currency, model.lang));
+  if (model.topItems.length) {
+   out.push('—', t('topItemsShort') + ':');
+   for (const item of model.topItems) out.push(item.qty + ' × ' + item.name);
+  }
+  if (model.first) out.push(t('firstOrder') + ': ' + model.first);
+  if (model.last) out.push(t('lastOrder') + ': ' + model.last);
+  if (model.closedAt) out.push(t('closedAt') + ': ' + model.closedAt);
+  return out.join('\n');
+ }
+ function renderClose(model, doc) {
+  const d = doc || (typeof document === 'undefined' ? null : document); if (!d) return null;
+  const t = (key) => i18n.t(model.lang, key);
+  const el2 = (tag, cls, txt) => { const n = d.createElement(tag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; };
+  const article = el2('article', 'ticket'); article.setAttribute('dir', model.dir);
+  const head = el2('header', 'ticket-head');
+  head.append(el2('h1', '', model.restaurant));
+  head.append(el2('p', 'ticket-meta', t('zReport') + ' · ' + model.day));
+  const foot = el2('footer', 'ticket-foot');
+  for (const row of model.rows) {
+   const line = el2('p', 'ticket-money');
+   line.append(el2('span', '', row.label), el2('span', '', row.text !== undefined ? row.text
+    : row.sign + money.formatMoney(row.minor, model.currency, model.lang)));
+   foot.appendChild(line);
+  }
+  const total = el2('p', 'ticket-total');
+  total.append(el2('span', '', t('total')), el2('strong', '', money.formatMoney(model.totalMinor, model.currency, model.lang)));
+  foot.appendChild(total);
+  if (model.topItems.length) {
+   foot.appendChild(el2('p', 'ticket-meta', t('topItemsShort') + ': ' +
+    model.topItems.map((item) => item.qty + '× ' + item.name).join(', ')));
+  }
+  if (model.first) foot.appendChild(el2('p', 'ticket-meta', t('firstOrder') + ': ' + model.first));
+  if (model.last) foot.appendChild(el2('p', 'ticket-meta', t('lastOrder') + ': ' + model.last));
+  if (model.closedAt) foot.appendChild(el2('p', 'ticket-meta', t('closedAt') + ': ' + model.closedAt));
+  article.append(head, foot);
+  return article;
+ }
+ const api = { build, text, render, whenText, buildClose, closeText, renderClose };
  if (isNode) module.exports = api; root.MenuTicket = api;
 })(typeof window !== 'undefined' ? window : globalThis);
