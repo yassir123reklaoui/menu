@@ -1878,6 +1878,160 @@
    return ok({ rollout: rolloutView(saved), decision: result.decision,
     rolledBack: !!result.shouldRollback });
   }
+  // ---- round 17: rollout guardrails ------------------------------------------
+  async function rolloutRow(owned, rolloutId) {
+   const row = await store.get('menu_rollouts', rolloutId);
+   if (!row || row.restaurant_id !== owned.restaurant.id) return null;
+   return row;
+  }
+  // The ramp: steps of percent + hold minutes. Setting it writes the schedule
+  // on the rollout; the walk itself is advanceRollout (or the evaluate route).
+  async function setRolloutRamp(request, ref, rolloutId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await rolloutRow(owned, rolloutId);
+   if (!row) return fail(404, 'not-found', 'No such rollout.');
+   if (row.status !== 'approved' && row.status !== 'rolling-out') {
+    return fail(409, 'invalid-state', 'A ramp is set once the rollout is approved.');
+   }
+   const body = request.body || {};
+   const steps = rolloutModule.normalizeRamp(body.ramp || body.steps || body.schedule);
+   const actor = actorOf(owned);
+   const obj = rolloutObject(row);
+   obj.ramp = steps;
+   obj.rampIndex = Number.isInteger(body.startIndex) ? body.startIndex : 0;
+   obj.rampStepStartedAtMs = clock();
+   obj.history = Array.isArray(obj.history) ? obj.history : [];
+   obj.history.push({ action: 'ramp-plan', actorId: actor.id, role: owned.role, atMs: clock(),
+    detail: steps.map((step) => step.percent + '%/' + step.holdMinutes + 'm').join(' → ') });
+   const patch = { ramp_json: steps, ramp_index: obj.rampIndex,
+    ramp_step_started_at: obj.rampStepStartedAtMs, updated_at: clock() };
+   const updated = await store.update('menu_rollouts', row.id, patch);
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, owned.restaurant.id, 'menu.rollout.ramp', 'menu_rollout', row.id,
+    { steps });
+   return ok({ rollout: rolloutView(updated.row), ramp: steps,
+    state: rolloutModule.rampState(rolloutObject(updated.row), { nowMs: clock() }) });
+  }
+  // One automatic step: hold on a guardrail breach, step up when the hold has
+  // elapsed, promote when the last window is clean. Every move is audited.
+  async function advanceRollout(request, ref, rolloutId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await rolloutRow(owned, rolloutId);
+   if (!row) return fail(404, 'not-found', 'No such rollout.');
+   const body = request.body || {};
+   const nowMs = Number.isFinite(body.nowMs) ? Math.round(body.nowMs) : clock();
+   const metrics = await rolloutMetrics(owned.restaurant, row, body, nowMs);
+   const obj = rolloutObject(row);
+   obj.ramp = Array.isArray(row.ramp_json) ? row.ramp_json : rolloutModule.normalizeRamp(body.ramp);
+   obj.rampIndex = Number.isInteger(row.ramp_index) ? row.ramp_index : 0;
+   obj.rampStepStartedAtMs = row.ramp_step_started_at || row.started_at || nowMs;
+   const step = rolloutModule.advanceRamp(obj, {
+    nowMs, candidate: metrics.candidate, control: metrics.current,
+    thresholds: row.spike_json || {}, actor: { id: 'system', role: 'system', name: 'automatic ramp' },
+   });
+   let saved = row;
+   if (step.ok && step.action === 'advance') {
+    const patch = { percent: step.rollout.percentage, ramp_index: step.rollout.rampIndex,
+     ramp_step_started_at: step.rollout.rampStepStartedAtMs, updated_at: nowMs,
+     history_json: step.rollout.history || [] };
+    const updated = await store.update('menu_rollouts', row.id, patch);
+    if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+    saved = updated.row;
+    await audit(owned, owned.restaurant.id, 'menu.rollout.ramp-step', 'menu_rollout', row.id,
+     { percent: step.rollout.percentage, step: step.step, guardrails: step.guardrails.detail });
+   } else if (step.ok && step.action === 'promote') {
+    const candidate = await store.get('menu_versions', row.version_id);
+    const snapshot = (candidate && candidate.snapshot_json) || {};
+    const normalized = await normalizeMenuDoc({
+     restaurant: { ...(snapshot.restaurant || {}), slug: owned.restaurant.slug },
+     categories: snapshot.categories || [], items: snapshot.items || [],
+    }, owned.restaurant, owned.restaurant.slug, owned.restaurant.id);
+    if (normalized.error) return normalized.error;
+    const applied = await applyMenu(owned.restaurant, owned.restaurant.owner_id,
+     owned.restaurant.slug, normalized, nowMs);
+    if (applied.error) return applied.error;
+    const summary = diffMenus(snapshotFromDbCache(snapshot), normalized.snapshot);
+    summary.rolloutFrom = row.id;
+    summary.automatic = true;
+    const created = await createVersion(owned.restaurant.id, normalized.snapshot, summary,
+     'publish', null, { id: 'system', email: 'automatic ramp', role: 'system' });
+    if (created.error) return created.error;
+    const updated = await store.update('menu_rollouts', row.id, { status: 'promoted',
+     percent: 100, updated_at: nowMs, history_json: step.rollout.history || [] });
+    saved = updated.ok ? updated.row : row;
+    await audit(owned, owned.restaurant.id, 'menu.rollout.auto-promote', 'menu_rollout', row.id,
+     { versionId: row.version_id, guardrails: step.guardrails.detail });
+   } else if (step.action === 'hold') {
+    await audit(owned, owned.restaurant.id, 'menu.rollout.ramp-hold', 'menu_rollout', row.id,
+     { reasons: step.reasons, percent: step.ramp.percent, guardrails: step.guardrails.detail });
+   }
+   return ok({ rollout: rolloutView(saved), action: step.action, reason: step.reason || '',
+    reasons: step.reasons || [], guardrails: step.guardrails, ramp: step.ramp,
+    percent: saved.percent });
+  }
+  // Guardrail inputs derived from the platform's own rows: late orders and the
+  // average ticket per version inside the window, plus whatever the caller
+  // reports (errors have no beacon table to invent from).
+  async function rolloutMetrics(restaurant, row, body, nowMs) {
+   const windowMs = (row.window_minutes || 120) * 60000;
+   const since = nowMs - windowMs;
+   const orders = (await store.all('orders', { restaurant_id: restaurant.id }))
+    .filter((order) => order.created_at >= since);
+   const exposures = (await store.all('menu_exposures', { rollout_id: row.id }))
+    .filter((entry) => entry.seen_at >= since);
+   const tally = (list) => {
+    const late = list.filter((order) => order.late_flagged_at
+     || (order.ready_at && order.estimate_minutes
+      && order.ready_at - order.created_at > order.estimate_minutes * 60000)).length;
+    const revenue = list.reduce((sum, order) => sum + (order.total_minor || 0), 0);
+    return { orders: list.length, lateOrders: late, revenueMinor: revenue, sample: list.length };
+   };
+   const candidateOrders = orders.filter((order) => order.menu_version_id === row.version_id);
+   const currentOrders = orders.filter((order) => order.menu_version_id !== row.version_id);
+   const candidateViews = exposures.filter((entry) => entry.version_id === row.version_id).length;
+   const candidate = { ...tally(candidateOrders), errors: Number.isInteger(body.errors) ? body.errors : 0 };
+   candidate.sample = Math.max(candidate.sample, candidateViews);
+   return { candidate, current: tally(currentOrders),
+    candidateViews, currentViews: exposures.filter((entry) => entry.version_id !== row.version_id).length };
+  }
+  async function setRolloutNamedList(request, ref, rolloutId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await rolloutRow(owned, rolloutId);
+   if (!row) return fail(404, 'not-found', 'No such rollout.');
+   const body = request.body || {};
+   const entries = Array.isArray(body.guests) ? body.guests
+    : Array.isArray(body.guestList) ? body.guestList : Array.isArray(body.list) ? body.list : [];
+   const actor = actorOf(owned);
+   const result = rolloutModule.setNamedList(rolloutObject(row), entries,
+    { actor: { id: actor.id, role: owned.role, name: actor.email }, nowMs: clock() });
+   const updated = await store.update('menu_rollouts', row.id,
+    { guest_list_json: result.guestList, updated_at: clock() });
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, owned.restaurant.id, 'menu.rollout.named-list', 'menu_rollout', row.id,
+    { count: result.guestList.length });
+   return ok({ rollout: rolloutView(updated.row), guestList: result.guestList });
+  }
+  async function rolloutFunnel(request, ref, rolloutId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await rolloutRow(owned, rolloutId);
+   if (!row) return fail(404, 'not-found', 'No such rollout.');
+   const query = request.query || {};
+   const nowMs = Number.isFinite(numberOrNull(query.nowMs)) ? Math.round(numberOrNull(query.nowMs)) : clock();
+   const windowMinutes = Number.isFinite(numberOrNull(query.windowMinutes))
+    ? Math.max(5, Math.min(10080, Math.round(numberOrNull(query.windowMinutes))))
+    : (row.window_minutes || 120);
+   const sinceMs = nowMs - windowMinutes * 60000;
+   const exposures = await store.all('menu_exposures', { rollout_id: row.id });
+   const orders = await store.all('orders', { restaurant_id: owned.restaurant.id });
+   const funnel = rolloutModule.funnelCompare(exposures, orders, { sinceMs, untilMs: nowMs });
+   return ok({ restaurantId: owned.restaurant.id, rolloutId: row.id,
+    candidateVersionId: row.version_id, currentVersionId: row.previous_version_id || null,
+    windowMinutes, sinceMs, untilMs: nowMs, funnel: funnel.rows, versions: funnel.rows });
+  }
   async function rolloutExposures(request, ref, rolloutId) {
    const owned = await ownedRestaurant(request, ref, 'versions');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
@@ -4434,6 +4588,24 @@
     if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'rollouts'
      && parts[6] === 'exposures' && method === 'GET') {
      return await rolloutExposures(normalized, id, parts[5]);
+    }
+    // Round 17: the ramp schedule, its automatic walk, the named-list editor
+    // and the per-version funnel.
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'rollouts'
+     && parts[6] === 'ramp' && (method === 'POST' || method === 'PUT')) {
+     return await setRolloutRamp(normalized, id, parts[5]);
+    }
+    if (parts.length === 8 && parts[3] === 'menu' && parts[4] === 'rollouts'
+     && parts[6] === 'ramp' && parts[7] === 'advance' && method === 'POST') {
+     return await advanceRollout(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'rollouts'
+     && (parts[6] === 'named-list' || parts[6] === 'guests') && (method === 'POST' || method === 'PUT')) {
+     return await setRolloutNamedList(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'rollouts'
+     && parts[6] === 'funnel' && method === 'GET') {
+     return await rolloutFunnel(normalized, id, parts[5]);
     }
     if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'versions' && method === 'GET') {
      return await listMenuVersions(normalized, id);
