@@ -3959,11 +3959,13 @@ function r14MaybeLoad() {
   const summary = el('div', { class: 'card' }, [
    el('h2', { text: TT('Costs & margin') }),
    el('p', { class: 'small muted', text: TT('Plate cost is computed from recipes, never typed. ') +
-    'Food cost ' + (fc.pct === null ? '—' : fc.pct + '%') + ' over ' + fc.completeCount + ' costed dish(es); ' +
-    fc.incompleteCount + ' incomplete (excluded). Menu health ' + health.score + ' / 100.' }),
+    TX('admin.r21.foodCost', 'Food cost {pct} over {costed} costed dish(es); {incomplete} incomplete (excluded). Menu health {score} / 100.',
+     { pct: fc.pct === null ? '—' : fc.pct + '%', costed: fc.completeCount,
+       incomplete: fc.incompleteCount, score: health.score }) }),
   ]);
   if (health.deductions.length) summary.appendChild(el('p', { class: 'small muted',
-   text: health.deductions.length + ' health fix(es) listed above the tabs — each jumps to the tab that fixes it.' }));
+   text: TX('admin.r21.healthFixes', '{n} health fix(es) listed above the tabs — each jumps to the tab that fixes it.',
+    { n: health.deductions.length }) }));
   panel.appendChild(summary);
   const card = el('div', { class: 'card' }, [el('h2', { text: TT('Ingredients') })]);
   doc.ingredients.forEach((ing, index) => {
