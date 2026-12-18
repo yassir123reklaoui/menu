@@ -113,3 +113,32 @@ test('review-03: the kitchen cannot send the digest or read the owner address', 
   assert.equal(h.sent.length, 1);
   assert.equal(h.sent[0].to, 'owner@example.com');
 });
+
+test('review-04: "send now" sends the typed form, and works with the schedule off', async () => {
+  const h = await harness();
+  // The schedule is off and the form carries the address: a manual send is the
+  // owner asking for this digest now, so it goes out.
+  const off = await h.call('PATCH', h.base, { digestDelivery: { enabled: false,
+    channel: 'email', weekday: 1, hour: 8, email: 'owner@example.com' } }, h.owner);
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  const manual = await h.call('POST', h.base + '/kitchen/digest-delivery/run', { force: true }, h.owner);
+  assert.equal(manual.status, 200, JSON.stringify(manual.body));
+  assert.equal(manual.body.delivered, true, JSON.stringify(manual.body));
+  assert.equal(h.sent.length, 1);
+  assert.equal(h.sent[0].to, 'owner@example.com');
+  // The scheduled pass still refuses while the digest is switched off.
+  const scheduled = await h.call('POST', h.base + '/kitchen/digest-delivery/run', {}, h.owner);
+  assert.equal(scheduled.body.delivered, false);
+  assert.equal(scheduled.body.reason, 'disabled');
+  assert.equal(h.sent.length, 1);
+  // And the console saves the form before it sends it: one PATCH shape for
+  // both buttons, and the send happens after the save.
+  const admin = read('js/admin.js');
+  const start = admin.indexOf("TX('admin.r20.digestSendNow'");
+  assert.ok(start > 0, 'the send-now button exists');
+  const handler = admin.slice(start, admin.indexOf('publishingAction', start + 10));
+  assert.match(handler, /saveDigestForm\(\)/);
+  assert.ok(handler.indexOf('saveDigestForm()') < handler.indexOf("'/kitchen/digest-delivery/run'"),
+    'the form is saved before the digest is sent');
+  assert.match(admin, /const saveDigestForm = \(\) => r14Api\(r14Path\(''\)/);
+});

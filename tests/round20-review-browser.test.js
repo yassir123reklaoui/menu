@@ -84,3 +84,58 @@ test('review-01: the push deep link lands on the card, in EN and AR', async (t) 
     await server.close();
   }
 });
+
+// The owner console, signed in against the local platform.
+async function openConsole(page, server, lang) {
+  const signed = await server.api.handle({ method: 'POST', path: '/api/sessions',
+    body: { email: 'owner@cafe-atlas.test', password: 'atlas-demo-2026' }, headers: {} });
+  await page.goto(server.origin + '/admin.html', 900);
+  await page.evaluate(`(() => {
+    localStorage.setItem('menu.v1.platformUrl', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(server.origin)} }));
+    localStorage.setItem('menu.v1.lang', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(lang || 'en')} }));
+    localStorage.setItem('menu.v1.platformSession', JSON.stringify({ schemaVersion: 1, value: {
+      token: ${JSON.stringify(signed.body.token)}, expiresAt: ${signed.body.expiresAt},
+      owner: ${JSON.stringify(signed.body.owner)}, atMs: Date.now() } }));
+    localStorage.removeItem('menu.v1.pin');
+    return 1;
+  })()`);
+  await page.goto(server.origin + '/admin.html#publishing', 1200);
+  await page.waitFor(`!!document.querySelector('.digest-delivery .digest-email')`, 9000);
+}
+
+test('review-04: "send now" keeps the typed address and sends it', async (t) => {
+  if (skipWithoutChrome(t)) return;
+  const server = await startServer();
+  let page = null;
+  try {
+    page = await openBrowser({ width: 1280, height: 900 });
+    await openConsole(page, server, 'en');
+    await page.evaluate(`(() => {
+      const email = document.querySelector('.digest-email');
+      email.value = 'owner@cafe-atlas.test';
+      email.dispatchEvent(new Event('input', { bubbles: true }));
+      const send = [...document.querySelectorAll('.digest-delivery button')]
+        .find((b) => /Send now/.test(b.textContent));
+      send.click();
+      return email.value;
+    })()`);
+    const status = await page.waitFor(`(() => { const line = document.getElementById('status');
+      return line && /sent|Not sent/i.test(line.innerText) ? line.innerText.trim() : null; })()`, 9000);
+    assert.ok(status, 'no result line');
+    assert.match(status, /Digest sent/, 'the digest went out: ' + status);
+    assert.equal(server.sent.length, 1, 'one mail');
+    assert.equal(server.sent[0].to, 'owner@cafe-atlas.test');
+    // The console saved the form before sending it.
+    const requests = page.requests().filter((r) => r.url.indexOf('/api/') !== -1);
+    const patch = requests.findIndex((r) => r.method === 'PATCH' && /\/api\/restaurants\/[^/]+$/.test(r.url));
+    const run = requests.findIndex((r) => r.method === 'POST' && /digest-delivery\/run$/.test(r.url));
+    assert.ok(patch !== -1, 'the form was saved');
+    assert.ok(run !== -1, 'the digest was sent');
+    assert.ok(patch < run, 'the save happens before the send');
+    const kept = await page.evaluate(`document.querySelector('.digest-email').value`);
+    assert.equal(kept, 'owner@cafe-atlas.test', 'the address is still in the field');
+  } finally {
+    if (page) await page.close();
+    await server.close();
+  }
+});

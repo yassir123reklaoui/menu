@@ -2521,7 +2521,16 @@
       lastSentAtMs: sent ? nowMs : (stored.lastSentAtMs || null) },
      updated_at: nowMs });
    };
-   if (!body.force && delivery.settings.enabled) {
+   const force = body.force === true;
+   // Review fix 4: "Send now" is the owner asking for this digest at this
+   // moment, so the schedule's on/off switch does not veto a manual send. The
+   // scheduled pass keeps refusing with 'disabled' while the digest is off.
+   const plan = force
+    ? round20.digestDeliveryPlan({ settings: { ...delivery.settings, enabled: true },
+      mailConfigured: delivery.mailConfigured, pushConfigured: delivery.pushConfigured,
+      csv: kitchenAnalytics.digestCsv(model) })
+    : delivery.plan;
+   if (!force && delivery.settings.enabled) {
     const lastSlot = round20.nextDigestAt(delivery.settings, nowMs - 7 * 86400000, offset);
     const due = lastSlot !== null && lastSlot <= nowMs
      && !(stored.lastSentAtMs && stored.lastSentAtMs >= lastSlot);
@@ -2530,17 +2539,17 @@
       subject: delivery.subject, channel: delivery.settings.channel });
     }
    }
-   if (!delivery.plan.ok) {
-    await record(delivery.plan.reason, false);
+   if (!plan.ok) {
+    await record(plan.reason, false);
     await audit(owned, owned.restaurant.id, 'kitchen.digest.refused', 'restaurant',
-     owned.restaurant.id, { reason: delivery.plan.reason, channel: delivery.settings.channel });
-    return ok({ delivered: false, reason: delivery.plan.reason,
+     owned.restaurant.id, { reason: plan.reason, channel: delivery.settings.channel });
+    return ok({ delivered: false, reason: plan.reason,
      nextAtMs: delivery.nextAtMs, subject: delivery.subject,
      channel: delivery.settings.channel });
    }
    const csv = kitchenAnalytics.digestCsv(model);
    if (delivery.settings.channel === 'email') {
-    const message = mailModule.digestEmail({ email: delivery.plan.to,
+    const message = mailModule.digestEmail({ email: plan.to,
      subject: delivery.subject, csv,
      summary: model.digest.orders + ' orders measured, '
       + Math.round((model.digest.lateRate || 0) * 1000) / 10 + '% late, median cycle '
@@ -2551,7 +2560,7 @@
     await audit(owned, owned.restaurant.id, 'kitchen.digest.sent', 'restaurant',
      owned.restaurant.id, { channel: 'email', subject: delivery.subject, delivered });
     return ok({ delivered, reason: delivered ? 'sent' : 'mail-failed',
-     channel: 'email', to: delivery.plan.to, subject: delivery.subject,
+     channel: 'email', to: plan.to, subject: delivery.subject,
      attachment: 'kitchen-digest.csv', nextAtMs: delivery.nextAtMs });
    }
    const subs = (await store.all('push_subscriptions', { restaurant_id: owned.restaurant.id }))

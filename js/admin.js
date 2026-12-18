@@ -5746,16 +5746,24 @@ function renderDigestDelivery(model) {
   box.appendChild(el('p', { class: 'small muted', role: 'status',
    text: TX('admin.r20.digestReason', 'Last result: {reason}', { reason: delivery.lastReason }) }));
  }
+ // The form is the source of truth for both buttons: one PATCH shape, so
+ // "save" and "send now" cannot drift apart.
+ const saveDigestForm = () => r14Api(r14Path(''), { method: 'PATCH', body: {
+  digestDelivery: { enabled: enabled.checked, channel: channel.value,
+   weekday: Number(weekday.value), hour: Number(hour.value), minute: 0,
+   email: email.value } } });
  box.appendChild(el('div', { class: 'row-actions' }, [
   publishingAction(TX('admin.r20.digestSave', 'Save delivery'), 'primary', async () => {
-   const patched = await r14Api(r14Path(''), { method: 'PATCH', body: {
-    digestDelivery: { enabled: enabled.checked, channel: channel.value,
-     weekday: Number(weekday.value), hour: Number(hour.value), minute: 0,
-     email: email.value } } });
+   const patched = await saveDigestForm();
    if (!patched.ok) { setStatus(r14FailText(patched), 'error'); return; }
    await loadPublishing(); renderPublishing();
   }),
   publishingAction(TX('admin.r20.digestSendNow', 'Send now'), '', async () => {
+   // Review fix 4: what is on screen is what gets sent. Saving first also
+   // keeps the typed address when the send is refused, instead of re-rendering
+   // the field empty and losing what the owner just wrote.
+   const saved = await saveDigestForm();
+   if (!saved.ok) { setStatus(r14FailText(saved), 'error'); return; }
    const result = await r14Api(r14Path('/kitchen/digest-delivery/run'),
     { method: 'POST', body: { force: true } });
    if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
