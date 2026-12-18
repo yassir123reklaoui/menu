@@ -1,19 +1,27 @@
 // App: guest menu, item sheet, cart drawer, checkout. Reads the live menu from
 (function () {
- const { MenuMenu, MenuCart, MenuOptions, MenuOrder, MenuI18n, MenuHours, MenuMoney, MenuStore, MenuOrders } = window;
+ const { MenuMenu, MenuCart, MenuOptions, MenuOrder, MenuI18n, MenuHours, MenuMoney, MenuStore, MenuOrders,
+  MenuSearch, MenuOffers, MenuTicket, MenuShare } = window;
  const LANG_LABELS = { en:'English', ar:'العربية', fr:'Français', es:'Español' }; const $ = (id) => document.getElementById(id);
  const params = new URLSearchParams(location.search); const rawTable = params.get('table');
  const table = rawTable ? String(rawTable).trim().slice(0, 12) : '';
  let menu = MenuMenu.getMenu(); let lang = resolveLang(); let cart = loadCart();
  let filters = new Set(); let timing = { mode: 'asap', atMs: null }; let sheet = null; // { item, choices, note, qty }
- let slots = [], lastFocus = null; const VERSION = '2.0.0';
- function el(tag, cls, text) { const n = document.createElement(tag); if (tag === 'button') if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+ let query = '', activeCat = '', offerCode = MenuStore.load('offerCode', ''), shared = null;
+ let slots = [], lastFocus = null; const VERSION = '3.0.0';
+ function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
  function setText(id, key, vars) { $(id).textContent = t(key, vars); }
  function announce(msg) { $('live').textContent = ''; setTimeout(() => { $('live').textContent = msg; }, 30); }
  function t(key, vars) { return MenuI18n.t(lang, key, vars); }
  function pick(value) { return MenuI18n.pickName(value, lang); }
  function money(minor) { return MenuMoney.formatMoney(minor, menu.restaurant.currency, lang); }
- function itemsById() { return MenuMenu.itemsById(); }
+ function itemsById() { const map = {}; for (const item of menu.items) map[item.id] = item; return map; }
+ function categories() { return menu.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)); }
+ function allergensList() {
+  const seen = new Set(); for (const item of menu.items) for (const allergen of item.allergens || []) seen.add(allergen);
+  return MenuMenu.ALLERGENS.filter((allergen) => seen.has(allergen));
+ }
+ function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
  function resolveLang() {
   const locales = menu.restaurant.locales || MenuI18n.LOCALES; const fromUrl = params.get('lang');
   if (fromUrl && MenuI18n.isLocale(fromUrl) && locales.indexOf(fromUrl) !== -1) return fromUrl; const saved = MenuStore.load('lang', 'en');
@@ -66,7 +74,7 @@
   }
  }
  function renderAllergens() {
-  const bar = $('allergen-bar'); const available = MenuMenu.allergensInMenu(); if (!available.length) { bar.hidden = true; return; }
+  const bar = $('allergen-bar'); const available = allergensList(); if (!available.length) { bar.hidden = true; return; }
   bar.hidden = false; setText('allergen-label','filterAllergens');
   const chips = $('allergen-chips'); chips.innerHTML = ''; for (const allergen of available) {
    const chip = el('button'); chip.className = 'chip'; chip.textContent = t('allergen.' + allergen);
@@ -80,12 +88,40 @@
  function hiddenByFilter(item) {
   if (!filters.size) return false; return (item.allergens || []).some((a) => filters.has(a));
  }
+ function renderSearch() {
+  setText('search-label', 'searchPlaceholder'); const input = $('search-input');
+  input.setAttribute('aria-label', t('searchPlaceholder')); $('search-clear').hidden = !query;
+  setText('search-clear', 'searchClear');
+ }
+ function clearSearch() { query = ''; $('search-input').value = ''; renderSearch(); renderMenu(); }
+ function renderCatNav() {
+  const nav = $('cat-nav'); nav.innerHTML = ''; nav.setAttribute('aria-label', t('menu'));
+  const entries = [{ id: '', name: t('allSections') }].concat(categories().map((c) => ({ id: c.id, name: pick(c.name) })));
+  for (const entry of entries) {
+   const chip = el('button', 'chip', entry.name); chip.type = 'button';
+   chip.setAttribute('aria-pressed', String(activeCat === entry.id));
+   chip.addEventListener('click', () => {
+    activeCat = entry.id; renderCatNav(); renderMenu();
+    const section = activeCat ? document.getElementById('cat-' + activeCat) : null;
+    if (section) section.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+   });
+   nav.appendChild(chip);
+  }
+ }
+ // Search, allergen filter and category chip compose: an item shows only when it
+ // passes all three, and the hidden count is the number that failed any of them.
  function renderMenu() {
-  const container = $('menu'); container.innerHTML = ''; let hiddenCount = 0; let shownCount = 0;
-  for (const category of MenuMenu.categoriesSorted()) {
-   const items = menu.items.filter((i) => i.categoryId === category.id); const visible = items.filter((item) => {
-    const hide = hiddenByFilter(item); if (hide) hiddenCount += 1; return !hide;
-   }); if (!visible.length) continue; shownCount += visible.length; const section = el('section'); const heading = el('h2');
+  const container = $('menu'); container.innerHTML = '';
+  const matched = new Set(MenuSearch.filterItems(menu.items, query, lang).map((item) => item.id));
+  const scope = activeCat ? menu.items.filter((item) => item.categoryId === activeCat) : menu.items;
+  const hiddenCount = scope.filter((item) => hiddenByFilter(item) || !matched.has(item.id)).length;
+  let shownCount = 0;
+  for (const category of categories()) {
+   if (activeCat && category.id !== activeCat) continue;
+   const items = menu.items.filter((i) => i.categoryId === category.id);
+   const visible = items.filter((item) => !hiddenByFilter(item) && matched.has(item.id));
+   if (!visible.length) continue; shownCount += visible.length;
+   const section = el('section'); section.id = 'cat-' + category.id; const heading = el('h2');
    heading.textContent = pick(category.name); section.appendChild(heading); for (const item of visible) {
     const card = el('button'); card.className = 'item' + (item.available ? '' : ' unavailable');
     card.disabled = !item.available; card.setAttribute('aria-label', pick(item.name)); const body = el('div', 'item-body');
@@ -104,8 +140,10 @@
    container.appendChild(section);
   }
   const empty = $('menu-empty'); empty.hidden = shownCount > 0;
-  empty.textContent = shownCount > 0 ? '' : t('emptyHint'); const clear = $('allergen-clear');
-  if (filters.size) clear.textContent = t('clear') + ' · ' + t('hiddenCount', { n: hiddenCount });
+  empty.textContent = shownCount > 0 ? '' : (query ? t('searchEmpty', { q: query }) : t('emptyHint'));
+  const clear = $('allergen-clear'); clear.hidden = filters.size === 0 && !query && !activeCat;
+  clear.textContent = t('clear') + (hiddenCount ? ' · ' + t('hiddenCount', { n: hiddenCount }) : '');
+  return shownCount;
  }
  function openSheet(item) {
   sheet = { item, choices: MenuOptions.defaultChoices(item), note: '', qty: 1 };
@@ -152,9 +190,43 @@
    .map((pair) => pick(pair.choice.name))
    .join(', ');
  }
+ function priceCart(subtotalMinor) {
+  return MenuOffers.evaluate(menu.restaurant.offers, {
+   subtotalMinor, code: offerCode, day: MenuOffers.dayKey(Date.now(), menu.restaurant.timezone),
+  });
+ }
+ function offerCodeKey(status) {
+  if (status === 'expired') return 'codeExpired';
+  if (status === 'not-started') return 'codeNotStarted';
+  if (status === 'below-minimum') return 'codeBelowMin';
+  return 'codeUnknown';
+ }
+ function renderOffer(subtotalMinor, priced) {
+  setText('subtotal-label','subtotal'); setText('discount-label','discount');
+  setText('offer-code-label','offerCode'); setText('offer-apply','apply'); setText('offer-clear','clear');
+  const shown = priced.discountMinor > 0;
+  $('subtotal-row').hidden = !shown; $('discount-row').hidden = !shown;
+  $('cart-subtotal').textContent = money(subtotalMinor);
+  $('cart-discount').textContent = '−' + money(priced.discountMinor);
+  $('offer-clear').hidden = !offerCode;
+  const input = $('offer-code'); if (document.activeElement !== input) input.value = offerCode;
+  const note = $('offer-note'); const name = priced.offer ? pick(priced.offer.name) : '';
+  if (priced.codeStatus === 'ok') note.textContent = t('codeOk', { code: offerCode }) + (name ? ' · ' + name : '');
+  else if (priced.codeStatus === 'below-minimum') {
+   const offer = priced.codeOffer || {}; note.textContent = t('codeBelowMin', { amount: money(offer.minSubtotalMinor || 0) });
+  } else if (priced.codeStatus) note.textContent = t(offerCodeKey(priced.codeStatus));
+  else if (priced.offer) note.textContent = t('offerApplied', { name });
+  else note.textContent = '';
+  note.className = 'small ' + (priced.codeStatus && priced.codeStatus !== 'ok' ? 'offer-warn' : 'muted');
+ }
+ function refreshCheckout() {
+  const subtotal = MenuCart.cartTotalMinor(cart, itemsById()), priced = priceCart(subtotal);
+  renderOffer(subtotal, priced); $('cart-total').textContent = money(priced.totalMinor); renderCheckout(priced);
+  return priced;
+ }
  function renderCart() {
   const byId = itemsById(); const count = MenuCart.cartCount(cart); setText('cart-title','cart'); setText('total-label','total');
-  $('cart-empty').textContent = count ? '' : t('empty') + ' ' + t('emptyHint'); $('cart-empty').hidden = count > 0;
+  $('cart-empty').textContent = count ? '' : t('empty') + '. ' + t('emptyHint'); $('cart-empty').hidden = count > 0;
   const list = $('cart-lines'); list.innerHTML = ''; for (const line of cart.lines) {
    const item = byId[line.itemId]; if (!item) continue; const li = el('li'); const left = el('div'); const name = el('div');
    name.className = 'line-name'; name.textContent = pick(item.name);
@@ -175,7 +247,9 @@
    }); stepper.append(minus, qty, plus); const amount = el('strong'); amount.textContent = money(MenuCart.lineTotalMinor(line, item));
    side.append(stepper, amount); li.append(left, side); list.appendChild(li);
   }
-  const total = MenuCart.cartTotalMinor(cart, byId); $('cart-total').textContent = money(total); renderTiming(); renderCheckout(total);
+  const subtotal = MenuCart.cartTotalMinor(cart, byId), priced = priceCart(subtotal);
+  renderOffer(subtotal, priced); $('cart-total').textContent = money(priced.totalMinor);
+  renderTiming(); renderCheckout(priced);
  }
  function renderTiming() {
   setText('timing-label','when'); setText('asap-label','asap');
@@ -202,21 +276,26 @@
    ? { atMs: timing.atMs, label: MenuHours.formatDayTime(menu.restaurant.timezone, timing.atMs, lang) }
    : { asap: true };
  }
- function buildMessage(total) {
+ function buildMessage(subtotalMinor, priced) {
   const lines = orderLines().map((l) => ({ ...l, priceMinor: l.unitMinor }));
-  return MenuOrder.buildOrderMessage({ restaurant: menu.restaurant, lines, table, totalMinor: total, lang, timing: timingValue() });
+  return MenuOrder.buildOrderMessage({
+   restaurant: menu.restaurant, lines, table, totalMinor: priced.totalMinor, lang, timing: timingValue(),
+   subtotalMinor, discountMinor: priced.discountMinor, code: priced.offer && priced.offer.code ? priced.offer.code : '',
+  });
  }
- function renderCheckout(total) {
+ function renderCheckout(priced) {
   const button = $('checkout'), note = $('checkout-note'); button.textContent = t('checkout');
-  const state = status(), count = MenuCart.cartCount(cart); const message = buildMessage(total);
+  const state = status(), count = MenuCart.cartCount(cart);
+  const subtotal = MenuCart.cartTotalMinor(cart, itemsById()); const message = buildMessage(subtotal, priced);
   const url = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, message);
   const offline = !navigator.onLine; const canOrder = count > 0 && !!url && state.open;
   button.disabled = !canOrder; note.textContent = !menu.restaurant.whatsapp ? t('setNumber')
    : !state.open ? t('closedNotice', { when: state.nextOpenMs ? MenuHours.formatDayTime(menu.restaurant.timezone, state.nextOpenMs, lang) : '' })
    : offline ? t('offlineCheckout') : '';
   button.onclick = () => {
-   if (!canOrder) return; MenuOrders.append({ table, totalMinor: total, currency: menu.restaurant.currency,
-    lines: orderLines(), timing: timingValue(), message, status: offline ? 'queued' : 'sent' });
+   if (!canOrder) return; MenuOrders.append({ table, totalMinor: priced.totalMinor, subtotalMinor: subtotal,
+    discountMinor: priced.discountMinor, code: priced.offer && priced.offer.code ? priced.offer.code : '',
+    currency: menu.restaurant.currency, lines: orderLines(), timing: timingValue(), message, status: offline ? 'queued' : 'sent' });
    cart = MenuCart.clearCart(); saveCart(); closePanel('cart'); renderCart(); renderFab(); renderMyOrders();
    announce(offline ? t('queuedNote') : t('orderSent')); if (!offline) window.open(url, '_blank', 'noopener');
    else { $('my-orders').hidden = false; $('my-orders-btn').setAttribute('aria-expanded', 'true'); }
@@ -230,6 +309,8 @@
    const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(o.atMs);
    const li = el('li', '', when + (o.table ? ' · ' + t('table') + ' ' + o.table : '') +
     ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent'));
+   const print = el('button', 'btn', t('printTicket')); print.addEventListener('click', () => printTicket(o));
+   li.appendChild(print);
    if (o.status === 'queued' && o.message) {
     const btn = el('button', 'btn', t('resend')); btn.addEventListener('click', () => {
      const url = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, o.message);
@@ -261,11 +342,41 @@
   if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
  }
+ function printTicket(order) {
+  const model = MenuTicket.build(order, { restaurant: menu.restaurant, lang, tz: menu.restaurant.timezone });
+  const sheet = $('ticket-sheet'); sheet.innerHTML = '';
+  const node = MenuTicket.render(model, document); if (!node) return;
+  sheet.appendChild(node); document.body.classList.add('ticket-mode'); window.print();
+ }
+ window.addEventListener('afterprint', () => {
+  document.body.classList.remove('ticket-mode'); $('ticket-sheet').innerHTML = '';
+ });
  function renderAll() {
-  renderHeader(); renderLangSelect(); renderStatus(); renderAllergens(); renderMenu(); renderCart(); renderFab(); renderMyOrders();
+  renderHeader(); renderLangSelect(); renderStatus(); renderAllergens(); renderSearch(); renderCatNav();
+  renderMenu(); renderCart(); renderFab(); renderMyOrders();
  }
  $('lang-select').addEventListener('change', (event) => {
   lang = event.target.value; MenuStore.save('lang', lang); renderAll();
+ }); $('search-input').addEventListener('input', (event) => {
+  query = event.target.value; renderSearch(); announce(t('searchCount', { n: renderMenu() }));
+ }); $('search-input').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && query) { event.preventDefault(); event.stopPropagation(); clearSearch(); }
+ }); $('search-clear').addEventListener('click', clearSearch);
+ $('allergen-clear').addEventListener('click', () => {
+  filters.clear(); query = ''; activeCat = ''; $('search-input').value = '';
+  renderAllergens(); renderSearch(); renderCatNav(); renderMenu();
+ });
+ $('offer-apply').addEventListener('click', () => {
+  offerCode = $('offer-code').value.trim(); MenuStore.save('offerCode', offerCode); refreshCheckout();
+ }); $('offer-clear').addEventListener('click', () => {
+  offerCode = ''; $('offer-code').value = ''; MenuStore.save('offerCode', offerCode); refreshCheckout();
+ }); $('offer-code').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); $('offer-apply').click(); }
+ }); $('share-save').addEventListener('click', () => {
+  if (!shared) return; const result = MenuMenu.setMenu(shared);
+  if (!result.ok) { setText('log-notice', 'shareInvalid'); $('log-notice').hidden = false; return; }
+  shared = null; menu = MenuMenu.getMenu(); $('share-banner').hidden = true;
+  announce(t('menuSaved')); renderAll();
  }); $('cart-fab').addEventListener('click', () => openPanel('cart')); $('my-orders-btn').addEventListener('click', () => {
   const box = $('my-orders'); box.hidden = !box.hidden;
   $('my-orders-btn').setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) renderMyOrders();
@@ -280,7 +391,7 @@
   if (sheet) sheet.note = event.target.value;
  }); $('sheet-add').addEventListener('click', addFromSheet); for (const radio of document.querySelectorAll('input[name="timing"]')) {
   radio.addEventListener('change', (event) => {
-   timing.mode = event.target.value; renderTiming(); renderCheckout(MenuCart.cartTotalMinor(cart, itemsById()));
+   timing.mode = event.target.value; renderTiming(); refreshCheckout();
   });
  }
  $('preview-copy').addEventListener('click', () => {
@@ -288,7 +399,7 @@
    setText('preview-copy','copied'); setTimeout(() => { setText('preview-copy','copy'); }, 1500);
   }, () => {});
  }); $('slot-select').addEventListener('change', (event) => {
-  timing.atMs = Number(event.target.value); renderCheckout(MenuCart.cartTotalMinor(cart, itemsById()));
+  timing.atMs = Number(event.target.value); refreshCheckout();
  }); document.addEventListener('keydown', (event) => {
   if (event.key === 'Tab') { trapTab(event); return; }
   if (event.key !== 'Escape') return; if ($('sheet').classList.contains('is-open')) closeSheet();
@@ -296,9 +407,9 @@
  }); window.addEventListener('storage', (event) => {
   if (event.key && event.key.indexOf('menu.v1.menu') === 0) location.reload();
  }); setInterval(() => {
-  renderStatus(); renderCheckout(MenuCart.cartTotalMinor(cart, itemsById()));
+  renderStatus(); refreshCheckout();
  }, 60000); function updateOnline() {
-  $('offline-banner').hidden = navigator.onLine; renderCheckout(MenuCart.cartTotalMinor(cart, itemsById()));
+  $('offline-banner').hidden = navigator.onLine; refreshCheckout();
  }
  window.addEventListener('online', updateOnline); window.addEventListener('offline', updateOnline);
  let swReg = null;
@@ -324,5 +435,14 @@
  const logCheck = MenuOrders.loadLog(); if (logCheck.notice) {
   setText('log-notice','logDiscarded'); $('log-notice').hidden = false; MenuOrders.ackNotice();
  }
- renderAll(); $('offline-banner').hidden = navigator.onLine;
+ function openSharedMenu() {
+  const fragment = MenuShare.readHash(location.hash); if (!fragment) return Promise.resolve(false);
+  return MenuShare.decode(fragment, (doc) => MenuMenu.validateMenu(doc).ok).then((result) => {
+   if (!result.ok) { setText('log-notice', 'shareInvalid'); $('log-notice').hidden = false; return false; }
+   shared = result.doc; menu = shared; lang = resolveLang(); cart = loadCart();
+   $('share-banner').hidden = false; setText('share-banner-text', 'sharedMenu'); setText('share-save', 'saveMenu');
+   return true;
+  });
+ }
+ openSharedMenu().then(() => { renderAll(); $('offline-banner').hidden = navigator.onLine; });
 })();

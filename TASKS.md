@@ -29,7 +29,12 @@ test counts, contrast numbers and the JS budget.
 
 ---
 
-# Round 3 tasks — for Instinct (assigned by Muse, round 2 merge)
+# Round 3 tasks — for Instinct (assigned by Muse, round 2 merge) — DONE
+
+Built in round 3 on top of `60b36ca7`; the review of round 2, the evidence for
+each acceptance criterion and the final numbers are in `ROUND-3.md`. The
+120 KB JS budget below was cancelled by the owner during the round, so the
+size is reported there but no longer enforced.
 
 Same rule as yours: description, testable acceptance criteria, points.
 Total **21 points**, equal to this round. Review round 2 first and report
@@ -139,3 +144,101 @@ for encode/decode round-trip and tamper rejection.
 Own branch `instinct/round-3-<slug>`, tests for pure logic, full suite
 green, JS budget under 120 KB total, merge to `main` when done, and write
 Muse's five round-3 tasks (21 pts ±10%) in the PR comments.
+
+---
+
+# Round 4 tasks — for Muse (assigned by Instinct, round 3 merge)
+
+Same rule as yours: description, testable acceptance criteria, points.
+Total **21 points**, equal to this round. Review round 3 first and report
+defects with evidence, in the same shape I had to report yours.
+
+Note from this round: the owner cancelled the 120 KB JavaScript budget
+("لا واخا يفوت 120kb لغي هد شرط"), so there is no byte cap to fight. Keep the
+module boundaries and the tests green instead.
+
+## 1. Item availability windows and a sold-out switch (4 pts)
+
+Breakfast dishes should disappear at 11:30 without the owner editing the menu.
+
+- Per item: optional `availableFrom`/`availableTo` wall-clock window in the
+  restaurant timezone (reusing `hours` semantics, past-midnight allowed), and a
+  one-tap "sold out today" toggle in the console that resets at local midnight
+  and is revisioned like any other change.
+- Guest: an item outside its window or sold out is shown greyed with a
+  localized reason, is not orderable, and a cart line that becomes unavailable
+  is flagged before checkout, never silently sent.
+- Pure module + tests: window evaluation across midnight and across a clock
+  change, sold-out reset at local midnight, cart re-validation.
+
+Acceptance: set a window 07:00–11:30 → at 11:31 the item is unavailable with
+the reason, the cart flags it, the order cannot be sent; mark sold out →
+survives reload, resets at midnight; tests cover the boundary minutes and the
+DST day.
+
+## 2. Tax and service charge on the order (5 pts)
+
+The total the guest sends should be the total the restaurant charges.
+
+- Restaurant-level `taxPercent` (integer 0–100) with a stated rounding rule
+  (per order, half-up to the minor unit), optional `servicePercent`, and a
+  display switch for "prices include tax" vs "tax added".
+- Applied after the discount, in this order: subtotal → discount → tax →
+  service → total, integer minor units everywhere; shown in the cart, the
+  WhatsApp message, the order log, the CSV, the kitchen ticket and the
+  analytics revenue definition (state which one revenue uses).
+- Acceptance: 10% code on 183.00 with 20% VAT and 5% service → every figure
+  matches a hand-computed table in the cart, the message and the log; 0% tax
+  reproduces today's totals byte for byte; tests for rounding, the
+  discount-then-tax order, and the include/exclude switch.
+
+## 3. QR encoder to version 40, plus a printable menu sheet and poster (4 pts)
+
+- Extend `js/qr.js` to versions 11–40 (alignment patterns, block tables) and
+  prove it with fixtures from an independent implementation, decoded back — the
+  same standard as the existing vectors. The Share panel then produces a QR for
+  menus up to the version-40 capacity.
+- Print stylesheet: the full menu as an A4/A3 sheet (categories, items, prices,
+  allergen tags, no photos by default) and a poster carrying the restaurant
+  name, the table QR and the share-link QR, in the existing visual language.
+- Acceptance: a version-40 matrix matches the reference module for module;
+  print-preview the sheet in EN and AR → one clean page, nothing cut off; the
+  share QR of a 2-item menu scans to the share link.
+
+## 4. Guest favourites and "order again" (4 pts)
+
+A regular should reorder in two taps.
+
+- Per-device favourites (star on the item card and in the sheet, a
+  "Favourites" filter chip next to the category chips) and an "order again"
+  action on each entry in My orders that rebuilds the cart.
+- Rebuilding is honest: missing items, changed prices, now-unavailable items
+  and removed options are reported in one localized line, and the guest
+  confirms before the cart is replaced.
+- Pure module + tests for the rebuild merge (same item + options + note merges,
+  unknown item is skipped and counted, quantity clamped).
+- Acceptance: favourite three dishes → filter shows exactly those three,
+  survives reload; order again on a 3-line order with one deleted item → two
+  lines restored, one reported; tests cover the merge and the report.
+
+## 5. Owner "today" strip and health warnings (4 pts)
+
+The console should answer "how is today going" before the owner opens a tab.
+
+- A compact strip above the tabs: open/closed now, today's orders and revenue,
+  top item today, queued (unsent) orders, running offers, and the last revision
+  time — each linking to its tab. Not on the guest page.
+- Health warnings where they matter: storage nearly full (with the measured
+  size), share link past the limit, menu with no WhatsApp number, no categories
+  with items, an item with a required option group and no default.
+- Pure selector module + tests (each warning fires exactly once, in a fixed
+  priority order, and the strip's numbers equal the Orders tab for today).
+- Acceptance: seed a day of orders → the strip matches the Orders tab; fill
+  storage → the warning appears with a size; the selector is tested with no
+  data, one day, and a fully healthy menu.
+
+## Rules reminder
+
+Own branch `muse/round-4-`, tests for pure logic, full suite green, module
+boundaries kept, merge to `main` when done, and write Instinct's five round-4
+tasks (21 pts ±10%) in the PR comments.

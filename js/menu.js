@@ -1,15 +1,17 @@
 // Menu: the live menu document (restaurant + categories + items).
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports; const store = isNode ? require('./store.js') : root.MenuStore;
- const seed = isNode ? require('./data.js') : root.MenuData; const STORAGE_KEY = 'menu'; const SCHEMA_VERSION = 1;
+ const seed = isNode ? require('./data.js') : root.MenuData; const offers = isNode ? require('./offers.js') : root.MenuOffers;
+ const STORAGE_KEY = 'menu'; const SCHEMA_VERSION = 1;
  const ALLERGENS = ['gluten', 'nuts', 'sesame', 'dairy', 'eggs', 'fish', 'shellfish', 'soy', 'celery', 'mustard'];
  const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; const PHOTO_MAX_BYTES = 120 * 1024, REV_KEY = 'revisions', REV_MAX = 20;
  let state = null; const listeners = []; function clone(value) {
   return JSON.parse(JSON.stringify(value));
  }
  function seedMenu() {
+  const restaurant = clone(seed.RESTAURANT); if (!Array.isArray(restaurant.offers)) restaurant.offers = [];
   return {
-   schemaVersion: SCHEMA_VERSION, restaurant: clone(seed.RESTAURANT), categories: clone(seed.CATEGORIES), items: clone(seed.ITEMS),
+   schemaVersion: SCHEMA_VERSION, restaurant, categories: clone(seed.CATEGORIES), items: clone(seed.ITEMS),
   };
  }
  function isPlainObject(value) {
@@ -129,7 +131,7 @@
      if (typeof tb !== 'string' || !tb.trim()) E('restaurant.tables[' + i + ']: must be a non-empty string');
     });
    }
-   validateHours(restaurant.hours, errors);
+   validateHours(restaurant.hours, errors); for (const problem of offers.validate(restaurant.offers)) E(problem);
   }
   if (!Array.isArray(menu.categories) || !menu.categories.length) {
    E('categories: must be a non-empty array');
@@ -164,7 +166,9 @@
   }); next.categories.forEach((cat, i) => { if (typeof cat.sort !== 'number') cat.sort = i + 1; });
   if (!Array.isArray(next.restaurant.locales)) next.restaurant.locales = ['en', 'ar', 'fr', 'es'];
   if (typeof next.restaurant.whatsapp !== 'string') next.restaurant.whatsapp = '';
-  if (!Array.isArray(next.restaurant.tables)) next.restaurant.tables = []; return next;
+  if (!Array.isArray(next.restaurant.tables)) next.restaurant.tables = [];
+  if (!isPlainObject(next.restaurant.hours)) next.restaurant.hours = {};
+  if (!Array.isArray(next.restaurant.offers)) next.restaurant.offers = []; return next;
  }
  function getMenu() {
   if (state) return state; const stored = store.load(STORAGE_KEY, null); const migrated = stored ? migrate(stored) : null;
@@ -217,8 +221,12 @@
  function setMenu(menu, opts) {
   const check = validateMenu(menu); if (!check.ok) return { ok: false, errors: check.errors };
   const prev = getMenu(), next = clone(menu); next.schemaVersion = SCHEMA_VERSION;
-  const changed = JSON.stringify(prev) !== JSON.stringify(next); state = next; store.save(STORAGE_KEY, state);
-  if (changed || (opts && opts.force)) recordRevision(prev, next, opts && opts.summary); notify(); return { ok: true, errors: [] };
+  const changed = JSON.stringify(prev) !== JSON.stringify(next); state = next; const saved = store.save(STORAGE_KEY, state);
+  if (changed || (opts && opts.force)) recordRevision(prev, next, opts && opts.summary); notify();
+  if (!saved) {
+   return { ok: false, errors: ['browser storage is full, so this change lives in memory only: remove a photo or export the JSON'] };
+  }
+  return { ok: true, errors: [] };
  }
  function resetToSeed() {
   const prev = getMenu(); state = seedMenu(); store.save(STORAGE_KEY, state);
@@ -252,7 +260,7 @@
  }
  const api = {
   STORAGE_KEY, SCHEMA_VERSION, ALLERGENS, DAYS, getMenu, setMenu, subscribe, resetToSeed, validateMenu, exportJSON, importJSON,
-  itemsById, categoriesSorted, allergensInMenu, PHOTO_MAX_BYTES, photoBytes, photoProblem,
+  itemsById, categoriesSorted, allergensInMenu, PHOTO_MAX_BYTES, photoBytes, photoProblem, offers,
   summarize, listRevisions, restoreRevision, REV_MAX,
  }; if (isNode) module.exports = api; root.MenuMenu = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,9 +1,9 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
- const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => $(id);
+ const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
  function clone(value) { return JSON.parse(JSON.stringify(value)); }
  function el(tag, props, children) {
   const node = document.createElement(tag); if (tag === 'button') node.type = 'button'; if (props) {
@@ -68,6 +68,7 @@
  }
  function renderSettings() {
   const panel = $('panel-settings'); panel.innerHTML = ''; const restaurant = doc.restaurant;
+  if (!restaurant.hours || typeof restaurant.hours !== 'object') restaurant.hours = {};
   const identity = el('div', { class: 'card' }, [
    el('h2', { text: 'Restaurant' }),
    el('div', { class: 'field-inline' }, [el('span', { text: 'Name, per language' }), localizedInputs(restaurant.name, () => commit())]),
@@ -272,12 +273,15 @@
    }); commit('Option group added'); renderItems();
   } })); return wrap;
  }
- function menuUrlFor(tableValue) {
-  const suffix = 'index.html?table=' + encodeURIComponent(tableValue); const base = (doc.restaurant.baseUrl || '').trim();
-  if (base) return base.replace(/\/+$/, '') + '/' + suffix; const path = location.pathname;
+ function menuPageUrl() {
+  const base = (doc.restaurant.baseUrl || '').trim();
+  if (base) return base.replace(/\/+$/, '') + '/index.html';
+  const path = location.pathname;
   const dir = path.slice(-1) === '/' ? path : (/\.[a-z0-9]+$/i.test(path) ? path.replace(/[^/]*$/, '') : path + '/');
-  return location.origin + dir + suffix;
+  const origin = location.origin && location.origin !== 'null' ? location.origin : location.protocol + '//';
+  return origin + dir + 'index.html';
  }
+ function menuUrlFor(tableValue) { return menuPageUrl() + '?table=' + encodeURIComponent(tableValue); }
  function isLocalFile() {
   const base = (doc.restaurant.baseUrl || '').trim(); return !base && location.protocol !== 'http:' && location.protocol !== 'https:';
  }
@@ -332,11 +336,183 @@
    ]),
   ])); const list = el('div', { class: 'card' }, [el('h2', { text: 'Recent orders' })]); const recent = log.orders.slice(-30).reverse();
   if (!recent.length) list.appendChild(el('p', { class: 'muted', text: 'No orders yet.' })); for (const o of recent) {
-   list.appendChild(el('p', { class: 'small', text: new Date(o.atMs).toLocaleString('en-GB') +
-    (o.table ? ' · Table ' + o.table : '') + ' · ' + o.lines.map((l) => l.qty + '× ' + l.name).join(', ') +
-    ' · ' + fmt(o.totalMinor) + ' · ' + o.status }));
+   list.appendChild(el('div', { class: 'order-row' }, [
+    el('p', { class: 'small', text: MenuHours.formatDayTime(tz, o.atMs, 'en') +
+     (o.table ? ' · Table ' + o.table : '') + ' · ' + o.lines.map((l) => l.qty + '× ' + l.name).join(', ') +
+     ' · ' + fmt(o.totalMinor) + ' · ' + o.status + (o.discountMinor ? ' · −' + fmt(o.discountMinor) + (o.code ? ' (' + o.code + ')' : '') : '') }),
+    el('button', { class: 'btn', text: 'Print ticket', onclick: () => printTicket(o) }),
+   ]));
   }
   panel.appendChild(list);
+ }
+ function printTicket(order) {
+  const model = MenuTicket.build(order, { restaurant: doc.restaurant, lang: 'en', tz: doc.restaurant.timezone });
+  const sheet = $('ticket-sheet'); sheet.innerHTML = '';
+  const node = MenuTicket.render(model, document); if (!node) return;
+  sheet.appendChild(node); document.body.classList.add('ticket-mode'); window.print();
+ }
+ window.addEventListener('afterprint', () => {
+  document.body.classList.remove('ticket-mode'); $('ticket-sheet').innerHTML = '';
+ });
+ function renderOffers() {
+  const panel = $('panel-offers'); panel.innerHTML = '';
+  if (!Array.isArray(doc.restaurant.offers)) doc.restaurant.offers = [];
+  const list = doc.restaurant.offers;
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: 'Offers and promo codes' }),
+   el('p', { class: 'small muted', text: 'A percent is a whole number 1–100 of the subtotal, rounded half-up to the minor unit. ' +
+    'A fixed amount is in ' + doc.restaurant.currency + '. One discount per order: the best valid offer, or the code the guest typed. ' +
+    'Leave the code empty for an offer that applies automatically.' }),
+  ]);
+  if (!list.length) card.appendChild(el('p', { class: 'muted', text: 'No offers yet.' }));
+  list.forEach((offer, index) => card.appendChild(renderOffer(offer, index)));
+  card.appendChild(el('button', { class: 'btn primary', text: '+ Add offer', onclick: () => {
+   const n = list.length + 1;
+   list.push({ id: 'offer-' + n, code: '', kind: 'percent', value: 10, minSubtotalMinor: 0, from: '', to: '', active: true,
+    name: { en: 'Offer ' + n, ar: 'عرض ' + n, fr: 'Offre ' + n, es: 'Oferta ' + n } });
+   commit('Offer added'); renderOffers();
+  } }));
+  panel.appendChild(card);
+ }
+ function renderOffer(offer, index) {
+  const list = doc.restaurant.offers;
+  const kindSelect = el('select', {}, MenuOffers.KINDS.map((kind) =>
+   el('option', { value: kind, selected: offer.kind === kind, text: kind === 'percent' ? 'Percent off' : 'Fixed amount off' })));
+  kindSelect.addEventListener('change', () => { offer.kind = kindSelect.value; commit('Offer changed'); renderOffers(); });
+  const valueField = offer.kind === 'percent'
+   ? textInput(String(Number.isInteger(offer.value) ? offer.value : 0), (value) => {
+    const parsed = Number(String(value).trim());
+    if (!Number.isInteger(parsed)) { setStatus('Percent must be a whole number', 'error'); return; }
+    offer.value = parsed; commit('Offer changed');
+   }, { inputmode: 'numeric' })
+   : moneyInput(Number.isInteger(offer.value) ? offer.value : 0, (minor) => { offer.value = minor; commit('Offer changed'); });
+  const fromInput = el('input', { type: 'date', value: offer.from || '' });
+  fromInput.addEventListener('change', () => { offer.from = fromInput.value; commit('Offer changed'); });
+  const toInput = el('input', { type: 'date', value: offer.to || '' });
+  toInput.addEventListener('change', () => { offer.to = toInput.value; commit('Offer changed'); });
+  const activeBox = el('input', { type: 'checkbox', checked: offer.active !== false });
+  activeBox.addEventListener('change', () => { offer.active = activeBox.checked; commit('Offer changed'); });
+  const codeInput = textInput(offer.code || '', (value) => { offer.code = value.trim().toUpperCase(); commit('Offer changed'); });
+  const box = el('div', { class: 'option-editor' }, [
+   el('div', { class: 'grid' }, [
+    field('Code (empty = automatic)', codeInput),
+    el('label', { class: 'field-inline' }, [el('span', { text: 'Type' }), kindSelect]),
+    field(offer.kind === 'percent' ? 'Percent off (1–100)' : 'Amount off (' + doc.restaurant.currency + ')', valueField),
+    field('Minimum subtotal', moneyInput(Number.isInteger(offer.minSubtotalMinor) ? offer.minSubtotalMinor : 0, (minor) => {
+     offer.minSubtotalMinor = minor; commit('Offer changed');
+    })),
+    field('Valid from', fromInput), field('Valid to', toInput),
+    el('label', { class: 'field-inline' }, [el('span', { text: 'Active' }), activeBox]),
+   ]),
+   el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Name, per language' }), localizedInputs(offer.name, () => commit())]),
+   el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn danger', text: 'Delete offer', onclick: () => {
+     if (!window.confirm('Delete this offer?')) return;
+     list.splice(index, 1); commit('Offer deleted'); renderOffers();
+    } }),
+   ]),
+  ]);
+  return box;
+ }
+ let analyticsDays = 7;
+ function stat(label, value) {
+  return el('div', { class: 'stat' }, [el('span', { class: 'stat-label', text: label }), el('strong', { class: 'stat-value', text: value })]);
+ }
+ function bars(title, rows) {
+  const box = el('div', { class: 'card' }, [el('h2', { text: title })]);
+  const max = rows.reduce((top, row) => Math.max(top, row.value), 0);
+  if (!max) { box.appendChild(el('p', { class: 'muted', text: 'No orders in this period.' })); return box; }
+  const list = el('div', { class: 'bars' });
+  for (const row of rows) {
+   list.appendChild(el('div', { class: 'bar-row' }, [
+    el('span', { class: 'bar-label', text: row.label }),
+    el('span', { class: 'bar-track' }, [el('span', { class: 'bar-fill', style: 'width:' + Math.round((row.value / max) * 100) + '%' })]),
+    el('b', { class: 'bar-value', text: row.text }),
+   ]));
+  }
+  box.appendChild(list); return box;
+ }
+ function ranked(title, items, value) {
+  const box = el('div', { class: 'card' }, [el('h2', { text: title })]);
+  if (!items.length) { box.appendChild(el('p', { class: 'muted', text: 'No orders in this period.' })); return box; }
+  const list = el('ol', { class: 'ranked' });
+  for (const item of items) list.appendChild(el('li', {}, [el('span', { text: item.name }), el('b', { text: value(item) })]));
+  box.appendChild(list); return box;
+ }
+ function renderAnalytics() {
+  const panel = $('panel-analytics'); panel.innerHTML = '';
+  const report = MenuAnalytics.report(MenuOrders.loadLog().orders, {
+   days: analyticsDays, nowMs: Date.now(), tz: doc.restaurant.timezone,
+  });
+  const fmt = (n) => MenuMoney.formatMoney(n, doc.restaurant.currency, 'en');
+  const dayLabel = (day) => day.slice(8) + '/' + day.slice(5, 7);
+  const days = [7, 30].map((value) => el('button', {
+   class: 'btn' + (analyticsDays === value ? ' primary' : ''), text: value === 7 ? 'Last 7 days' : 'Last 30 days',
+   onclick: () => { analyticsDays = value; renderAnalytics(); },
+  }));
+  panel.appendChild(el('div', { class: 'card' }, [
+   el('h2', { text: 'Analytics' }),
+   el('div', { class: 'row-actions' }, days),
+   el('p', { class: 'small muted', text: 'Based on the last ' + report.logCount + ' logged orders (cap ' + MenuOrders.cap() + '). ' +
+    'Days and hours are in ' + doc.restaurant.timezone + '.' }),
+   report.total.count ? null : el('p', { class: 'muted', text: 'No orders in this period.' }),
+   report.total.count && report.byDay.filter((day) => day.count > 0).length < 2
+    ? el('p', { class: 'muted', text: 'Only one day of data so far.' }) : null,
+   el('div', { class: 'grid' }, [
+    stat('Orders', String(report.total.count)), stat('Revenue', fmt(report.total.revenueMinor)),
+    stat('Average order', fmt(report.averageMinor)),
+    stat('Busiest hour', report.busiestHour ? String(report.busiestHour.hour).padStart(2, '0') + ':00' : '—'),
+   ]),
+  ]));
+  panel.appendChild(bars('Orders per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.count, text: String(day.count) }))));
+  panel.appendChild(bars('Revenue per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.revenueMinor, text: fmt(day.revenueMinor) }))));
+  panel.appendChild(ranked('Top items by quantity', report.topItems, (item) => item.qty + '×'));
+  panel.appendChild(ranked('Top items by revenue', report.topByRevenue, (item) => fmt(item.revenueMinor)));
+ }
+ let shareToken = 0;
+ function renderShare() {
+  const panel = $('panel-share'); panel.innerHTML = '';
+  const out = el('div', {});
+  panel.appendChild(el('div', { class: 'card' }, [
+   el('h2', { text: 'Share menu link' }),
+   el('p', { class: 'small muted', text: 'One link carries the whole menu, so a guest can open it without a server. ' +
+    'Dish photos are left out of the link (they would make it too long); export the JSON to move them.' }),
+   out,
+  ]));
+  const token = ++shareToken;
+  MenuShare.encode(MenuMenu.getMenu()).then((result) => {
+   if (token !== shareToken) return;
+   const link = MenuShare.link(menuPageUrl(), result.fragment);
+   const tooLong = result.length > MenuShare.MAX_LINK;
+   out.innerHTML = '';
+   const area = el('textarea', { rows: '3', readonly: 'readonly', style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.78rem' });
+   area.value = link;
+   out.appendChild(area);
+   out.appendChild(el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn primary', text: 'Copy link', onclick: () => {
+     navigator.clipboard.writeText(link).then(() => setStatus('Link copied', 'ok'), () => {
+      area.select(); setStatus('Copy failed — select the text instead', 'error');
+     });
+    } }),
+   ]));
+   out.appendChild(el('p', { class: 'small', text: 'Link length: ' + result.length + ' characters' +
+    (result.photos ? ' · ' + result.photos + ' dish photo(s) left out of the link.' : ' · no photos in this menu.') }));
+   if (tooLong) {
+    out.appendChild(el('p', { class: 'status-line error', text: 'This menu is too big for a link (' + result.length +
+     ' characters, limit ' + MenuShare.MAX_LINK + '). Use Import / export to send the JSON file instead.' }));
+    return;
+   }
+   const qr = el('div', { class: 'qr share-qr' });
+   let drawn = false;
+   for (const level of ['M', 'L']) {
+    if (drawn) continue;
+    try { qr.innerHTML = MenuQr.toSvgText(link, { ecLevel: level, margin: 2 }); qr.setAttribute('title', link); drawn = true; }
+    catch (e) { /* this menu needs a lower error-correction level, or no QR */ }
+   }
+   if (drawn) out.appendChild(qr);
+   else out.appendChild(el('p', { class: 'small muted', text: 'No QR for this menu: the link is ' + result.length +
+    ' characters, too long for the QR encoder (it handles short codes such as the table cards). Copy the link, or send the JSON file.' }));
+  });
  }
  function renderRevisions() {
   const panel = $('panel-revisions'); panel.innerHTML = '';
@@ -396,7 +572,8 @@
  }
  function renderAll() {
   updateSubtitle(); $('view-menu').href = 'index.html';
-  renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderRevisions(); renderData();
+  renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderOffers();
+  renderAnalytics(); renderShare(); renderRevisions(); renderData();
  }
  $('tabs').addEventListener('click', (event) => {
   const tab = event.target.closest('.tab'); if (!tab) return;

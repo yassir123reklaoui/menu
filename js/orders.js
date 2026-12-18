@@ -2,6 +2,7 @@
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports; const store = isNode ? require('./store.js') : root.MenuStore;
  const money = isNode ? require('./money.js') : root.MenuMoney;
+ const hours = isNode ? require('./hours.js') : root.MenuHours;
  const KEY = 'orders', MARKER = 'ordersSeen', CAP_KEY = 'ordersCap'; const DEFAULT_CAP = 100, MAX_BYTES = 512 * 1024; function cap() {
   const n = store.load(CAP_KEY, DEFAULT_CAP); return Number.isInteger(n) && n > 0 ? Math.min(n, 1000) : DEFAULT_CAP;
  }
@@ -35,6 +36,8 @@
   const atMs = input.atMs || Date.now(); return {
    id: input.id || 'o' + atMs.toString(36) + Math.random().toString(36).slice(2, 7),
    atMs, table: input.table || '', status: input.status || 'sent', currency: input.currency || 'MAD', totalMinor: input.totalMinor,
+   subtotalMinor: Number.isInteger(input.subtotalMinor) ? input.subtotalMinor : input.totalMinor,
+   discountMinor: Number.isInteger(input.discountMinor) ? input.discountMinor : 0, code: input.code || '',
    timing: input.timing || { asap: true }, message: input.message || '', lines: (input.lines || []).map((l) => ({
     itemId: l.itemId || '', name: l.name, optionsLabel: l.optionsLabel || '',
     note: l.note || '', qty: l.qty, unitMinor: l.unitMinor, lineMinor: l.unitMinor * l.qty,
@@ -53,29 +56,40 @@
  function csvCell(v) {
   const s = String(v === undefined || v === null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
  }
+ // One row per line, plus one trailer row for a discounted order so the last
+ // column still adds up to the money the guest actually owes.
  function toCSV(orders) {
   const rows = ['time,table,item,options,note,qty,unit,line total']; for (const o of orders || []) {
-   for (const l of o.lines) {
-    rows.push([new Date(o.atMs).toISOString(), o.table, l.name, l.optionsLabel,
+   const when = new Date(o.atMs).toISOString(); for (const l of o.lines) {
+    rows.push([when, o.table, l.name, l.optionsLabel,
      l.note, l.qty, money.moneyInputValue(l.unitMinor, o.currency), money.moneyInputValue(l.lineMinor, o.currency)].map(csvCell).join(','));
+   }
+   if (Number.isInteger(o.discountMinor) && o.discountMinor > 0) {
+    rows.push([when, o.table, 'Discount' + (o.code ? ' (' + o.code + ')' : ''), '', '', '', '',
+     '-' + money.moneyInputValue(o.discountMinor, o.currency)].map(csvCell).join(','));
    }
   }
   return rows.join('\n') + '\n';
  }
+ const pad = (n) => String(n).padStart(2, '0');
  function dayKey(ms, tz) {
-  try {
-   const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(ms);
-   const get = (t) => p.find((x) => x.type === t).value; return get('year') + '-' + get('month') + '-' + get('day');
-  } catch (e) { return new Date(ms).toISOString().slice(0, 10); }
+  try { const p = hours.localParts(tz || 'UTC', ms); return p.year + '-' + pad(p.month) + '-' + pad(p.day); }
+  catch (e) { return new Date(ms).toISOString().slice(0, 10); }
+ }
+ // Yesterday is the previous calendar day, not 24 hours earlier: on a 23-hour
+ // local day the subtraction lands two days back and drops a day of orders.
+ function previousDay(nowMs, tz) {
+  const p = hours.localParts(tz || 'UTC', nowMs), d = new Date(Date.UTC(p.year, p.month - 1, p.day - 1));
+  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
  }
  function summarize(orders, nowMs, tz) {
-  const today = dayKey(nowMs, tz), yesterday = dayKey(nowMs - 86400000, tz);
+  const today = dayKey(nowMs, tz), yesterday = previousDay(nowMs, tz);
   const out = { today: { count: 0, revenueMinor: 0 }, yesterday: { count: 0, revenueMinor: 0 } }; for (const o of orders || []) {
    const k = dayKey(o.atMs, tz); const bucket = k === today ? out.today : k === yesterday ? out.yesterday : null;
    if (bucket) { bucket.count += 1; bucket.revenueMinor += o.totalMinor; }
   }
   return out;
  }
- const api = { KEY, DEFAULT_CAP, MAX_BYTES, cap, setCap, prune, validOrder, loadLog, append, makeOrder, clear, ackNotice, markSent, toCSV, summarize };
+ const api = { KEY, DEFAULT_CAP, MAX_BYTES, cap, setCap, prune, validOrder, loadLog, append, makeOrder, clear, ackNotice, markSent, toCSV, summarize, dayKey };
  if (isNode) module.exports = api; root.MenuOrders = api;
 })(typeof window !== 'undefined' ? window : globalThis);

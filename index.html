@@ -14,6 +14,7 @@
   <div id="offline-banner" class="banner" role="status" hidden></div>
   <div id="update-banner" class="banner" role="status" hidden><span id="update-text"></span> <button id="update-reload" class="btn" type="button"></button></div>
   <div id="log-notice" class="banner warn" role="alert" hidden></div>
+  <div id="share-banner" class="banner" role="status" hidden><span id="share-banner-text"></span> <button id="share-save" class="btn" type="button"></button></div>
   <p id="live" class="visually-hidden" aria-live="polite"></p>
   <div class="app">
     <header class="topbar">
@@ -33,6 +34,15 @@
       <div id="allergen-chips" class="chips"></div>
       <button id="allergen-clear" class="chip chip-clear" type="button" hidden></button>
     </section>
+
+    <section id="search-bar" class="search-bar">
+      <label id="search-label" class="field-label" for="search-input"></label>
+      <div class="search-row">
+        <input id="search-input" type="search" autocomplete="off" spellcheck="false">
+        <button id="search-clear" class="chip chip-clear" type="button" hidden></button>
+      </div>
+    </section>
+    <nav id="cat-nav" class="cat-nav" aria-label=""></nav>
 
     <section id="my-orders" class="card" hidden aria-labelledby="my-orders-title">
       <h2 id="my-orders-title"></h2>
@@ -62,7 +72,18 @@
       <ul id="cart-lines" class="cart-lines"></ul>
     </div>
     <div class="drawer-foot">
+      <div id="subtotal-row" class="total-row small-row" hidden><span id="subtotal-label"></span><strong id="cart-subtotal"></strong></div>
+      <div id="discount-row" class="total-row small-row" hidden><span id="discount-label"></span><strong id="cart-discount"></strong></div>
       <div class="total-row"><span id="total-label"></span><strong id="cart-total"></strong></div>
+      <div class="offer-box">
+        <label class="field-label" for="offer-code" id="offer-code-label"></label>
+        <div class="offer-row">
+          <input id="offer-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button id="offer-apply" class="btn" type="button"></button>
+          <button id="offer-clear" class="btn danger" type="button" hidden></button>
+        </div>
+        <p id="offer-note" class="small muted" role="status"></p>
+      </div>
       <div class="timing">
         <span id="timing-label" class="field-label"></span>
         <label class="radio"><input type="radio" name="timing" value="asap" checked><span id="asap-label"></span></label>
@@ -107,6 +128,8 @@
     </div>
   </div>
 
+  <div id="ticket-sheet" class="ticket-sheet"></div>
+
   <script src="js/money.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/store.js"></script>
@@ -115,8 +138,12 @@
   <script src="js/cart.js"></script>
   <script src="js/order.js"></script>
   <script src="js/hours.js"></script>
+  <script src="js/offers.js"></script>
+  <script src="js/search.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/orders.js"></script>
+  <script src="js/ticket.js"></script>
+  <script src="js/share.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

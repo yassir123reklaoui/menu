@@ -87,7 +87,7 @@ button { cursor: pointer; }
 .badge.is-open { background: var(--ok-soft); color: var(--ok); }
 .badge.is-closed { background: var(--warn-soft); color: var(--warn); }
 
-select, input[type="text"], input[type="url"], input[type="number"], textarea {
+select, input[type="text"], input[type="url"], input[type="number"], input[type="search"], input[type="date"], textarea {
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -625,4 +625,58 @@ details.item-card summary .price { font-size: 0.9rem; }
 @media (prefers-reduced-motion: reduce) {
   .drawer, .sheet { transition: none; }
   html { scroll-behavior: auto; }
+}
+
+/* ---------- round 3: search, offers, ticket, analytics, share ---------- */
+.search-bar { margin-block: 16px 0; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); display: grid; gap: 6px; }
+.search-row { display: flex; gap: 8px; align-items: center; }
+.search-row input[type="search"] { flex: 1 1 auto; min-width: 0; }
+.cat-nav { position: sticky; top: 0; z-index: 25; display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; margin-block-end: 4px; background: var(--bg); }
+.cat-nav .chip { flex: 0 0 auto; }
+.cat-nav .chip:not([aria-pressed="true"]) { background: var(--card); }
+.menu section { scroll-margin-top: 56px; }
+.small-row { font-size: 0.92rem; color: var(--muted); }
+.offer-box { margin-block: 12px; padding-block-start: 10px; border-block-start: 1px dashed var(--line); display: grid; gap: 6px; }
+.offer-row { display: flex; gap: 8px; align-items: center; }
+.offer-row input { flex: 1 1 auto; min-width: 0; }
+.offer-row .btn { width: auto; }
+.offer-warn { color: var(--warn); }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+.stat-label { font-size: 0.78rem; color: var(--muted); }
+.stat-value { font-size: 1.15rem; }
+.bars { display: grid; gap: 6px; }
+.bar-row { display: grid; grid-template-columns: 54px 1fr auto; gap: 10px; align-items: center; font-size: 0.85rem; }
+.bar-track { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; height: 12px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: var(--accent-soft); border-inline-end: 2px solid var(--accent); border-radius: 999px; }
+.bar-value { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ranked { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px; font-size: 0.9rem; }
+.ranked li { display: flex; justify-content: space-between; gap: 12px; }
+.order-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 8px; border-block-end: 1px dashed var(--line); }
+.order-row p { margin: 0; }
+.share-qr { width: 132px; height: 132px; margin-block-start: 12px; }
+.share-qr svg { display: block; width: 100%; height: 100%; }
+.ticket-sheet { display: none; }
+.ticket { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #000; background: #fff; }
+.ticket-head h1 { margin: 0 0 4px; font-size: 1.1rem; }
+.ticket-meta { margin: 0; font-size: 0.85rem; }
+.ticket-queued { margin: 6px 0 0; padding: 4px 8px; border: 2px solid #000; font-weight: 800; font-size: 0.85rem; }
+.ticket-lines { list-style: none; margin: 10px 0; padding: 10px 0; border-block: 2px dashed #000; display: grid; gap: 8px; }
+.ticket-lines li { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline; }
+.ticket-qty { font-size: 1.05rem; }
+.ticket-name { font-weight: 700; }
+.ticket-options, .ticket-note { grid-column: 2; font-size: 0.82rem; }
+.ticket-note { font-style: italic; }
+.ticket-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 1rem; }
+
+@media print {
+  body.ticket-mode > *:not(.ticket-sheet) { display: none !important; }
+  body.ticket-mode .ticket-sheet { display: block; }
+  .ticket-sheet .ticket { width: 72mm; max-width: 100%; font-size: 12pt; }
+  .ticket-sheet .ticket-head h1 { font-size: 16pt; }
+  .ticket-sheet .ticket-meta { font-size: 12pt; }
+  .ticket-sheet .ticket-queued { font-size: 12pt; }
+  .ticket-sheet .ticket-name { font-size: 15pt; }
+  .ticket-sheet .ticket-qty { font-size: 15pt; }
+  .ticket-sheet .ticket-options, .ticket-sheet .ticket-note { font-size: 12pt; }
+  .ticket-sheet .ticket-foot { font-size: 15pt; }
 }
