@@ -15,7 +15,7 @@
    name: L('Msemen','مسمن','Msemen','Msemen'), desc: L('Layered flatbread, honey and butter.','فطائر مطوية بالعسل والزبدة.','Crêpe feuilletée, miel et beurre.','Masa hojaldrada, miel y mantequilla.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
-     { id: 'single', name: L('Single','واحد','Un','Uno'), priceDeltaMinor: 0 },
+     { id: 'single', name: L('Single','واحد','Un','Uno'), priceDeltaMinor: 0, default: true },
      { id: 'double', name: L('Double','مزدوج','Double','Doble'), priceDeltaMinor: 1200 },
     ] },
    ] },
@@ -26,7 +26,7 @@
    name: L('Chicken Tagine','طاجين الدجاج','Tajine de poulet','Tajín de pollo'), desc: L('Preserved lemon, olives, saffron.','ليمون مخلل وزيتون وزعفران.','Citron confit, olives, safran.','Limón en conserva, aceitunas, azafrán.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
-     { id: 'normal', name: L('Normal','عادي','Normal','Normal'), priceDeltaMinor: 0 },
+     { id: 'normal', name: L('Normal','عادي','Normal','Normal'), priceDeltaMinor: 0, default: true },
      { id: 'large', name: L('Large','كبير','Grand','Grande'), priceDeltaMinor: 1500 },
     ] }, { id: 'spice', required: false, name: L('Spice','الحرارة','Épices','Picante'), choices: [
      { id: 'mild', name: L('Mild','خفيف','Doux','Suave'), priceDeltaMinor: 0 },
@@ -37,7 +37,7 @@
    name: L('Beef Couscous','كسكس باللحم','Couscous au bœuf','Cuscús de ternera'), desc: L('Seven vegetables, chickpeas.','سبع خضار وحمص.','Sept légumes, pois chiches.','Siete verduras, garbanzos.'),
    options: [
     { id: 'portion', required: true, name: L('Portion','الحصة','Portion','Ración'), choices: [
-     { id: 'single', name: L('Single','فردي','Individuel','Individual'), priceDeltaMinor: 0 },
+     { id: 'single', name: L('Single','فردي','Individuel','Individual'), priceDeltaMinor: 0, default: true },
      { id: 'double', name: L('Double','مزدوج','Double','Doble'), priceDeltaMinor: 2500 },
     ] },
    ] },
@@ -53,7 +53,7 @@
    name: L('Mint Tea','أتاي بالنعناع','Thé à la menthe','Té de menta'), desc: L('Fresh mint, poured high.','نعناع طازج، يُصب من علو.','Menthe fraîche, versé de haut.','Menta fresca, servido desde lo alto.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
-     { id: 'glass', name: L('Glass','كأس','Verre','Vaso'), priceDeltaMinor: 0 },
+     { id: 'glass', name: L('Glass','كأس','Verre','Vaso'), priceDeltaMinor: 0, default: true },
      { id: 'pot', name: L('Pot','براد','Théière','Tetera'), priceDeltaMinor: 800 },
     ] }, { id: 'sugar', required: false, name: L('Sugar','السكر','Sucre','Azúcar'), choices: [
      { id: 'none', name: L('No sugar','بدون سكر','Sans sucre','Sin azúcar'), priceDeltaMinor: 0 },
@@ -65,7 +65,7 @@
    name: L('Orange Juice','عصير البرتقال','Jus d\'orange','Zumo de naranja'), desc: L('Freshly squeezed.','معصور طازجاً.','Pressé frais.','Recién exprimido.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
-     { id: 'small', name: L('Small','صغير','Petit','Pequeño'), priceDeltaMinor: 0 },
+     { id: 'small', name: L('Small','صغير','Petit','Pequeño'), priceDeltaMinor: 0, default: true },
      { id: 'large', name: L('Large','كبير','Grand','Grande'), priceDeltaMinor: 700 },
     ] },
    ] },

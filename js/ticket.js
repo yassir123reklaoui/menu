@@ -5,6 +5,7 @@
  const i18n = isNode ? require('./i18n.js') : root.MenuI18n;
  const money = isNode ? require('./money.js') : root.MenuMoney;
  function whenText(atMs, tz, lang) {
+  if (!Number.isFinite(atMs)) return '';
   const opts = { timeZone: tz || 'UTC', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
   if (/^ar\b/i.test(lang || '')) opts.numberingSystem = 'latn';
   const locale = lang === 'en' ? 'en-GB' : (lang || 'en');
@@ -17,9 +18,34 @@
    options: String((line && line.optionsLabel) || ''), note: String((line && line.note) || ''),
   }));
   const timing = o.timing && o.timing.asap ? i18n.t(lang, 'asap') : String((o.timing && o.timing.label) || i18n.t(lang, 'asap'));
+  const moneyRows = [];
+  const hasDiscount = Number.isInteger(o.discountMinor) && o.discountMinor > 0;
+  const hasTax = Number.isInteger(o.taxMinor) && o.taxMinor > 0;
+  const hasService = Number.isInteger(o.serviceMinor) && o.serviceMinor > 0;
+  if ((hasDiscount || hasTax || hasService) && Number.isInteger(o.subtotalMinor)) {
+   moneyRows.push({ label: i18n.t(lang, 'subtotal'), minor: o.subtotalMinor, sign: '' });
+   if (hasDiscount) {
+    moneyRows.push({
+     label: o.code ? i18n.t(lang, 'order.discount', { code: o.code }) : i18n.t(lang, 'discount'),
+     minor: o.discountMinor, sign: '−',
+    });
+   }
+   if (hasTax) {
+    moneyRows.push({
+     label: i18n.t(lang, o.pricesIncludeTax ? 'order.taxIncluded' : 'order.tax', { percent: o.taxPercent || 0 }),
+     minor: o.taxMinor, sign: o.pricesIncludeTax ? '' : '+',
+    });
+   }
+   if (hasService) {
+    moneyRows.push({
+     label: i18n.t(lang, 'order.service', { percent: o.servicePercent || 0 }),
+     minor: o.serviceMinor, sign: '+',
+    });
+   }
+  }
   return {
    restaurant: i18n.pickName(restaurant.name, lang), table: String(o.table || ''), when: whenText(o.atMs, given.tz, lang),
-   timing, lines, totalMinor: Number.isInteger(o.totalMinor) ? o.totalMinor : 0,
+   timing, lines, moneyRows, totalMinor: Number.isInteger(o.totalMinor) ? o.totalMinor : 0,
    currency: o.currency || restaurant.currency || 'MAD', queued: o.status === 'queued', lang, dir: i18n.dirFor(lang),
   };
  }
@@ -34,7 +60,11 @@
    if (line.options) out.push('   ' + line.options);
    if (line.note) out.push('   ↳ ' + line.note);
   }
-  out.push('—', t('total') + ': ' + money.formatMoney(model.totalMinor, model.currency, model.lang));
+  out.push('—');
+  for (const row of model.moneyRows || []) {
+   out.push(row.label + ': ' + row.sign + money.formatMoney(row.minor, model.currency, model.lang));
+  }
+  out.push(t('total') + ': ' + money.formatMoney(model.totalMinor, model.currency, model.lang));
   return out.join('\n');
  }
  function render(model, doc) {
@@ -55,7 +85,15 @@
    list.append(item);
   }
   const foot = el('footer', 'ticket-foot');
-  foot.append(el('span', '', t('total')), el('strong', '', money.formatMoney(model.totalMinor, model.currency, model.lang)));
+  for (const row of model.moneyRows || []) {
+   const line = el('p', 'ticket-money');
+   line.append(el('span', '', row.label),
+    el('span', '', row.sign + money.formatMoney(row.minor, model.currency, model.lang)));
+   foot.appendChild(line);
+  }
+  const total = el('p', 'ticket-total');
+  total.append(el('span', '', t('total')), el('strong', '', money.formatMoney(model.totalMinor, model.currency, model.lang)));
+  foot.appendChild(total);
   article.append(head, list, foot);
   return article;
  }

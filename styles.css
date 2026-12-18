@@ -551,7 +551,7 @@ details.item-card summary .price { font-size: 0.9rem; }
 
 .option-editor { border: 1px dashed var(--line); border-radius: 12px; padding: 10px; margin-block: 8px; }
 
-.choice-row { display: grid; grid-template-columns: 90px repeat(4, 1fr) 90px 34px; gap: 6px; align-items: center; margin-block-end: 6px; }
+.choice-row { display: grid; grid-template-columns: 90px repeat(4, 1fr) 90px auto 34px; gap: 6px; align-items: center; margin-block-end: 6px; }
 
 .choice-row input { width: 100%; padding: 6px 8px; font-size: 0.85rem; }
 
@@ -680,3 +680,108 @@ details.item-card summary .price { font-size: 0.9rem; }
   .ticket-sheet .ticket-options, .ticket-sheet .ticket-note { font-size: 12pt; }
   .ticket-sheet .ticket-foot { font-size: 15pt; }
 }
+
+/* ---------- round 4: availability, tax, favourites, today, print ---------- */
+.item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: start;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+.item-main:disabled { cursor: not-allowed; }
+.fav-btn {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.fav-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.sheet-head .fav-btn { margin-inline-start: auto; }
+.item-reason { display: block; margin-block-start: 4px; font-size: 0.82rem; font-weight: 700; color: var(--warn); }
+.cart-lines li.line-unavailable .line-name { color: var(--muted); text-decoration: line-through; }
+.line-reason { font-size: 0.82rem; font-weight: 700; color: var(--warn); }
+.reorder-box { margin-block-start: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.reorder-box p { margin: 0 0 4px; font-size: 0.92rem; }
+.ticket-foot { display: block; }
+.ticket-money, .ticket-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 2px 0; }
+.today-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px 4px; }
+.today-strip:empty { display: none; }
+.today-chip {
+  display: grid;
+  gap: 1px;
+  text-align: start;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 0.85rem;
+}
+.today-chip .stat-label { font-size: 0.74rem; }
+.today-chip strong { font-size: 0.98rem; }
+.today-chip.is-open strong { color: var(--ok); }
+.today-chip.is-closed strong { color: var(--warn); }
+.health-warnings { display: grid; gap: 8px; margin-block: 8px 4px; }
+.health-warnings:empty { display: none; }
+.health-warning {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+  font-size: 0.9rem;
+  text-align: start;
+  width: 100%;
+}
+.soldout-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 8px; border-block-end: 1px dashed var(--line); }
+.soldout-row:last-child { border-block-end: 0; }
+.print-sheet { display: none; }
+.print-sheet-doc { color: var(--ink); }
+.print-head { text-align: center; border-block-end: 2px solid var(--line); padding-block-end: 10px; margin-block-end: 14px; }
+.print-head h1 { margin: 0; font-size: 2rem; }
+.print-tax-note { margin: 4px 0 0; color: var(--muted); font-size: 0.85rem; }
+.print-section { break-inside: avoid; margin-block-end: 16px; }
+.print-section h2 { margin: 0 0 8px; font-size: 1.25rem; color: var(--accent); }
+.print-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.print-item { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.print-item-main { display: grid; gap: 1px; min-width: 0; }
+.print-item-name { font-weight: 700; }
+.print-item-desc { color: var(--muted); font-size: 0.88rem; }
+.print-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 2px; }
+.print-poster-doc { text-align: center; color: var(--ink); }
+.poster-restaurant { margin: 0 0 6px; font-size: 2.6rem; }
+.poster-scan { margin: 0 0 22px; font-size: 1.3rem; color: var(--accent); font-weight: 700; }
+.poster-codes { display: flex; justify-content: center; gap: 28px; flex-wrap: wrap; }
+.poster-code { margin: 0; display: grid; gap: 10px; justify-items: center; }
+.poster-qr { width: 62mm; height: 62mm; }
+.poster-qr svg { display: block; width: 100%; height: 100%; }
+.poster-code figcaption { font-size: 1.15rem; font-weight: 700; }
+.poster-note { color: var(--muted); font-weight: 400; max-width: 62mm; }
+
+@media print {
+  body.print-mode > *:not(.print-sheet) { display: none !important; }
+  body.print-mode .print-sheet { display: block; }
+  .print-sheet-doc { page: menu-sheet; columns: 2; column-gap: 12mm; }
+  .print-head { column-span: all; }
+  body.print-a3 .print-sheet-doc { page: menu-sheet-a3; font-size: 13pt; }
+  .print-poster-doc { page: menu-poster; padding-block-start: 18mm; }
+  .ticket { page: kitchen-ticket; }
+}
+@page menu-sheet { size: A4; margin: 12mm; }
+@page menu-sheet-a3 { size: A3; margin: 14mm; }
+@page menu-poster { size: A4; margin: 12mm; }
+@page kitchen-ticket { size: 80mm auto; margin: 4mm; }

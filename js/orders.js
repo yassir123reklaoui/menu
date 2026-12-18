@@ -38,8 +38,16 @@
    atMs, table: input.table || '', status: input.status || 'sent', currency: input.currency || 'MAD', totalMinor: input.totalMinor,
    subtotalMinor: Number.isInteger(input.subtotalMinor) ? input.subtotalMinor : input.totalMinor,
    discountMinor: Number.isInteger(input.discountMinor) ? input.discountMinor : 0, code: input.code || '',
+   taxMinor: Number.isInteger(input.taxMinor) ? input.taxMinor : 0,
+   taxPercent: Number.isInteger(input.taxPercent) ? input.taxPercent : 0,
+   serviceMinor: Number.isInteger(input.serviceMinor) ? input.serviceMinor : 0,
+   servicePercent: Number.isInteger(input.servicePercent) ? input.servicePercent : 0,
+   pricesIncludeTax: input.pricesIncludeTax === true,
    timing: input.timing || { asap: true }, message: input.message || '', lines: (input.lines || []).map((l) => ({
     itemId: l.itemId || '', name: l.name, optionsLabel: l.optionsLabel || '',
+    // Recorded so "order again" can restore the exact choices; orders logged
+    // before round 4 simply have no choices field.
+    choices: l.choices && typeof l.choices === 'object' ? { ...l.choices } : undefined,
     note: l.note || '', qty: l.qty, unitMinor: l.unitMinor, lineMinor: l.unitMinor * l.qty,
    })),
   };
@@ -56,8 +64,10 @@
  function csvCell(v) {
   const s = String(v === undefined || v === null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
  }
- // One row per line, plus one trailer row for a discounted order so the last
- // column still adds up to the money the guest actually owes.
+ // One row per line, plus trailer rows for discount, tax and service so the
+ // last column still adds up to the money the guest actually owes. Tax that
+ // is already inside the prices gets an information row with a blank total,
+ // because adding it again would double-count it.
  function toCSV(orders) {
   const rows = ['time,table,item,options,note,qty,unit,line total']; for (const o of orders || []) {
    const when = new Date(o.atMs).toISOString(); for (const l of o.lines) {
@@ -67,6 +77,20 @@
    if (Number.isInteger(o.discountMinor) && o.discountMinor > 0) {
     rows.push([when, o.table, 'Discount' + (o.code ? ' (' + o.code + ')' : ''), '', '', '', '',
      '-' + money.moneyInputValue(o.discountMinor, o.currency)].map(csvCell).join(','));
+   }
+   if (Number.isInteger(o.taxMinor) && o.taxMinor > 0) {
+    const label = 'Tax' + (o.taxPercent ? ' (' + o.taxPercent + '%)' : '');
+    if (o.pricesIncludeTax) {
+     rows.push([when, o.table, label + ' included in prices', '', '', '',
+      money.moneyInputValue(o.taxMinor, o.currency), ''].map(csvCell).join(','));
+    } else {
+     rows.push([when, o.table, label, '', '', '', '',
+      money.moneyInputValue(o.taxMinor, o.currency)].map(csvCell).join(','));
+    }
+   }
+   if (Number.isInteger(o.serviceMinor) && o.serviceMinor > 0) {
+    rows.push([when, o.table, 'Service' + (o.servicePercent ? ' (' + o.servicePercent + '%)' : ''), '', '', '', '',
+     money.moneyInputValue(o.serviceMinor, o.currency)].map(csvCell).join(','));
    }
   }
   return rows.join('\n') + '\n';

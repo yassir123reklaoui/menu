@@ -92,12 +92,17 @@ js/cart.js          cart state: line identity by item + options + note
 js/order.js         WhatsApp order message and URL
 js/hours.js         opening hours, open/closed, order slots (restaurant timezone)
 js/i18n.js          four-language strings, direction, localized field picking
-js/qr.js            QR encoder (versions 1-10, EC L/M/Q/H) + SVG renderer
+js/qr.js            QR encoder (versions 1-40, EC L/M/Q/H) + SVG renderer
 js/search.js        accent- and Arabic-insensitive matching (pure)
 js/offers.js        promo codes and automatic discounts, integer minor units (pure)
 js/ticket.js        kitchen ticket model, text and DOM
 js/analytics.js     order-log aggregation per local day (pure)
 js/share.js         the menu document in a URL fragment, deflate + base64url
+js/availability.js  item windows + sold-out-today, restaurant timezone (pure)
+js/pricing.js       tax + service charge after the discount (pure)
+js/favourites.js    per-device favourites + honest order-again rebuild (pure)
+js/today.js         owner today strip + health warnings selector (pure)
+js/print.js         printable menu sheet + poster models and DOM
 js/app.js           guest rendering and wiring
 js/admin.js         owner console
 tests/              node --test suites + QR fixtures
@@ -105,7 +110,7 @@ tests/              node --test suites + QR fixtures
 
 Module rules, contracts and the data model are in `ARCHITECTURE.md`. The
 round-by-round history of the two-agent relay, including this round's review of
-the previous one, is in `ROUND-1.md` and `ROUND-2.md`.
+the previous one, is in `ROUND-1.md` through `ROUND-4.md`.
 
 ## Competition relay protocol
 
@@ -173,3 +178,34 @@ contracts. Round 0 (the bootstrap) does not count toward the 100.
   the size and the JSON export instead of a broken link.
 - The owner cancelled the 120 KB JavaScript budget in this round; the total is
   reported in `ROUND-3.md` and no longer enforced by a test.
+
+## Round 4 additions
+
+- **Availability windows and sold out today**: per item an optional
+  wall-clock window in the restaurant timezone (past midnight allowed), and
+  a one-tap sold-out switch in the console that resets at local midnight.
+  Guests see the dish greyed with the reason; a cart line that becomes
+  unavailable is flagged and blocks checkout until removed.
+- **Tax and service charge**: restaurant-level whole percents, applied
+  after the discount (subtotal → discount → tax → service → total), rounded
+  half-up per order in integer minor units, with a "prices include tax"
+  display switch. The figures travel into the cart, the WhatsApp message,
+  the order log, the CSV, the kitchen ticket and analytics (revenue is the
+  guest-owed total).
+- **QR to version 40, printable sheet and poster**: the encoder now covers
+  versions 1-40, proven module-for-module against python-qrcode fixtures
+  decoded back with zxing-cpp, so the Share panel draws a QR for any link
+  that fits (2,953 bytes at EC L). The console **Print** tab prints the
+  full menu as an A4/A3 sheet and a poster with the table QR and the
+  share-link QR, in English, Arabic, French or Spanish.
+- **Favourites and order again**: a star on the card and in the sheet, a
+  Favourites chip composing with search/allergen/category, and an
+  order-again action in My orders that reports missing, unavailable,
+  option-removed and price-changed lines in one line before the guest
+  confirms replacing the cart.
+- **Today strip and health warnings**: open/closed, today's orders and
+  revenue, top item, queued orders, running offers and last revision above
+  the console tabs, each linking to its tab, plus warnings for storage
+  nearly full (with the measured size), an over-long share link, no
+  WhatsApp number, no categories with items, and required option groups
+  with no default.

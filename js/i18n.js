@@ -173,7 +173,54 @@
    sharedMenu:'Estás viendo una carta compartida.',saveMenu:'Guardar esta carta en este dispositivo',menuSaved:'Carta guardada en este dispositivo.',
    shareInvalid:'Este enlace está dañado; se muestra la carta de este dispositivo.',
   },
- }; for (const code of Object.keys(R3)) Object.assign(STRINGS[code], R3[code]); const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
+ }; for (const code of Object.keys(R3)) Object.assign(STRINGS[code], R3[code]);
+ const R4 = {
+  en: {
+   soldOut:'Sold out today',availableWindow:'Available {from}–{to}',cartUnavailable:'No longer available',
+   checkoutUnavailable:'Remove the unavailable items to send your order.',
+   tax:'Tax',service:'Service charge','order.tax':'Tax ({percent}%)','order.taxIncluded':'Incl. tax ({percent}%)',
+   'order.service':'Service ({percent}%)',pricesIncludeTax:'Prices include tax.',pricesExcludeTax:'Prices exclude tax.',
+   favourites:'Favourites',favouriteAdd:'Add {name} to favourites',favouriteRemove:'Remove {name} from favourites',
+   favouritesEmpty:'No favourites yet. Tap the star on a dish.',
+   orderAgain:'Order again',reorderConfirm:'Replace your cart with this order?',reorderReplace:'Replace cart',
+   reorderRestored:'{n} line(s) restored',reorderMissing:'{n} missing',reorderUnavailable:'{n} unavailable',
+   reorderOptions:'{n} option(s) removed',reorderPrices:'{n} price(s) changed',reorderClamped:'quantities capped',
+   reorderNone:'Nothing from that order can be restored.',scanToOrder:'Scan to order',
+  }, ar: {
+   soldOut:'نفد اليوم',availableWindow:'متوفر {from}–{to}',cartUnavailable:'لم يعد متوفرًا',
+   checkoutUnavailable:'احذف الأطباق غير المتوفرة لإرسال طلبك.',
+   tax:'الضريبة',service:'رسوم الخدمة','order.tax':'الضريبة ({percent}%)','order.taxIncluded':'شامل الضريبة ({percent}%)',
+   'order.service':'الخدمة ({percent}%)',pricesIncludeTax:'الأسعار شاملة الضريبة.',pricesExcludeTax:'الأسعار غير شاملة الضريبة.',
+   favourites:'المفضلة',favouriteAdd:'أضف {name} إلى المفضلة',favouriteRemove:'احذف {name} من المفضلة',
+   favouritesEmpty:'لا مفضلة بعد. اضغط النجمة على طبق.',
+   orderAgain:'اطلب مجددًا',reorderConfirm:'استبدل سلتك بهذا الطلب؟',reorderReplace:'استبدل السلة',
+   reorderRestored:'تمت استعادة {n} سطر',reorderMissing:'{n} مفقود',reorderUnavailable:'{n} غير متوفر',
+   reorderOptions:'حُذف {n} خيار',reorderPrices:'تغيّر {n} سعر',reorderClamped:'حُدّدت الكميات',
+   reorderNone:'لا يمكن استعادة شيء من ذلك الطلب.',scanToOrder:'امسح للطلب',
+  }, fr: {
+   soldOut:"Épuisé aujourd'hui",availableWindow:'Disponible {from}–{to}',cartUnavailable:'Plus disponible',
+   checkoutUnavailable:'Retirez les plats indisponibles pour envoyer votre commande.',
+   tax:'Taxe',service:'Service','order.tax':'Taxe ({percent} %)','order.taxIncluded':'Taxe incluse ({percent} %)',
+   'order.service':'Service ({percent} %)',pricesIncludeTax:'Prix taxe incluse.',pricesExcludeTax:'Prix hors taxe.',
+   favourites:'Favoris',favouriteAdd:'Ajouter {name} aux favoris',favouriteRemove:'Retirer {name} des favoris',
+   favouritesEmpty:"Aucun favori. Touchez l'étoile d'un plat.",
+   orderAgain:'Commander à nouveau',reorderConfirm:'Remplacer votre panier par cette commande ?',reorderReplace:'Remplacer le panier',
+   reorderRestored:'{n} ligne(s) restaurée(s)',reorderMissing:'{n} manquant(s)',reorderUnavailable:'{n} indisponible(s)',
+   reorderOptions:'{n} option(s) retirée(s)',reorderPrices:'{n} prix modifié(s)',reorderClamped:'quantités plafonnées',
+   reorderNone:'Rien de cette commande ne peut être restauré.',scanToOrder:'Scannez pour commander',
+  }, es: {
+   soldOut:'Agotado hoy',availableWindow:'Disponible {from}–{to}',cartUnavailable:'Ya no disponible',
+   checkoutUnavailable:'Quita los platos no disponibles para enviar tu pedido.',
+   tax:'Impuesto',service:'Servicio','order.tax':'Impuesto ({percent} %)','order.taxIncluded':'Impuesto incluido ({percent} %)',
+   'order.service':'Servicio ({percent} %)',pricesIncludeTax:'Precios con impuesto incluido.',pricesExcludeTax:'Precios sin impuesto.',
+   favourites:'Favoritos',favouriteAdd:'Añadir {name} a favoritos',favouriteRemove:'Quitar {name} de favoritos',
+   favouritesEmpty:'Aún no hay favoritos. Toca la estrella de un plato.',
+   orderAgain:'Pedir otra vez',reorderConfirm:'¿Reemplazar tu carrito con este pedido?',reorderReplace:'Reemplazar carrito',
+   reorderRestored:'{n} línea(s) restaurada(s)',reorderMissing:'{n} ausente(s)',reorderUnavailable:'{n} no disponible(s)',
+   reorderOptions:'{n} opción(es) retirada(s)',reorderPrices:'{n} precio(s) cambiado(s)',reorderClamped:'cantidades limitadas',
+   reorderNone:'Nada de ese pedido se puede restaurar.',scanToOrder:'Escanea para pedir',
+  },
+ }; for (const code of Object.keys(R4)) Object.assign(STRINGS[code], R4[code]); const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
   const table = STRINGS[lang] || STRINGS.en; let text = table[key];
   if (text === undefined || text === '') text = STRINGS.en[key]; if (text === undefined) text = key; if (vars) {
    text = text.replace(/\{(\w+)\}/g, (match, name) =>

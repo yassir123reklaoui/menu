@@ -2,6 +2,8 @@
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports; const store = isNode ? require('./store.js') : root.MenuStore;
  const seed = isNode ? require('./data.js') : root.MenuData; const offers = isNode ? require('./offers.js') : root.MenuOffers;
+ const availability = isNode ? require('./availability.js') : root.MenuAvailability;
+ const pricing = isNode ? require('./pricing.js') : root.MenuPricing;
  const STORAGE_KEY = 'menu'; const SCHEMA_VERSION = 1;
  const ALLERGENS = ['gluten', 'nuts', 'sesame', 'dairy', 'eggs', 'fish', 'shellfish', 'soy', 'celery', 'mustard'];
  const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; const PHOTO_MAX_BYTES = 120 * 1024, REV_KEY = 'revisions', REV_MAX = 20;
@@ -67,6 +69,7 @@
   if (!Number.isInteger(item.priceMinor)) E(at + '.priceMinor: must be an integer in minor units');
   else if (item.priceMinor < 0) E(at + '.priceMinor: must not be negative');
   if (item.available !== undefined && typeof item.available !== 'boolean') E(at + '.available: must be true or false');
+  for (const problem of availability.problems(item, at)) E(problem);
   const pp = photoProblem(item.photo); if (pp) E(at + '.photo: ' + pp); if (item.allergens !== undefined) {
    if (!Array.isArray(item.allergens)) E(at + '.allergens: must be an array');
    else {
@@ -100,6 +103,10 @@
  function validateMenu(menu) {
   const errors = [];
   const E = (m) => errors.push(m); if (!isPlainObject(menu)) return { ok: false, errors: ['the file must contain a JSON object'] };
+  if (menu.schemaVersion !== undefined &&
+   (!Number.isInteger(menu.schemaVersion) || menu.schemaVersion > SCHEMA_VERSION)) {
+   E('schemaVersion: this menu was written by a newer version of Menu');
+  }
   const restaurant = menu.restaurant; if (!isPlainObject(restaurant)) E('restaurant: missing');
   else {
    const nameProblem = localizedProblem(restaurant.name); if (nameProblem) E('restaurant.name: ' + nameProblem);
@@ -132,6 +139,15 @@
     });
    }
    validateHours(restaurant.hours, errors); for (const problem of offers.validate(restaurant.offers)) E(problem);
+   for (const problem of pricing.problems(restaurant)) E(problem);
+   if (Array.isArray(restaurant.offers)) {
+    restaurant.offers.forEach((offer, i) => {
+     if (offer && offer.name !== undefined) {
+      const problem = localizedProblem(offer.name);
+      if (problem) E('restaurant.offers[' + i + '].name: ' + problem);
+     }
+    });
+   }
   }
   if (!Array.isArray(menu.categories) || !menu.categories.length) {
    E('categories: must be a non-empty array');
@@ -157,18 +173,44 @@
   }
   return { ok: errors.length === 0, errors };
  }
+ function localized(value) {
+  // Validation accepts a plain string for a localized field; the console
+  // edits per-language objects, so normalize strings on the way in.
+  return typeof value === 'string' ? { en: value } : value;
+ }
  function migrate(menu) {
-  if (!isPlainObject(menu)) return null; const next = clone(menu); next.schemaVersion = SCHEMA_VERSION;
+  if (!isPlainObject(menu)) return null;
+  if (Number.isInteger(menu.schemaVersion) && menu.schemaVersion > SCHEMA_VERSION) return null;
+  const next = clone(menu); next.schemaVersion = SCHEMA_VERSION;
   if (!next.restaurant || typeof next.restaurant !== 'object') return null;
-  if (!Array.isArray(next.categories) || !Array.isArray(next.items)) return null; next.items.forEach((item) => {
+  if (!Array.isArray(next.categories) || !Array.isArray(next.items)) return null;
+  next.restaurant.name = localized(next.restaurant.name);
+  next.items.forEach((item) => {
    if (!Array.isArray(item.allergens)) item.allergens = [];
    if (typeof item.available !== 'boolean') item.available = true; if (item.options === undefined) item.options = [];
-  }); next.categories.forEach((cat, i) => { if (typeof cat.sort !== 'number') cat.sort = i + 1; });
+   item.name = localized(item.name); if (item.desc !== undefined) item.desc = localized(item.desc);
+   if (Array.isArray(item.options)) item.options.forEach((group) => {
+    if (!group || typeof group !== 'object') return;
+    group.name = localized(group.name);
+    if (Array.isArray(group.choices)) group.choices.forEach((choice) => {
+     if (choice && typeof choice === 'object') choice.name = localized(choice.name);
+    });
+   });
+  }); next.categories.forEach((cat, i) => {
+   if (typeof cat.sort !== 'number') cat.sort = i + 1;
+   cat.name = localized(cat.name);
+  });
   if (!Array.isArray(next.restaurant.locales)) next.restaurant.locales = ['en', 'ar', 'fr', 'es'];
   if (typeof next.restaurant.whatsapp !== 'string') next.restaurant.whatsapp = '';
   if (!Array.isArray(next.restaurant.tables)) next.restaurant.tables = [];
   if (!isPlainObject(next.restaurant.hours)) next.restaurant.hours = {};
-  if (!Array.isArray(next.restaurant.offers)) next.restaurant.offers = []; return next;
+  if (!Array.isArray(next.restaurant.offers)) next.restaurant.offers = [];
+  next.restaurant.offers.forEach((offer) => {
+   if (!offer || typeof offer !== 'object') return;
+   // An offer without a name used to crash the console's offer editor.
+   offer.name = isPlainObject(offer.name) ? offer.name
+    : { en: typeof offer.name === 'string' && offer.name ? offer.name : (offer.code || 'Offer') };
+  }); return next;
  }
  function getMenu() {
   if (state) return state; const stored = store.load(STORAGE_KEY, null); const migrated = stored ? migrate(stored) : null;
@@ -189,7 +231,9 @@
   if (!prev) return 'Initial menu'; const parts = [], byId = (list) => Object.fromEntries((list || []).map((x) => [x.id, x]));
   const a = byId(prev.items), b = byId(next.items); for (const id of Object.keys(b)) {
    if (!a[id]) parts.push('Added item ' + nameOf(b[id]));
-   else if (a[id].priceMinor !== b[id].priceMinor) parts.push('Price ' + nameOf(b[id]) + ' ' + a[id].priceMinor + '→' + b[id].priceMinor);
+   else if ((a[id].soldOutOn || '') !== (b[id].soldOutOn || '')) {
+    parts.push((b[id].soldOutOn ? 'Sold out today: ' : 'Back in stock: ') + nameOf(b[id]));
+   } else if (a[id].priceMinor !== b[id].priceMinor) parts.push('Price ' + nameOf(b[id]) + ' ' + a[id].priceMinor + '→' + b[id].priceMinor);
    else if (!!a[id].photo !== !!b[id].photo) parts.push((b[id].photo ? 'Photo added: ' : 'Photo removed: ') + nameOf(b[id]));
    else if (JSON.stringify(a[id]) !== JSON.stringify(b[id])) parts.push('Edited item ' + nameOf(b[id]));
   }
@@ -219,8 +263,11 @@
   return setMenu(clone(rev.doc), { force: true, summary: 'Restored revision from ' + new Date(rev.atMs).toISOString() + ' (' + rev.summary + ')' });
  }
  function setMenu(menu, opts) {
-  const check = validateMenu(menu); if (!check.ok) return { ok: false, errors: check.errors };
-  const prev = getMenu(), next = clone(menu); next.schemaVersion = SCHEMA_VERSION;
+  // Normalize on the way in (defaults, localized objects) so an imported or
+  // shared menu behaves the same before and after a reload.
+  const candidate = migrate(menu) || menu;
+  const check = validateMenu(candidate); if (!check.ok) return { ok: false, errors: check.errors };
+  const prev = getMenu(), next = clone(candidate); next.schemaVersion = SCHEMA_VERSION;
   const changed = JSON.stringify(prev) !== JSON.stringify(next); state = next; const saved = store.save(STORAGE_KEY, state);
   if (changed || (opts && opts.force)) recordRevision(prev, next, opts && opts.summary); notify();
   if (!saved) {
@@ -261,6 +308,6 @@
  const api = {
   STORAGE_KEY, SCHEMA_VERSION, ALLERGENS, DAYS, getMenu, setMenu, subscribe, resetToSeed, validateMenu, exportJSON, importJSON,
   itemsById, categoriesSorted, allergensInMenu, PHOTO_MAX_BYTES, photoBytes, photoProblem, offers,
-  summarize, listRevisions, restoreRevision, REV_MAX,
+  summarize, listRevisions, restoreRevision, REV_MAX, migrate,
  }; if (isNode) module.exports = api; root.MenuMenu = api;
 })(typeof window !== 'undefined' ? window : globalThis);

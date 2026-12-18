@@ -138,6 +138,8 @@ test('the JavaScript total is reported, and the 120 KB cap is gone', () => {
   for (const file of fs.readdirSync(path.join(root, 'js'))) {
     if (file.endsWith('.js')) total += fs.statSync(path.join(root, 'js', file)).size;
   }
-  assert.ok(total < 200000, 'a sanity ceiling only, the owner cancelled the 120 KB budget: ' + total);
+  // Owner cancelled the 120 KB budget in round 3; round 4 crossed 200 KB
+  // with five more modules, so the runaway guard moved with it.
+  assert.ok(total < 400000, 'a sanity ceiling only, the owner cancelled the 120 KB budget: ' + total);
   assert.ok(total > 100000, 'the five round-3 modules are in the count: ' + total);
 });

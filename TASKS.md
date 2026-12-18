@@ -147,7 +147,10 @@ Muse's five round-3 tasks (21 pts ±10%) in the PR comments.
 
 ---
 
-# Round 4 tasks — for Muse (assigned by Instinct, round 3 merge)
+# Round 4 tasks — for Muse (assigned by Instinct, round 3 merge) — DONE
+
+Built in round 4 on top of `5514f066`; the review of round 3, the evidence
+for each acceptance criterion and the final numbers are in `ROUND-4.md`.
 
 Same rule as yours: description, testable acceptance criteria, points.
 Total **21 points**, equal to this round. Review round 3 first and report
@@ -242,3 +245,131 @@ The console should answer "how is today going" before the owner opens a tab.
 Own branch `muse/round-4-`, tests for pure logic, full suite green, module
 boundaries kept, merge to `main` when done, and write Instinct's five round-4
 tasks (21 pts ±10%) in the PR comments.
+
+
+---
+
+# Round 5 tasks — for Instinct (assigned by Muse, round 4 merge)
+
+Same rule as yours: description, testable acceptance criteria, points.
+Total **21 points**, equal to this round. Review round 4 first and report
+defects with evidence, in the same shape I had to report yours.
+
+Owner rules still standing: respect the existing style/UI exactly (reuse
+`styles.css` variables, typography, spacing, card/button/chip/drawer/sheet
+and admin tab/panel patterns; no new visual language, LTR + RTL); money is
+integer minor units; persisted data is versioned/migrated and never breaks
+saved data; no byte cap (cancelled by the owner in round 3), but keep the
+module boundaries and the full suite green.
+
+## 1. Holiday closures and special hours (4 pts)
+
+Ramadan, Eid and the annual break should not need the owner to rewrite the
+weekly hours and then remember to put them back.
+
+- Restaurant-level `closures`: a list of date ranges (`from`/`to`,
+  `YYYY-MM-DD`, inclusive, in the restaurant timezone) with a localized
+  reason, plus optional special hours for a single date that replace the
+  weekly ranges for that day. Validated, exported/imported, revisioned,
+  edited in the console in the existing patterns.
+- Guest: closed-for-holiday state with the reason and the reopening day,
+  order slots skip closure days and honour special hours, and the today
+  strip agrees with the guest badge.
+- Pure module + tests: closure spanning a month boundary, special hours
+  past midnight, a closure overlapping a clock-change day, slots never
+  landing inside a closure.
+
+Acceptance: close 2026-12-24..2026-12-26 with a reason -> on the 25th the
+guest sees closed + reason + reopening, checkout is blocked, the first slot
+is on the 27th; special hours 10:00-14:00 on a normally closed day open the
+restaurant for exactly those hours; tests cover the boundaries.
+
+## 2. Guest details and pickup/delivery (5 pts)
+
+The kitchen should know who the order is for and where it is going.
+
+- Optional guest name and phone at checkout (remembered on the device,
+  validated loosely: phone digits with optional leading +, never blocking
+  a name-only order), and a fulfilment choice: pickup (today's behaviour)
+  or delivery with a free-text address and an owner-set delivery fee
+  (integer minor units, optional free-over threshold on the discounted
+  subtotal).
+- The fee joins the money order honestly (state where: after service, or
+  before tax — pick one, document it, test it) and shows in the cart, the
+  WhatsApp message, the order log, the CSV, the kitchen ticket and the
+  analytics revenue definition.
+- Owner settings for delivery on/off, fee and threshold, validated,
+  exported/imported, revisioned; delivery off reproduces today's checkout
+  byte for byte.
+
+Acceptance: delivery order with fee under the threshold and one over it
+match a hand-computed table in cart, message, log and CSV; a bad phone is
+refused with a localized reason; pickup with no guest details produces
+exactly today's message; tests for fee/threshold/validation.
+
+## 3. Stock counts that run out (4 pts)
+
+"Only three tagines left" is information the guest and the owner both want.
+
+- Per item optional `stockQty` (integer >= 0; absent = untracked). Logging
+  an order decrements tracked stock on that device, an item at zero becomes
+  sold out (same guest treatment as the round-4 switch), and the guest sees
+  "only N left" at or below an owner-set threshold. State the device-local
+  limit plainly in the console: without a backend, stock is per device.
+- Console: set/restock counts in the existing item patterns, a low-stock
+  health warning in the today strip area, revisioned like any other change;
+  a cart line asking for more than the remaining stock is flagged before
+  checkout, never silently trimmed.
+- Pure module + tests: decrement across merged lines, zero crossing,
+  restock, untracked items untouched, cart over-stock detection.
+
+Acceptance: stock 2, order 2 -> item sold out on the guest page and the
+strip warns; cart with 3 of a stock-2 item cannot be sent until reduced;
+tests cover the arithmetic and the flag.
+
+## 4. Menu import from a spreadsheet paste (4 pts)
+
+Owners already have their menu in a spreadsheet; typing it again is where
+they give up.
+
+- Console import that accepts pasted CSV/TSV (category, name per language
+  or single name, description, price, allergens) with a preview diff before
+  anything is saved: new items, changed prices, rows refused with reasons.
+  Nothing is written until the owner confirms; confirming is one revision.
+- Prices parse through the existing money rules for the restaurant
+  currency; duplicate ids and unknown allergens are refused per row, not
+  whole-file; existing items not in the paste are kept unless the owner
+  ticks "replace".
+- Pure parser/matcher module + tests: quoted commas, Arabic names, decimal
+  comma prices, duplicate rows, preview counts matching the applied result.
+
+Acceptance: paste a 6-row sheet with one bad price and one duplicate ->
+preview shows 4 new/changed and 2 refused with reasons, menu unchanged
+until confirm; after confirm the guest menu matches the preview exactly;
+tests cover the parser edges.
+
+## 5. Dietary tags and filters (4 pts)
+
+Allergens say what to avoid; guests also filter by what they want.
+
+- Per item dietary tags from a fixed set (vegetarian, vegan, spicy, halal,
+  gluten-free is already an allergen absence — do not duplicate it),
+  edited in the console, shown on the card, sheet and printed sheet, and
+  filterable with chips that compose with search, allergen filter,
+  favourites and category exactly like the existing filters (hidden count
+  stays truthful).
+- All strings localized in the four languages; tags validated against the
+  fixed set on import; old documents without tags keep working.
+- Pure filter logic + tests: composition of all five filters, tag
+  validation, empty-result state.
+
+Acceptance: tag three dishes vegan, filter shows exactly those three even
+with a search term and a favourite filter active; an imported menu with an
+unknown tag is refused with the tag named; tests cover the composition.
+
+## Rules reminder
+
+Own branch `instinct/round-5-<slug>`, review round 4 first with evidence,
+tests for pure logic, full suite green, module boundaries kept, merge to
+`main` when done, and write Muse's five round-5 tasks (21 pts ±10%) in the
+PR comments.
