@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '17.0.0';
+ let slots = [], lastFocus = null; const VERSION = '18.0.0';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let priceSnapshots = MenuStore.load('cartPrices', {});
@@ -165,8 +165,81 @@ let serverMenuView = null, guestAccount = null;
    setTimeout(() => card.classList.remove('is-added'), 1200);
   }
  }
+ // Round 18 task 2: offline-first cart/favourite actions. While offline,
+ // every change is queued with the value the guest saw (base) and chose
+ // (desired); on reconnect the queue replays in order against the synced
+ // state and any clash with another device is announced, never silent.
+ function loadOfflineQueue() {
+  return window.MenuOfflineQueue
+   ? MenuOfflineQueue.clean(MenuStore.load('offlineActions', [])) : [];
+ }
+ function cartQtyOf(itemId) {
+  return cart.lines.filter((line) => line.itemId === itemId)
+   .reduce((sum, line) => sum + line.qty, 0);
+ }
+ function queueOffline(kind, itemId, base, desired) {
+  if (!window.MenuOfflineQueue || navigator.onLine) return;
+  const queue = MenuOfflineQueue.enqueue(loadOfflineQueue(),
+   { kind, itemId, base, desired, atMs: Date.now() });
+  MenuStore.save('offlineActions', queue);
+  renderOfflineQueueNote();
+ }
+ function renderOfflineQueueNote() {
+  const note = $('offline-queue-note'); if (!note) return;
+  const count = loadOfflineQueue().length;
+  note.hidden = !count;
+  if (count) note.textContent = t('guest.r18.offlineQueued', { n: count });
+ }
+ async function replayOfflineQueue() {
+  const queue = loadOfflineQueue();
+  if (!queue.length || !window.MenuOfflineQueue) return;
+  // Favourites sync first, so the queue resolves against what the other
+  // device holds now; the cart is read fresh from storage, so a change
+  // from another tab is seen too.
+  if (MenuPlatformClient.configured() && guestAccountInstance().code()) {
+   await syncGuestAccount('').catch(() => {});
+  }
+  const storedCart = MenuStore.load('cart', null);
+  const freshLines = storedCart && Array.isArray(storedCart.lines)
+   ? storedCart.lines : cart.lines;
+  const totals = {};
+  for (const line of freshLines) {
+   totals[line.itemId] = (totals[line.itemId] || 0) + line.qty;
+  }
+  const resolved = MenuOfflineQueue.resolve(queue,
+   { cart: totals, favourites });
+  favourites = MenuFavourites.clean(resolved.favourites);
+  MenuStore.save('favourites', favourites);
+  for (const row of resolved.results) {
+   if (row.action.kind !== 'cart') continue;
+   const current = cartQtyOf(row.action.itemId);
+   if (row.final === current) continue;
+   const firstLine = cart.lines.find((line) => line.itemId === row.action.itemId);
+   if (firstLine) {
+    cart = MenuCart.setLineQty(cart, firstLine.key,
+     Math.max(0, firstLine.qty + (row.final - current)));
+   } else if (row.final > 0) {
+    cart = MenuCart.addLine(cart, row.action.itemId, row.final, {});
+   }
+  }
+  saveCart();
+  MenuStore.save('offlineActions', []);
+  renderOfflineQueueNote();
+  renderAll();
+  const byId = itemsById();
+  const nameOf = (id) => byId[id] ? pick(byId[id].name) : id;
+  const conflict = resolved.conflicts[0];
+  const merged = resolved.results.find((row) => row.outcome === 'merged');
+  if (conflict) announce(t('guest.r18.offlineConflict',
+   { name: nameOf(conflict.action.itemId) }));
+  else if (merged) announce(t('guest.r18.offlineMerged',
+   { name: nameOf(merged.action.itemId) }));
+  else announce(t('guest.r18.offlineReplayed'));
+ }
  function toggleFavourite(item) {
+  const wasFavourite = MenuFavourites.has(favourites, item.id);
   favourites = MenuFavourites.toggle(favourites, item.id);
+  queueOffline('favourite', item.id, wasFavourite, !wasFavourite);
   MenuStore.save('favourites', favourites);
   renderCatNav(); renderMenu(); renderSpecials();
   if (sheet && sheet.item.id === item.id) renderSheetFav();
@@ -453,7 +526,9 @@ let serverMenuView = null, guestAccount = null;
  }
  function addFromSheet() {
   if (!sheet || !itemStatus(sheet.item).available) return;
+  const baseQty = cartQtyOf(sheet.item.id);
   cart = MenuCart.addLine(cart, sheet.item.id, sheet.qty, { choices: sheet.choices, note: sheet.note });
+  queueOffline('cart', sheet.item.id, baseQty, cartQtyOf(sheet.item.id));
   snapshotPrices(); saveCart(); const name = pick(sheet.item.name); const itemId = sheet.item.id;
   // Capture the button's box before the sheet closes, so the dot starts where
   // the guest tapped even though the panel is gone a moment later.
@@ -594,11 +669,17 @@ let serverMenuView = null, guestAccount = null;
    }
    const side = el('div', 'line-side'); const stepper = el('div', 'stepper'); const minus = el('button');
    minus.textContent = '−'; minus.setAttribute('aria-label', t('remove')); minus.addEventListener('click', () => {
-    cart = MenuCart.setLineQty(cart, line.key, line.qty - 1); saveCart(); renderCart(); renderFab();
+    const baseQty = cartQtyOf(line.itemId);
+    cart = MenuCart.setLineQty(cart, line.key, line.qty - 1);
+    queueOffline('cart', line.itemId, baseQty, cartQtyOf(line.itemId));
+    saveCart(); renderCart(); renderFab();
     announce(t('cart') + ': ' + MenuCart.cartCount(cart));
    }); const qty = el('b', '', line.qty); const plus = el('button');
    plus.textContent = '+'; plus.setAttribute('aria-label', t('add')); plus.addEventListener('click', () => {
-    cart = MenuCart.setLineQty(cart, line.key, line.qty + 1); saveCart(); renderCart(); renderFab();
+    const baseQty = cartQtyOf(line.itemId);
+    cart = MenuCart.setLineQty(cart, line.key, line.qty + 1);
+    queueOffline('cart', line.itemId, baseQty, cartQtyOf(line.itemId));
+    saveCart(); renderCart(); renderFab();
     announce(t('cart') + ': ' + MenuCart.cartCount(cart));
    }); stepper.append(minus, qty, plus); const amount = el('strong'); amount.textContent = money(MenuCart.lineTotalMinor(line, item));
    side.append(stepper, amount); li.append(left, side); list.appendChild(li);
@@ -1233,11 +1314,7 @@ let serverMenuView = null, guestAccount = null;
  }
  function trapTab(event) {
   const open = document.querySelector('.drawer.is-open, .sheet.is-open'); if (!open) return;
-  const focusable = [...open.querySelectorAll('button, input, select, textarea, a[href], summary')]
-   .filter((n) => !n.disabled && n.offsetParent !== null);
-  if (!focusable.length) return; const first = focusable[0], last = focusable[focusable.length - 1];
-  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  if (window.MenuFocusTrap) MenuFocusTrap.trapKeydown(open, event);
  }
  function printTicket(order) {
   const model = MenuTicket.build(order, { restaurant: menu.restaurant, lang, tz: menu.restaurant.timezone });
@@ -1404,7 +1481,9 @@ let serverMenuView = null, guestAccount = null;
   const groups = MenuOptions.groupsFor(item);
   const choices = MenuOptions.defaultChoices(item);
   if (MenuOptions.missingGroups(item, choices).length) { openSheet(item); return; }
+  const baseQty = cartQtyOf(item.id);
   cart = MenuCart.addLine(cart, item.id, 1, { choices });
+  queueOffline('cart', item.id, baseQty, cartQtyOf(item.id));
   snapshotPrices(); saveCart(); renderCart(); renderFab(); flashAdded(item.id);
   flyToCart(source); popBadge();
   announce(t('added', { name: pick(item.name) }));
@@ -2706,7 +2785,12 @@ async function renderAccountConsent(code, configured) {
  setText('account-audit-note', 'guest.r16.auditHint');
  const retention = $('account-retention-note');
  if (retention) retention.textContent = t('guest.r16.retention', { n: 365 });
+ setText('account-retention-title', 'guest.r18.retentionTitle');
+ setText('account-keep-profile', 'guest.r18.keepProfile');
+ renderOfflineQueueNote();
  const disabled = !code || !configured;
+ const keepButton = $('account-keep-profile');
+ if (keepButton) keepButton.disabled = disabled;
  for (const id of ['consent-analytics', 'consent-ready', 'consent-late', 'consent-cancelled']) {
   const input = $(id); if (input) input.disabled = disabled;
  }
@@ -2731,6 +2815,12 @@ async function renderAccountConsent(code, configured) {
  set('consent-cancelled', prefs.cancelled !== false);
  if (retention && state.retention && state.retention.retentionDays) {
   retention.textContent = t('guest.r16.retention', { n: state.retention.retentionDays });
+ }
+ const retentionState = $('account-retention-state');
+ if (retentionState && state.retention
+  && Number.isFinite(state.retention.daysRemaining)) {
+  retentionState.textContent = t('guest.r18.retentionDaysLeft',
+   { n: Math.max(0, state.retention.daysRemaining) });
  }
  const summary = $('account-audit-summary');
  if (summary && MenuPlatformClient.guestAudit) {
@@ -3021,6 +3111,28 @@ async function deleteGuestData() {
   const input = $(id);
   if (input) input.addEventListener('change', () => { saveAccountConsent().catch(() => {}); });
  }
+ const keepProfileBtn = $('account-keep-profile');
+ if (keepProfileBtn) keepProfileBtn.addEventListener('click', async () => {
+  const code = guestAccountInstance().code();
+  const stateLine = $('account-keep-state');
+  if (!code || !MenuPlatformClient.guestKeepProfile) return;
+  keepProfileBtn.disabled = true;
+  const result = await MenuPlatformClient.guestKeepProfile(code).catch(() => null);
+  keepProfileBtn.disabled = false;
+  if (result && result.ok) {
+   if (accountConsentState) accountConsentState.retention = result.payload.retention || null;
+   if (stateLine) stateLine.textContent = t('guest.r18.kept');
+   const retentionState = $('account-retention-state');
+   const retention = result.payload.retention;
+   if (retentionState && retention && Number.isFinite(retention.daysRemaining)) {
+    retentionState.textContent = t('guest.r18.retentionDaysLeft',
+     { n: Math.max(0, retention.daysRemaining) });
+   }
+   announce(t('guest.r18.kept'));
+  } else if (stateLine) {
+   stateLine.textContent = t('guest.r18.keepFailed');
+  }
+ });
  const exportFileBtn = $('account-export-file');
  if (exportFileBtn) exportFileBtn.addEventListener('click', async () => {
   const code = guestAccountInstance().code();
@@ -3100,7 +3212,10 @@ async function deleteGuestData() {
  }
  window.addEventListener('online', () => {
   updateOnline(); renderOutbox(); reconcileOrderSync().catch(() => {});
- }); window.addEventListener('offline', updateOnline);
+  replayOfflineQueue().catch(() => {});
+ }); window.addEventListener('offline', () => {
+  updateOnline(); renderOfflineQueueNote();
+ });
  let swReg = null;
  $('update-reload').addEventListener('click', async () => {
   $('update-banner').hidden = true;

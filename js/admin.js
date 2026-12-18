@@ -389,6 +389,37 @@
   if (R14_VARIANT_ALIASES[stored]) return R14_VARIANT_ALIASES[stored];
   return slot === 'hero' ? 'hero1280' : 'card640';
  }
+ // Round 18 pure helpers: the ramp editor's text shape and the named-list
+ // editor's one-guest-per-line shape, parsed exactly as the API stores them.
+ function r18ParseRamp(text) {
+  const steps = [];
+  for (const part of String(text || '').split(',')) {
+   const match = part.trim().match(/^(\d{1,3})\s*(?::\s*(\d{1,5}))?$/);
+   if (!match) continue;
+   const percent = Math.max(1, Math.min(100, Number(match[1])));
+   steps.push({ percent, holdMinutes: match[2] ? Number(match[2]) : 0 });
+  }
+  return steps;
+ }
+ function r18FormatRamp(steps) {
+  return (Array.isArray(steps) ? steps : [])
+   .map((step) => step.percent + ':' + (step.holdMinutes || 0)).join(', ');
+ }
+ function r18ParseNamedList(text) {
+  const guests = [];
+  for (const line of String(text || '').split(/\n/)) {
+   const trimmed = line.trim();
+   if (!trimmed) continue;
+   const current = /:current$/i.test(trimmed);
+   const guestKey = current ? trimmed.replace(/:current$/i, '').trim() : trimmed;
+   if (guestKey) guests.push({ guestKey, version: current ? 'current' : 'candidate' });
+  }
+  return guests;
+ }
+ function r18FormatNamedList(guests) {
+  return (Array.isArray(guests) ? guests : []).map((entry) =>
+   entry.guestKey + (entry.version === 'current' ? ':current' : '')).join('\n');
+ }
  // round14-pure:end
  // Chrome that is not re-rendered per panel: document lang/dir (RTL included),
  // the header, and the tab labels. Panels translate as they render.
@@ -576,7 +607,12 @@
    target = 'orders';
   }
   for (const tab of document.querySelectorAll('.tab')) {
-   tab.setAttribute('aria-selected', String(tab.dataset.panel === target));
+   const selected = tab.dataset.panel === target;
+   tab.setAttribute('aria-selected', String(selected));
+   tab.tabIndex = selected ? 0 : -1;
+   if (!tab.id) tab.id = 'tab-' + tab.dataset.panel;
+   const panelNode = document.getElementById('panel-' + tab.dataset.panel);
+   if (panelNode) panelNode.setAttribute('aria-labelledby', tab.id);
   }
   for (const section of document.querySelectorAll('.panel')) {
    section.classList.toggle('is-active', section.id === 'panel-' + target);
@@ -4844,10 +4880,11 @@ function downloadText(filename, text, type) {
 // and what the guest was told. Everything here is a read of the API plus the
 // four writes the round-15 routes own (draft, schedule, approve, run), and it
 // degrades to an honest note when no platform is connected.
-const publishingState = { schedules: [], notifications: [], sla: null, rollouts: [], deliveryLog: [], kitchen: null, error: '', busy: false };
+const publishingState = { schedules: [], notifications: [], sla: null, rollouts: [], deliveryLog: [], kitchen: null, board: null, prepLearning: null, analytics: null, versions: [], funnels: {}, dishDiff: null, error: '', busy: false };
 async function loadPublishing() {
  if (!platformReadable()) return;
- const [schedules, notifications, sla, rollouts, deliveryLog, kitchen, pushCounts, deadLetters] = await Promise.all([
+ const [schedules, notifications, sla, rollouts, deliveryLog, kitchen, pushCounts, deadLetters,
+  board, prepLearning, analytics, versions] = await Promise.all([
   r14Api(r14Path('/menu/schedules')),
   r14Api(r14Path('/notifications?limit=8')),
   r14Api(r14Path('/sla')),
@@ -4856,6 +4893,10 @@ async function loadPublishing() {
   r14Api(r14Path('/kitchen')),
   r14Api(r14Path('/push/subscriptions')),
   r14Api(r14Path('/notifications/dead-letters')),
+  r14Api(r14Path('/kitchen/board')),
+  r14Api(r14Path('/kitchen/prep-learning')),
+  r14Api(r14Path('/kitchen/analytics')),
+  r14Api(r14Path('/menu/versions?includeSnapshot=false')),
  ]);
  publishingState.error = '';
  if (schedules.ok) publishingState.schedules = schedules.payload.schedules || [];
@@ -4867,6 +4908,18 @@ async function loadPublishing() {
  if (kitchen.ok) publishingState.kitchen = kitchen.payload;
  if (pushCounts.ok) publishingState.pushCounts = pushCounts.payload;
  if (deadLetters.ok) publishingState.deadLetters = deadLetters.payload;
+ if (board.ok) publishingState.board = board.payload;
+ if (prepLearning.ok) publishingState.prepLearning = prepLearning.payload;
+ if (analytics.ok) publishingState.analytics = analytics.payload;
+ if (versions.ok) publishingState.versions = versions.payload.versions || [];
+ // The funnel is per rollout; only live rollouts earn the extra read.
+ publishingState.funnels = {};
+ for (const rollout of publishingState.rollouts) {
+  if (rollout.status !== 'rolling-out' && rollout.status !== 'approved') continue;
+  const funnel = await r14Api(r14Path('/menu/rollouts/'
+   + encodeURIComponent(rollout.id) + '/funnel'));
+  if (funnel.ok) publishingState.funnels[rollout.id] = funnel.payload;
+ }
 }
 function publishingAction(label, kind, onClick, extra) {
  return el('button', { class: 'btn' + (kind ? ' ' + kind : ''), text: label,
@@ -4875,6 +4928,7 @@ function publishingAction(label, kind, onClick, extra) {
 function renderPublishing() {
  const panel = $('panel-publishing');
  if (!panel) return;
+ const tz = doc.restaurant.timezone;
  panel.innerHTML = '';
  if (!platformReadable()) {
   panel.appendChild(el('div', { class: 'card' }, [
@@ -4997,6 +5051,10 @@ function renderPublishing() {
  panel.appendChild(renderDeliveryCard());
  panel.appendChild(renderPushOpsCard());
  panel.appendChild(renderCapacityCard());
+ panel.appendChild(renderStationBoardCard());
+ panel.appendChild(renderPrepLearningCard());
+ panel.appendChild(renderKitchenAnalyticsCard());
+ panel.appendChild(renderDishVersionsCard());
  if (publishingState.error) panel.appendChild(el('p', { class: 'small', text: publishingState.error }));
 }
 // Round 16: staged rollout card — propose from a fresh draft, two approvals,
@@ -5058,7 +5116,7 @@ function renderRolloutsCard() {
     + TX('admin.r16.exposures', '{n} guests saw this version', { n: rollout.candidateExposures || 0 }) }),
    ...(rollout.rollbackReason
     ? [el('p', { class: 'small', text: TX('admin.r16.rolledBack', 'Rolled back: {reason}', { reason: rollout.rollbackReason }) })] : []),
-   ...comments, actions,
+   ...comments, actions, renderRolloutOps(rollout),
   ]));
  }
  return card;
@@ -5166,6 +5224,314 @@ function renderCapacityCard() {
  return card;
 }
 
+// Round 18 task 1: the console surfaces for round 17's APIs — ramp editor,
+// named list, funnel and per-step audit inside each rollout; station load
+// bars and the queue board; the prep-learning review. Task 3's digest and
+// task 4's dish-level versions live here too, so the publishing panel is
+// the one place an owner runs a service from.
+function stationLabel(station) {
+ return TX('admin.r16.station' + station.charAt(0).toUpperCase() + station.slice(1), station);
+}
+function renderRolloutOps(rollout) {
+ const box = el('div', { class: 'rollout-ops' });
+ const base = '/menu/rollouts/' + encodeURIComponent(rollout.id);
+ if (rollout.status === 'approved' || rollout.status === 'rolling-out') {
+  box.appendChild(el('h3', { text: TX('admin.r18.rampTitle', 'Ramp plan') }));
+  box.appendChild(el('p', { class: 'small muted', text: TX('admin.r18.rampHint',
+   'Steps as percent:hold-minutes, e.g. 10:60, 50:120, 100:0.') }));
+  const ramp = Array.isArray(rollout.ramp) ? rollout.ramp : [];
+  if (ramp.length) {
+   const chips = el('div', { class: 'ramp-chips', role: 'list',
+    'aria-label': TX('admin.r18.rampTitle', 'Ramp plan') });
+   ramp.forEach((step, index) => {
+    chips.appendChild(el('span', {
+     class: 'ramp-chip' + (index === (rollout.rampIndex || 0) ? ' is-current' : ''),
+     role: 'listitem',
+     text: step.percent + '%' + (step.holdMinutes ? ' · ' + step.holdMinutes + 'm' : ''),
+    }));
+   });
+   box.appendChild(chips);
+   box.appendChild(el('p', { class: 'small', text: TX('admin.r18.rampCurrent',
+    'Step {step} of {total} · {percent}%',
+    { step: (rollout.rampIndex || 0) + 1, total: ramp.length, percent: rollout.percent }) }));
+  }
+  const rampInput = el('input', { type: 'text', class: 'field ramp-input',
+   value: r18FormatRamp(ramp) || '10:60, 50:120, 100:0',
+   'aria-label': TX('admin.r18.rampTitle', 'Ramp plan') });
+  box.appendChild(rampInput);
+  box.appendChild(el('div', { class: 'row-actions' }, [
+   publishingAction(TX('admin.r18.rampSave', 'Save ramp'), '', async () => {
+    const steps = r18ParseRamp(rampInput.value);
+    if (!steps.length) return;
+    const result = await r14Api(r14Path(base + '/ramp'),
+     { method: 'POST', body: { ramp: steps } });
+    if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+    await loadPublishing(); renderPublishing();
+   }),
+   publishingAction(TX('admin.r18.rampAdvance', 'Advance now'), 'primary', async () => {
+    const result = await r14Api(r14Path(base + '/ramp/advance'),
+     { method: 'POST', body: {} });
+    if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+    setStatus(result.payload.action + (result.payload.reason
+     ? ' · ' + result.payload.reason : ''));
+    await loadPublishing(); renderPublishing();
+   }),
+  ]));
+  box.appendChild(el('h3', { text: TX('admin.r18.namedList', 'Named guests') }));
+  box.appendChild(el('p', { class: 'small muted', text: TX('admin.r18.namedHint',
+   'One guest key per line. Add :current to keep that guest on the live menu.') }));
+  const namedInput = el('textarea', { class: 'field named-input', rows: '3',
+   'aria-label': TX('admin.r18.namedList', 'Named guests') });
+  namedInput.value = r18FormatNamedList(rollout.guestList);
+  box.appendChild(namedInput);
+  box.appendChild(el('div', { class: 'row-actions' }, [
+   publishingAction(TX('admin.r18.namedSave', 'Save named list'), '', async () => {
+    const result = await r14Api(r14Path(base + '/named-list'),
+     { method: 'POST', body: { guests: r18ParseNamedList(namedInput.value) } });
+    if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+    await loadPublishing(); renderPublishing();
+   }),
+  ]));
+ }
+ const funnel = publishingState.funnels[rollout.id];
+ if (funnel && Array.isArray(funnel.funnel) && funnel.funnel.length) {
+  box.appendChild(el('h3', { text: TX('admin.r18.funnelTitle', 'Version funnel') }));
+  const head = el('tr', {}, ['', TX('admin.r18.funnelViews', 'Views'),
+   TX('admin.r18.funnelOrders', 'Orders'),
+   TX('admin.r18.funnelConversion', 'Conversion'),
+   TX('admin.r18.funnelTicket', 'Avg ticket')]
+   .map((label) => el('th', { scope: 'col', text: label })));
+  const rows = funnel.funnel.map((row) => el('tr', {}, [
+   el('th', { scope: 'row', text: row.versionId === funnel.candidateVersionId
+     ? TX('admin.r16.rolloutTitle', 'Staged rollout') : TX('admin.r18.versionLive', 'Live menu') }),
+   el('td', { text: String(row.views) }),
+   el('td', { text: String(row.orders) }),
+   el('td', { text: Math.round((row.conversion || 0) * 100) + '%' }),
+   el('td', { text: MenuMoney.formatMoney(row.avgTicketMinor || 0,
+     doc.restaurant.currency || 'MAD', consoleLang) }),
+  ]));
+  box.appendChild(el('table', { class: 'funnel-table r18-funnel' },
+   [el('thead', {}, [head]), el('tbody', {}, rows)]));
+ }
+ const history = Array.isArray(rollout.history) ? rollout.history : [];
+ if (history.length) {
+  box.appendChild(el('h3', { text: TX('admin.r18.historyTitle', 'Rollout audit') }));
+  for (const entry of history.slice(-8)) {
+   box.appendChild(el('p', { class: 'small muted rollout-history',
+    text: (entry.action || '') + (entry.detail ? ' · ' + entry.detail : '')
+     + (entry.atMs ? ' · ' + MenuHours.formatDayTime(doc.restaurant.timezone, entry.atMs, consoleLang) : '') }));
+  }
+ }
+ return box;
+}
+function renderStationBoardCard() {
+ const board = publishingState.board;
+ const card = el('div', { class: 'card station-board-card' }, [
+  el('h2', { text: TX('admin.r18.boardTitle', 'Station load & queue') }),
+  el('p', { class: 'small muted', text: TX('admin.r18.boardHint',
+   'Queued work per station against its ceiling, and every waiting order’s place.') }),
+ ]);
+ if (!board) return card;
+ if (board.paused && board.reason) {
+  card.appendChild(el('p', { class: 'small board-paused', role: 'status', text: board.reason }));
+ }
+ for (const station of board.stations || []) {
+  const stateKey = station.state === 'full' ? 'stationFull'
+   : station.state === 'busy' ? 'stationBusy' : 'stationFree';
+  const bar = el('div', { class: 'load-bar', role: 'meter',
+   'aria-label': stationLabel(station.station),
+   'aria-valuemin': '0', 'aria-valuemax': '100',
+   'aria-valuenow': String(Math.round((station.ratio || 0) * 100)) }, [
+   el('span', { class: 'load-fill is-' + station.state,
+    style: 'inline-size:' + Math.round((station.ratio || 0) * 100) + '%' }),
+  ]);
+  card.appendChild(el('div', { class: 'station-load' }, [
+   el('p', { class: 'small', text: stationLabel(station.station) + ' · '
+    + TX('admin.r18.' + stateKey, station.state) + ' · '
+    + TX('admin.r18.stationLoad', '{work} min queued · {tickets} tickets',
+     { work: station.workMinutes, tickets: station.tickets }) }),
+   bar,
+  ]));
+ }
+ const active = board.active || [];
+ if (!active.length) {
+  card.appendChild(el('p', { class: 'small muted',
+   text: TX('admin.r18.queueEmpty', 'No orders waiting.') }));
+ }
+ for (const order of active) {
+  card.appendChild(el('p', { class: 'small queue-row',
+   text: TX('admin.r18.queueRow', '#{position} · table {table} · ready in ~{ready} min',
+    { position: order.position, table: order.table || '—',
+     ready: order.readyInMinutes }) }));
+ }
+ return card;
+}
+function renderPrepLearningCard() {
+ const learning = publishingState.prepLearning;
+ const card = el('div', { class: 'card prep-learning-card' }, [
+  el('h2', { text: TX('admin.r18.prepTitle', 'Prep-time learning') }),
+  el('p', { class: 'small muted', text: TX('admin.r18.prepHint',
+   'Measured ready times suggest a prep time per dish. Nothing changes until you confirm.') }),
+ ]);
+ const rows = learning && Array.isArray(learning.rows)
+  ? learning.rows.filter((row) => row.confident) : [];
+ if (!rows.length) {
+  card.appendChild(el('p', { class: 'small muted',
+   text: TX('admin.r18.prepNone', 'No dish has enough measured orders yet.') }));
+  return card;
+ }
+ for (const row of rows) {
+  const name = typeof row.name === 'object'
+   ? MenuI18n.pickName(row.name, consoleLang) : (row.name || row.itemId);
+  const line = el('div', { class: 'order-row prep-row' }, [
+   el('p', { class: 'small', text: TX('admin.r18.prepRow',
+    '{name}: {current} min now → {suggested} min measured ({samples} orders)',
+    { name, current: row.configuredMinutes, suggested: row.suggestedMinutes,
+     samples: row.samples }) }),
+  ]);
+  if (row.needsConfirmation) {
+   line.appendChild(publishingAction(TX('admin.r18.prepConfirm', 'Use measured'),
+    'primary', async () => {
+     const result = await r14Api(r14Path('/kitchen/prep-learning/apply'),
+      { method: 'POST', body: { items: [{ itemId: row.itemId,
+        minutes: row.suggestedMinutes }] } });
+     if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+     await loadPublishing(); renderPublishing();
+    }));
+  }
+  card.appendChild(line);
+ }
+ return card;
+}
+function renderKitchenAnalyticsCard() {
+ const model = publishingState.analytics;
+ const card = el('div', { class: 'card kitchen-analytics-card' }, [
+  el('h2', { text: TX('admin.r18.analyticsTitle', 'Kitchen throughput (7 days)') }),
+ ]);
+ if (!model || !model.digest) return card;
+ const digest = model.digest;
+ const tiles = el('div', { class: 'digest-tiles' }, [
+  el('div', { class: 'digest-tile' }, [
+   el('strong', { text: String(digest.orders) }),
+   el('span', { text: TX('admin.r18.tileOrders', 'orders measured') }),
+  ]),
+  el('div', { class: 'digest-tile' }, [
+   el('strong', { text: Math.round((digest.lateRate || 0) * 100) + '%' }),
+   el('span', { text: TX('admin.r18.tileLate', 'late') }),
+  ]),
+  el('div', { class: 'digest-tile' }, [
+   el('strong', { text: digest.medianCycleMinutes === null ? '—'
+     : digest.medianCycleMinutes + ' min' }),
+   el('span', { text: TX('admin.r18.tileMedian', 'median cycle') }),
+  ]),
+ ]);
+ card.appendChild(tiles);
+ if (digest.medianCycleDeltaMinutes !== null) {
+  card.appendChild(el('p', { class: 'small muted',
+   text: TX('admin.r18.digestVsPrior', 'vs prior week: late {late} pts, cycle {cycle} min',
+    { late: Math.round(digest.lateRateDelta * 100),
+     cycle: digest.medianCycleDeltaMinutes }) }));
+ }
+ if ((model.stations || []).length) {
+  card.appendChild(el('h3', { text: TX('admin.r18.stationCycle', 'Station cycle (median)') }));
+  for (const station of model.stations) {
+   card.appendChild(el('p', { class: 'small analytics-row',
+    text: stationLabel(station.station) + ' · ' + station.medianCycleMinutes
+     + ' min · ' + Math.round(station.lateRate * 100) + '%' }));
+  }
+ }
+ const lateHours = (model.byHour || []).filter((row) => row.late > 0)
+  .sort((a, b) => b.lateRate - a.lateRate).slice(0, 4);
+ if (lateHours.length) {
+  card.appendChild(el('h3', { text: TX('admin.r18.lateByHour', 'Late by hour') }));
+  for (const row of lateHours) {
+   card.appendChild(el('p', { class: 'small analytics-row',
+    text: TX('admin.r18.hourRow', '{hour}:00 · {orders} orders · {rate}% late',
+     { hour: row.hour, orders: row.orders, rate: Math.round(row.lateRate * 100) }) }));
+  }
+ }
+ const lateDishes = (model.byDish || []).filter((row) => row.late > 0).slice(0, 4);
+ if (lateDishes.length) {
+  card.appendChild(el('h3', { text: TX('admin.r18.lateByDish', 'Late by dish') }));
+  for (const row of lateDishes) {
+   const name = typeof row.name === 'object'
+    ? MenuI18n.pickName(row.name, consoleLang) : row.name;
+   card.appendChild(el('p', { class: 'small analytics-row',
+    text: TX('admin.r18.dishRow', '{name} · {orders} orders · {rate}% late',
+     { name, orders: row.orders, rate: Math.round(row.lateRate * 100) }) }));
+  }
+ }
+ return card;
+}
+function renderDishVersionsCard() {
+ const card = el('div', { class: 'card dish-versions-card' }, [
+  el('h2', { text: TX('admin.r18.versionsTitle', 'Dish-level versions') }),
+  el('p', { class: 'small muted', text: TX('admin.r18.versionsHint',
+   'Compare two versions dish by dish, then roll a single dish forward.') }),
+ ]);
+ const versions = publishingState.versions || [];
+ const optionFor = (value, label) => el('option', { value, text: label });
+ const fromSelect = el('select', { class: 'field',
+  'aria-label': TX('admin.r18.versionFrom', 'From') },
+  versions.map((version) => optionFor(version.id, 'v' + version.versionNo)));
+ const toSelect = el('select', { class: 'field',
+  'aria-label': TX('admin.r18.versionTo', 'To') },
+  [optionFor('live', TX('admin.r18.versionLive', 'Live menu'))]
+   .concat(versions.map((version) => optionFor(version.id, 'v' + version.versionNo))));
+ if (versions.length > 1) fromSelect.value = versions[1].id;
+ card.appendChild(el('div', { class: 'row-actions dish-version-controls' }, [
+  el('label', { class: 'field-inline' },
+   [TX('admin.r18.versionFrom', 'From'), fromSelect]),
+  el('label', { class: 'field-inline' },
+   [TX('admin.r18.versionTo', 'To'), toSelect]),
+  publishingAction(TX('admin.r18.versionDiff', 'Compare dishes'), 'primary',
+   async () => {
+    if (!fromSelect.value) return;
+    const result = await r14Api(r14Path('/menu/versions/'
+     + encodeURIComponent(fromSelect.value) + '/diff/'
+     + encodeURIComponent(toSelect.value)));
+    if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+    publishingState.dishDiff = { ...result.payload, fromId: fromSelect.value };
+    renderPublishing();
+   }),
+ ]));
+ const diff = publishingState.dishDiff;
+ if (diff) {
+  const dishes = diff.dishes || [];
+  if (!dishes.length) {
+   card.appendChild(el('p', { class: 'small muted',
+    text: TX('admin.r18.noDishChanges', 'No dish differences between these versions.') }));
+  }
+  for (const dish of dishes) {
+   const changeKey = dish.change === 'added' ? 'dishAdded'
+    : dish.change === 'removed' ? 'dishRemoved' : 'dishChanged';
+   const fields = Object.keys(dish.changes || {});
+   const row = el('div', { class: 'order-row dish-diff-row' }, [
+    el('p', { class: 'small', text: dish.name + ' · '
+     + TX('admin.r18.' + changeKey, dish.change)
+     + (fields.length ? ' · ' + fields.join(', ') : '') }),
+   ]);
+   // Rolling forward takes the dish as it is in the FROM version onto live.
+   row.appendChild(publishingAction(TX('admin.r18.rollForward',
+    'Roll this dish forward'), '', async () => {
+    const result = await r14Api(r14Path('/menu/versions/'
+     + encodeURIComponent(diff.fromId) + '/dishes/'
+     + encodeURIComponent(dish.id) + '/roll-forward'),
+     { method: 'POST', body: {} });
+    if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+    setStatus(result.payload.unchanged
+     ? TX('admin.r18.alreadyLive', 'That dish already matches the live menu.')
+     : TX('admin.r18.rolledForward', '{name} is now live from that version.',
+       { name: result.payload.name }), 'ok');
+    publishingState.dishDiff = null;
+    await loadPublishing(); renderPublishing();
+   }));
+   card.appendChild(row);
+  }
+ }
+ return card;
+}
+
  function renderAll() {
   applyConsoleLang();
   applyRoleChrome();
@@ -5198,6 +5564,20 @@ function renderCapacityCard() {
  $('tabs').addEventListener('click', (event) => {
   const tab = event.target.closest('.tab'); if (!tab) return;
   activateTab(tab.dataset.panel);
+ });
+ // Round 18 task 5: the tablist is one Tab stop; arrows (RTL-aware),
+ // Home and End move through it, per the ARIA tabs pattern.
+ $('tabs').addEventListener('keydown', (event) => {
+  const tabs = [...document.querySelectorAll('.tab')]
+   .filter((tab) => tab.offsetParent !== null);
+  const current = tabs.indexOf(document.activeElement);
+  if (current === -1 || !window.MenuFocusTrap) return;
+  const next = MenuFocusTrap.nextIndex(tabs.length, current, event.key,
+   { rtl: document.documentElement.dir === 'rtl' });
+  if (next === null || event.key === 'Tab') return;
+  event.preventDefault();
+  tabs[next].focus();
+  activateTab(tabs[next].dataset.panel);
  }); $('save-button').addEventListener('click', () => {
   if (commit('Saved')) renderAll();
  });

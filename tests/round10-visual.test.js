@@ -104,7 +104,7 @@ test('plum/gold light palette pairs are WCAG AA', () => {
   // The dark block is parsed separately below; light values are the last
   // definitions in the layer.
   const light = {};
-  const layer = css.slice(css.indexOf('round 10'));
+  const layer = css.slice(css.indexOf('round 10'), css.indexOf('round 18:'));
   const lightBlock = layer.slice(layer.indexOf(':root {'));
   Object.assign(light, varsIn(lightBlock));
   assert.equal(light.plum, '#3d1745');

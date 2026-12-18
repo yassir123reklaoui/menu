@@ -894,3 +894,26 @@ Rules that hold across the round:
   audit log.
 - An export is the guest's whole record: device state, consent, and the orders
   and bookings the platform holds.
+
+## Round 18 additions
+
+| Module | Responsibility |
+|---|---|
+| `platform/kitchen-analytics.js` | throughput from measured ready times: per-station cycle, late by hour/dish, weekly digest vs prior week |
+| `js/offline-queue.js` | offline cart/favourite actions with base/desired, ordered replay, named-winner conflict resolution |
+| `js/focus-trap.js` | one focus trap + RTL-aware tablist keyboard logic for every drawer, sheet and the console tabs |
+| `platform/api.js` (extended) | dish-level version diff and single-dish roll-forward; kitchen analytics route; rollout view exposes ramp/history |
+
+Rules that hold across the round:
+
+- Offline replay never silently overwrites: every queued action resolves as
+  applied, merged, already or conflict, and a conflict keeps the synced value
+  and tells the guest which dish the other device won.
+- Analytics are measured, not estimated: cycles come from `ready_at -
+  created_at`; the quoted promise only decides what "late" means.
+- Rolling one dish forward publishes a new version whose summary and audit
+  row name that dish; the rest of the menu does not move.
+- Order lines live in `order_lines`. Any reader that wants lines attaches
+  them from there — `lines_json` is not a column and reading it yields zero.
+- A physical side property in styles.css fails the suite; layout stays
+  logical so RTL is the same code path as LTR.

@@ -76,7 +76,7 @@ test('every string exists in the four languages, RTL included', () => {
   const keys = Object.keys(i18n.STRINGS.en);
   // Round 13 keeps the count in step: 525 at round 12, 774 after the account
   // box, the read-only server menu, the re-order flags and the platform panel.
-  assert.equal(keys.length, 850);
+  assert.equal(keys.length, 912);
   for (const lang of i18n.LOCALES) {
     assert.deepEqual(keys.filter((key) => !i18n.STRINGS[lang][key]), [], lang + ' complete');
   }
@@ -91,6 +91,8 @@ test('every string exists in the four languages, RTL included', () => {
 // ---------- design elevation ----------
 
 function cssVariable(css, name) {
+  // Light palette only: stop before the round-18 dark-console layer.
+  css = css.slice(0, css.indexOf('round 18:'));
   const matches = [...css.matchAll(new RegExp('--' + name + ':\\s*(#[0-9a-fA-F]{6})', 'g'))];
   assert.ok(matches.length, 'styles.css defines --' + name);
   return matches[matches.length - 1][1].toLowerCase();
