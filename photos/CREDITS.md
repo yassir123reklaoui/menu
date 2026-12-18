@@ -48,11 +48,11 @@ credited here anyway):
 | breakfast | 16991275 — fried egg on toast |
 | mains | 6542792 — sliced grilled steak |
 | drinks | 13307546 — orange juice on a wooden board |
-| desserts | 8813992 — chocolate cake slice |
-| pizza | 10880324 — margherita pizza, overhead |
+| desserts | 34345088 — chocolate cake slice |
+| pizza | 25695601 — pizza slices on a white plate |
 | salads | 3743537 — salad bowl, overhead |
-| tagine | 37369301 — tagine with olives, overhead |
-| pastries | 30903783 — croissants on a tray |
+| tagine | 36984667 — vegetable tagine, overhead |
+| pastries | 28869021 — croissant on parchment |
 | burgers | 7828570 — burger on a beige ground |
 
 No external asset is fetched at runtime and no CDN is involved: the WebPs are
