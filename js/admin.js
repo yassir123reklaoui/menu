@@ -5470,11 +5470,13 @@ function paintStationBoard() {
    el('span', { class: 'load-fill is-' + station.state,
     style: 'inline-size:' + Math.round((station.ratio || 0) * 100) + '%' }),
   ]);
+  const ticketCount = Array.isArray(station.tickets) ? station.tickets.length : station.tickets;
   box.appendChild(el('div', { class: 'station-load' }, [
    el('p', { class: 'small', text: stationLabel(station.station) + ' · '
     + TX('admin.r18.' + stateKey, station.state) + ' · '
-    + TX('admin.r18.stationLoad', '{work} min queued · {tickets} tickets',
-     { work: station.workMinutes, tickets: station.tickets })
+    + TX(ticketCount === 1 ? 'admin.r18.stationLoadOne' : 'admin.r18.stationLoad',
+     ticketCount === 1 ? '{work} min queued · 1 ticket' : '{work} min queued · {tickets} tickets',
+     { work: station.workMinutes, tickets: ticketCount })
     + (ceiling ? ' · ' + TX('admin.r19.ceiling', 'ceiling {n} min', { n: ceiling }) : '') }),
    bar,
   ]));
@@ -5642,8 +5644,10 @@ function renderKitchenAnalyticsCard() {
  const staffing = model.staffing;
  if (staffing) {
   card.appendChild(el('p', { class: 'small staffing-hint',
-   text: TX('admin.r19.staffingHint',
-    'Busiest hour {hour}:00 with {orders} orders · {station} runs {cycle} min median · plan about {hands} pair(s) of hands.',
+   text: TX(staffing.hands === 1 ? 'admin.r19.staffingHintOne' : 'admin.r19.staffingHint',
+    staffing.hands === 1
+     ? 'Busiest hour {hour}:00 with {orders} orders · slowest station {station} at {cycle} min median · plan about 1 pair of hands.'
+     : 'Busiest hour {hour}:00 with {orders} orders · slowest station {station} at {cycle} min median · plan about {hands} pairs of hands.',
     { hour: staffing.hour, orders: staffing.orders,
      station: staffing.station ? stationLabel(staffing.station) : '—',
      cycle: staffing.stationCycleMinutes === null ? '—' : staffing.stationCycleMinutes,
