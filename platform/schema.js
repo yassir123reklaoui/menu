@@ -103,6 +103,15 @@
     restaurant_id: { type: 'text', required: true },
     name_json: { type: 'json', required: true },
     sort: { type: 'int', required: true, default: 0 },
+    // Round 17: a category carries the same photo discipline as a dish
+    // (variants, focal point, alt text) and can be hidden from guests
+    // without deleting its dishes.
+    photo: { type: 'text', required: true, default: '' },
+    photo_variants_json: { type: 'json', required: true, default: {} },
+    focal_x: { type: 'real', required: false, range: [0, 1] },
+    focal_y: { type: 'real', required: false, range: [0, 1] },
+    alt_json: { type: 'json', required: true, default: {} },
+    hidden: { type: 'bool', required: true, default: 0 },
    },
    primary: 'id',
    unique: [],

@@ -71,7 +71,15 @@ CREATE TABLE IF NOT EXISTS categories (
   id            TEXT PRIMARY KEY,
   restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
   name_json     TEXT NOT NULL CHECK (json_valid(name_json)),
-  sort          INTEGER NOT NULL DEFAULT 0
+  sort          INTEGER NOT NULL DEFAULT 0,
+  -- Round 17: category imagery and a visibility switch (ALTER TABLE ...
+  -- ADD COLUMN for an existing database, see platform/migrations.js).
+  photo                TEXT NOT NULL DEFAULT '',
+  photo_variants_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(photo_variants_json)),
+  focal_x       REAL CHECK (focal_x BETWEEN 0 AND 1),
+  focal_y       REAL CHECK (focal_y BETWEEN 0 AND 1),
+  alt_json      TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(alt_json)),
+  hidden        INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS items (

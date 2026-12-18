@@ -377,14 +377,32 @@
     station: row.station || '',
    };
   }
-  async function menuOf(restaurantId) {
+  // Round 17: a category is a first-class card — photo, focal point, alt
+  // text and a visibility switch the owner flips without deleting dishes.
+  function categoryView(row) {
+   const variants = normalizeVariants(row.photo_variants_json);
+   return {
+    id: row.id, name: row.name_json || {}, sort: row.sort,
+    photo: row.photo || '', photoVariants: variants, variants,
+    focal: row.focal_x === null || row.focal_x === undefined ? null : { x: row.focal_x, y: row.focal_y },
+    alt: row.alt_json || {}, hidden: row.hidden === 1 || row.hidden === true,
+   };
+  }
+  // menuOf(id, {includeHidden}) — the guest menu never contains a hidden
+  // category or its dishes (so search, specials and the rail agree), while
+  // the console reads the full document to edit it.
+  async function menuOf(restaurantId, opts) {
+   const includeHidden = !!(opts && opts.includeHidden);
    const categories = (await store.all('categories', { restaurant_id: restaurantId }))
     .sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
    const items = (await store.all('items', { restaurant_id: restaurantId }))
     .sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
+   const visible = categories.filter((row) => includeHidden || !(row.hidden === 1 || row.hidden === true));
+   const visibleIds = new Set(visible.map((row) => row.id));
    return {
-    categories: categories.map((row) => ({ id: row.id, name: row.name_json || {}, sort: row.sort })),
-    items: items.map(itemView),
+    categories: visible.map(categoryView),
+    hiddenCategories: categories.filter((row) => !visibleIds.has(row.id)).map(categoryView),
+    items: items.filter((row) => includeHidden || visibleIds.has(row.category_id)).map(itemView),
    };
   }
   async function orderHistory(row) {
@@ -768,9 +786,16 @@
    if (resolved.rollout && guestKey) {
     await recordExposureRow(row, guestKey, resolved.versionId, resolved.rollout.id, null, 'menu');
    }
+   const full = await menuOf(row.id, { includeHidden: true });
+   const isMember = !!(request.headers && request.headers.authorization) &&
+    !!(await accessRestaurant(request, row.id, 'any-member')).role;
    const menu = resolved.snapshot
     ? { categories: resolved.snapshot.categories || [], items: resolved.snapshot.items || [] }
-    : await menuOf(row.id);
+    : (isMember ? full : {
+     categories: full.categories,
+     hiddenCategories: full.hiddenCategories,
+     items: full.items,
+    });
    return ok({ restaurant: restaurantView(row, geo.validCoord(origin) ? origin : null), menu,
     menuVersion: { versionId: resolved.versionId,
      rolloutId: resolved.rollout ? resolved.rollout.id : null,
@@ -2344,11 +2369,26 @@
     heroItemId: heroItemId || '',
    };
   }
+  // One canonical category shape for a snapshot, whether it comes from the
+  // published document or from the tables: the fingerprint that answers "is
+  // the live menu still this version" must not change because a reader
+  // exposes one field more than another.
+  function snapshotCategory(entry) {
+   const name = entry.name || entry.name_json || {};
+   const focal = entry.focal !== undefined && entry.focal !== null ? entry.focal
+    : (entry.focal_x === undefined || entry.focal_x === null ? null
+     : { x: entry.focal_x, y: entry.focal_y });
+   return {
+    id: entry.id, name, sort: entry.sort || 0, photo: entry.photo || '',
+    focal, alt: entry.alt || entry.alt_json || {},
+    hidden: entry.hidden === true || entry.hidden === 1,
+   };
+  }
   async function snapshotFromDb(row) {
-   const menu = await menuOf(row.id);
+   const menu = await menuOf(row.id, { includeHidden: true });
    return {
     restaurant: snapshotRestaurant(row.id, row.slug, row, row.hero_item_id),
-    categories: menu.categories, items: menu.items,
+    categories: menu.categories.map(snapshotCategory), items: menu.items,
    };
   }
   function dishName(item) {
@@ -2477,8 +2517,21 @@
      if (!id) continue;
      const categoryName = localized(entry.name);
      if (!categoryName) return { error: fail(400, 'invalid-body', 'categories: every category needs a name') };
-     categoryById.set(id, { id, restaurant_id: restaurantId, name_json: categoryName,
-      sort: Number.isInteger(entry.sort) ? entry.sort : 0 });
+     const previous = existingCategories.find((row) => row.id === id) || null;
+     const focal = entry.focal && typeof entry.focal === 'object' ? entry.focal : null;
+     const photoVariants = entry.photoVariants && typeof entry.photoVariants === 'object'
+      ? normalizeVariants(entry.photoVariants) : null;
+     categoryById.set(id, {
+      id, restaurant_id: restaurantId, name_json: categoryName,
+      sort: Number.isInteger(entry.sort) ? entry.sort : 0,
+      photo: entry.photo === undefined ? (previous ? previous.photo : '') : text(entry.photo),
+      photo_variants_json: photoVariants || (previous ? previous.photo_variants_json : {}),
+      focal_x: focal ? Math.max(0, Math.min(1, Number(focal.x))) : (previous ? previous.focal_x : null),
+      focal_y: focal ? Math.max(0, Math.min(1, Number(focal.y))) : (previous ? previous.focal_y : null),
+      alt_json: entry.alt && typeof entry.alt === 'object' ? localized(entry.alt) || {}
+       : (previous ? previous.alt_json : {}),
+      hidden: entry.hidden === undefined ? (previous ? previous.hidden : 0) : (entry.hidden ? 1 : 0),
+     });
     }
    } else {
     for (const cat of existingCategories) categoryById.set(cat.id, { ...cat });
@@ -2537,7 +2590,7 @@
    const items = [...itemById.values()].sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
    const snapshot = {
     restaurant: snapshotRestaurant(restaurantId, slug, fields, heroItemId),
-    categories: categories.map((cat) => ({ id: cat.id, name: cat.name_json, sort: cat.sort })),
+    categories: categories.map(snapshotCategory),
     items: items.map(itemView),
    };
    return { fields, categories, items, heroItemId, snapshot, existingCategories, existingItems };
@@ -2574,8 +2627,13 @@
    }
    for (const cat of normalized.categories) {
     const existing = await store.get('categories', cat.id);
-    const result = existing ? await store.update('categories', cat.id, { name_json: cat.name_json, sort: cat.sort })
-     : await store.insert('categories', cat);
+    const patch = { name_json: cat.name_json, sort: cat.sort, photo: cat.photo || '',
+     photo_variants_json: cat.photo_variants_json || {},
+     focal_x: cat.focal_x === undefined ? null : cat.focal_x,
+     focal_y: cat.focal_y === undefined ? null : cat.focal_y,
+     alt_json: cat.alt_json || {}, hidden: cat.hidden ? 1 : 0 };
+    const result = existing ? await store.update('categories', cat.id, patch)
+     : await store.insert('categories', { ...cat, ...patch });
     if (!result.ok) return { error: fail(400, 'invalid-row', result.errors.join('; ')) };
    }
    for (const item of normalized.items) {

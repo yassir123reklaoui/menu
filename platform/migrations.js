@@ -18,7 +18,7 @@
  const isNode = typeof module !== 'undefined' && module.exports;
  const auth = isNode ? require('./auth.js') : root.MenuPlatformAuth;
 
- const VERSION = 3;
+ const VERSION = 4;
  const MIGRATIONS = [{
   version: 2,
   name: 'round-15-session-token-hash',
@@ -63,6 +63,23 @@
     if (result.ok) migrated += 1; else skipped += 1;
    }
    return { version: 3, migrated, skipped, total: rows.length };
+  },
+ }, {
+  version: 4,
+  name: 'round-17-category-photo-visibility',
+  description: 'Give every existing category the round-17 fields (photo, variants, focal, alt, hidden) at their defaults.',
+  async apply(store) {
+   const rows = await store.all('categories');
+   let migrated = 0; let skipped = 0;
+   for (const row of rows) {
+    if (row.photo !== undefined && row.hidden !== undefined) { skipped += 1; continue; }
+    const result = await store.update('categories', row.id, {
+     photo: row.photo || '', photo_variants_json: row.photo_variants_json || {},
+     alt_json: row.alt_json || {}, hidden: row.hidden ? 1 : 0,
+    });
+    if (result.ok) migrated += 1; else skipped += 1;
+   }
+   return { version: 4, migrated, skipped, total: rows.length };
   },
  }];
 
