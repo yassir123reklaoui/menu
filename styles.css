@@ -2798,6 +2798,9 @@ a.btn.primary { background: var(--accent); color: #fff; border-color: transparen
    hero dot keeps its 8px look but carries a 24px hit area. */
 .chip, .today-chip, .saved-filter, .brand { min-height: var(--control-h-sm); }
 .chip { display: inline-flex; align-items: center; }
+/* The hero and appbar chips carry their own 34px rule, which wins on
+   specificity; they are tap targets too, so they take the token. */
+.appbar .chip, .hero-meta .chip, .hero-meta .table-chip { min-height: var(--control-h-sm); }
 a.admin-link, #admin-link { display: inline-flex; align-items: center; min-height: 32px; }
 .hero-dot { position: relative; }
 .hero-dot::after { content: ""; position: absolute; inset: -8px; }
