@@ -3534,14 +3534,15 @@ function r14MaybeLoad() {
   const label = (key) => T(key);
   const weekSwitch = [0, 1].map((offset) => el('button', {
    class: 'btn' + (digestWeeksAgo === offset ? ' primary' : ''),
-   text: offset === 0 ? 'This week' : 'Last week',
+   text: offset === 0 ? TX('admin.r21.thisWeek', 'This week') : TX('admin.r21.lastWeek', 'Last week'),
    onclick: () => { digestWeeksAgo = offset; renderDigest(); },
   }));
   // The card and the copied text must quote the same figure: the digest's
   // own Monday-Sunday rating, not a rolling 7 days that reaches into the
   // previous week (round-8 defect).
-  const ratingLine = 'Rating: ' + (digest.rating.count
-   ? digest.rating.average.toFixed(1) + ' over ' + digest.rating.count : 'no ratings yet');
+  const ratingLine = digest.rating.count
+   ? TX('admin.r21.rating', 'Rating: {avg} over {n}', { avg: digest.rating.average.toFixed(1), n: digest.rating.count })
+   : TX('admin.r21.ratingNone', 'Rating: no ratings yet');
   const shareText = MenuDigest.text(digest, {
    lang: 'en', title: label('digestTitle'), orders: label('digestOrders'), revenue: label('digestRevenue'),
    average: label('digestAverage'), busiestDay: label('digestBusiestDay'), busiestHour: label('digestBusiestHour'),
@@ -3552,8 +3553,9 @@ function r14MaybeLoad() {
   });
   const card = el('div', { class: 'card' }, [
    el('h2', { text: T('digestTitle') }),
-   el('p', { class: 'small muted', text: 'Monday to Sunday in ' + doc.restaurant.timezone + ', from the logs on this device. ' +
-    'Week-over-week deltas appear once there is a week before this one to compare with.' }),
+   el('p', { class: 'small muted', text: TX('admin.r21.digestIntro',
+    'Monday to Sunday in {tz}, from the logs on this device. Week-over-week deltas appear once there is a week before this one to compare with.',
+    { tz: doc.restaurant.timezone }) }),
    el('div', { class: 'row-actions' }, weekSwitch),
   ]);
   if (digest.empty) {
@@ -3592,21 +3594,22 @@ function r14MaybeLoad() {
   card.appendChild(el('p', { class: 'small', text: ratingLine }));
   const number = String(doc.restaurant.whatsapp || '').replace(/[^0-9]/g, '');
   const actions = [
-   el('button', { class: 'btn primary', text: 'Print A4 digest', onclick: () => printDigest(digest) }),
-   el('button', { class: 'btn', text: 'Copy text', onclick: () => {
-    if (!navigator.clipboard) { setStatus('Clipboard not available', 'error'); return; }
+   el('button', { class: 'btn primary', text: TX('admin.r21.printA4', 'Print A4 digest'), onclick: () => printDigest(digest) }),
+   el('button', { class: 'btn', text: TX('admin.r21.copyText', 'Copy text'), onclick: () => {
+    if (!navigator.clipboard) { setStatus(TX('admin.r21.clipboardMissing', 'Clipboard not available'), 'error'); return; }
     navigator.clipboard.writeText(shareText).then(
-     () => setStatus('Digest text copied', 'ok'), () => setStatus('Copy failed', 'error'));
+     () => setStatus(TX('admin.r21.copied', 'Digest text copied'), 'ok'),
+     () => setStatus(TX('admin.r21.copyFailed', 'Copy failed'), 'error'));
    } }),
    el('button', {
-    class: 'btn', text: 'Send on WhatsApp', disabled: !number,
-    title: number ? '' : 'Add the WhatsApp number in Restaurant first',
+    class: 'btn', text: TX('admin.r21.sendWhatsApp', 'Send on WhatsApp'), disabled: !number,
+    title: number ? '' : TX('admin.r21.whatsappFirst', 'Add the WhatsApp number in Restaurant first'),
     onclick: () => { const url = MenuOrder.whatsappUrl(number, shareText); if (url) window.open(url, '_blank', 'noopener'); },
    }),
   ];
-  card.appendChild(el('div', { class: 'row-actions' }, actions));
+  card.appendChild(el('div', { class: 'action-grid' }, actions));
   card.appendChild(el('details', { class: 'preview' }, [
-   el('summary', { text: 'Text version' }),
+   el('summary', { text: TX('admin.r21.textVersion', 'Text version') }),
    el('pre', { dir: 'auto', text: shareText }),
   ]));
   panel.appendChild(card);
@@ -6157,7 +6160,27 @@ function renderPrepLearningCard() {
  return card;
 }
 
- function renderAll() {
+ // Round 21: every dense table becomes labelled rows on a phone. One observer
+// copies each column header into its cells, so a table needs no per-cell markup
+// and a re-rendered panel is labelled again without any call site remembering to.
+function r21LabelTables() {
+ for (const table of document.querySelectorAll('table.funnel-table, table.data-table')) {
+  const heads = [...table.querySelectorAll('thead th')].map((cell) => (cell.textContent || '').trim());
+  if (!heads.length) continue;
+  for (const row of table.querySelectorAll('tbody tr')) {
+   [...row.children].forEach((cell, index) => {
+    if (heads[index] && cell.getAttribute('data-label') !== heads[index]) {
+     cell.setAttribute('data-label', heads[index]);
+    }
+   });
+  }
+ }
+}
+if (typeof MutationObserver === 'function') {
+ const tableObserver = new MutationObserver(() => r21LabelTables());
+ tableObserver.observe(document.body, { childList: true, subtree: true });
+}
+function renderAll() {
   applyConsoleLang();
   applyRoleChrome();
   renderLockScreen();

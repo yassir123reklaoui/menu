@@ -1,0 +1,112 @@
+// Round 21: the UI round. One design system instead of per-panel styling, a
+// console chrome that fits a phone, dense tables that become labelled rows,
+// Arabic that keeps its own direction inside a mixed sentence, and the console
+// panels the user opens most speaking the console's language.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const i18n = require('../js/i18n.js');
+
+const root = path.join(__dirname, '..');
+const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+const css = read('styles.css');
+const admin = read('js/admin.js');
+const LANGS = ['en', 'ar', 'fr', 'es'];
+
+// The design-system block is the last section of the stylesheet; the tests below
+// only read it, so an older rule earlier in the file cannot make them pass.
+const system = css.slice(css.indexOf('Round 21: the design system'));
+
+test('round21: one design system, defined once and last', () => {
+ assert.ok(system.length > 2000, 'the design-system block is present');
+ for (const token of ['--s1:', '--s4:', '--s7:', '--t-base:', '--r-md:', '--control-h:']) {
+  assert.ok(system.includes(token), 'tokens define ' + token);
+ }
+ for (const rule of ['.card {', '.btn, a.btn {', '.field', '.badge, .pill {', '.empty {',
+  '.data-table', '.action-grid', '.tabs {']) {
+  assert.ok(system.includes(rule), 'the design system defines ' + rule);
+ }
+ // The brand survives: cream ground, burgundy accent, gold, serif display.
+ assert.match(css, /--accent:\s*#[0-9a-f]{6}/i, 'the accent colour is still a token');
+ assert.match(css, /--gold:\s*#[0-9a-f]{6}/i, 'gold is still a token');
+ assert.match(css, /--display:/, 'the serif display face is still a token');
+});
+
+test('round21: the console chrome fits a phone', () => {
+ const tabs = system.match(/\.tabs \{[^}]+\}/);
+ assert.ok(tabs, 'the tab strip is styled in the design system');
+ assert.match(tabs[0], /flex-wrap: nowrap/, '23 tabs stay on one scrolling row');
+ assert.match(tabs[0], /overflow-x: auto/, 'the strip scrolls sideways');
+ const bar = system.match(/@media \(max-width: 720px\) \{\s*\.admin-bar \{[^}]+\}/);
+ assert.ok(bar, 'the admin bar restacks below 720px');
+ assert.match(bar[0], /grid-template-columns: minmax\(0, 1fr\)/, 'title and actions stack');
+});
+
+test('round21: a dense table becomes labelled rows on a phone', () => {
+ const narrow = system.match(/@media \(max-width: 640px\) \{[\s\S]*?\n\}/);
+ assert.ok(narrow, 'there is a narrow-screen rule for tables');
+ assert.match(narrow[0], /thead \{ display: none/, 'column headers are hidden, not squeezed');
+ assert.match(narrow[0], /td::before \{[^}]*content: attr\(data-label\)/, 'each cell shows its column name');
+ assert.ok(/\.data-table td, \.funnel-table td/.test(narrow[0]), 'every dense table gets it, not one');
+ // The label comes from the header at render time, so no table needs per-cell markup.
+ assert.match(admin, /function r21LabelTables\(\)/, 'the labeller exists');
+ assert.match(admin, /new MutationObserver\(\(\) => r21LabelTables\(\)\)/, 're-rendered panels are relabelled');
+ assert.match(admin, /setAttribute\('data-label', heads\[index\]\)/, 'the header text becomes the label');
+});
+
+test('round21: Arabic keeps its direction inside a mixed sentence', () => {
+ assert.match(system, /unicode-bidi: plaintext/, 'paragraph direction follows the first strong character');
+ assert.match(system, /html\[dir="rtl"\] body \{ font-family: "Noto Naskh Arabic"/,
+  'Arabic gets an Arabic face first');
+ assert.match(system, /html\[dir="rtl"\] \{ --lh-body: 1\.75/, 'and a line height that holds its marks');
+ assert.match(system, /html\[dir="rtl"\] h1, html\[dir="rtl"\] h2, html\[dir="rtl"\] h3 \{[^}]*letter-spacing: 0/,
+  'no letter-spacing on Arabic display type');
+});
+
+test('round21: every control a thumb must find is tall enough', () => {
+ const targets = system.match(/\.chip, \.today-chip, \.saved-filter, \.brand \{ min-height: var\(--control-h-sm\)/);
+ assert.ok(targets, 'chips and the brand are 40px tall');
+ assert.match(system, /\.hero-dot::after \{ content: ""; position: absolute; inset: -8px; \}/,
+  'the 8px hero dot carries a 24px hit area');
+ assert.match(css, /\.appbar-actions \.chip \{ min-height: var\(--control-h-sm\)/,
+  'the appbar chips use the token, not their own number');
+});
+
+test('round21: the console chrome and the digest speak all four languages', () => {
+ const keys = Object.keys(i18n.STRINGS.en).filter((key) => key.startsWith('admin.r21.'));
+ assert.ok(keys.length >= 19, 'the round-21 keys are present, found ' + keys.length);
+ for (const lang of LANGS) {
+  for (const key of keys) {
+   assert.equal(typeof i18n.STRINGS[lang][key], 'string', lang + ' has ' + key);
+   assert.ok(i18n.STRINGS[lang][key].length > 0, lang + ' ' + key + ' is not empty');
+  }
+ }
+ // The same placeholders in every language, so no translation loses a figure.
+ for (const key of keys) {
+  const en = (i18n.STRINGS.en[key].match(/\{\w+\}/g) || []).sort().join(',');
+  for (const lang of LANGS) {
+   const other = (i18n.STRINGS[lang][key].match(/\{\w+\}/g) || []).sort().join(',');
+   assert.equal(other, en, lang + ' ' + key + ' keeps its placeholders');
+  }
+ }
+ // The menu-profile bar was hardcoded English inside a translated console.
+ for (const key of ['profileLabel', 'profileNew', 'profileRename', 'profileDuplicate', 'profileDelete', 'profileNote']) {
+  assert.ok(admin.includes("TX('admin.r21." + key + "'"), 'the profile bar translates ' + key);
+ }
+ assert.ok(!/class: 'profile-label', text: 'Menu profile'/.test(admin), 'no hardcoded profile label is left');
+});
+
+test('round21: the digest panel is fully translated and its actions fit a phone', () => {
+ for (const key of ['thisWeek', 'lastWeek', 'rating', 'ratingNone', 'digestIntro', 'printA4',
+  'copyText', 'sendWhatsApp', 'textVersion', 'clipboardMissing', 'copied', 'copyFailed', 'whatsappFirst']) {
+  assert.ok(admin.includes("admin.r21." + key), 'the digest uses admin.r21.' + key);
+ }
+ const digest = admin.slice(admin.indexOf('function renderDigest()'));
+ const body = digest.slice(0, digest.indexOf('function renderShare()'));
+ assert.ok(!/text: '(This week|Last week|Print A4 digest|Copy text|Send on WhatsApp|Text version)'/.test(body),
+  'no English button label is left in the digest');
+ assert.ok(body.includes("class: 'action-grid'"), 'the digest actions use the shared action grid');
+ assert.ok(system.includes('.action-grid { display: grid'), 'which is one column on a phone');
+});

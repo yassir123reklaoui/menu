@@ -1211,7 +1211,7 @@ body:not(.admin) .app { max-width: 720px; margin: 0 auto; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw;
 }
 .appbar-actions { display: flex; align-items: center; gap: 6px; }
-.appbar-actions .chip { min-height: 36px; white-space: nowrap; }
+.appbar-actions .chip { min-height: var(--control-h-sm); white-space: nowrap; }
 .hero-meta .chip { white-space: nowrap; }
 
 .hero {
@@ -2684,7 +2684,7 @@ html {
   --t-lg: 1.25rem; --t-xl: 1.5rem; --t-2xl: 1.9rem;
   --lh-tight: 1.25; --lh-body: 1.55;
   --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
-  --control-h: 44px; --control-h-sm: 36px;
+  --control-h: 44px; --control-h-sm: 40px;
   --card-pad: var(--s4);
   --space-section: var(--s5);
   --shadow-card: 0 1px 2px rgb(42 15 51 / 0.05), 0 8px 24px rgb(42 15 51 / 0.05);
@@ -2754,16 +2754,60 @@ a.btn.primary { background: var(--accent); color: #fff; border-color: transparen
 .panel { padding-block: var(--space-section); display: grid; gap: var(--s4); }
 
 /* A data table that reads on a phone: real columns on a wide screen, one
-   labelled row per record on a narrow one. */
-.data-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.data-table th, .data-table td { text-align: start; padding: var(--s2) var(--s3);
-  border-block-end: 1px solid var(--line); font-size: var(--t-sm); }
-.data-table th { font-size: var(--t-xs); color: var(--muted); font-weight: 700; }
+   labelled row per record on a narrow one. Every dense console table gets the
+   same treatment, so a three-column list is never squeezed into 390px. */
+.data-table, .funnel-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.data-table th, .data-table td, .funnel-table th, .funnel-table td {
+  text-align: start; padding: var(--s2) var(--s3); border-block-end: 1px solid var(--line);
+  font-size: var(--t-sm); }
+.data-table th, .funnel-table th { font-size: var(--t-xs); color: var(--muted); font-weight: 700; }
+.funnel-table thead th { text-transform: none; letter-spacing: 0; }
 @media (max-width: 640px) {
-  .data-table thead { display: none; }
-  .data-table tr { display: grid; gap: 2px; padding-block: var(--s2); border-block-end: 1px solid var(--line); }
-  .data-table td { border: 0; padding: 2px 0; display: grid; grid-template-columns: 40% 1fr; gap: var(--s2); }
-  .data-table td::before { content: attr(data-label); color: var(--muted); font-size: var(--t-xs); }
+  .data-table thead, .funnel-table thead { display: none; }
+  .data-table tbody tr, .funnel-table tbody tr {
+    display: grid; gap: 2px; padding-block: var(--s2);
+    border-block-end: 1px solid var(--line); }
+  .data-table td, .funnel-table td {
+    border: 0; padding: 1px 0; display: grid; grid-template-columns: 42% 1fr;
+    gap: var(--s2); align-items: baseline; }
+  .data-table td::before, .funnel-table td::before {
+    content: attr(data-label); color: var(--muted); font-size: var(--t-xs);
+    font-weight: 600; }
+  /* A cell with no header to quote keeps its full width instead of an empty column. */
+  .data-table td:not([data-label])::before, .funnel-table td:not([data-label])::before { display: none; }
+  .data-table td:not([data-label]), .funnel-table td:not([data-label]) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The roster: one row per hour and station, readable as a card on a phone. */
+.station-roster .roster-row { display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s2) var(--s3); align-items: center; }
+@media (max-width: 640px) {
+  .station-roster .roster-row { grid-template-columns: minmax(0, 1fr); }
+  .station-roster .roster-row .field-inline { justify-content: space-between; }
+  .station-roster .roster-row .field { inline-size: 100%; max-inline-size: none; }
+}
+
+/* English inside an Arabic console keeps its own direction: each paragraph
+   follows its first strong character, so a full stop no longer jumps to the
+   wrong end of a mixed sentence and nothing reorders around it. */
+.admin p, .admin li, .admin td, .admin th, .admin label, .admin summary,
+.admin .small, .admin .stat-value, .admin .badge, .admin h2, .admin h3 {
+  unicode-bidi: plaintext; }
+
+/* Tap targets: every control a thumb has to find is at least 40px tall. The
+   hero dot keeps its 8px look but carries a 24px hit area. */
+.chip, .today-chip, .saved-filter, .brand { min-height: var(--control-h-sm); }
+.chip { display: inline-flex; align-items: center; }
+a.admin-link, #admin-link { display: inline-flex; align-items: center; min-height: 32px; }
+.hero-dot { position: relative; }
+.hero-dot::after { content: ""; position: absolute; inset: -8px; }
+
+/* Action rows: tidy columns when there is room, full-width buttons on a phone. */
+.action-grid { display: grid; gap: var(--s2); margin-block-start: var(--s3);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+@media (max-width: 480px) {
+  .action-grid { grid-template-columns: minmax(0, 1fr); }
+  .action-grid .btn { width: 100%; }
 }
 
 /* Native date/time fields were the last raw browser inputs in the console. */
