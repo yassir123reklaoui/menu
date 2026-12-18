@@ -265,7 +265,7 @@
   if (!password) return { ok: false, errors: ['a password of 8 characters or more is required for the migrated owner'], counts: {} };
   const hashed = await auth.createPassword(password, { iterations: given.iterations });
   if (!hashed.ok) return { ok: false, errors: [hashed.reason], counts: {} };
-  const ownerRow = store.insert('owners', {
+  const ownerRow = await store.insert('owners', {
    id: ownerId, name: given.name || 'Owner', email: String(given.email || 'owner@local').toLowerCase(),
    password_hash: hashed.record.passwordHash, salt: hashed.record.salt,
    iterations: hashed.record.iterations, role: 'owner', created_at: planned.nowMs,
@@ -276,7 +276,7 @@
    written[table] = 0;
    for (const row of planned.tables[table] || []) {
     const next = table === 'restaurants' ? { ...row, owner_id: ownerId } : row;
-    const result = store.insert(table, next);
+    const result = await store.insert(table, next);
     if (!result.ok) { errors.push(table + ' ' + row.id + ': ' + result.errors.join('; ')); continue; }
     written[table] += 1;
    }

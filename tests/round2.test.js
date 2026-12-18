@@ -22,7 +22,8 @@ test('photo validation enforces format and the 120 KB cap, naming the size', () 
   assert.equal(menu.photoBytes(photo(1000)), 1000);
   assert.equal(menu.photoProblem(photo(menu.PHOTO_MAX_BYTES)), null);
   assert.match(menu.photoProblem(photo(menu.PHOTO_MAX_BYTES + 1024)), /121 KB, over the 120 KB cap/);
-  assert.match(menu.photoProblem('https://example.com/x.jpg'), /JPEG\/WebP data URL/);
+  assert.equal(menu.photoProblem('https://example.com/x.jpg'), null, 'R2 https photo URL allowed');
+  assert.match(menu.photoProblem('http://example.com/x.jpg'), /JPEG\/WebP|https/);
   assert.match(menu.photoProblem('data:image/png;base64,AAAA'), /JPEG\/WebP/);
   assert.equal(menu.photoProblem(undefined), null);
   const doc = JSON.parse(menu.exportJSON());
@@ -161,5 +162,5 @@ test('total JS (js/*.js plus root sw.js) is measured, and the 120 KB cap is reti
   for (const f of fs.readdirSync(path.join(root, 'js'))) {
     if (f.endsWith('.js')) total += fs.statSync(path.join(root, 'js', f)).size;
   }
-  assert.ok(total < 850000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
+  assert.ok(total < 1100000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
 });

@@ -16,6 +16,15 @@
  const EARTH_KM = 6371.0088;
  const LOCALES = ['en', 'ar', 'fr', 'es'];
  const MAX_CARDS = 60;
+ // Round 12: the fixed cuisine vocabulary. A restaurant's `cuisines` is a
+ // subset of this list and nothing else, so chips, filters and search all
+ // speak the same words. menu.js carries a copy for validation (it loads
+ // before this module in the browser, so it cannot read this one at load
+ // time); a test keeps the two lists identical.
+ const CUISINES = Object.freeze(['moroccan', 'italian', 'french', 'spanish', 'lebanese', 'turkish',
+  'indian', 'chinese', 'japanese', 'mexican', 'american', 'cafe', 'bakery', 'seafood', 'grill', 'vegetarian']);
+ const SAVED_CAP = 50;
+ const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  const text = (value) => (typeof value === 'string' ? value.trim() : '');
  const object = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
  const list = (value) => (Array.isArray(value) ? value : []);
@@ -42,6 +51,23 @@
   return 2 * EARTH_KM * Math.asin(Math.min(1, Math.sqrt(h)));
  }
  function roundKm(km) { return km === null ? null : Math.round(km * 10) / 10; }
+ // The validated subset of the vocabulary, in the order given, deduplicated.
+ // Anything outside CUISINES is dropped rather than shown as a chip no filter
+ // can match.
+ function cleanCuisines(value) {
+  const out = [];
+  for (const entry of list(value)) {
+   const cuisine = text(entry).toLowerCase();
+   if (CUISINES.indexOf(cuisine) !== -1 && out.indexOf(cuisine) === -1) out.push(cuisine);
+  }
+  return out;
+ }
+ function validFocal(focal) {
+  return !!focal && typeof focal === 'object' &&
+   typeof focal.x === 'number' && Number.isFinite(focal.x) && focal.x >= 0 && focal.x <= 1 &&
+   typeof focal.y === 'number' && Number.isFinite(focal.y) && focal.y >= 0 && focal.y <= 1;
+ }
+ function focalCopy(focal) { return validFocal(focal) ? { x: focal.x, y: focal.y } : null; }
  // The lowest price on the menu, so a card can say "from MAD 18.00".
  function priceFrom(items) {
   let lowest = null;
@@ -75,9 +101,20 @@
   })();
   const lat = typeof restaurant.lat === 'number' ? restaurant.lat : null;
   const lng = typeof restaurant.lng === 'number' ? restaurant.lng : null;
+  // The card crops the hero dish's photo, so the focal points travel from
+  // that dish (the restaurant's own are the fallback when there is no hero,
+  // and each crop falls back to the other point before centring).
+  const focal = focalCopy(heroItem && heroItem.focal) || focalCopy(restaurant.focal) ||
+   focalCopy(heroItem && heroItem.focalHero) || focalCopy(restaurant.focalHero) || { x: 0.5, y: 0.5 };
+  const focalHero = focalCopy(heroItem && heroItem.focalHero) || focalCopy(restaurant.focalHero) || { ...focal };
+  const slug = SLUG_PATTERN.test(text(restaurant.slug)) ? text(restaurant.slug)
+   : (text(given.profileId) || text(restaurant.id) || 'restaurant');
   return {
    id: text(given.profileId) || text(restaurant.id) || 'restaurant',
    profileId: text(given.profileId) || '',
+   slug,
+   cuisines: cleanCuisines(restaurant.cuisines),
+   focal, focalHero,
    name: pickName(restaurant.name, lang) || text(given.name) || text(given.profileId),
    // Every language the restaurant is named in, so search finds "الأطلس" even
    // when the guest is reading English.
@@ -136,22 +173,106 @@
   }
   return out.sort((a, b) => (fold(a) < fold(b) ? -1 : fold(a) > fold(b) ? 1 : 0));
  }
+ // The cuisines actually present, in vocabulary order so the chip row is
+ // stable however the cards happen to be sorted.
+ function cuisines(cards) {
+  const present = new Set();
+  for (const card of list(cards)) for (const cuisine of cleanCuisines(card && card.cuisines)) present.add(cuisine);
+  return CUISINES.filter((cuisine) => present.has(cuisine));
+ }
+ // Saved restaurants: a plain list of ids (profile id or slug), capped so a
+ // long-lived device cannot grow it without bound. The newest saves are the
+ // ones kept; toggling an id already there removes it.
+ function cleanSaved(value) {
+  let entries = [];
+  if (Array.isArray(value)) entries = value;
+  else if (value && typeof value === 'object' && typeof value.forEach === 'function') value.forEach((entry) => entries.push(entry));
+  else if (object(value)) entries = Object.keys(value).filter((key) => value[key]);
+  const out = [];
+  for (const entry of entries) {
+   const id = text(entry);
+   if (id && out.indexOf(id) === -1) out.push(id);
+  }
+  return out.slice(-SAVED_CAP);
+ }
+ function toggleSaved(saved, id) {
+  const wanted = text(id);
+  const current = cleanSaved(saved);
+  if (!wanted) return current;
+  if (current.indexOf(wanted) !== -1) return current.filter((entry) => entry !== wanted);
+  return current.concat(wanted).slice(-SAVED_CAP);
+ }
+ // A card answers to its id, its profile id and its slug: whichever of those
+ // the guest saved it under, it is the same restaurant.
+ function cardIds(card) {
+  return [card && card.id, card && card.profileId, card && card.slug].map(text).filter(Boolean);
+ }
+ function isSaved(saved, cardOrId) {
+  const ids = new Set(cleanSaved(saved));
+  const wanted = typeof cardOrId === 'string' ? [text(cardOrId)] : cardIds(cardOrId || {});
+  return wanted.some((id) => ids.has(id));
+ }
  function matches(card, query) {
   const q = fold(query);
   if (!q) return true;
   const names = card.names && typeof card.names === 'object' ? Object.values(card.names) : [];
-  const haystack = [card.name, card.city, card.heroName, card.profileId].concat(names).map(fold).join(' ');
+  const haystack = [card.name, card.city, card.heroName, card.profileId, card.slug]
+   .concat(names, cleanCuisines(card.cuisines)).map(fold).join(' ');
   return haystack.indexOf(q) !== -1;
  }
- // filter(cards, {query, city}) — the city is an exact folded match, the query
- // is a substring over the name in the guest's language, the city and the hero.
+ // filter(cards, {query, city, cuisine, savedOnly, savedIds}) — the city and
+ // the cuisine are exact folded matches, the query is a substring over the
+ // name in the guest's language, the city, the hero and the cuisines.
+ // `cuisine` may be one word or a list (any of them matches); `savedOnly`
+ // keeps only cards whose id/profileId/slug is in `savedIds`.
  function filter(cards, opts) {
   const given = opts || {};
   const city = fold(given.city);
+  const wantedCuisines = cleanCuisines(Array.isArray(given.cuisine) ? given.cuisine : [given.cuisine]);
+  const savedIds = new Set(cleanSaved(given.savedIds));
   return list(cards).filter((card) => {
    if (city && fold(card.city) !== city) return false;
+   if (wantedCuisines.length &&
+    !cleanCuisines(card.cuisines).some((cuisine) => wantedCuisines.indexOf(cuisine) !== -1)) return false;
+   if (given.savedOnly && !cardIds(card).some((id) => savedIds.has(id))) return false;
    return matches(card, given.query);
   });
+ }
+ // mapPins(cards, origin) -> {pins, unmapped, bounds, origin}
+ // A schematic map, not a tile map: each card with a real point becomes a pin
+ // at x/y in [0, 1] (x west->east, y north->south, as a screen reads), in
+ // card order. The origin, when usable, joins the bounds so the guest's own
+ // dot is on the same map, and comes back projected as `origin`. Cards with
+ // no point are named in `unmapped` instead of being pinned somewhere made
+ // up. A single point (or several at one spot) centres at 0.5/0.5.
+ function mapPins(cards, origin) {
+  const mapped = [];
+  const unmapped = [];
+  for (const card of list(cards)) {
+   if (card && validPoint(card.lat, card.lng)) mapped.push(card);
+   else if (card) unmapped.push(card);
+  }
+  const hasOrigin = !!(origin && validPoint(origin.lat, origin.lng));
+  const points = mapped.map((card) => ({ lat: card.lat, lng: card.lng }));
+  if (hasOrigin) points.push({ lat: origin.lat, lng: origin.lng });
+  if (!points.length) return { pins: [], unmapped, bounds: null, origin: null };
+  const lats = points.map((point) => point.lat);
+  const lngs = points.map((point) => point.lng);
+  const bounds = {
+   minLat: Math.min(...lats), maxLat: Math.max(...lats),
+   minLng: Math.min(...lngs), maxLng: Math.max(...lngs),
+  };
+  bounds.south = bounds.minLat; bounds.north = bounds.maxLat;
+  bounds.west = bounds.minLng; bounds.east = bounds.maxLng;
+  const project = (lat, lng) => ({
+   x: bounds.maxLng === bounds.minLng ? 0.5 : (lng - bounds.minLng) / (bounds.maxLng - bounds.minLng),
+   y: bounds.maxLat === bounds.minLat ? 0.5 : 1 - (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat),
+  });
+  const pins = mapped.map((card) => ({ id: card.id, ...project(card.lat, card.lng), card }));
+  return {
+   pins, unmapped, bounds,
+   origin: hasOrigin ? { lat: origin.lat, lng: origin.lng, ...project(origin.lat, origin.lng) } : null,
+  };
  }
  // sort(cards, {mode, origin}) -> a new array with distanceKm filled in when
  // the origin is usable. Modes: near (distance), rating, name.
@@ -202,7 +323,10 @@
  function view(input) {
   const given = input || {};
   const all = list(given.cards);
-  const filtered = filter(all, { query: given.query, city: given.city });
+  const filtered = filter(all, {
+   query: given.query, city: given.city, cuisine: given.cuisine,
+   savedOnly: given.savedOnly, savedIds: given.savedIds,
+  });
   const origin = given.origin && validPoint(given.origin.lat, given.origin.lng) ? given.origin : null;
   const mode = given.mode === 'rating' || given.mode === 'name' ? given.mode
    : (origin ? 'near' : 'name');
@@ -210,13 +334,15 @@
   return {
    cards, total: all.length, shown: cards.length,
    cities: cities(all),
+   cuisines: cuisines(all),
    mode,
    nearMe: origin ? { ok: true } : { ok: false, reason: 'no-origin' },
   };
 }
  const api = {
-  EARTH_KM, MAX_CARDS, haversineKm, validPoint, fold, pickName, priceFrom, ratingOf,
-  cardFrom, restaurants, cities, filter, sort, nearMe, view,
+  EARTH_KM, MAX_CARDS, CUISINES, SAVED_CAP, haversineKm, validPoint, fold, pickName, priceFrom, ratingOf,
+  cardFrom, restaurants, cities, cuisines, cleanCuisines, matches, filter, sort, nearMe, view,
+  mapPins, cleanSaved, toggleSaved, isSaved,
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuDiscovery = api;

@@ -1894,3 +1894,86 @@ body.is-home #closure-banner { display: none !important; }
 .bundled-tile img { width: 84px; height: 64px; object-fit: cover; border-radius: 10px; display: block; }
 .bundled-name { font-size: 0.7rem; color: var(--muted); }
 @media print { .photo-studio, .inbox-card { display: none !important; } }
+
+/* ---- round 12: owner QA fixes + discovery/inbox/onboarding surfaces ---- */
+/* 1. Selected category tile: state lives ON the tile, never a floating glow
+   element that can drift in RTL or while the rail scrolls. */
+.rail-glow { display: none !important; }
+.rail { scroll-padding-inline: 14px; }
+.rail-tile { border-radius: 24px; box-sizing: border-box; }
+.rail-tile[aria-pressed="true"] {
+  background: var(--glow);
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+}
+.rail-tile[aria-pressed="true"] .rail-icon {
+  transform: none;
+  box-shadow: 0 6px 14px rgba(61, 23, 69, 0.28);
+}
+/* 2. My orders: reachable, clear of sticky bars and the floating tabbar. */
+#my-orders {
+  margin-inline: 16px;
+  scroll-margin-top: 148px;
+  scroll-margin-bottom: 140px;
+}
+body:not(.admin) { padding-block-end: calc(148px + env(safe-area-inset-bottom)); }
+/* 3. Hero-bottom pills: one tidy wrap row aligned with hero copy. */
+.hero-meta {
+  padding: 10px 20px 14px;
+  gap: 8px;
+  align-items: center;
+}
+.hero-meta .chip, .hero-meta .badge, .hero-meta .table-chip {
+  min-height: 36px;
+  max-width: 100%;
+}
+/* 4. App bar fits 390px: compact controls, brand gets the space. */
+.appbar { gap: 8px; padding-inline: 12px; }
+.brand { flex: 1 1 auto; }
+.brand-name { max-width: none; }
+.appbar-actions { flex: 0 0 auto; gap: 4px; }
+.appbar-actions .theme-btn, .appbar-actions .home-btn { width: 40px; height: 40px; flex: 0 0 auto; }
+#lang-select { max-width: 92px; padding-inline: 8px; min-height: 40px; }
+@media (max-width: 420px) {
+  .brand-name { max-width: none; font-size: 1rem; }
+  #lang-select { max-width: 76px; font-size: 0.86rem; }
+  .brand-mark { width: 32px; height: 32px; }
+}
+/* 5. No horizontal overflow anywhere on guest. */
+html, body { overflow-x: clip; }
+img, svg, video { max-width: 100%; }
+/* Discovery v2: cuisine chips, saved, map */
+.cuisine-chips, .saved-row { display: flex; gap: 8px; flex-wrap: wrap; padding-inline: 16px; margin-block: 6px; }
+.discovery-tools { display: flex; gap: 8px; align-items: center; padding-inline: 16px; margin-block: 8px; flex-wrap: wrap; }
+.view-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.view-toggle button { min-height: 40px; padding-inline: 16px; border: 0; background: var(--card); color: var(--ink); font-weight: 700; }
+.view-toggle button[aria-pressed="true"] { background: var(--plum); color: var(--cream); }
+.restaurant-map { margin: 8px 16px; border-radius: 24px; border: 1px solid var(--line);
+  background: linear-gradient(160deg, var(--accent-soft), var(--card)); box-shadow: var(--shadow-soft); }
+.restaurant-map svg { display: block; width: 100%; height: auto; }
+.map-pin { cursor: pointer; }
+.map-pin circle { fill: var(--plum); stroke: var(--gold); stroke-width: 2; }
+.map-pin text { fill: var(--cream); font-size: 11px; font-weight: 800; text-anchor: middle; }
+.map-pin:focus-visible { outline: 3px solid var(--gold-ink); outline-offset: 2px; }
+.map-unmapped { padding: 8px 16px 12px; color: var(--muted); font-size: 0.88rem; }
+.save-btn { min-width: 44px; min-height: 44px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--accent); font-size: 1.05rem; }
+.save-btn[aria-pressed="true"] { background: var(--gold); color: var(--plum-deep); border-color: var(--gold); }
+.restaurant-card-wrap { position: relative; }
+.restaurant-card-wrap .save-btn { position: absolute; top: 10px; inset-inline-end: 10px; z-index: 2; }
+.cuisine-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.cuisine-tag { font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+/* Inbox v2 */
+.inbox-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-block-start: 6px; }
+.inbox-actions select, .inbox-actions input { min-height: 36px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); padding-inline: 8px; max-width: 100%; }
+.inbox-meta-line { color: var(--muted); font-size: 0.84rem; }
+.inbox-row.is-snoozed { opacity: 0.72; }
+/* Onboarding wizard */
+.onboarding { margin: 12px 16px; border-radius: 24px; border: 1px solid var(--gold);
+  background: var(--card); box-shadow: var(--shadow-soft); padding: 18px; }
+.onboarding h2 { margin-block-start: 0; font-family: var(--display); }
+.onboarding .field { display: grid; gap: 6px; margin-block: 10px; }
+.onboarding input, .onboarding select { min-height: 44px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--ink); padding-inline: 12px; max-width: 100%; }
+.onboarding-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block-start: 14px; }
+@media print { .onboarding, .restaurant-map, .discovery-tools, .cuisine-chips { display: none !important; } }

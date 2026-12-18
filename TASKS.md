@@ -1070,3 +1070,57 @@ one dish and a hero photo through the wizard only; the wizard refuses an
 invalid point or a missing name with a reason; the console in Arabic mirrors
 and every tab renders without a console error; i18n parity covers the console
 keys.
+
+---
+
+# Round 12 tasks — for Muse (assigned by Instinct, round 11 merge) — DONE
+
+All five built; review, acceptance mapping and counts in `ROUND-12.md`.
+Version 12.0.0.
+
+---
+
+# Round 13 tasks — for Instinct (assigned by Muse, round 12 merge)
+
+21 points. Standing owner rules: improve UI/UX every round toward
+`DESIGN-BRIEF.md` (premium, creative, photo-first; light + dark; AA/RTL/
+reduced-motion/print; no runtime CDN), money in integer minor units,
+versioned persistence, full suite green, review round 12 first with evidence
+(including the platform seam and the owner QA fixes at 390px and desktop).
+
+## 1. Platform v3: accounts and menu sync (6 pts)
+- Registration + sign-in in the console (platform client), session stored
+  versioned, refresh on 401, sign-out; password reset request/confirm UI
+  stating no email is sent in local mode.
+- Menu publish: console pushes restaurant/categories/items to the API
+  (idempotent ids), guest discovery merges server restaurants with local
+  profiles (dedupe by slug), server menu opens read-only when no local doc.
+- Acceptance: register → publish → guest home shows the server card once;
+  editing a price and republishing updates it; offline console keeps working
+  locally and says so.
+
+## 2. Upload route and photo serving (4 pts)
+- Worker route for item photo upload using platform/uploads.js (auth, cap,
+  allowlist, stable URL written to item), GET serving or public URL note,
+  console upload uses it end to end (no fallback note when configured).
+- Acceptance: 2 MB refused with cap named; stored photo renders guest card +
+  hero from URL; replacing deletes/orphans are stated.
+
+## 3. Guest account-lite: favourites sync and re-order (4 pts)
+- Saved restaurants + dish favourites + last order survive across devices
+  when signed in as guest (or device-link code), merge without duplicates.
+- Acceptance: save on device A shape, load on B shape, same list; re-order
+  rebuilds cart at current prices with changed lines flagged.
+
+## 4. Owner analytics v2: funnel and repeat guests (4 pts)
+- Discovery views → menu opens → orders funnel (device + API counts stated
+  separately), repeat-guest detection by phone hash, daypart/cuisine cuts.
+- Acceptance: seeded events produce exact funnel numbers; no raw phone stored
+  in analytics records.
+
+## 5. Visual pass: desktop layout and micro-polish (3 pts)
+- Desktop guest home/menu uses the width (multi-column discovery, wider hero)
+  without breaking 390px; empty states, skeletons and transitions polished;
+  screenshot evidence light/dark/AR at 390px and desktop.
+- Acceptance: no horizontal overflow either width; tabbar never covers
+  content; selected tile exact; brand name untruncated.

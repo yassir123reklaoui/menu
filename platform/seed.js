@@ -21,21 +21,21 @@
  async function seedDemo(store, opts) {
   const given = opts || {};
   const nowMs = Number.isFinite(given.nowMs) ? given.nowMs : Date.now();
-  const existing = store.first('owners', { email: DEMO.email });
+  const existing = await store.first('owners', { email: DEMO.email });
   if (existing) {
-   const restaurant = store.first('restaurants', { owner_id: existing.id });
+   const restaurant = await store.first('restaurants', { owner_id: existing.id });
    return { ok: true, existing: true, owner: existing, restaurant, categories: [], items: [] };
   }
   const hashed = await auth.createPassword(DEMO.password, { iterations: 2000 });
   if (!hashed.ok) return { ok: false, errors: [hashed.reason] };
-  const owner = store.insert('owners', {
+  const owner = await store.insert('owners', {
    id: given.ownerId || store.nextId('own'), name: DEMO.name, email: DEMO.email,
    password_hash: hashed.record.passwordHash, salt: hashed.record.salt,
    iterations: hashed.record.iterations, role: 'owner', created_at: nowMs,
   });
   if (!owner.ok) return { ok: false, errors: owner.errors };
   const restaurantRow = data.RESTAURANT;
-  const restaurant = store.insert('restaurants', {
+  const restaurant = await store.insert('restaurants', {
    id: given.restaurantId || store.nextId('rst'), owner_id: owner.row.id, slug: DEMO.slug,
    name_json: restaurantRow.name, city: restaurantRow.city || DEMO.city,
    country: restaurantRow.country || DEMO.country,
@@ -49,7 +49,7 @@
   if (!restaurant.ok) return { ok: false, errors: restaurant.errors };
   const categories = [];
   for (const category of data.CATEGORIES) {
-   const row = store.insert('categories', {
+   const row = await store.insert('categories', {
     id: restaurant.row.id + ':' + category.id, restaurant_id: restaurant.row.id,
     name_json: category.name, sort: category.sort,
    });
@@ -57,7 +57,7 @@
   }
   const items = [];
   for (const item of data.ITEMS) {
-   const row = store.insert('items', {
+   const row = await store.insert('items', {
     id: restaurant.row.id + ':' + item.id, restaurant_id: restaurant.row.id,
     category_id: restaurant.row.id + ':' + item.categoryId, name_json: item.name,
     desc_json: item.desc || {}, price_minor: item.priceMinor,

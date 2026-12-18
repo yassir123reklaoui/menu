@@ -28,6 +28,12 @@
   }
   function uniqueProblem(name, row, skipId) {
    const def = TABLES[name];
+   // The primary key is unique too (round 12: it was not checked, so two
+   // rows could share an id here while D1 refused the second).
+   if (table(name).some((other) => other[def.primary] === row[def.primary] &&
+    other[def.primary] !== skipId)) {
+    return name + '.' + def.primary + ': must be unique';
+   }
    for (const keySet of def.unique || []) {
     const clash = table(name).some((other) => other[def.primary] !== skipId &&
      keySet.every((column) => other[column] === row[column]));
@@ -50,10 +56,13 @@
    const problem = rowProblem(name, row) || foreignProblem(name, row) || uniqueProblem(name, row);
    if (problem) return { ok: false, errors: [problem] };
    table(name).push(row);
-   return { ok: true, row };
+   return { ok: true, row: { ...row } };
   }
   function get(name, id) {
-   return table(name).find((row) => row[TABLES[name].primary] === id) || null;
+   // A copy, like all()/first(): mutating the result must not edit the store
+   // behind the schema's back (round 12; D1 rows are always fresh objects).
+   const row = table(name).find((candidate) => candidate[TABLES[name].primary] === id);
+   return row ? { ...row } : null;
   }
   function all(name, where) {
    return table(name).filter((row) => matches(row, where)).map((row) => ({ ...row }));
@@ -73,23 +82,31 @@
    const problem = rowProblem(name, merged) || foreignProblem(name, merged) || uniqueProblem(name, merged, id);
    if (problem) return { ok: false, errors: [problem] };
    list[index] = merged;
-   return { ok: true, row: merged };
+   return { ok: true, row: { ...merged } };
   }
   function remove(name, id) {
    const list = table(name);
    const index = list.findIndex((row) => row[TABLES[name].primary] === id);
    if (index === -1) return { ok: false, errors: [name + ': not found'] };
    const [row] = list.splice(index, 1);
-   // Cascade: children whose foreign key pointed at this row go too.
-   for (const child of DELETE_ORDER) {
-    if (child === name) continue;
-    for (const fk of TABLES[child].foreign || []) {
-     if (fk.table !== name) continue;
-     const survivors = table(child).filter((candidate) => candidate[fk.column] !== id);
-     if (survivors.length !== table(child).length) rows.set(child, survivors);
+   // Cascade, recursively: deleting an owner takes its restaurants and, in
+   // turn, their categories/items/orders (round 12: the old one-level sweep
+   // in DELETE_ORDER orphaned grandchildren, unlike ON DELETE CASCADE).
+   const queue = [[name, id]];
+   while (queue.length) {
+    const [parentTable, parentId] = queue.shift();
+    for (const child of DELETE_ORDER) {
+     if (child === parentTable) continue;
+     for (const fk of TABLES[child].foreign || []) {
+      if (fk.table !== parentTable) continue;
+      const doomed = table(child).filter((candidate) => candidate[fk.column] === parentId);
+      if (!doomed.length) continue;
+      rows.set(child, table(child).filter((candidate) => candidate[fk.column] !== parentId));
+      for (const gone of doomed) queue.push([child, gone[TABLES[child].primary]]);
+     }
     }
    }
-   return { ok: true, row };
+   return { ok: true, row: { ...row } };
   }
   function count(name) { return table(name).length; }
   function nextId(prefix) {

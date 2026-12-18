@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos, MenuPlatformClient } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -14,6 +14,38 @@
  let ownerUnlocked = !pinRecord;
  let lockMessage = '';
  let lockTimer = null;
+ let consoleLang = (() => {
+  try {
+   const fromUrl = new URLSearchParams(window.location.search).get('lang');
+   if (fromUrl && MenuI18n.isLocale(fromUrl)) return fromUrl;
+  } catch (e) { /* no URL to read */ }
+  const saved = MenuStore.load('lang', 'en');
+  return MenuI18n.isLocale(saved) ? saved : 'en';
+ })();
+ const T = (key, vars) => MenuI18n.t(consoleLang, key, vars);
+ // Chrome that is not re-rendered per panel: document lang/dir (RTL included),
+ // the header, and the tab labels. Panels translate as they render.
+ function applyConsoleLang() {
+  document.documentElement.lang = consoleLang;
+  document.documentElement.dir = MenuI18n.dirFor(consoleLang);
+  document.title = 'Menu — ' + T('admin.console');
+  const title = $('console-title'); if (title) title.textContent = T('admin.console');
+  const label = $('console-lang-label'); if (label) label.textContent = T('lang');
+  const select = $('console-lang');
+  if (select) { select.value = consoleLang; select.setAttribute('aria-label', T('lang')); }
+  const view = $('view-menu');
+  if (view) {
+   view.textContent = T('admin.viewMenu');
+   view.href = 'index.html' + (consoleLang === 'en' ? '' : '?lang=' + consoleLang);
+  }
+  const save = $('save-button'); if (save) save.textContent = T('admin.save');
+  const switcher = $('role-switch');
+  if (switcher) switcher.textContent = role === 'staff' ? T('admin.ownerView') : T('admin.staffView');
+  for (const tab of document.querySelectorAll('.tab')) {
+   tab.textContent = T('admin.tab.' + tab.dataset.panel);
+  }
+  updateSubtitle();
+ }
  function clone(value) { return JSON.parse(JSON.stringify(value)); }
  function el(tag, props, children) {
   const node = document.createElement(tag); if (tag === 'button') node.type = 'button'; if (props) {
@@ -70,7 +102,7 @@
  }
  function commit(message) {
   const result = MenuMenu.setMenu(doc, message ? { summary: message } : undefined); if (!result.ok) { showErrors(result.errors); return false; }
-  setStatus(message || 'Saved', 'ok'); updateSubtitle(); renderToday(); renderBackupReminder(); return true;
+  setStatus(message || T('admin.saved'), 'ok'); updateSubtitle(); renderToday(); renderBackupReminder(); return true;
  }
  // Everything the console shows about orders, bookings and closes belongs to
  // the active menu profile: one owner, two cafés, one phone. A record logged
@@ -195,22 +227,140 @@
    return total;
   } catch (e) { return null; }
  }
- // ---- round 11: the unified inbox ----
+ // ---- rounds 11-12: the unified inbox ----
  // One list over orders, bookings and service requests. The three logs keep
  // their own storage; this merges them, tags the daypart they landed in, and
  // remembers what the owner has already looked at.
  let inboxKind = 'all', inboxUnreadOnly = false, inboxDaypart = '';
  function inboxSeen() { const raw = MenuStore.load('inboxSeen', {}); return raw && typeof raw === 'object' ? raw : {}; }
  function saveInboxSeen(seen) { MenuStore.save('inboxSeen', seen); }
+ // Round 12: the meta sidecar (assign / internal note / snooze) and the staff
+ // roster live beside the seen map, never inside the order/booking/service
+ // records themselves. MenuInbox owns the shape; this only persists it.
+ function inboxMeta() { return MenuInbox.cleanMeta(MenuStore.load('inboxMeta', {})); }
+ function saveInboxMeta(meta) { MenuStore.save('inboxMeta', MenuInbox.cleanMeta(meta)); }
+ function staffNames() {
+  const raw = MenuStore.load('staffNames', []);
+  const out = [];
+  for (const name of Array.isArray(raw) ? raw : []) {
+   const clean = String(name || '').trim().slice(0, 40);
+   if (clean && out.indexOf(clean) === -1) out.push(clean);
+  }
+  return out.slice(0, 20);
+ }
+ function saveStaffNames(names) { MenuStore.save('staffNames', names); }
+ // Local service records are {atMs, state} (service.js); the inbox builder
+ // reads {createdAtMs, status}. Normalise at this seam — without it every
+ // service item landed at time 0 as 'waiting'.
+ function serviceForInbox() {
+  return scoped(MenuService.loadLog().requests).map((request) => ({
+   ...request,
+   createdAtMs: Number.isFinite(request.createdAtMs) ? request.createdAtMs : request.atMs,
+   status: request.status || request.state || 'waiting',
+  }));
+ }
+ // Platform orders (api orderView) -> the local order shape the inbox reads.
+ function remoteOrderForInbox(order) {
+  const money = order.money || {};
+  const atMs = Number.isFinite(order.createdAt) ? order.createdAt
+   : (Number.isFinite(order.atMs) ? order.atMs : 0);
+  return {
+   id: order.id, table: order.table || '',
+   guestName: (order.guest && order.guest.name) || order.guestName || '',
+   atMs, createdAtMs: atMs,
+   totalMinor: Number.isInteger(money.totalMinor) ? money.totalMinor : order.totalMinor,
+   currency: money.currency || order.currency || '',
+   lines: Array.isArray(order.lines) ? order.lines : [],
+   statusHistory: order.status
+    ? [{ status: order.status, atMs: Number.isFinite(order.updatedAt) ? order.updatedAt : atMs }] : [],
+  };
+ }
+ // Platform read state: configured means a platformUrl is stored and this is
+ // not a file:// page; the owner read also needs the stored token. Without
+ // both, the inbox is honestly this device only.
+ const platformState = { remoteOrders: null, error: '', lastPollMs: 0, polling: false, refreshedRef: '' };
+ function platformToken() {
+  const raw = MenuStore.load('platformToken', '');
+  return typeof raw === 'string' ? raw.trim() : '';
+ }
+ function platformConfigured() {
+  return !!(MenuPlatformClient && MenuPlatformClient.configured());
+ }
+ function platformReadable() { return platformConfigured() && !!platformToken(); }
+ function platformRef() { return doc.restaurant.slug || activeId(); }
+ function platformNoteText() {
+  if (platformReadable()) {
+   return platformState.error
+    ? T('admin.inbox.platformError', { reason: platformState.error })
+    : T('admin.inbox.platform');
+  }
+  return platformConfigured() ? T('admin.inbox.platformNoToken') : T('admin.inbox.deviceOnly');
+ }
+ // One poll: fetch platform orders, keep them for mergePoll. Local-only
+ // items are never dropped by a poll (mergePoll unions by id).
+ function pollPlatform(force) {
+  if (!platformReadable() || platformState.polling) return Promise.resolve(false);
+  if (!force && Date.now() - platformState.lastPollMs < 25000) return Promise.resolve(false);
+  platformState.polling = true;
+  const ref = platformRef();
+  const read = () => MenuPlatformClient.listOrders(ref, { token: platformToken() });
+  // refresh() resolves slug -> platform id once per ref; the poll itself is
+  // the orders read only.
+  const resolve = platformState.refreshedRef === ref
+   ? Promise.resolve(null)
+   : MenuPlatformClient.refresh(ref).catch(() => null)
+     .then((result) => { if (result && result.ok) platformState.refreshedRef = ref; });
+  return resolve.then(read).then((result) => {
+   platformState.polling = false;
+   platformState.lastPollMs = Date.now();
+   if (result && result.ok) {
+    platformState.remoteOrders = result.orders.map(remoteOrderForInbox);
+    platformState.error = '';
+   } else {
+    platformState.error = (result && (result.error || result.reason || ('HTTP ' + result.status))) || 'network';
+   }
+   // Re-render what is on screen, unless the owner is mid-edit in it: a poll
+   // must not eat a half-typed note.
+   const active = document.activeElement;
+   const editing = active && /INPUT|SELECT|TEXTAREA/.test(active.tagName || '');
+   if (!editing && !consoleLocked) {
+    renderInbox(); renderToday();
+    const panel = document.querySelector('.panel.is-active');
+    if (panel && panel.id === 'panel-orders') renderOrders();
+   }
+   return true;
+  }).catch(() => { platformState.polling = false; return false; });
+ }
+ // 30s poll while the page is visible; hidden tabs and the lock screen skip.
+ let inboxPollTimer = null;
+ function startInboxPoll() {
+  if (inboxPollTimer) return;
+  pollPlatform(true);
+  inboxPollTimer = setInterval(() => {
+   if (document.hidden || consoleLocked) return;
+   pollPlatform(false);
+  }, 30000);
+ }
+ function inboxBuildInput() {
+  return {
+   dayparts: doc.dayparts || [], profileId: activeId(), tz: doc.restaurant.timezone,
+   lang: consoleLang, currency: doc.restaurant.currency, seen: inboxSeen(),
+   meta: inboxMeta(), role, nowMs: Date.now(),
+   tableLabel: T('admin.inbox.table'), orderLabel: T('admin.inbox.order'),
+   bookingLabel: T('admin.inbox.booking'), peopleLabel: T('admin.inbox.guests'),
+  };
+ }
  function inboxModel() {
-  const tz = doc.restaurant.timezone;
   const built = MenuInbox.build({
-   orders: scopedOrders(), bookings: scopedBookings(), service: scoped(MenuService.loadLog().requests),
-   dayparts: doc.dayparts || [], profileId: activeId(), tz, lang: 'en',
-   currency: doc.restaurant.currency, seen: inboxSeen(),
-   tableLabel: 'Table', orderLabel: 'Order', bookingLabel: 'Booking', peopleLabel: 'guests',
+   ...inboxBuildInput(),
+   orders: scopedOrders(), bookings: scopedBookings(), service: serviceForInbox(),
   });
-  return built;
+  if (!platformState.remoteOrders) return built;
+  const remote = MenuInbox.build({
+   ...inboxBuildInput(), orders: platformState.remoteOrders, bookings: [], service: [],
+  });
+  const items = MenuInbox.mergePoll(built.items, remote.items);
+  return { items, counts: MenuInbox.counts(items) };
  }
  function inboxRows() {
   const model = inboxModel();
@@ -225,16 +375,88 @@
   else setStatus('This view cannot open that item.', 'error');
   renderInbox(); renderToday();
  }
+ // The per-item actions: assign, internal note (+ owner-only), snooze. Every
+ // change writes the sidecar through MenuInbox's pure mutators and re-renders
+ // so counts (unread excludes snoozed) stay exact.
+ function inboxActions(item) {
+  const wrap = el('div', { class: 'row-actions inbox-actions', style: 'align-items:end;margin-block:2px 8px' });
+  const names = staffNames();
+  if (item.assignee && names.indexOf(item.assignee) === -1) names.push(item.assignee);
+  const assign = el('select', { 'aria-label': T('admin.inbox.assign') + ' — ' + item.title },
+   [el('option', { value: '', text: T('admin.inbox.unassigned'), selected: !item.assignee })]
+    .concat(names.map((name) => el('option', { value: name, text: name, selected: item.assignee === name }))));
+  assign.addEventListener('change', () => {
+   saveInboxMeta(MenuInbox.assign(inboxMeta(), item.id, assign.value, Date.now()));
+   renderInbox(); renderToday();
+  });
+  wrap.appendChild(el('label', { class: 'field-inline' }, [el('span', { text: T('admin.inbox.assign') }), assign]));
+  // Staff never see an owner-only note (build withholds it) and cannot
+  // overwrite one they cannot see: the input is disabled in that case.
+  const noteHidden = role === 'staff' && item.noteOwnerOnly;
+  const note = el('input', {
+   type: 'text', value: item.note || '', maxlength: '500', disabled: noteHidden,
+   placeholder: T('admin.inbox.notePlaceholder'),
+   'aria-label': T('admin.inbox.note') + ' — ' + item.title, style: 'min-width:180px',
+  });
+  const ownerOnly = el('input', { type: 'checkbox', checked: item.noteOwnerOnly === true });
+  const saveNote = () => {
+   saveInboxMeta(MenuInbox.setNote(inboxMeta(), item.id, note.value,
+    { ownerOnly: role !== 'staff' && ownerOnly.checked, nowMs: Date.now() }));
+   renderInbox(); renderToday();
+  };
+  note.addEventListener('change', saveNote);
+  wrap.appendChild(el('label', { class: 'field-inline' }, [el('span', { text: T('admin.inbox.note') }), note]));
+  if (role !== 'staff') {
+   ownerOnly.addEventListener('change', saveNote);
+   wrap.appendChild(el('label', { class: 'field-inline' }, [el('span', { text: T('admin.inbox.ownerOnly') }), ownerOnly]));
+  }
+  const options = MenuInbox.snoozeOptions(Date.now(), doc.restaurant.timezone, doc.restaurant);
+  const snoozeLabels = { '15m': T('admin.inbox.snooze15'), '1h': T('admin.inbox.snooze1h'),
+   'tomorrow-opening': T('admin.inbox.snoozeTomorrow') };
+  const snooze = el('select', { 'aria-label': T('admin.inbox.snooze') + ' — ' + item.title },
+   [el('option', { value: '', text: T('admin.inbox.snoozeNone'), selected: !item.snoozed })]
+    .concat(item.snoozed ? [el('option', {
+     value: 'current', selected: true,
+     text: T('admin.inbox.snoozedUntil', {
+      time: MenuHours.formatDayTime(doc.restaurant.timezone, item.snoozeUntilMs, consoleLang),
+     }),
+    })] : [])
+    .concat(options.map((option) => el('option', {
+     value: String(option.untilMs), text: snoozeLabels[option.id] || option.label,
+    }))));
+  snooze.addEventListener('change', () => {
+   if (snooze.value === 'current') return;
+   const until = snooze.value ? Number(snooze.value) : null;
+   saveInboxMeta(MenuInbox.snooze(inboxMeta(), item.id, until, Date.now()));
+   renderInbox(); renderToday();
+  });
+  wrap.appendChild(el('label', { class: 'field-inline' }, [el('span', { text: T('admin.inbox.snooze') }), snooze]));
+  return wrap;
+ }
  function renderInbox() {
   const panel = $('panel-inbox'); if (!panel) return;
   panel.innerHTML = '';
   const { model, rows } = inboxRows();
   const counts = model.counts;
   const card = el('div', { class: 'card console-card inbox-card' }, [
-   el('h2', { text: 'Inbox' }),
-   el('p', { class: 'small muted', text: 'Orders, bookings and service requests from this device, newest first. ' +
-    'A new or changed item is unread until you open it. Daypart tags come from the window that was active when it arrived.' }),
+   el('h2', { text: T('admin.inbox.title') }),
+   el('p', { class: 'small muted', text: T('admin.inbox.hint') }),
+   el('p', { class: 'small muted inbox-platform-note', text: platformNoteText() }),
   ]);
+  if (role !== 'staff') {
+   const namesInput = el('input', {
+    type: 'text', value: staffNames().join(', '), style: 'min-width:220px',
+    'aria-label': T('admin.inbox.staffNames'),
+   });
+   namesInput.addEventListener('change', () => {
+    saveStaffNames(namesInput.value.split(',').map((name) => name.trim()).filter(Boolean));
+    renderInbox();
+   });
+   card.appendChild(el('div', { class: 'row-actions', style: 'align-items:end' }, [
+    el('label', { class: 'field-inline' }, [el('span', { text: T('admin.inbox.staffNames') }), namesInput]),
+    el('span', { class: 'small muted', text: T('admin.inbox.staffNamesHint') }),
+   ]));
+  }
   const chipRow = el('div', { class: 'row-actions inbox-filters' });
   const filterChip = (label, active, onclick, badge) => {
    const button = el('button', { class: 'chip' + (active ? ' is-active' : ''), text: label });
@@ -245,16 +467,16 @@
    return button;
   };
   chipRow.append(
-   filterChip('All', inboxKind === 'all' && !inboxUnreadOnly, () => { inboxKind = 'all'; inboxUnreadOnly = false; renderInbox(); }, counts.all),
-   filterChip('Unread', inboxUnreadOnly, () => { inboxUnreadOnly = !inboxUnreadOnly; renderInbox(); }, counts.unread),
-   filterChip('Orders', inboxKind === 'order', () => { inboxKind = inboxKind === 'order' ? 'all' : 'order'; renderInbox(); }, counts.order),
-   filterChip('Bookings', inboxKind === 'booking', () => { inboxKind = inboxKind === 'booking' ? 'all' : 'booking'; renderInbox(); }, counts.booking),
-   filterChip('Service', inboxKind === 'service', () => { inboxKind = inboxKind === 'service' ? 'all' : 'service'; renderInbox(); }, counts.service),
+   filterChip(T('admin.inbox.all'), inboxKind === 'all' && !inboxUnreadOnly, () => { inboxKind = 'all'; inboxUnreadOnly = false; renderInbox(); }, counts.all),
+   filterChip(T('admin.inbox.unread'), inboxUnreadOnly, () => { inboxUnreadOnly = !inboxUnreadOnly; renderInbox(); }, counts.unread),
+   filterChip(T('admin.inbox.orders'), inboxKind === 'order', () => { inboxKind = inboxKind === 'order' ? 'all' : 'order'; renderInbox(); }, counts.order),
+   filterChip(T('admin.inbox.bookings'), inboxKind === 'booking', () => { inboxKind = inboxKind === 'booking' ? 'all' : 'booking'; renderInbox(); }, counts.booking),
+   filterChip(T('admin.inbox.service'), inboxKind === 'service', () => { inboxKind = inboxKind === 'service' ? 'all' : 'service'; renderInbox(); }, counts.service),
   );
   const daypartIds = [...new Set(model.items.map((item) => (item.daypart ? item.daypart.id : '')).filter(Boolean))];
   if (daypartIds.length) {
-   const select = el('select', { 'aria-label': 'Filter by daypart' });
-   select.appendChild(el('option', { value: '', text: 'All dayparts', selected: !inboxDaypart }));
+   const select = el('select', { 'aria-label': T('admin.inbox.filterDaypart') });
+   select.appendChild(el('option', { value: '', text: T('admin.inbox.allDayparts'), selected: !inboxDaypart }));
    for (const id of daypartIds) {
     const name = (model.items.find((item) => item.daypart && item.daypart.id === id) || {}).daypart.name;
     select.appendChild(el('option', { value: id, text: name, selected: inboxDaypart === id }));
@@ -265,37 +487,267 @@
   card.appendChild(chipRow);
   if (!rows.length) {
    card.appendChild(el('div', { class: 'empty-state' }, [
-    el('p', { class: 'muted', text: counts.all ? 'Nothing matches these filters.' : 'Nothing has come in yet. Orders, bookings and service requests land here.' }),
+    el('p', { class: 'muted', text: counts.all ? T('admin.inbox.noMatch') : T('admin.inbox.empty') }),
    ]));
   }
   for (const item of rows) {
-   const row = el('button', { class: 'inbox-row' + (item.unread ? ' is-unread' : '') });
-   row.type = 'button';
-   row.setAttribute('aria-label', item.title + ' · ' + item.kind + (item.unread ? ' · unread' : ''));
+   // article + open button + actions: the row opens the record, the actions
+   // edit the sidecar — neither is nested inside the other.
+   const article = el('article', { class: 'inbox-item' + (item.snoozed ? ' is-snoozed' : '') });
+   const open = el('button', { class: 'inbox-row' + (item.unread ? ' is-unread' : '') });
+   open.type = 'button';
+   open.setAttribute('aria-label', item.title + ' · ' + T('admin.inbox.kind' +
+    item.kind.charAt(0).toUpperCase() + item.kind.slice(1)) + (item.unread ? ' · ' + T('admin.inbox.unread') : ''));
    const dot = el('span', { class: 'inbox-dot', 'aria-hidden': 'true' });
    const body = el('span', { class: 'inbox-body' }, [
     el('span', { class: 'inbox-title', text: item.title }),
     el('span', { class: 'inbox-sub', text: item.subtitle }),
+    item.note ? el('span', { class: 'inbox-sub inbox-note-text', text: '✎ ' + item.note }) : null,
    ]);
    const tags = el('span', { class: 'inbox-tags' }, [
-    el('span', { class: 'inbox-kind is-' + item.kind, text: item.kind }),
+    el('span', { class: 'inbox-kind is-' + item.kind, text: T('admin.inbox.kind' +
+     item.kind.charAt(0).toUpperCase() + item.kind.slice(1)) }),
     item.daypart ? el('span', { class: 'inbox-daypart', text: item.daypart.name }) : null,
+    item.assignee ? el('span', { class: 'inbox-status inbox-assignee', text: item.assignee }) : null,
+    item.snoozed ? el('span', { class: 'inbox-status inbox-snoozed', text: T('admin.inbox.snoozedUntil', {
+     time: MenuHours.formatDayTime(doc.restaurant.timezone, item.snoozeUntilMs, consoleLang),
+    }) }) : null,
     el('span', { class: 'inbox-status', text: item.status }),
-    el('span', { class: 'inbox-time', text: MenuHours.formatTime(doc.restaurant.timezone, item.atMs, 'en') }),
+    el('span', { class: 'inbox-time', text: MenuHours.formatTime(doc.restaurant.timezone, item.atMs, consoleLang) }),
    ]);
-   row.append(dot, body, tags);
-   row.addEventListener('click', () => openInboxItem(item));
-   card.appendChild(row);
+   open.append(dot, body, tags);
+   open.addEventListener('click', () => openInboxItem(item));
+   article.append(open, inboxActions(item));
+   card.appendChild(article);
   }
   const unread = counts.unread;
   card.appendChild(el('div', { class: 'row-actions' }, [
-   el('button', { class: 'btn', text: 'Mark all read', disabled: !unread, onclick: () => {
+   el('button', { class: 'btn', text: T('admin.inbox.markAllRead'), disabled: !unread, onclick: () => {
     saveInboxSeen(MenuInbox.markSeen(model.items, inboxSeen(), Date.now()));
     renderInbox(); renderToday();
    } }),
-   el('span', { class: 'small muted', text: unread ? unread + ' unread' : 'Everything is read.' }),
+   el('span', { class: 'small muted', text: unread ? T('admin.inbox.unreadCount', { n: unread }) : T('admin.inbox.allRead') }),
   ]));
   panel.appendChild(card);
+ }
+ // ---- round 12: onboarding wizard ----
+ // Owner-only, skippable per step, resumable: the draft (step + fields) and
+ // the done/later state live in MenuStore 'onboarded', keyed by profile. It
+ // sits above the console and never blocks it; staff and the lock screen
+ // never see it. Finishing writes one valid document through commit() and
+ // ends linking the guest home.
+ let onboardJustFinished = false;
+ function onboardedMap() {
+  const raw = MenuStore.load('onboarded', {});
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+ }
+ function saveOnboardRecord(record) {
+  const map = onboardedMap();
+  map[activeId()] = { ...record, atMs: Date.now() };
+  MenuStore.save('onboarded', map);
+ }
+ function onboardDefaults() {
+  const restaurant = doc.restaurant;
+  const firstRange = MenuMenu.DAYS.map((day) => (restaurant.hours || {})[day])
+   .find((ranges) => Array.isArray(ranges) && ranges.length);
+  return {
+   name: (restaurant.name && restaurant.name.en) || '',
+   city: restaurant.city || '',
+   lat: typeof restaurant.lat === 'number' ? String(restaurant.lat) : '',
+   lng: typeof restaurant.lng === 'number' ? String(restaurant.lng) : '',
+   hoursFrom: firstRange ? firstRange[0][0] : '',
+   hoursTo: firstRange ? firstRange[0][1] : '',
+   dishName: '', dishPrice: '', dishPhoto: '', dishAlt: '',
+   whatsapp: restaurant.whatsapp || '',
+  };
+ }
+ function onboardPoint(fields) {
+  const latText = String(fields.lat || '').trim();
+  const lngText = String(fields.lng || '').trim();
+  if (!latText && !lngText) return { ok: true, point: null };
+  const lat = Number(latText), lng = Number(lngText);
+  if (!latText || !lngText || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+   !Number.isFinite(lng) || lng < -180 || lng > 180) return { ok: false, point: null };
+  return { ok: true, point: { lat: Math.round(lat * 1000000) / 1000000,
+   lng: Math.round(lng * 1000000) / 1000000 } };
+ }
+ // The reason a step cannot advance, or '' — skipping never asks.
+ function onboardStepProblem(step, fields) {
+  if (step === 0 && !String(fields.name || '').trim()) return T('admin.onboard.needName');
+  if (step === 1 && !onboardPoint(fields).ok) return T('admin.onboard.needPoint');
+  if (step === 2 && fields.hoursFrom && fields.hoursFrom === fields.hoursTo) return T('admin.onboard.needHours');
+  if (step === 3 && String(fields.dishName || '').trim() && String(fields.dishPrice || '').trim() &&
+   !MenuMoney.parseMoneyInput(fields.dishPrice, doc.restaurant.currency).ok) {
+   return 'Enter a price such as 65 or 65.50';
+  }
+  if (step === 4) {
+   const digits = String(fields.whatsapp || '').replace(/[^0-9]/g, '');
+   if (digits && digits.length < 7) return T('admin.onboard.needWhatsapp');
+  }
+  return '';
+ }
+ function finishOnboarding(fields) {
+  const restaurant = doc.restaurant;
+  if (String(fields.name || '').trim()) {
+   restaurant.name = { ...(restaurant.name || {}), en: String(fields.name).trim() };
+  }
+  if (String(fields.city || '').trim()) restaurant.city = String(fields.city).trim();
+  const point = onboardPoint(fields).point;
+  if (point) { restaurant.lat = point.lat; restaurant.lng = point.lng; }
+  if (fields.hoursFrom && fields.hoursTo && fields.hoursFrom !== fields.hoursTo) {
+   restaurant.hours = {};
+   for (const day of MenuMenu.DAYS) restaurant.hours[day] = [[fields.hoursFrom, fields.hoursTo]];
+  }
+  const digits = String(fields.whatsapp || '').replace(/[^0-9]/g, '');
+  if (digits) restaurant.whatsapp = digits;
+  const dishName = String(fields.dishName || '').trim();
+  if (dishName) {
+   const parsed = MenuMoney.parseMoneyInput(fields.dishPrice || '0', restaurant.currency);
+   const priceMinor = parsed.ok ? parsed.minor : 0;
+   let dish = doc.items.find((item) =>
+    String((item.name && item.name.en) || '').trim().toLowerCase() === dishName.toLowerCase());
+   if (!dish) {
+    const base = dishName.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'dish';
+    let id = base, n = 2;
+    while (doc.items.some((item) => item.id === id)) { id = base + '-' + n; n += 1; }
+    dish = { id, categoryId: (doc.categories[0] || {}).id, priceMinor, allergens: [],
+     available: true, name: { en: dishName }, desc: { en: '' }, options: [] };
+    doc.items.push(dish);
+   } else if (String(fields.dishPrice || '').trim()) dish.priceMinor = priceMinor;
+   if (fields.dishPhoto) applyPhotoPatch(dish, { src: fields.dishPhoto });
+   if (String(fields.dishAlt || '').trim()) {
+    dish.alt = { ...(dish.alt || {}), en: String(fields.dishAlt).trim() };
+   }
+  }
+  if (!commit(T('admin.onboard.done'))) return false;
+  saveOnboardRecord({ status: 'done', step: 4, fields });
+  onboardJustFinished = true;
+  renderAll();
+  return true;
+ }
+ function renderOnboarding() {
+  const box = $('onboarding'); if (!box) return;
+  box.innerHTML = '';
+  if (consoleLocked || role === 'staff') { box.hidden = true; return; }
+  const record = onboardedMap()[activeId()] || null;
+  if (record && record.status === 'done' && !onboardJustFinished) { box.hidden = true; return; }
+  box.hidden = false;
+  if (onboardJustFinished) {
+   box.appendChild(el('div', { class: 'card console-card onboarding-card' }, [
+    el('h2', { text: T('admin.onboard.title') }),
+    el('p', { text: T('admin.onboard.done') }),
+    el('div', { class: 'row-actions' }, [
+     el('a', { class: 'btn primary', text: T('admin.onboard.viewGuest'),
+      href: 'index.html' + (consoleLang === 'en' ? '' : '?lang=' + consoleLang) }),
+     el('button', { class: 'btn', text: T('admin.onboard.dismiss'), onclick: () => {
+      onboardJustFinished = false; renderOnboarding();
+     } }),
+    ]),
+   ]));
+   return;
+  }
+  const fields = { ...onboardDefaults(), ...((record && record.fields) || {}) };
+  const step = Math.min(4, Math.max(0, Number.isInteger(record && record.step) ? record.step : 0));
+  if (record && record.status === 'later') {
+   box.appendChild(el('div', { class: 'card console-card onboarding-card' }, [
+    el('div', { class: 'row-actions', style: 'align-items:center;margin-block-start:0' }, [
+     el('span', { text: T('admin.onboard.resumeHint') }),
+     el('button', { class: 'btn primary', text: T('admin.onboard.resume'), onclick: () => {
+      saveOnboardRecord({ status: 'draft', step, fields }); renderOnboarding();
+     } }),
+    ]),
+   ]));
+   return;
+  }
+  const saveDraft = (nextStep) => saveOnboardRecord({
+   status: 'draft', step: nextStep === undefined ? step : nextStep, fields,
+  });
+  const textField = (label, key, extra) => {
+   const input = el('input', Object.assign({ type: 'text', value: fields[key] || '' }, extra || {}));
+   input.addEventListener('input', () => { fields[key] = input.value; saveDraft(); });
+   return el('label', { class: 'field-inline' }, [el('span', { text: label }), input]);
+  };
+  const error = el('p', { class: 'small lock-message', role: 'alert' });
+  const body = el('div', { class: 'grid' });
+  if (step === 0) {
+   body.appendChild(textField(T('admin.onboard.name'), 'name'));
+  } else if (step === 1) {
+   body.append(
+    textField(T('admin.onboard.city'), 'city', { placeholder: 'Tétouan' }),
+    textField(T('admin.location.lat'), 'lat', { inputmode: 'decimal', placeholder: '35.5785' }),
+    textField(T('admin.location.lng'), 'lng', { inputmode: 'decimal', placeholder: '-5.3684' }),
+    el('button', { class: 'btn', text: T('admin.location.useMine'), onclick: () => {
+     if (!navigator.geolocation) { setStatus(T('admin.location.noBrowser'), 'error'); return; }
+     setStatus(T('admin.location.locating'));
+     navigator.geolocation.getCurrentPosition((position) => {
+      fields.lat = String(Math.round(position.coords.latitude * 1000000) / 1000000);
+      fields.lng = String(Math.round(position.coords.longitude * 1000000) / 1000000);
+      saveDraft(); renderOnboarding();
+     }, (geoError) => setStatus(geoError && geoError.code === 1
+      ? T('admin.location.locDenied') : T('admin.location.locNone'), 'error'),
+     { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 });
+    } }),
+   );
+  } else if (step === 2) {
+   const from = el('input', { type: 'time', value: fields.hoursFrom || '' });
+   const to = el('input', { type: 'time', value: fields.hoursTo || '' });
+   from.addEventListener('input', () => { fields.hoursFrom = from.value; saveDraft(); });
+   to.addEventListener('input', () => { fields.hoursTo = to.value; saveDraft(); });
+   body.append(
+    el('label', { class: 'field-inline' }, [el('span', { text: T('admin.onboard.hours') }), from]),
+    el('label', { class: 'field-inline' }, [el('span', { text: '–' }), to]),
+    el('p', { class: 'small muted', text: T('admin.onboard.hoursHint') }),
+   );
+  } else if (step === 3) {
+   const photo = el('select', { 'aria-label': T('admin.onboard.dishPhoto') },
+    [el('option', { value: '', text: T('admin.onboard.noPhoto'), selected: !fields.dishPhoto })]
+     .concat(MenuPhotos.BUNDLED.map((entry) => el('option', {
+      value: entry.src, text: entry.id, selected: fields.dishPhoto === entry.src,
+     }))));
+   photo.addEventListener('change', () => { fields.dishPhoto = photo.value; saveDraft(); renderOnboarding(); });
+   body.append(
+    textField(T('admin.onboard.dishName'), 'dishName'),
+    textField(T('admin.onboard.dishPrice') + ' (' + doc.restaurant.currency + ')', 'dishPrice',
+     { inputmode: 'decimal', placeholder: '65' }),
+    el('label', { class: 'field-inline' }, [el('span', { text: T('admin.onboard.dishPhoto') }), photo]),
+    fields.dishPhoto
+     ? el('img', { src: fields.dishPhoto, alt: '', width: '160', height: '120', loading: 'lazy',
+       style: 'object-fit:cover;border-radius:12px' }) : null,
+    textField(T('admin.onboard.dishAlt'), 'dishAlt'),
+   );
+  } else {
+   body.appendChild(textField(T('admin.onboard.whatsapp'), 'whatsapp',
+    { inputmode: 'tel', placeholder: '212600000000' }));
+  }
+  const advance = (validate) => {
+   if (validate) {
+    const problem = onboardStepProblem(step, fields);
+    if (problem) { error.textContent = problem; return; }
+   }
+   error.textContent = '';
+   if (step >= 4) { finishOnboarding(fields); return; }
+   saveDraft(step + 1); renderOnboarding();
+  };
+  box.appendChild(el('div', { class: 'card console-card onboarding-card' }, [
+   el('h2', { text: T('admin.onboard.title') }),
+   el('p', { class: 'small muted', text: T('admin.onboard.hint') }),
+   el('p', { class: 'small muted', text: T('admin.onboard.step', { n: step + 1, total: 5 }) }),
+   body,
+   error,
+   el('div', { class: 'row-actions' }, [
+    step > 0 ? el('button', { class: 'btn', text: T('admin.onboard.back'), onclick: () => {
+     saveDraft(step - 1); renderOnboarding();
+    } }) : null,
+    el('button', { class: 'btn primary',
+     text: step >= 4 ? T('admin.onboard.finish') : T('admin.onboard.next'),
+     onclick: () => advance(true) }),
+    el('button', { class: 'btn', text: T('admin.onboard.skip'), onclick: () => advance(false) }),
+    el('button', { class: 'btn', text: T('admin.onboard.later'), onclick: () => {
+     saveOnboardRecord({ status: 'later', step, fields }); renderOnboarding();
+    } }),
+   ]),
+  ]));
  }
  function renderToday() {
   const stripBox = $('today-strip'); const warnBox = $('health-warnings');
@@ -376,8 +828,10 @@
   }
  }
  function updateSubtitle() {
-  $('admin-subtitle').textContent =
-   (doc.restaurant.name.en || '') + ' · ' + doc.items.length + ' items · ' + doc.categories.length + ' categories';
+  $('admin-subtitle').textContent = T('admin.subtitle', {
+   name: MenuI18n.pickName(doc.restaurant.name, consoleLang) || '',
+   items: doc.items.length, categories: doc.categories.length,
+  });
  }
  function renderSettings() {
   const panel = $('panel-settings'); panel.innerHTML = ''; const restaurant = doc.restaurant;
@@ -442,18 +896,18 @@
   const round = (value) => Math.round(value * 1000000) / 1000000;
   const setPoint = (lat, lng, message) => {
    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
-    setStatus('A location is a latitude -90..90 and a longitude -180..180', 'error'); return;
+    setStatus(T('admin.location.pointInvalid'), 'error'); return;
    }
    restaurant.lat = round(lat); restaurant.lng = round(lng);
    commit(message || 'Location saved'); renderSettings();
   };
-  const locate = el('button', { class: 'btn', text: 'Use my location', onclick: () => {
-   if (!navigator.geolocation) { setStatus('This browser has no location', 'error'); return; }
-   setStatus('Locating…');
+  const locate = el('button', { class: 'btn', text: T('admin.location.useMine'), onclick: () => {
+   if (!navigator.geolocation) { setStatus(T('admin.location.noBrowser'), 'error'); return; }
+   setStatus(T('admin.location.locating'));
    navigator.geolocation.getCurrentPosition((position) => {
     setPoint(position.coords.latitude, position.coords.longitude, 'Location saved from this device');
    }, (error) => setStatus(error && error.code === 1
-    ? 'Location permission was refused; type the point instead' : 'Could not get a position; type the point instead', 'error'),
+    ? T('admin.location.locDenied') : T('admin.location.locNone'), 'error'),
    { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 });
   } });
   const hasPoint = typeof restaurant.lat === 'number' && typeof restaurant.lng === 'number';
@@ -461,29 +915,56 @@
    ? 'Guests see this restaurant in the discovery list, ' + (restaurant.city || 'no city set') +
      ', at ' + restaurant.lat + ', ' + restaurant.lng + '.'
    : 'No map point yet: the restaurant is not listed in the guest discovery home until one is set.';
+  // Cuisines: chips over the fixed discovery vocabulary (menu.js CUISINES,
+  // mirrored in discovery.js). Absent stays absent until the owner picks one.
+  const chosen = Array.isArray(restaurant.cuisines) ? restaurant.cuisines : [];
+  const cuisineRow = el('div', { class: 'row-actions', style: 'margin-block:4px' });
+  for (const cuisine of MenuMenu.CUISINES) {
+   const active = chosen.indexOf(cuisine) !== -1;
+   cuisineRow.appendChild(el('button', {
+    class: 'chip' + (active ? ' is-active' : ''), text: T('cuisine.' + cuisine),
+    'aria-pressed': String(active),
+    onclick: () => {
+     const next = active ? chosen.filter((entry) => entry !== cuisine) : chosen.concat(cuisine);
+     if (next.length) restaurant.cuisines = next; else delete restaurant.cuisines;
+     if (commit('Cuisines saved')) renderSettings();
+    },
+   }));
+  }
   return el('div', { class: 'card' }, [
-   el('h2', { text: 'Location & discovery' }),
-   el('p', { class: 'small muted', text: 'The city feeds the guest filter; the point feeds the near-me distance ' +
-    '(haversine, computed in the app and in the platform Worker). Nothing here is guessed.' }),
+   el('h2', { text: T('admin.location.title') }),
+   el('p', { class: 'small muted', text: T('admin.location.hint') }),
    el('div', { class: 'grid' }, [
-    field('City', textInput(restaurant.city || '', (value) => {
+    field(T('admin.location.city'), textInput(restaurant.city || '', (value) => {
      restaurant.city = value.trim(); commit('City saved');
     }, { placeholder: 'Tétouan' })),
-    field('Country (2 letters)', textInput(restaurant.country || 'MA', (value) => {
+    field(T('admin.location.country'), textInput(restaurant.country || 'MA', (value) => {
      restaurant.country = value.trim().toUpperCase().slice(0, 2); commit('Country saved');
     }, { placeholder: 'MA' })),
-    field('Latitude', textInput(hasPoint ? String(restaurant.lat) : '', (value) => {
+    field(T('admin.location.lat'), textInput(hasPoint ? String(restaurant.lat) : '', (value) => {
      const parsed = Number(String(value).trim());
      if (!String(value).trim()) { delete restaurant.lat; delete restaurant.lng; commit('Location cleared'); renderSettings(); return; }
      setPoint(parsed, hasPoint ? restaurant.lng : NaN);
     }, { inputmode: 'decimal', placeholder: '35.5785' })),
-    field('Longitude', textInput(hasPoint ? String(restaurant.lng) : '', (value) => {
+    field(T('admin.location.lng'), textInput(hasPoint ? String(restaurant.lng) : '', (value) => {
      const parsed = Number(String(value).trim());
      if (!String(value).trim()) { delete restaurant.lat; delete restaurant.lng; commit('Location cleared'); renderSettings(); return; }
      setPoint(hasPoint ? restaurant.lat : NaN, parsed);
     }, { inputmode: 'decimal', placeholder: '-5.3684' })),
     locate,
+    field(T('admin.location.slug'), textInput(restaurant.slug || '', (value) => {
+     const slug = value.trim().toLowerCase();
+     if (!slug) { delete restaurant.slug; commit('Slug cleared'); renderSettings(); return; }
+     if (slug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      setStatus(T('admin.location.slugInvalid'), 'error'); renderSettings(); return;
+     }
+     restaurant.slug = slug; commit('Slug saved'); renderSettings();
+    }, { placeholder: 'cafe-atlas', dir: 'ltr' })),
    ]),
+   el('p', { class: 'small muted', text: T('admin.location.slugHint') }),
+   el('h3', { class: 'small muted', style: 'margin:12px 0 2px', text: T('admin.location.cuisines') }),
+   cuisineRow,
+   el('p', { class: 'small muted', text: T('admin.location.cuisinesHint') }),
    note,
   ]);
  }
@@ -772,7 +1253,14 @@
      })(),
     ]),
     el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Name, per language' }), localizedInputs(item.name, () => commit())]),
-    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Description, per language' }), localizedInputs(item.desc || (item.desc = {}), () => commit())]),
+    (() => {
+     // Same dirty-doc guard as photo alt: render from a copy, write on edit.
+     const desc = item.desc && typeof item.desc === 'object' ? { ...item.desc } : {};
+     return el('div', { class: 'field-inline', style: 'margin-top:10px' }, [
+      el('span', { text: 'Description, per language' }),
+      localizedInputs(desc, () => { item.desc = { ...desc }; commit(); }),
+     ]);
+    })(),
     el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Allergens' }), allergenBoxes]),
     el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Dietary tags' }), dietBoxes]),
     (() => {
@@ -825,108 +1313,193 @@
  // thumbnail carries the prompt that produced it), upload (downscaled like
  // round 2), set the focal point that must survive the crop, write alt text per
  // language, and make the dish the hero special.
+ // Which crop each dish's preview is framing ('card' | 'hero'); view state,
+ // never document state.
+ const photoCropKind = {};
+ // Apply a MenuPhotos patch to the working item without dirtying fields the
+ // patch does not touch (rendering alone must never change the document).
+ function applyPhotoPatch(item, patch) {
+  const result = MenuPhotos.applyPhoto(item, patch);
+  if (!result.ok) { setStatus(result.errors.join('; '), 'error'); return false; }
+  for (const key of ['photo', 'photoUrl', 'focal', 'focalHero', 'alt']) {
+   if (result.item[key] === undefined) delete item[key];
+   else item[key] = result.item[key];
+  }
+  return true;
+ }
+ // Upload through the platform when one is configured: POST the downscaled
+ // image to the restaurant's photo endpoint and keep the returned https URL
+ // in photoUrl. There is no such route in platform/api.js yet (uploads.js is
+ // the server-side adapter), so any non-answer falls back to the local
+ // data-URI in `photo`, exactly like round 2 — the dish never loses its photo
+ // to a missing endpoint.
+ function uploadPhoto(item, dataUrl, kb) {
+  const keepLocal = (note) => {
+   if (!applyPhotoPatch(item, { src: dataUrl })) return;
+   if (commit(T('admin.photo.uploadedLocal', { kb }))) {
+    if (note) setStatus(note, 'error');
+    renderItems();
+   }
+  };
+  if (!platformReadable() || typeof fetch !== 'function') { keepLocal(''); return; }
+  const base = MenuPlatformClient.baseUrl();
+  const contentType = (dataUrl.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
+  fetch(base + '/api/restaurants/' + encodeURIComponent(platformRef()) + '/photos', {
+   method: 'POST',
+   headers: { 'content-type': 'application/json', authorization: 'Bearer ' + platformToken() },
+   body: JSON.stringify({ itemId: item.id, contentType, dataUrl }),
+  }).then((response) => (response && response.ok ? response.json() : null))
+   .then((payload) => {
+    const url = payload && (payload.url || (payload.photo && payload.photo.url));
+    if (url && MenuPhotos.photoFieldFor(url) === 'photoUrl' && applyPhotoPatch(item, { src: url })) {
+     if (commit(T('admin.photo.uploadedPlatform'))) renderItems();
+     return;
+    }
+    keepLocal(T('admin.photo.platformFallback'));
+   }).catch(() => keepLocal(T('admin.photo.platformFallback')));
+ }
  function renderPhoto(item) {
   const wrap = el('div', { class: 'photo-studio', style: 'margin-top:12px' });
-  const alt = item.alt && typeof item.alt === 'object' ? item.alt : (item.alt = {});
-  const focal = MenuPhotos.focalOf(item);
-  wrap.appendChild(el('h3', { class: 'small muted', style: 'margin:0 0 4px', text: 'Photo' }));
+  // Read-only view of alt: assigning item.alt = {} here dirtied the document
+  // on every render (beforeunload prompt, profile-switch confirm). The field
+  // is only written when the owner actually types, and pruned when emptied.
+  const alt = item.alt && typeof item.alt === 'object' && !Array.isArray(item.alt) ? { ...item.alt } : {};
+  const src = item.photo || item.photoUrl || '';
+  const kind = photoCropKind[item.id] === 'hero' ? 'hero' : 'card';
+  const focal = MenuPhotos.focalOf(item, kind);
+  const focalField = kind === 'hero' ? 'focalHero' : 'focal';
+  wrap.appendChild(el('h3', { class: 'small muted', style: 'margin:0 0 4px', text: T('admin.photo.title') }));
+  // -- crop toggle: card (4/3) vs hero (4/5), each with its own focal point --
+  const cropRow = el('div', { class: 'row-actions', style: 'margin-block:0 8px' });
+  for (const [value, label] of [['card', T('admin.photo.cardCrop')], ['hero', T('admin.photo.heroCrop')]]) {
+   const button = el('button', {
+    class: 'chip' + (kind === value ? ' is-active' : ''), text: label,
+    'aria-pressed': String(kind === value),
+    onclick: () => { photoCropKind[item.id] = value; renderItems(); },
+   });
+   cropRow.appendChild(button);
+  }
+  wrap.appendChild(cropRow);
   // -- preview + focal point --
   const preview = el('div', { class: 'focal-preview' });
+  preview.style.aspectRatio = kind === 'hero' ? '4 / 5' : '4 / 3';
+  if (kind === 'hero') preview.style.maxHeight = '420px';
   preview.setAttribute('role', 'group');
-  preview.setAttribute('aria-label', 'Photo preview, tap to set the focal point');
-  if (item.photo) {
-   const img = el('img', { src: item.photo, alt: '', width: '320', height: '240', loading: 'lazy' });
-   img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
+  preview.setAttribute('aria-label', T('admin.photo.preview'));
+  if (src) {
+   const img = el('img', { src, alt: '', width: '320', height: '240', loading: 'lazy' });
+   img.style.objectPosition = MenuPhotos.objectPosition(focal);
    preview.appendChild(img);
   } else {
-   preview.appendChild(el('span', { class: 'muted small', text: 'No photo yet — pick one below or upload.' }));
+   preview.appendChild(el('span', { class: 'muted small', text: T('admin.photo.none') }));
   }
   const cross = el('span', { class: 'focal-cross', 'aria-hidden': 'true' });
   cross.style.insetInlineStart = (focal.x * 100) + '%';
   cross.style.insetBlockStart = (focal.y * 100) + '%';
-  if (item.photo) preview.appendChild(cross);
+  if (src) preview.appendChild(cross);
   preview.addEventListener('click', (event) => {
-   if (!item.photo) return;
+   if (!src) return;
    const rect = preview.getBoundingClientRect();
    if (!rect.width || !rect.height) return;
-   const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+   // In RTL the inline axis flips; clientX does not. Mirror x so the cross
+   // lands where the owner tapped.
+   let x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+   if (MenuI18n.dirFor(consoleLang) === 'rtl') x = 1 - x;
    const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
-   item.focal = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
-   commit('Focal point saved'); renderItems();
+   const patch = {};
+   patch[focalField] = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+   if (applyPhotoPatch(item, patch) && commit('Focal point saved')) renderItems();
   });
   wrap.appendChild(preview);
   const focalRow = el('div', { class: 'focal-row' }, [
    (() => {
-    const input = el('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(focal.x * 100)), 'aria-label': 'Focal point horizontal' });
+    const input = el('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(focal.x * 100)), 'aria-label': T('admin.photo.focalH') });
     input.addEventListener('change', () => {
-     item.focal = { x: Number(input.value) / 100, y: focal.y }; commit('Focal point saved'); renderItems();
+     const patch = {}; patch[focalField] = { x: Number(input.value) / 100, y: focal.y };
+     if (applyPhotoPatch(item, patch) && commit('Focal point saved')) renderItems();
     });
-    return el('label', { class: 'field-inline' }, [el('span', { text: 'Focal ←→' }), input]);
+    return el('label', { class: 'field-inline' }, [el('span', { text: T('admin.photo.focalH') }), input]);
    })(),
    (() => {
-    const input = el('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(focal.y * 100)), 'aria-label': 'Focal point vertical' });
+    const input = el('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(focal.y * 100)), 'aria-label': T('admin.photo.focalV') });
     input.addEventListener('change', () => {
-     item.focal = { x: focal.x, y: Number(input.value) / 100 }; commit('Focal point saved'); renderItems();
+     const patch = {}; patch[focalField] = { x: focal.x, y: Number(input.value) / 100 };
+     if (applyPhotoPatch(item, patch) && commit('Focal point saved')) renderItems();
     });
-    return el('label', { class: 'field-inline' }, [el('span', { text: 'Focal ↑↓' }), input]);
+    return el('label', { class: 'field-inline' }, [el('span', { text: T('admin.photo.focalV') }), input]);
    })(),
-   el('button', { class: 'btn', text: 'Centre', onclick: () => { delete item.focal; commit('Focal point centred'); renderItems(); } }),
+   el('button', { class: 'btn', text: T('admin.photo.centre'), onclick: () => {
+    const patch = {}; patch[focalField] = null;
+    if (applyPhotoPatch(item, patch) && commit('Focal point centred')) renderItems();
+   } }),
   ]);
-  if (item.photo) wrap.appendChild(focalRow);
-  // -- bundled generated set --
+  if (src) wrap.appendChild(focalRow);
+  // -- bundled generated set: suggestions first, marked; a pick is a
+  // reference, so it lands in photoUrl, never in photo (the validator
+  // refused the whole document when a path sat in photo). --
   const set = MenuPhotos.suggestionsFor(item, 4);
   const others = MenuPhotos.BUNDLED.filter((entry) => set.indexOf(entry) === -1).slice(0, 4);
   const strip = el('div', { class: 'bundled-strip' });
   for (const entry of set.concat(others)) {
-   const button = el('button', { class: 'bundled-tile' + (item.photo === entry.src ? ' is-active' : ''), title: entry.prompt, type: 'button' });
-   button.setAttribute('aria-label', 'Use the generated photo: ' + entry.prompt);
+   const suggested = set.indexOf(entry) !== -1;
+   const button = el('button', { class: 'bundled-tile' + (src === entry.src ? ' is-active' : ''), title: entry.prompt, type: 'button' });
+   button.setAttribute('aria-label', T('admin.photo.useGenerated', { prompt: entry.prompt }) +
+    (suggested ? ' (' + T('admin.photo.suggested') + ')' : ''));
    button.appendChild(el('img', { src: entry.src, alt: '', width: '84', height: '84', loading: 'lazy' }));
-   button.appendChild(el('span', { class: 'bundled-name', text: entry.id }));
+   button.appendChild(el('span', { class: 'bundled-name', text: entry.id + (suggested ? ' ★' : '') }));
    button.addEventListener('click', () => {
-    item.photo = entry.src;
-    if (commit('Generated photo chosen: ' + entry.id)) renderItems();
+    if (applyPhotoPatch(item, { src: entry.src }) && commit('Generated photo chosen: ' + entry.id)) renderItems();
    });
    strip.appendChild(button);
   }
-  wrap.appendChild(el('p', { class: 'small muted', style: 'margin:8px 0 2px', text: 'Bundled generated set (hover a tile for its prompt). ' +
-   'No new binary is added to the repository: a dish points at one of these files.' }));
+  wrap.appendChild(el('p', { class: 'small muted', style: 'margin:8px 0 2px', text: T('admin.photo.bundledHint') }));
   wrap.appendChild(strip);
+  // -- prompt export: the set as a file the owner can keep and regenerate --
+  wrap.appendChild(el('div', { class: 'row-actions', style: 'margin-top:4px' }, [
+   el('button', { class: 'btn', text: T('admin.photo.promptJson'), onclick: () =>
+    downloadText('photo-prompts.json', MenuPhotos.promptExport('json'), 'application/json') }),
+   el('button', { class: 'btn', text: T('admin.photo.promptCsv'), onclick: () =>
+    downloadText('photo-prompts.csv', MenuPhotos.promptExport('csv'), 'text/csv') }),
+  ]));
   // -- upload --
   const input = el('input', { type: 'file', accept: 'image/*' });
   input.addEventListener('change', () => {
    const file = input.files && input.files[0]; if (!file) return;
-   processPhoto(file).then(({ dataUrl, kb }) => {
-    item.photo = dataUrl;
-    if (commit('Photo saved (' + kb + ' KB)')) renderItems();
-   }).catch((e) => setStatus(e.message.startsWith('over-cap')
-    ? 'Photo refused: ' + e.message.split(':')[1] + ' KB after downscaling, over the 120 KB cap'
-    : 'Could not read that image file', 'error'));
+   processPhoto(file).then(({ dataUrl, kb }) => uploadPhoto(item, dataUrl, kb))
+    .catch((e) => setStatus(e.message.startsWith('over-cap')
+     ? 'Photo refused: ' + e.message.split(':')[1] + ' KB after downscaling, over the 120 KB cap'
+     : 'Could not read that image file', 'error'));
   });
   wrap.appendChild(el('div', { class: 'row-actions', style: 'margin-top:8px' }, [
-   el('span', { class: 'small muted', text: 'Or upload (≤800px, ≤120 KB)' }), input,
-   item.photo ? el('button', { class: 'btn danger', text: 'Clear photo', onclick: () => {
-    delete item.photo; delete item.focal; commit('Photo cleared'); renderItems();
+   el('span', { class: 'small muted', text: T('admin.photo.upload') }), input,
+   src ? el('button', { class: 'btn danger', text: T('admin.photo.clear'), onclick: () => {
+    if (applyPhotoPatch(item, { src: '', focal: null, focalHero: null }) && commit('Photo cleared')) renderItems();
    } }) : null,
   ]));
   // -- alt text per language --
   wrap.appendChild(el('div', { class: 'field-inline', style: 'margin-top:10px' }, [
-   el('span', { text: 'Alt text, per language (what the photo shows)' }),
-   localizedInputs(alt, () => commit()),
+   el('span', { text: T('admin.photo.alt') }),
+   localizedInputs(alt, () => {
+    const clean = {};
+    for (const code of LOCALES) if (String(alt[code] || '').trim()) clean[code] = alt[code];
+    if (Object.keys(clean).length) item.alt = clean; else delete item.alt;
+    commit();
+   }),
   ]));
   const gaps = LOCALES.filter((code) => !String(alt[code] || '').trim());
   wrap.appendChild(el('p', { class: 'small muted', text: gaps.length
-   ? 'Missing alt text: ' + gaps.join(', ') + '. The guest falls back to the dish name there.'
-   : 'Alt text is filled in every language the console edits.' }));
+   ? T('admin.photo.altMissing', { list: gaps.join(', ') })
+   : T('admin.photo.altComplete') }));
   // -- hero --
   const isHero = (doc.restaurant.heroItemId || '') === item.id;
   wrap.appendChild(el('div', { class: 'row-actions', style: 'margin-top:8px' }, [
-   el('button', { class: 'btn' + (isHero ? ' primary' : ''), text: isHero ? 'Hero special (this dish)' : 'Make hero special',
+   el('button', { class: 'btn' + (isHero ? ' primary' : ''), text: isHero ? T('admin.photo.heroThis') : T('admin.photo.hero'),
     onclick: () => {
      if (isHero) { delete doc.restaurant.heroItemId; commit('Hero special cleared'); renderItems(); return; }
-     if (!item.photo) { setStatus('Pick a photo first: the hero is a photo', 'error'); return; }
+     if (!src) { setStatus(T('admin.photo.heroNeedsPhoto'), 'error'); return; }
      doc.restaurant.heroItemId = item.id; commit('Hero special: ' + (item.name.en || item.id)); renderItems();
     } }),
-   el('span', { class: 'small muted', text: 'The hero is the dish photo at the top of the guest menu.' }),
+   el('span', { class: 'small muted', text: T('admin.photo.heroHint') }),
   ]));
   return wrap;
  }
@@ -1029,6 +1602,7 @@
  }
  function renderOrders() {
   const panel = $('panel-orders'); panel.innerHTML = '';
+  pollPlatform(false);
   const loaded = MenuOrders.loadLog();
   const log = { ...loaded, orders: scoped(loaded.orders) };
   if (log.notice) panel.appendChild(el('p', { class: 'status-line error', text: 'The saved order log was corrupt or oversized and has been discarded. The menu is unaffected.' }));
@@ -1040,6 +1614,9 @@
    el('h2', { text: 'Orders (this device)' }), el('p', { text: 'Today: ' + plural(sum.today.count, 'order') + ' · ' + fmt(sum.today.revenueMinor) +
     ' — Yesterday: ' + plural(sum.yesterday.count, 'order') + ' · ' + fmt(sum.yesterday.revenueMinor) }),
    el('p', { class: 'small muted', text: 'Log holds ' + plural(log.orders.length, 'order') + ', totals in integer minor units.' }),
+   el('p', { class: 'small muted orders-platform-note', text: platformReadable() && platformState.remoteOrders
+    ? T('admin.orders.platformNote', { n: platformState.remoteOrders.length })
+    : platformNoteText() }),
    field('Keep at most (orders)', capInput), el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: 'Download CSV', onclick: () => {
      const blob = new Blob([MenuOrders.toCSV(log.orders, MenuStore.load('outbox', []))], { type: 'text/csv' });
@@ -1954,7 +2531,7 @@ function downloadText(filename, text, type) {
   const switcher = $('role-switch');
   if (switcher) {
    switcher.hidden = consoleLocked;
-   switcher.textContent = role === 'staff' ? 'Owner view' : 'Staff view';
+   switcher.textContent = role === 'staff' ? T('admin.ownerView') : T('admin.staffView');
   }
   const tabs = $('tabs'); if (tabs) tabs.hidden = consoleLocked;
  }
@@ -2800,13 +3377,13 @@ function downloadText(filename, text, type) {
   return card;
  }
  function renderAll() {
-  updateSubtitle(); $('view-menu').href = 'index.html';
+  applyConsoleLang();
   applyRoleChrome();
   renderLockScreen();
   if (consoleLocked) {
    // Nothing owner-side is rendered behind the lock screen.
    for (const section of document.querySelectorAll('.panel')) section.innerHTML = '';
-   renderProfiles(); renderToday(); renderBackupReminder();
+   renderProfiles(); renderToday(); renderBackupReminder(); renderOnboarding();
    return;
   }
   if (role === 'staff') {
@@ -2815,11 +3392,12 @@ function downloadText(filename, text, type) {
    for (const section of document.querySelectorAll('.panel')) {
     if (!MenuPin.canAccess('staff', section.id.replace('panel-', ''))) section.innerHTML = '';
    }
-   renderProfiles(); renderToday(); renderBackupReminder();
+   renderProfiles(); renderToday(); renderBackupReminder(); renderOnboarding();
    renderInbox(); renderOrders(); renderBookings(); renderService();
    return;
   }
   renderToday();
+  renderOnboarding();
   renderInbox();
   renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderOffers();
   renderProfiles(); renderBookings(); renderService(); renderCosts(); renderFeedback(); renderAnalytics(); renderDigest(); renderShare(); renderPrint();
@@ -2848,6 +3426,14 @@ function downloadText(filename, text, type) {
    event.preventDefault(); event.returnValue = '';
   }
  });
+ const langSelect = $('console-lang');
+ if (langSelect) langSelect.addEventListener('change', () => {
+  if (!MenuI18n.isLocale(langSelect.value)) return;
+  consoleLang = langSelect.value;
+  MenuStore.save('lang', consoleLang);
+  renderAll();
+ });
+ startInboxPoll();
  renderAll();
  // Round 11: the console opens on the inbox — what came in — rather than on
  // the restaurant form. The hash still wins when one is present.

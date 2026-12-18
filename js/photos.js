@@ -73,9 +73,14 @@
    typeof focal.x === 'number' && Number.isFinite(focal.x) && focal.x >= FOCAL_MIN && focal.x <= FOCAL_MAX &&
    typeof focal.y === 'number' && Number.isFinite(focal.y) && focal.y >= FOCAL_MIN && focal.y <= FOCAL_MAX;
  }
- function focalOf(item) {
+ // focalOf(item, kind?) — the card crop reads `focal`, the tall hero crop
+ // reads `focalHero`; each falls back to the other point before centring, so
+ // an owner who set one point gets it honoured in both crops.
+ function focalOf(item, kind) {
   if (!item) return { x: 0.5, y: 0.5 };
-  if (validFocal(item.focal)) return { x: item.focal.x, y: item.focal.y };
+  const wanted = kind && typeof kind === 'object' ? kind.kind : kind;
+  const order = wanted === 'hero' ? [item.focalHero, item.focal] : [item.focal, item.focalHero];
+  for (const focal of order) if (validFocal(focal)) return { x: focal.x, y: focal.y };
   return { x: 0.5, y: 0.5 };
  }
  // The CSS object-position that keeps the focal point visible in any crop.
@@ -151,23 +156,58 @@
    menu: { ...doc, restaurant: { ...(doc.restaurant || {}), heroItemId: wanted } },
   };
  }
- // applyPhoto(item, {src, focal, alt}) -> {ok, item, errors}
- // The photo is a reference (a bundled path, a data URI the console already
- // downscaled, or an owner URL); the focal point and alt text travel with it.
+ // Where a photo address belongs in the document: an uploaded photo is a
+ // data URL the console already downscaled and lives in `photo`; a reference
+ // — a bundled relative path or an https image URL (the platform's object
+ // storage) — lives in `photoUrl`. Storing a path in `photo` made the menu
+ // validator refuse the whole document, so the split is decided here, once.
+ // Anything else is refused: script/blob/http addresses, absolute paths,
+ // and data URLs that are not JPEG/WebP (a PNG data URL is exactly what the
+ // console's downscale exists to avoid, and the validator caps `photo` as
+ // JPEG/WebP only).
+ const IMAGE_EXT = /\.(webp|jpe?g|png|avif)$/i;
+ function isHttpsImageUrl(src) {
+  try {
+   const url = new URL(src);
+   return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password &&
+    IMAGE_EXT.test(url.pathname);
+  } catch (e) { return false; }
+ }
+ function isRelativeImagePath(src) {
+  return /^[A-Za-z0-9_./-]+\.(webp|jpe?g|png|avif)$/i.test(src) &&
+   src.indexOf('..') === -1 && src.charAt(0) !== '/' && !/^[a-z]+:/i.test(src);
+ }
+ function photoFieldFor(src) {
+  if (/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(src)) return 'photo';
+  if (isHttpsImageUrl(src) || isRelativeImagePath(src)) return 'photoUrl';
+  return null;
+ }
+ // applyPhoto(item, {src, focal, focalHero, alt}) -> {ok, item, errors}
  function applyPhoto(item, patch) {
   const given = patch || {};
   const errors = [];
   const next = { ...(item || {}) };
-  if (given.src !== undefined) {
-   const src = text(given.src);
+  const rawSrc = given.src !== undefined ? given.src
+   : (given.photoUrl !== undefined ? given.photoUrl : given.photo);
+  if (rawSrc !== undefined) {
+   const src = text(rawSrc);
    if (!src) { delete next.photo; delete next.photoUrl; }
-   else if (/^javascript:/i.test(src)) errors.push('src: not a usable photo address');
-   else { next.photo = src; delete next.photoUrl; }
+   else {
+    const field = photoFieldFor(src);
+    if (!field) errors.push('src: not a usable photo address');
+    else if (field === 'photo') { next.photo = src; delete next.photoUrl; }
+    else { next.photoUrl = src; delete next.photo; }
+   }
   }
   if (given.focal !== undefined) {
    if (given.focal === null) delete next.focal;
    else if (!validFocal(given.focal)) errors.push('focal: x and y must be between 0 and 1');
    else next.focal = { x: given.focal.x, y: given.focal.y };
+  }
+  if (given.focalHero !== undefined) {
+   if (given.focalHero === null) delete next.focalHero;
+   else if (!validFocal(given.focalHero)) errors.push('focalHero: x and y must be between 0 and 1');
+   else next.focalHero = { x: given.focalHero.x, y: given.focalHero.y };
   }
   if (given.alt !== undefined) {
    const alt = given.alt && typeof given.alt === 'object' ? given.alt : {};
@@ -184,10 +224,18 @@
   const errors = [];
   const doc = restaurant || {};
   const list = Array.isArray(items) ? items : [];
+  for (const field of ['focal', 'focalHero']) {
+   if (doc[field] !== undefined && doc[field] !== null && !validFocal(doc[field])) {
+    errors.push('restaurant.' + field + ': x and y must be numbers between 0 and 1');
+   }
+  }
   for (const item of list) {
    if (!item) continue;
    if (item.focal !== undefined && item.focal !== null && !validFocal(item.focal)) {
     errors.push('item "' + item.id + '": focal.x and focal.y must be numbers between 0 and 1');
+   }
+   if (item.focalHero !== undefined && item.focalHero !== null && !validFocal(item.focalHero)) {
+    errors.push('item "' + item.id + '": focalHero.x and focalHero.y must be numbers between 0 and 1');
    }
    if (item.alt !== undefined && item.alt !== null) {
     if (typeof item.alt !== 'object' || Array.isArray(item.alt)) {
@@ -205,9 +253,86 @@
   }
   return errors;
  }
+ // The prompt set as a file the owner can keep, edit and bring back:
+ // promptExport('json' | 'csv') over the bundled set (or a given entry list),
+ // parsePromptExport(text) back to [{id, src, prompt, tags}]. The two
+ // round-trip exactly, CSV quoting included — prompts are full of commas.
+ function promptEntries(entries) {
+  const list = Array.isArray(entries) ? entries : BUNDLED;
+  return list.filter((entry) => entry && text(entry.id)).map((entry) => ({
+   id: text(entry.id), src: text(entry.src), prompt: text(entry.prompt),
+   tags: (Array.isArray(entry.tags) ? entry.tags : []).map(text).filter(Boolean),
+  }));
+ }
+ function csvCell(value) {
+  const cell = String(value === undefined || value === null ? '' : value);
+  return /[",\n\r]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell;
+ }
+ function promptExport(format, entries) {
+  let wanted = format;
+  let list = entries;
+  if (Array.isArray(format)) { list = format; wanted = entries; }
+  if (wanted && typeof wanted === 'object') { list = wanted.entries || list; wanted = wanted.format; }
+  const rows = promptEntries(list);
+  if (text(wanted).toLowerCase() === 'csv') {
+   return ['id,src,prompt,tags']
+    .concat(rows.map((row) => [row.id, row.src, row.prompt, row.tags.join(';')].map(csvCell).join(',')))
+    .join('\n') + '\n';
+  }
+  return JSON.stringify(rows, null, 2) + '\n';
+ }
+ function parseCsv(textValue) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  const source = String(textValue || '');
+  for (let i = 0; i < source.length; i += 1) {
+   const ch = source[i];
+   if (quoted) {
+    if (ch === '"' && source[i + 1] === '"') { cell += '"'; i += 1; }
+    else if (ch === '"') quoted = false;
+    else cell += ch;
+   } else if (ch === '"') quoted = true;
+   else if (ch === ',') { row.push(cell); cell = ''; }
+   else if (ch === '\n' || ch === '\r') {
+    if (ch === '\r' && source[i + 1] === '\n') i += 1;
+    row.push(cell); cell = '';
+    if (row.some((value) => value.trim())) rows.push(row);
+    row = [];
+   } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some((value) => value.trim())) rows.push(row);
+  return rows;
+ }
+ function parsePromptExport(textValue, format) {
+  const source = String(textValue === undefined || textValue === null ? '' : textValue).trim();
+  if (!source) return [];
+  const wanted = text(format).toLowerCase() ||
+   (source.charAt(0) === '[' || source.charAt(0) === '{' ? 'json' : 'csv');
+  if (wanted === 'json') {
+   let parsed;
+   try { parsed = JSON.parse(source); } catch (e) {
+    throw new Error('prompt export: not valid JSON (' + e.message + ')');
+   }
+   const rows = Array.isArray(parsed) ? parsed : (parsed.photos || parsed.entries || parsed.prompts);
+   if (!Array.isArray(rows)) throw new Error('prompt export: expected a list of {id, src, prompt, tags}');
+   return promptEntries(rows);
+  }
+  const rows = parseCsv(source);
+  if (!rows.length) return [];
+  const header = rows[0].map((cell) => cell.trim().toLowerCase());
+  const at = (name, fallback) => (header.indexOf(name) !== -1 ? header.indexOf(name) : fallback);
+  const columns = { id: at('id', 0), src: at('src', 1), prompt: at('prompt', 2), tags: at('tags', 3) };
+  const body = header.indexOf('id') !== -1 ? rows.slice(1) : rows;
+  return promptEntries(body.map((row) => ({
+   id: row[columns.id], src: row[columns.src], prompt: row[columns.prompt],
+   tags: String(row[columns.tags] || '').split(/[;|]/).map(text).filter(Boolean),
+  })));
+ }
  const api = {
   BUNDLED, LOCALES, ASPECTS, problems, bundledById, isBundledSrc, suggestionsFor, validFocal, focalOf,
   objectPosition, cropBox, altFor, altGaps, altParity, heroCandidates, setHero, applyPhoto, nameIn,
+  isHttpsImageUrl, isRelativeImagePath, photoFieldFor, promptExport, parsePromptExport,
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuPhotos = api;

@@ -1,4 +1,4 @@
--- Menu platform — D1 (SQLite) schema, round 11.
+-- Menu platform — D1 (SQLite) schema, rounds 11-12.
 -- One database per platform (free tier), one owner per restaurant for now.
 -- Money is always an integer in the currency's minor unit; localized text is
 -- JSON keyed by locale ({en, ar, fr, es}) so a new language needs no column.
@@ -27,6 +27,17 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
 );
 
+-- Password resets (round 12): only the SHA-256 hash of the token is stored.
+-- used_at is stamped before the password changes, so a token is single-use.
+CREATE TABLE IF NOT EXISTS password_resets (
+  id         TEXT PRIMARY KEY,
+  owner_id   TEXT NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL CHECK (expires_at > created_at),
+  used_at    INTEGER CHECK (used_at IS NULL OR used_at >= created_at)
+);
+
 CREATE TABLE IF NOT EXISTS restaurants (
   id           TEXT PRIMARY KEY,
   owner_id     TEXT NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
@@ -40,6 +51,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
   timezone     TEXT NOT NULL DEFAULT 'Africa/Casablanca',
   whatsapp     TEXT NOT NULL DEFAULT '',
   hours_json   TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(hours_json)),
+  cuisines_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(cuisines_json)),
   hero_item_id TEXT,
   photo        TEXT NOT NULL DEFAULT '',
   published    INTEGER NOT NULL DEFAULT 1 CHECK (published IN (0, 1)),
@@ -142,3 +154,5 @@ CREATE INDEX IF NOT EXISTS idx_bookings_restaurant ON bookings (restaurant_id, a
 CREATE INDEX IF NOT EXISTS idx_service_restaurant ON service_requests (restaurant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_feedback_restaurant ON feedback (restaurant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions (token);
+CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets (token_hash);
+CREATE INDEX IF NOT EXISTS idx_password_resets_owner ON password_resets (owner_id, created_at DESC);

@@ -5,6 +5,7 @@
   // Round 11: where the restaurant is, for the discovery home. A real owner
   // sets this in the console; the seed sits in Tétouan's medina.
   city: 'Tétouan', country: 'MA', lat: 35.5785, lng: -5.3684, photo: 'photos/hero-1.webp',
+  cuisines: ['moroccan', 'cafe'], slug: 'cafe-atlas',
   locales: ['en', 'ar', 'fr', 'es'], timezone: 'Africa/Casablanca', baseUrl: '', tables: ['1', '2', '3', '4', '5', '6', '7', '8'],
   hours: { mon: [], tue: H, wed: H, thu: H, fri: H,
    sat: [['11:30', '16:00'], ['18:00', '02:00']], sun: [['11:30', '16:00'], ['18:00', '02:00']] },
