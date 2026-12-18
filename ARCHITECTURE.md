@@ -1,4 +1,4 @@
-# Architecture v2 (round 2 — additive over v1)
+# Architecture v3 (round 3 — additive over v2, which is kept below)
 
 Static-first, module-isolated, backend-ready. Each module owns its state and
 exposes a small contract; modules never reach into each other's internals.
@@ -24,8 +24,8 @@ removed or narrowed; the additions are listed at the end.
 | app | `js/app.js` | Guest rendering + wiring | Reads `?table=` / `?lang=`, renders menu, sheet, drawer, checkout |
 | admin | `js/admin.js` | Owner console | Renders settings, hours, categories, items, tables/QR, import/export; commits through `menu` |
 
-Planned for future rounds: `analytics` (local stats), `share` (menu encoded in
-URL), `search`, `offers`, `ticket` (kitchen print view).
+All five modules that v2 planned here (`analytics`, `share`, `search`, `offers`,
+`ticket`) landed in round 3; see the round-3 section at the end.
 
 Round 2 modules: `orders` (`js/orders.js` — versioned local order log:
 `append`, `loadLog` returning `{orders, notice}`, `prune`, `cap/setCap`,
@@ -117,3 +117,66 @@ Accounts, payments, delivery tracking, multi-restaurant tenancy, paid APIs, a
 backend. The module contracts above are the seam where a backend attaches later:
 `menu` would fetch and save through an API instead of the store, and `app` /
 `admin` would not change.
+
+## Round 3 modules
+
+| Module | File | Owns | Contract |
+|---|---|---|---|
+| search | `js/search.js` | Matching a query against names and descriptions | `normalize(text)`, `fields(item, lang)`, `matches(item, query, lang)`, `filterItems(items, query, lang)` (pure) |
+| offers | `js/offers.js` | Promo codes and automatic discounts | `KINDS`, `dayKey(ms, tz)`, `validDay(text)`, `codeOf(offer)`, `validate(offers)`, `discount(offer, subtotalMinor)`, `status(offer, ctx)`, `evaluate(offers, {subtotalMinor, code, day})` (pure) |
+| ticket | `js/ticket.js` | One order as the kitchen sees it | `build(order, {restaurant, lang, tz})`, `text(model)`, `render(model, document)`, `whenText(atMs, tz, lang)` (model and text pure; `render` needs a DOM) |
+| analytics | `js/analytics.js` | Aggregation over the order log | `dayKey(ms, tz)`, `report(orders, {days, nowMs, tz})` (pure) |
+| share | `js/share.js` | The menu document in a URL fragment | `PREFIX`, `MAX_LINK`, `toB64`/`fromB64`, `strip(doc)`, `encode(doc)` returns a Promise, `decode(fragment, validate?)` returns a Promise, `link(base, fragment)`, `readHash(hash)` |
+
+Rules these modules follow, and that keep them replaceable:
+
+- Every module that needs "which local day is this" asks `hours.localParts`;
+  none of them does its own `Intl` day arithmetic. That is what makes the
+  restaurant timezone the only source of truth for days and hours.
+- `search`, `offers` and `analytics` are pure: no storage, no DOM, no clock
+  they do not receive as an argument. They are the modules with tests that
+  assert exact numbers.
+- `share` owns the payload policy (photos out, size limit) and nothing else:
+  the guest and the console decide what to do with a refusal.
+- `ticket` owns the ticket's model and DOM, so the guest page and the console
+  print the same ticket from the same code; the print stylesheet is the only
+  place that decides what reaches paper.
+
+## Contract additions in v3
+
+- New modules: `search`, `offers`, `ticket`, `analytics`, `share`.
+- `menu.validateMenu` also validates `restaurant.offers` (via
+  `offers.validate`), so offers are covered by import, export and revisions
+  without a second gate. `menu.offers` re-exports the module for the console.
+- `menu.setMenu` returns `{ok: false, errors}` when the browser refuses the
+  write; `store.save` returns `false` only when a present storage backend
+  refused it (the memory fallback still returns `true`).
+- `menu.seedMenu`/`migrate` guarantee `restaurant.offers` and
+  `restaurant.hours` exist, so no view has to guard for them.
+- `orders.dayKey` exported; order records gained `subtotalMinor`,
+  `discountMinor`, `code` (all optional, old records still valid);
+  `orders.toCSV` appends one `Discount (CODE)` row per discounted order;
+  `orders.summarize` buckets by local calendar day.
+- `order.buildOrderMessage` accepts optional `subtotalMinor`, `discountMinor`,
+  `code` and then prints `Subtotal`, `Discount (CODE)` and `Total`.
+- Data model: `restaurant.offers[]` = `{id, code, kind: 'percent'|'fixed',
+  value /* integer: percent 1..100 or minor units */, minSubtotalMinor,
+  from, to /* 'YYYY-MM-DD', inclusive, optional */, active, name {locale}}`.
+- Storage keys added: `menu.v1.offerCode` (the guest's typed code).
+- i18n: 43 new keys in all four locales (69 -> 112: `search*`, `offers`, `code*`,
+  `ticket*`, `analytics*`, `share*`, `order.discount`, ...).
+
+## Guest flow in v3
+
+QR scan or share link -> menu renders -> search / allergen filter / category
+chip compose -> item sheet -> cart with subtotal, discount and total -> optional
+code -> checkout writes the order (with its money) to the log and opens
+WhatsApp. A `#m=...` fragment replaces the stored menu for the visit, validated
+exactly like an import, and is only saved on the guest's explicit request.
+
+## Owner flow in v3
+
+`admin.html` -> settings, hours, categories, items, offers -> **Tables & QR**
+(A4 cards) -> **Orders** (today/yesterday, CSV, one print button per order) ->
+**Analytics** (7/30 days, local aggregation) -> **Share** (link, size, copy, QR
+when it fits) -> **Revisions** -> **Import / export**.

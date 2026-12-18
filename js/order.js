@@ -2,7 +2,7 @@
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports; const money = isNode ? require('./money.js') : root.MenuMoney;
  const i18n = isNode ? require('./i18n.js') : root.MenuI18n;
- function buildOrderMessage({ restaurant, lines, table, totalMinor, lang, timing }) {
+ function buildOrderMessage({ restaurant, lines, table, totalMinor, lang, timing, subtotalMinor, discountMinor, code }) {
   const locale = lang || 'en'; const currency = restaurant.currency;
   const t = (key) => i18n.t(locale, key); const out = []; out.push('🍽️ ' + i18n.pickName(restaurant.name, locale));
   if (table) out.push(t('order.table') + ': ' + table); if (timing) {
@@ -14,7 +14,12 @@
     money.formatMoney(l.priceMinor * l.qty, currency, locale)
    ); if (l.note) out.push('   ↳ ' + l.note);
   }
-  out.push('—'); out.push(t('order.total') + ': ' + money.formatMoney(totalMinor, currency, locale)); return out.join('\n');
+  out.push('—');
+  if (Number.isInteger(discountMinor) && discountMinor > 0 && Number.isInteger(subtotalMinor)) {
+   out.push(t('subtotal') + ': ' + money.formatMoney(subtotalMinor, currency, locale));
+   out.push(i18n.t(locale, 'order.discount', { code: code || '' }) + ': −' + money.formatMoney(discountMinor, currency, locale));
+  }
+  out.push(t('order.total') + ': ' + money.formatMoney(totalMinor, currency, locale)); return out.join('\n');
  }
  function whatsappUrl(number, message) {
   const digits = String(number || '').replace(/\D/g, ''); if (!digits) return null;

@@ -152,11 +152,14 @@ test('guest UI colour pairs meet WCAG AA from the CSS variables', () => {
   assert.match(css, /prefers-reduced-motion/);
 });
 
-test('total JS (js/*.js plus root sw.js) stays under 120 KB unminified', () => {
+// The owner cancelled the 120 KB JavaScript budget in round 3 ("لا واخا يفوت
+// 120kb لغي هد شرط"). The size is still measured and reported in ROUND-3.md,
+// but it is no longer a cap; this test only guards against a runaway total.
+test('total JS (js/*.js plus root sw.js) is measured, and the 120 KB cap is retired', () => {
   const root = path.join(__dirname, '..');
   let total = fs.statSync(path.join(root, 'sw.js')).size;
   for (const f of fs.readdirSync(path.join(root, 'js'))) {
     if (f.endsWith('.js')) total += fs.statSync(path.join(root, 'js', f)).size;
   }
-  assert.ok(total < 120000, 'total JS bytes: ' + total);
+  assert.ok(total < 250000, 'total JS bytes: ' + total);
 });

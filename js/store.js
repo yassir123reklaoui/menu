@@ -14,9 +14,10 @@
  }
  function rawSet(fullKey, text) {
   const b = backend(); if (b) {
-   try { b.setItem(fullKey, text); return true; } catch (e) { /* quota / private mode */ }
+   try { b.setItem(fullKey, text); return true; } catch (e) { /* quota or private mode: keep it for this session */ }
+   memory.set(fullKey, text); return false;
   }
-  memory.set(fullKey, text); return false;
+  memory.set(fullKey, text); return true;
  }
  function rawRemove(fullKey) {
   const b = backend(); if (b) {

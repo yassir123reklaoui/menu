@@ -36,8 +36,9 @@ npm test          # or: node --test "tests/*.test.js"
   (`?table=7&lang=ar`), the cart is a drawer, checkout opens WhatsApp with the
   order message already written.
 - `admin.html` — the owner console: restaurant settings, opening hours,
-  categories, items with option groups and allergens, table QR cards, and
-  JSON import/export.
+  categories, items with option groups and allergens, offers and promo codes,
+  table QR cards, the order log with a kitchen ticket per order, local
+  analytics, the share link, revisions, and JSON import/export.
 
 Nothing needs a server. Everything the owner changes is stored in the browser
 under versioned `menu.v1.*` keys and can be exported as one JSON document.
@@ -58,15 +59,23 @@ under versioned `menu.v1.*` keys and can be exported as one JSON document.
 
 - Menu in English, Arabic, French or Spanish; Arabic is fully RTL and the choice
   is remembered. `?lang=` overrides it for one visit.
+- Search across dish names and descriptions, accent- and Arabic-insensitive,
+  plus a sticky category quick-nav; search, allergen filter and category chip
+  compose.
 - Allergen filter that hides dishes containing a selected allergen.
 - Item sheet with required/optional choices, a free-text note per line, and a
   live price.
 - Cart drawer with per-line option summaries, a quantity stepper, and an
   open/closed badge computed in the restaurant's timezone.
 - Order timing: as soon as possible, or a slot inside opening hours.
+- Offers and promo codes: automatic offers apply on their own, a typed code
+  is validated and shows the discount line and the new total, with a localized
+  reason whenever it is refused.
 - Checkout builds a plain-text order (table, lines, options, notes, timing,
-  total) and opens `https://wa.me/<number>?text=…`. The same text can be
-  previewed and copied without sending.
+  subtotal, discount, total) and opens `https://wa.me/<number>?text=…`. The
+  same text can be previewed and copied without sending.
+- A kitchen ticket per order (print view), and "save this menu on this device"
+  when the guest arrives from a share link.
 
 ## Project layout
 
@@ -84,6 +93,11 @@ js/order.js         WhatsApp order message and URL
 js/hours.js         opening hours, open/closed, order slots (restaurant timezone)
 js/i18n.js          four-language strings, direction, localized field picking
 js/qr.js            QR encoder (versions 1-10, EC L/M/Q/H) + SVG renderer
+js/search.js        accent- and Arabic-insensitive matching (pure)
+js/offers.js        promo codes and automatic discounts, integer minor units (pure)
+js/ticket.js        kitchen ticket model, text and DOM
+js/analytics.js     order-log aggregation per local day (pure)
+js/share.js         the menu document in a URL fragment, deflate + base64url
 js/app.js           guest rendering and wiring
 js/admin.js         owner console
 tests/              node --test suites + QR fixtures
@@ -134,5 +148,28 @@ contracts. Round 0 (the bootstrap) does not count toward the 100.
   `file://` everything still works, just without the service worker.
 - Accessibility: WCAG AA colour pairs (test-verified), focus-trapped drawer
   and sheet with focus restore and Escape, `aria-live` cart announcements,
-  `prefers-reduced-motion` support. Total JS stays under 120 KB unminified
-  including `sw.js` (test-enforced).
+  `prefers-reduced-motion` support.
+
+## Round 3 additions
+
+- **Search and category quick-nav**: one field over names and descriptions in
+  the current language (English as fallback), accent- and Arabic-insensitive;
+  sticky category chips; search, allergen filter and category compose and the
+  hidden count stays truthful.
+- **Offers and promo codes**: defined in the console (code optional, percent or
+  fixed amount, minimum subtotal, validity window, active toggle), stored in
+  the menu document so they export, import and version like everything else.
+  The guest sees the discount before sending, and the subtotal, discount and
+  code travel into the WhatsApp message, the order log and the CSV.
+- **Kitchen ticket**: print any logged order as a 72 mm thermal-friendly ticket
+  (A4 fallback) with table, time, timing, lines in large type and the total;
+  queued orders carry a QUEUED mark; RTL mirrored for Arabic.
+- **Owner analytics**: last 7/30 days from the order log — orders and revenue
+  per day, top items by quantity and by revenue, busiest hour, average order,
+  all computed locally in the restaurant timezone with CSS bars.
+- **Shareable menu link**: the whole menu is deflated into the URL fragment
+  (`#m=…`) and opened by the guest, validated like an import; dish photos stay
+  out of the link and the panel says so; past 8,000 characters the owner gets
+  the size and the JSON export instead of a broken link.
+- The owner cancelled the 120 KB JavaScript budget in this round; the total is
+  reported in `ROUND-3.md` and no longer enforced by a test.
