@@ -98,7 +98,7 @@ test('a discounted order carries subtotal, discount and code into message, log a
   assert.equal(appended.order.discountMinor, 1830);
   assert.equal(appended.order.code, 'SAVE10');
   const rows = log.toCSV(appended.orders).trim().split('\n');
-  assert.equal(rows[0], 'time,table,status,item,options,note,qty,unit,line total');
+  assert.equal(rows[0], 'time,table,status,outbox,item,options,note,qty,unit,line total');
   assert.match(rows[rows.length - 1], /Discount \(SAVE10\)/);
   assert.match(rows[rows.length - 1], /-18\.30$/);
 });
@@ -140,6 +140,6 @@ test('the JavaScript total is reported, and the 120 KB cap is gone', () => {
   }
   // Owner cancelled the 120 KB budget in round 3; round 4 crossed 200 KB
   // with five more modules, so the runaway guard moved with it.
-  assert.ok(total < 460000, 'a sanity ceiling only, the owner cancelled the 120 KB budget: ' + total);
+  assert.ok(total < 560000, 'a sanity ceiling only, the owner cancelled the 120 KB budget: ' + total);
   assert.ok(total > 100000, 'the five round-3 modules are in the count: ' + total);
 });

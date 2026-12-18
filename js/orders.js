@@ -95,38 +95,40 @@
  // last column still adds up to the money the guest actually owes. Tax that
  // is already inside the prices gets an information row with a blank total,
  // because adding it again would double-count it.
- function toCSV(orders) {
-  const rows = ['time,table,status,item,options,note,qty,unit,line total']; for (const o of orders || []) {
+ function toCSV(orders, outboxEntries) {
+  const outboxState = {};
+  for (const e of outboxEntries || []) if (e && e.orderId) outboxState[e.orderId] = e.state;
+  const rows = ['time,table,status,outbox,item,options,note,qty,unit,line total']; for (const o of orders || []) {
    const when = new Date(o.atMs).toISOString(); for (const l of o.lines) {
-    rows.push([when, o.table, kitchenStatus(o), l.name, l.optionsLabel,
+    rows.push([when, o.table, kitchenStatus(o), outboxState[o.id] || (o.status === 'queued' ? 'queued' : 'sent'), l.name, l.optionsLabel,
      l.note, l.qty, money.moneyInputValue(l.unitMinor, o.currency), money.moneyInputValue(l.lineMinor, o.currency)].map(csvCell).join(','));
    }
    if (Number.isInteger(o.discountMinor) && o.discountMinor > 0) {
-    rows.push([when, o.table, kitchenStatus(o), 'Discount' + (o.code ? ' (' + o.code + ')' : ''), '', '', '', '',
+    rows.push([when, o.table, kitchenStatus(o), outboxState[o.id] || (o.status === 'queued' ? 'queued' : 'sent'), 'Discount' + (o.code ? ' (' + o.code + ')' : ''), '', '', '', '',
      '-' + money.moneyInputValue(o.discountMinor, o.currency)].map(csvCell).join(','));
    }
    if (Number.isInteger(o.taxMinor) && o.taxMinor > 0) {
     const label = 'Tax' + (o.taxPercent ? ' (' + o.taxPercent + '%)' : '');
     if (o.pricesIncludeTax) {
-     rows.push([when, o.table, kitchenStatus(o), label + ' included in prices', '', '', '',
+     rows.push([when, o.table, kitchenStatus(o), outboxState[o.id] || (o.status === 'queued' ? 'queued' : 'sent'), label + ' included in prices', '', '', '',
       money.moneyInputValue(o.taxMinor, o.currency), ''].map(csvCell).join(','));
     } else {
-     rows.push([when, o.table, kitchenStatus(o), label, '', '', '', '',
+     rows.push([when, o.table, kitchenStatus(o), outboxState[o.id] || (o.status === 'queued' ? 'queued' : 'sent'), label, '', '', '', '',
       money.moneyInputValue(o.taxMinor, o.currency)].map(csvCell).join(','));
     }
    }
    if (Number.isInteger(o.serviceMinor) && o.serviceMinor > 0) {
-    rows.push([when, o.table, kitchenStatus(o), 'Service' + (o.servicePercent ? ' (' + o.servicePercent + '%)' : ''), '', '', '', '',
+    rows.push([when, o.table, kitchenStatus(o), outboxState[o.id] || (o.status === 'queued' ? 'queued' : 'sent'), 'Service' + (o.servicePercent ? ' (' + o.servicePercent + '%)' : ''), '', '', '', '',
      money.moneyInputValue(o.serviceMinor, o.currency)].map(csvCell).join(','));
    }
    if (o.guestName || o.guestPhone) {
-    rows.push([when, o.table, kitchenStatus(o), 'Guest', [o.guestName, o.guestPhone].filter(Boolean).join(' / '), '', '', '', ''].map(csvCell).join(','));
+    rows.push([when, o.table, kitchenStatus(o), outboxState[o.id] || (o.status === 'queued' ? 'queued' : 'sent'), 'Guest', [o.guestName, o.guestPhone].filter(Boolean).join(' / '), '', '', '', ''].map(csvCell).join(','));
    }
    if (o.mode === 'delivery') {
-    rows.push([when, o.table, kitchenStatus(o), 'Delivery to', o.address || '', '', '', '', ''].map(csvCell).join(','));
+    rows.push([when, o.table, kitchenStatus(o), outboxState[o.id] || (o.status === 'queued' ? 'queued' : 'sent'), 'Delivery to', o.address || '', '', '', '', ''].map(csvCell).join(','));
    }
    if (Number.isInteger(o.deliveryMinor) && o.deliveryMinor > 0) {
-    rows.push([when, o.table, kitchenStatus(o), 'Delivery fee', '', '', '', '',
+    rows.push([when, o.table, kitchenStatus(o), outboxState[o.id] || (o.status === 'queued' ? 'queued' : 'sent'), 'Delivery fee', '', '', '', '',
      money.moneyInputValue(o.deliveryMinor, o.currency)].map(csvCell).join(','));
    }
   }

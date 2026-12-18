@@ -103,6 +103,15 @@ js/pricing.js       tax + service charge after the discount (pure)
 js/favourites.js    per-device favourites + honest order-again rebuild (pure)
 js/today.js         owner today strip + health warnings selector (pure)
 js/print.js         printable menu sheet + poster models and DOM
+js/profiles.js      named menu profiles + record tagging (pure)
+js/prep.js          prep minutes, kitchen load, estimate accuracy (pure)
+js/tracking.js      one order snapshot in a checksummed fragment
+js/digest.js        Monday-Sunday owner digest + rating line (pure)
+js/costs.js         ingredient costs, plate cost, margin, food cost (pure)
+js/health.js        0-100 menu health score + guided-fix deductions (pure)
+js/service.js       call-waiter / ask-bill requests and board state
+js/feedback.js      receipt model + 1-5 star aggregation (pure)
+js/outbox.js        queued-order send states, backoff, send-all (pure)
 js/app.js           guest rendering and wiring
 js/admin.js         owner console
 tests/              node --test suites + QR fixtures
@@ -110,7 +119,7 @@ tests/              node --test suites + QR fixtures
 
 Module rules, contracts and the data model are in `ARCHITECTURE.md`. The
 round-by-round history of the two-agent relay, including this round's review of
-the previous one, is in `ROUND-1.md` through `ROUND-4.md`.
+the previous one, is in `ROUND-1.md` through `ROUND-8.md`.
 
 ## Competition relay protocol
 
@@ -240,3 +249,40 @@ contracts. Round 0 (the bootstrap) does not count toward the 100.
   freeze): serif display hierarchy, softer depth, gradient primary actions,
   pill tabs, micro-interactions — one coherent system, AA contrast, RTL,
   reduced-motion respected. See `CHARTER.md` and `ROUND-6.md`.
+
+
+## Round 7 additions
+
+- **Multi-menu profiles**, **guest order tracking links**, **prep-time and
+  kitchen-load estimates**, the **weekly digest**, and design elevation
+  pass 2. Detail in `ROUND-7.md`.
+
+## Round 8 additions
+
+- **Ingredient costs and dish margin**: localized ingredients with purchase
+  unit, integer-minor unit cost and optional cost-per-N; per-dish recipes;
+  computed plate cost, margin and margin %; most/least profitable lists;
+  menu food-cost %; analytics top-items margin. Missing or unpriced
+  ingredients are reported as cost incomplete, never costed at zero.
+- **Service requests**: table guests can call the waiter or ask for the bill
+  in their language; duplicate taps inside five minutes are refused; the
+  owner Service board shows today's requests per profile with age,
+  acknowledge/done/undo, and the today strip shows the waiting count.
+- **Receipt and feedback**: My orders opens a receipt with the order's money
+  rows in cart order and a paid-on-device note, plus an optional 1–5 star
+  rating/comment stored only on that device. The owner Feedback tab shows
+  7/30-day average, count, distribution and recent comments; weekly and
+  printed digests carry the same rating line.
+- **Menu health score**: a fixed-weight 0–100 score over photos,
+  descriptions, translations, allergens declared, prep times, positive
+  prices, offer, hours and WhatsApp. Every deduction names its issue,
+  weight, affected count and fixing tab; the score is in the today strip
+  and stored on each revision, shown as e.g. `health 68 → 82`.
+- **Offline outbox**: queued orders show queued/sending/sent/failed, retry
+  and oldest-first send-all with 30s/1m/2m/5m/10m backoff. Nothing sends
+  offline, sent means the WhatsApp hand-off opened, and the owner Orders
+  tab/CSV show the same state without breaking the CSV last-column sum.
+- **Design elevation pass 3**: single-row scrolling category nav, AA
+  allergen chips, serif owner-console heading, calmer booking-sheet
+  scrollbar, and coherent cards/stars/health-fix rows for the new surfaces.
+  Detail and the round-7 review are in `ROUND-8.md`.

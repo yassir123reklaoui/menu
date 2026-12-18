@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuStore } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -70,12 +70,20 @@
  function scopedOrders() { return scoped(MenuOrders.loadLog().orders); }
  function scopedBookings() { return scoped(MenuBookings.loadLog().bookings); }
  function scopedCloses() { return scoped(MenuClose.loadCloses().closes); }
+ // Saving a scoped subset as the whole store erased other profiles' closes
+ // (round-7 defect): merge the scoped result back into the full list.
+ function saveScopedCloses(nextScoped) {
+  const all = MenuClose.loadCloses().closes;
+  const mine = new Set(scoped(all).map((c) => c.id));
+  const others = all.filter((c) => !mine.has(c.id));
+  return MenuClose.saveCloses(others.concat(nextScoped));
+ }
  function savedDoc() {
   const json = JSON.parse(MenuMenu.exportJSON());
-  return { restaurant: json.restaurant, categories: json.categories, items: json.items };
+  return { restaurant: json.restaurant, categories: json.categories, items: json.items, ingredients: json.ingredients || [] };
  }
  function docIsSaved() {
-  return JSON.stringify(savedDoc()) === JSON.stringify({ restaurant: doc.restaurant, categories: doc.categories, items: doc.items });
+  return JSON.stringify(savedDoc()) === JSON.stringify({ restaurant: doc.restaurant, categories: doc.categories, items: doc.items, ingredients: doc.ingredients || [] });
  }
  // Switching profiles never silently drops a working copy: every edit is
  // committed immediately, but a refused write leaves doc ahead of storage.
@@ -177,6 +185,9 @@
    chip('Today', strip.todayCount + ' orders · ' + fmt(strip.todayRevenueMinor), 'orders'),
    chip('Top today', strip.topItem ? strip.topItem.name + ' ×' + strip.topItem.qty : '—', 'analytics'),
    chip('Queued unsent', String(strip.queued), 'orders'),
+   chip('Service waiting', String(MenuService.waitingCount(MenuService.loadLog().requests,
+    { profileId: activeId(), fromMs: Date.now() - 86400000 })), 'service'),
+   chip('Menu health', MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) }).score + ' / 100', 'costs'),
    chip('Running offers', String(strip.runningOffers), 'offers'),
    chip('Last revision', strip.lastRevisionAtMs
     ? MenuHours.formatDayTime(tz, strip.lastRevisionAtMs, 'en') : '—', 'revisions'),
@@ -210,6 +221,12 @@
     '. Tick "Default" on a choice in Items.', 'items'];
   };
   warnBox.innerHTML = '';
+  const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) });
+  for (const d of health.deductions) {
+   warnBox.appendChild(el('button', { class: 'health-warning', onclick: () => activateTab(d.tab) },
+    [el('span', { text: 'Health −' + d.points + ' (' + d.key + ', ' + d.count + (d.total ? '/' + d.total : '') + ')' }),
+     el('span', { text: 'Fix →' })]));
+  }
   for (const warning of result.warnings) {
    const [text, panel] = warningText(warning);
    warnBox.appendChild(el('button', {
@@ -563,6 +580,12 @@
     el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Description, per language' }), localizedInputs(item.desc || (item.desc = {}), () => commit())]),
     el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Allergens' }), allergenBoxes]),
     el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Dietary tags' }), dietBoxes]),
+    (() => {
+     const box = el('input', { type: 'checkbox', checked: item.allergensDeclared === true });
+     box.addEventListener('change', () => { item.allergensDeclared = box.checked; commit(); renderToday(); });
+     return el('label', { class: 'field-inline' }, [el('span', { text: 'Allergens checked (none, or listed above)' }), box]);
+    })(),
+    renderRecipe(item),
     renderPhoto(item), el('h3', { class: 'small muted', style: 'margin:14px 0 4px', text: 'Options' }),
     renderOptions(item), el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn danger', text: 'Delete item', onclick: () => {
@@ -731,7 +754,7 @@
    el('p', { class: 'small muted', text: 'Log holds ' + log.orders.length + ' order(s), totals in integer minor units.' }),
    field('Keep at most (orders)', capInput), el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: 'Download CSV', onclick: () => {
-     const blob = new Blob([MenuOrders.toCSV(MenuOrders.loadLog().orders)], { type: 'text/csv' });
+     const blob = new Blob([MenuOrders.toCSV(log.orders, MenuStore.load('outbox', []))], { type: 'text/csv' });
      const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
      link.download = 'orders-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(link); link.click();
      setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0);
@@ -745,6 +768,8 @@
     el('p', { class: 'small', text: MenuHours.formatDayTime(tz, o.atMs, 'en') +
      (o.table ? ' · Table ' + o.table : '') + ' · ' + o.lines.map((l) => l.qty + '× ' + l.name).join(', ') +
      ' · ' + fmt(o.totalMinor) + ' · ' + o.status +
+     (() => { const e = (MenuStore.load('outbox', []) || []).find((x) => x.orderId === o.id);
+       return e ? ' · outbox ' + e.state : ''; })() +
      (o.discountMinor ? ' · −' + fmt(o.discountMinor) + (o.code ? ' (' + o.code + ')' : '') : '') +
      (o.taxMinor ? ' · tax ' + (o.pricesIncludeTax ? 'incl. ' : '+') + fmt(o.taxMinor) : '') +
      (o.serviceMinor ? ' · service +' + fmt(o.serviceMinor) : '') +
@@ -872,7 +897,7 @@
     el('button', { class: 'btn', text: 'Reopen today', onclick: () => {
      const result = MenuClose.reopen(closes, today, Date.now());
      if (!result.ok) { setStatus('Cannot reopen: ' + result.reason, 'error'); return; }
-     MenuClose.saveCloses(result.closes); setStatus('Day reopened (recorded)', 'ok'); renderOrders();
+     saveScopedCloses(result.closes); setStatus('Day reopened (recorded)', 'ok'); renderOrders();
     } }),
    ]));
   } else {
@@ -880,7 +905,7 @@
     el('button', { class: 'btn primary', text: 'Close the day', onclick: () => {
      const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur, profileId: activeId() });
      if (!result.ok) { setStatus('Already closed today — reopen first', 'error'); return; }
-     MenuClose.saveCloses(result.closes);
+     saveScopedCloses(result.closes);
      setStatus('Day closed: ' + result.close.count + ' orders · ' + fmt(result.close.totalMinor), 'ok');
      renderOrders();
     } }),
@@ -1097,7 +1122,11 @@
   panel.appendChild(bars('Orders per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.count, text: String(day.count) }))));
   panel.appendChild(bars('Revenue per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.revenueMinor, text: fmt(day.revenueMinor) }))));
   panel.appendChild(ranked('Top items by quantity', report.topItems, (item) => item.qty + '×'));
-  panel.appendChild(ranked('Top items by revenue', report.topByRevenue, (item) => fmt(item.revenueMinor)));
+  panel.appendChild(ranked('Top items by revenue', report.topByRevenue, (item) => {
+   const dish = doc.items.find((d) => (d.name.en || d.id) === item.name);
+   const m = dish ? MenuCosts.margin(dish, doc.ingredients || []) : null;
+   return fmt(item.revenueMinor) + (m && m.complete ? ' · margin ' + fmt(m.marginMinor) + ' (' + m.marginPct + '%)' : ' · cost incomplete');
+  }));
   const closedRows = MenuClose.compare(scopedCloses(), scopedOrders(),
    { nowMs: Date.now(), days: analyticsDays, tz: doc.restaurant.timezone });
   const closedCard = el('div', { class: 'card' }, [el('h2', { text: 'Closed days vs live log' })]);
@@ -1113,7 +1142,7 @@
   const panel = $('panel-digest'); if (!panel) return;
   panel.innerHTML = '';
   const digest = MenuDigest.build({
-   orders: scopedOrders(), bookings: scopedBookings(), closes: scopedCloses(),
+   orders: scopedOrders(), bookings: scopedBookings(), closes: scopedCloses(), ratings: loadFeedback().filter((r) => !r.profileId || r.profileId === activeId()),
    menu: doc, nowMs: Date.now(), tz: doc.restaurant.timezone, weeksAgo: digestWeeksAgo,
   });
   const fmt = (minor) => MenuMoney.formatMoney(minor, doc.restaurant.currency, 'en');
@@ -1123,6 +1152,10 @@
    text: offset === 0 ? 'This week' : 'Last week',
    onclick: () => { digestWeeksAgo = offset; renderDigest(); },
   }));
+  const ratingAgg = MenuFeedback.aggregate(loadFeedback(), {
+   days: 7, nowMs: Date.now() - digestWeeksAgo * 7 * 86400000, tz: doc.restaurant.timezone, profileId: activeId(),
+  });
+  const ratingLine = 'Rating: ' + (ratingAgg.count ? ratingAgg.average.toFixed(1) + ' over ' + ratingAgg.count : 'no ratings yet');
   const shareText = MenuDigest.text(digest, {
    lang: 'en', title: label('digestTitle'), orders: label('digestOrders'), revenue: label('digestRevenue'),
    average: label('digestAverage'), busiestDay: label('digestBusiestDay'), busiestHour: label('digestBusiestHour'),
@@ -1170,6 +1203,7 @@
       (digest.deltas.countPct === null ? '—' : (digest.deltas.countPct > 0 ? '+' : '') + digest.deltas.countPct + '%')
     : label('digestNoBaseline') }));
   }
+  card.appendChild(el('p', { class: 'small', text: ratingLine }));
   const number = String(doc.restaurant.whatsapp || '').replace(/[^0-9]/g, '');
   const actions = [
    el('button', { class: 'btn primary', text: 'Print A4 digest', onclick: () => printDigest(digest) }),
@@ -1316,24 +1350,27 @@
    el('h2', { text: 'Menu revisions' }),
    el('p', { class: 'small muted', text: 'Every committed change, last ' + MenuMenu.REV_MAX + ' kept. Restoring records a new revision.' }),
   ]); if (!revs.length) card.appendChild(el('p', { class: 'muted', text: 'No revisions yet.' }));
-  for (const rev of revs) {
+  revs.forEach((rev, index) => {
+   const previous = revs[index + 1];
+   const healthText = Number.isInteger(rev.health)
+    ? ' · health ' + (previous && Number.isInteger(previous.health) ? previous.health + ' → ' : '') + rev.health : '';
    card.appendChild(el('div', { class: 'row-actions', style: 'align-items:center' }, [
     el('span', { class: 'small', text: new Date(rev.atMs).toLocaleString('en-GB') + ' · ' +
-     rev.items + ' items · ' + rev.categories + ' categories · ' + rev.summary }),
+     rev.items + ' items · ' + rev.categories + ' categories' + healthText + ' · ' + rev.summary }),
     el('button', { class: 'btn', text: 'Restore', onclick: () => {
      if (!window.confirm('Restore this revision?')) return; const result = MenuMenu.restoreRevision(rev.id);
      if (!result.ok) { showErrors(result.errors); return; }
      doc = clone(MenuMenu.getMenu()); setStatus('Restored', 'ok'); renderAll();
     } }),
    ]));
-  }
+  });
   panel.appendChild(card);
  }
  function workingJSON() {
   // The export must be what the owner is looking at: the working copy, not the
   // last saved document. A commit the browser refused leaves them different.
   return JSON.stringify({
-   schemaVersion: MenuMenu.SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items,
+   schemaVersion: MenuMenu.SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items, ingredients: doc.ingredients || [],
   }, null, 2);
  }
  function renderData() {
@@ -1428,11 +1465,159 @@
   ]), out);
   return card;
  }
+
+ // Round 8: costs, service board, feedback.
+ function loadFeedback() { const v = MenuStore.load('feedback', []); return Array.isArray(v) ? v : []; }
+ function fmtMinor(n) { return MenuMoney.formatMoney(n, doc.restaurant.currency, 'en'); }
+ function renderRecipe(item) {
+  const wrap = el('div', { class: 'recipe-box' });
+  const m = MenuCosts.margin(item, doc.ingredients || []);
+  wrap.appendChild(el('h3', { class: 'small muted', text: 'Recipe & margin' }));
+  wrap.appendChild(el('p', { class: 'small margin-line', text: m.complete
+   ? 'Plate cost ' + fmtMinor(m.costMinor) + ' · margin ' + fmtMinor(m.marginMinor) +
+     (m.marginPct !== null ? ' (' + m.marginPct + '%)' : '')
+   : 'Cost incomplete' + (m.missing.length ? ': missing/unpriced ' + m.missing.join(', ') : ' — add a recipe') }));
+  if (!Array.isArray(item.recipe)) item.recipe = [];
+  item.recipe.forEach((line, i) => {
+   const select = el('select', {}, (doc.ingredients || []).map((ing) =>
+    el('option', { value: ing.id, selected: ing.id === line.ingredientId, text: (ing.name.en || ing.id) + ' (' + ing.unit + ')' })));
+   select.addEventListener('change', () => { line.ingredientId = select.value; commit('Recipe saved'); renderItems(); });
+   const qty = el('input', { type: 'number', min: '0', step: 'any', value: String(line.qty), style: 'width:90px' });
+   qty.addEventListener('change', () => {
+    const v = Number(qty.value); if (!(v > 0)) { setStatus('Quantity must be above zero', 'error'); return; }
+    line.qty = v; commit('Recipe saved'); renderItems();
+   });
+   wrap.appendChild(el('div', { class: 'row-actions' }, [select, qty,
+    el('button', { class: 'btn danger', text: 'Remove', onclick: () => { item.recipe.splice(i, 1); commit('Recipe saved'); renderItems(); } })]));
+  });
+  if ((doc.ingredients || []).length) {
+   wrap.appendChild(el('button', { class: 'btn', text: '+ Add ingredient', onclick: () => {
+    item.recipe.push({ ingredientId: doc.ingredients[0].id, qty: 1 }); commit('Recipe saved'); renderItems();
+   } }));
+  } else {
+   wrap.appendChild(el('p', { class: 'small muted', text: 'Add ingredients in Costs & margin first.' }));
+  }
+  return wrap;
+ }
+ function renderCosts() {
+  const panel = $('panel-costs'); if (!panel) return; panel.innerHTML = '';
+  if (!Array.isArray(doc.ingredients)) doc.ingredients = [];
+  const fc = MenuCosts.foodCost(doc);
+  const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), doc.restaurant.timezone) });
+  const summary = el('div', { class: 'card' }, [
+   el('h2', { text: 'Costs & margin' }),
+   el('p', { class: 'small muted', text: 'Plate cost is computed from recipes, never typed. ' +
+    'Food cost ' + (fc.pct === null ? '—' : fc.pct + '%') + ' over ' + fc.completeCount + ' costed dish(es); ' +
+    fc.incompleteCount + ' incomplete (excluded). Menu health ' + health.score + ' / 100.' }),
+  ]);
+  for (const d of health.deductions) {
+   summary.appendChild(el('button', { class: 'health-warning', onclick: () => activateTab(d.tab) },
+    [el('span', { text: 'Health −' + d.points + ' · ' + d.key + ' (' + d.count + (d.total ? '/' + d.total : '') + ')' }),
+     el('span', { text: 'Fix →' })]));
+  }
+  panel.appendChild(summary);
+  const card = el('div', { class: 'card' }, [el('h2', { text: 'Ingredients' })]);
+  doc.ingredients.forEach((ing, index) => {
+   const box = el('div', { class: 'ingredient-row' });
+   box.appendChild(el('div', { class: 'field-inline' }, [el('span', { text: 'Name, per language' }),
+    localizedInputs(ing.name, () => commit('Ingredient saved'))]));
+   const unit = textInput(ing.unit || '', (v) => { ing.unit = v; commit('Ingredient saved'); });
+   const per = el('input', { type: 'number', min: '0', step: 'any', value: ing.perQty ? String(ing.perQty) : '', placeholder: '1', style: 'width:90px' });
+   per.addEventListener('change', () => {
+    const v = Number(per.value);
+    if (per.value && !(v > 0)) { setStatus('Per quantity must be above zero', 'error'); return; }
+    if (per.value) ing.perQty = v; else delete ing.perQty;
+    commit('Ingredient saved'); renderCosts();
+   });
+   const cost = ing.unitCostMinor === null || ing.unitCostMinor === undefined
+    ? el('span', { class: 'small muted', text: 'unpriced' })
+    : moneyInput(ing.unitCostMinor, (minor) => { ing.unitCostMinor = minor; commit('Ingredient saved'); renderCosts(); renderItems(); });
+   const priced = el('input', { type: 'checkbox', checked: ing.unitCostMinor !== null && ing.unitCostMinor !== undefined });
+   priced.addEventListener('change', () => {
+    ing.unitCostMinor = priced.checked ? 0 : null; commit('Ingredient saved'); renderCosts(); renderItems();
+   });
+   box.append(el('div', { class: 'grid' }, [
+    field('Purchase unit (g, ml, piece…)', unit),
+    field('Cost per N units (empty = 1)', per),
+    el('label', { class: 'field-inline' }, [el('span', { text: 'Priced' }), priced]),
+    field('Unit cost (' + doc.restaurant.currency + ')', cost),
+   ]), el('button', { class: 'btn danger', text: 'Delete ingredient', onclick: () => {
+    doc.ingredients.splice(index, 1); commit('Ingredient deleted'); renderCosts(); renderItems();
+   } }));
+   card.appendChild(box);
+  });
+  card.appendChild(el('button', { class: 'btn primary', text: '+ Add ingredient', onclick: () => {
+   doc.ingredients.push({ id: 'ing-' + Date.now().toString(36), name: { en: 'New ingredient' }, unit: 'g', unitCostMinor: null });
+   commit('Ingredient added'); renderCosts();
+  } }));
+  panel.appendChild(card);
+  const rank = el('div', { class: 'card' }, [el('h2', { text: 'Most / least profitable' })]);
+  for (const dir of ['desc', 'asc']) {
+   rank.appendChild(el('h3', { class: 'small muted', text: dir === 'desc' ? 'Most profitable' : 'Least profitable' }));
+   const list = el('ol', { class: 'ranked' });
+   for (const row of MenuCosts.profitability(doc, dir).slice(0, 5)) {
+    list.appendChild(el('li', {}, [el('span', { text: row.name }),
+     el('b', { text: row.complete && row.marginPct !== null ? row.marginPct + '% · ' + fmtMinor(row.marginMinor) : 'cost incomplete' })]));
+   }
+   rank.appendChild(list);
+  }
+  panel.appendChild(rank);
+ }
+ function renderService() {
+  const panel = $('panel-service'); if (!panel) return; panel.innerHTML = '';
+  const loaded = MenuService.loadLog();
+  const board = MenuService.board(loaded.requests, { profileId: activeId(), nowMs: Date.now(), tz: doc.restaurant.timezone });
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: 'Service requests today' }),
+   el('p', { class: 'small muted', text: board.counts.waiting + ' waiting · ' + board.counts.acknowledged +
+    ' acknowledged · ' + board.counts.done + ' done. Requests are logged on the guest device and sent by WhatsApp; this board shows this device.' }),
+  ]);
+  if (loaded.notice) card.appendChild(el('p', { class: 'status-line error', text: 'Saved service requests were corrupt and have been discarded.' }));
+  if (!board.rows.length) card.appendChild(el('p', { class: 'muted', text: 'No service requests today.' }));
+  for (const row of board.rows) {
+   const actions = [];
+   if (row.state === 'waiting') actions.push(el('button', { class: 'btn primary', text: 'Acknowledge', onclick: () => { MenuService.transitionById(row.id, 'ack'); renderService(); renderToday(); } }));
+   if (row.state === 'acknowledged') actions.push(el('button', { class: 'btn primary', text: 'Done', onclick: () => { MenuService.transitionById(row.id, 'done'); renderService(); renderToday(); } }));
+   if (row.state !== 'waiting') actions.push(el('button', { class: 'btn', text: 'Undo', onclick: () => { MenuService.transitionById(row.id, 'undo'); renderService(); renderToday(); } }));
+   card.appendChild(el('div', { class: 'order-row' }, [
+    el('p', { class: 'small', text: (row.kind === 'bill' ? 'Bill' : 'Waiter') + ' · Table ' + row.table +
+     ' · ' + row.state + ' · ' + row.ageMin + ' min ago' }),
+    el('div', { class: 'row-actions' }, actions),
+   ]));
+  }
+  panel.appendChild(card);
+ }
+ let feedbackDays = 30;
+ function renderFeedback() {
+  const panel = $('panel-feedback'); if (!panel) return; panel.innerHTML = '';
+  const agg = MenuFeedback.aggregate(loadFeedback(), {
+   days: feedbackDays, nowMs: Date.now(), tz: doc.restaurant.timezone, profileId: activeId(),
+  });
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: 'Feedback' }),
+   el('p', { class: 'small muted', text: 'Ratings stay on the device that took the order; this tab shows this device.' }),
+   el('div', { class: 'row-actions' }, [7, 30].map((d) => el('button', {
+    class: 'btn' + (feedbackDays === d ? ' primary' : ''), text: 'Last ' + d + ' days',
+    onclick: () => { feedbackDays = d; renderFeedback(); },
+   }))),
+  ]);
+  if (!agg.count) card.appendChild(el('p', { class: 'muted', text: 'No ratings in this period.' }));
+  else {
+   card.appendChild(el('div', { class: 'grid' }, [
+    stat('Average', agg.average.toFixed(1) + ' ★'), stat('Ratings', String(agg.count)),
+    stat('Distribution', agg.distribution.map((n, i) => (i + 1) + '★ ' + n).join(' · ')),
+   ]));
+   for (const c of agg.comments) {
+    card.appendChild(el('p', { class: 'small', text: '★'.repeat(c.stars) + ' ' + c.comment }));
+   }
+  }
+  panel.appendChild(card);
+ }
  function renderAll() {
   updateSubtitle(); $('view-menu').href = 'index.html';
   renderToday();
   renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderOffers();
-  renderProfiles(); renderBookings(); renderAnalytics(); renderDigest(); renderShare(); renderPrint();
+  renderProfiles(); renderBookings(); renderService(); renderCosts(); renderFeedback(); renderAnalytics(); renderDigest(); renderShare(); renderPrint();
   renderRevisions(); renderData();
  }
  $('tabs').addEventListener('click', (event) => {

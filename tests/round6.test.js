@@ -42,8 +42,8 @@ test('CSV status column present and last column still sums to total', () => {
   order.statusHistory.push({ status: 'ready', atMs: order.atMs + 900000 });
   const csv = orders.toCSV([order]);
   const rows = csv.trim().split('\n');
-  assert.equal(rows[0], 'time,table,status,item,options,note,qty,unit,line total');
-  assert.match(rows[1], /,7,ready,Tagine,/);
+  assert.equal(rows[0], 'time,table,status,outbox,item,options,note,qty,unit,line total');
+  assert.match(rows[1], /,7,ready,sent,Tagine,/);
   const sum = rows.slice(1).map((r) => r.split(',').pop()).filter(Boolean).map(Number)
     .reduce((a, b) => a + b, 0);
   assert.equal(sum, 80);
@@ -77,11 +77,11 @@ test('Z-report text carries the close figures', () => {
   assert.match(text, /2 × Tagine/);
 });
 
-test('i18n parity at 257 keys and design evolution layer present', () => {
+test('i18n parity at 282 keys and design evolution layer present', () => {
   const keys = Object.keys(i18n.STRINGS.en);
   // 213 after round 6; round 7 added 44 keys in all four languages (tracking,
   // prep, empty states, the missing booking title, the weekly digest).
-  assert.equal(keys.length, 257);
+  assert.equal(keys.length, 282);
   for (const lang of i18n.LOCALES) {
     assert.deepEqual(keys.filter((k) => !i18n.STRINGS[lang][k]), [], lang + ' complete');
   }

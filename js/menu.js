@@ -10,6 +10,8 @@
  const stock = isNode ? require('./stock.js') : root.MenuStock;
  const profilesModule = isNode ? require('./profiles.js') : root.MenuProfiles;
  const prep = isNode ? require('./prep.js') : root.MenuPrep;
+ const costs = isNode ? require('./costs.js') : root.MenuCosts;
+ const health = isNode ? require('./health.js') : root.MenuHealth;
  const STORAGE_KEY = 'menu'; const SCHEMA_VERSION = 1;
  const PROFILES_KEY = 'profiles';
  const ALLERGENS = tags.ALLERGENS;
@@ -31,7 +33,7 @@
   if (!Number.isInteger(restaurant.deliveryFreeOverMinor)) restaurant.deliveryFreeOverMinor = 0;
   if (!Number.isInteger(restaurant.lowStockThreshold)) restaurant.lowStockThreshold = stock.DEFAULT_LOW;
   return {
-   schemaVersion: SCHEMA_VERSION, restaurant, categories: clone(seed.CATEGORIES), items: clone(seed.ITEMS),
+   schemaVersion: SCHEMA_VERSION, restaurant, categories: clone(seed.CATEGORIES), items: clone(seed.ITEMS), ingredients: [],
   };
  }
  function isPlainObject(value) {
@@ -192,6 +194,15 @@
    E('categories: must be a non-empty array');
   }
   for (const problem of prep.problems(menu)) E(problem);
+  for (const problem of costs.validateIngredients(menu.ingredients)) E(problem);
+  if (Array.isArray(menu.items)) menu.items.forEach((item, i) => {
+   if (item && item.recipe !== undefined) {
+    for (const problem of costs.validateRecipe(item.recipe, menu.ingredients || [], 'items[' + i + '].recipe')) E(problem);
+   }
+   if (item && item.allergensDeclared !== undefined && typeof item.allergensDeclared !== 'boolean') {
+    E('items[' + i + '].allergensDeclared: must be true or false');
+   }
+  });
   const categoryIds = new Set(); if (Array.isArray(menu.categories)) {
    menu.categories.forEach((cat, i) => {
     const at = 'categories[' + i + ']'; if (!isPlainObject(cat)) { E(at + ': must be an object'); return; }
@@ -245,6 +256,8 @@
   if (!Array.isArray(next.restaurant.tables)) next.restaurant.tables = [];
   if (!isPlainObject(next.restaurant.hours)) next.restaurant.hours = {};
   if (!Array.isArray(next.restaurant.offers)) next.restaurant.offers = [];
+  if (!Array.isArray(next.ingredients)) next.ingredients = [];
+  next.ingredients.forEach((ing) => { if (ing && typeof ing === 'object') ing.name = localized(ing.name); });
   if (!Array.isArray(next.restaurant.closures)) next.restaurant.closures = [];
   next.restaurant.closures = next.restaurant.closures.filter((closure) => closure && typeof closure === 'object');
   next.restaurant.closures.forEach((closure) => {
@@ -394,11 +407,16 @@
   } else if (JSON.stringify(prev.restaurant.specialHours || {}) !== JSON.stringify(next.restaurant.specialHours || {})) {
    parts.push('Special hours changed');
   }
+  if (JSON.stringify(prev.ingredients || []) !== JSON.stringify(next.ingredients || [])) parts.push('Ingredients changed');
   if (JSON.stringify(prev.restaurant) !== JSON.stringify(next.restaurant)) parts.push('Restaurant changed');
   return (parts.join('; ') || 'Menu updated').slice(0, 240);
  }
  function loadRevisions() {
-  const raw = store.load(REV_KEY, null);
+  // Legacy unscoped revisions belong to the first profile only; falling back
+  // for every profile would leak (and allow restoring) another café's history.
+  const registry = loadRegistry();
+  const isFirst = activeProfile().id === registry.profiles[0].id;
+  const raw = isFirst ? store.load(REV_KEY, null) : null;
   const stored = store.load(profileRevisionsKey(), raw);
   if (!Array.isArray(stored)) return [];
   return stored.filter((r) => r && typeof r.id === 'string' && Number.isFinite(r.atMs) && r.doc);
@@ -407,7 +425,7 @@
  function recordRevision(prev, next, summary) {
   const rev = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
    atMs: Date.now(), items: next.items.length, categories: next.categories.length,
-   summary: summary || summarize(prev, next), doc: clone(next) };
+   summary: summary || summarize(prev, next), health: health.score(next).score, doc: clone(next) };
   let list = loadRevisions().concat(rev).slice(-REV_MAX); while (list.length > 1 && !saveRevisions(list)) list = list.slice(1);
   if (list.length === 1) saveRevisions(list); return rev;
  }
@@ -452,7 +470,7 @@
  function exportJSON() {
   const menu = getMenu(); return JSON.stringify({
    schemaVersion: SCHEMA_VERSION, profileName: activeProfile().name,
-   restaurant: menu.restaurant, categories: menu.categories, items: menu.items,
+   restaurant: menu.restaurant, categories: menu.categories, items: menu.items, ingredients: menu.ingredients || [],
   }, null, 2);
  }
  function importJSON(text) {
@@ -461,7 +479,7 @@
   }
   const doc = parsed && parsed.restaurant ? parsed : null;
   if (!doc) return { ok: false, errors: ['expected an object with restaurant, categories and items'] };
-  const result = setMenu({ schemaVersion: SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items });
+  const result = setMenu({ schemaVersion: SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items, ingredients: doc.ingredients });
   // The profile name travels with the file so two cafés can be moved between
   // phones without the owner retyping which one this is.
   if (result.ok && typeof doc.profileName === 'string' && doc.profileName.trim()) {
@@ -472,7 +490,7 @@
  const api = {
   STORAGE_KEY, SCHEMA_VERSION, ALLERGENS, DIETARY, DAYS, getMenu, setMenu, subscribe, resetToSeed, validateMenu, exportJSON, importJSON,
   itemsById, categoriesSorted, allergensInMenu, PHOTO_MAX_BYTES, photoBytes, photoProblem, offers, closures, tags,
-  summarize, listRevisions, restoreRevision, REV_MAX, migrate,
+  summarize, listRevisions, restoreRevision, REV_MAX, migrate, costs, health,
   PROFILES_KEY, profiles, activeProfile, profileDocKey, profileRevisionsKey, switchProfile,
   createProfile, duplicateProfile, renameProfile, deleteProfile, prep,
  }; if (isNode) module.exports = api; root.MenuMenu = api;

@@ -60,7 +60,7 @@ test('order log appends, prunes to cap, and CSV has exact columns, no float mone
   assert.equal(log.orders[2].lines[0].lineMinor, 16000);
   const csv = o.toCSV(log.orders);
   const rows = csv.trim().split('\n');
-  assert.equal(rows[0], 'time,table,status,item,options,note,qty,unit,line total');
+  assert.equal(rows[0], 'time,table,status,outbox,item,options,note,qty,unit,line total');
   assert.equal(rows.length, 1 + 3 * 2);
   assert.match(rows[1], /"Tagine, large",Large,"no ""olives""",2,80\.00,160\.00/);
   for (const row of rows.slice(1)) assert.match(row, /,\d+\.\d{2},\d+\.\d{2}$/, 'exact 2-decimal money: ' + row);
@@ -161,5 +161,5 @@ test('total JS (js/*.js plus root sw.js) is measured, and the 120 KB cap is reti
   for (const f of fs.readdirSync(path.join(root, 'js'))) {
     if (f.endsWith('.js')) total += fs.statSync(path.join(root, 'js', f)).size;
   }
-  assert.ok(total < 460000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
+  assert.ok(total < 560000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
 });

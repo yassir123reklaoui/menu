@@ -15,7 +15,7 @@ function order(html) {
 // Each entry: a module and the modules it reads at load time.
 const DEPENDENCIES = {
   menu: ['money', 'i18n', 'store', 'data', 'tags', 'options', 'cart', 'order', 'hours', 'closures',
-    'availability', 'pricing', 'guest', 'stock', 'offers', 'profiles', 'prep'],
+    'availability', 'pricing', 'guest', 'stock', 'offers', 'profiles', 'prep', 'costs', 'health'],
   prep: ['hours', 'closures', 'status'],
   tracking: ['share', 'status'],
   digest: ['hours', 'money', 'translations'],
@@ -26,6 +26,8 @@ const DEPENDENCIES = {
   ticket: ['i18n', 'money'],
   analytics: ['hours'],
   orders: ['store', 'money', 'hours'],
+  service: ['store', 'hours'],
+  feedback: ['hours'],
 };
 
 for (const page of ['index.html', 'admin.html']) {

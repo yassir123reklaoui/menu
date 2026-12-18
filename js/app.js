@@ -3,7 +3,7 @@
  const { MenuMenu, MenuCart, MenuOptions, MenuOrder, MenuI18n, MenuHours, MenuMoney, MenuStore, MenuOrders,
   MenuOffers, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuFavourites,
   MenuClosures, MenuGuest, MenuStock, MenuFilters, MenuStatus, MenuBookings,
-  MenuPrep, MenuTracking, MenuIllustrations } = window;
+  MenuPrep, MenuTracking, MenuIllustrations, MenuService, MenuFeedback, MenuOutbox } = window;
  const LANG_LABELS = { en:'English', ar:'العربية', fr:'Français', es:'Español' }; const $ = (id) => document.getElementById(id);
  const params = new URLSearchParams(location.search); const rawTable = params.get('table');
  const table = rawTable ? String(rawTable).trim().slice(0, 12) : '';
@@ -13,7 +13,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '7.0.0';
+ let slots = [], lastFocus = null; const VERSION = '8.0.0';
  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
  function setText(id, key, vars) { $(id).textContent = t(key, vars); }
  function announce(msg) { $('live').textContent = ''; setTimeout(() => { $('live').textContent = msg; }, 30); }
@@ -127,7 +127,9 @@
   setText('hero-kicker', 'menu');
   document.title = name; const label = $('table-label'); label.hidden = !table;
   label.textContent = table ? t('table') + ' ' + table : ''; $('lang-select').setAttribute('aria-label', t('lang'));
-  setText('admin-link','ownerConsole'); setText('my-orders-btn','myOrders'); setText('book-btn','bookTable'); $('cart-close').setAttribute('aria-label', t('close'));
+  setText('admin-link','ownerConsole'); setText('my-orders-btn','myOrders'); setText('book-btn','bookTable');
+  setText('call-waiter-btn','callWaiter'); setText('ask-bill-btn','askBill');
+  $('call-waiter-btn').hidden = !table; $('ask-bill-btn').hidden = !table; $('cart-close').setAttribute('aria-label', t('close'));
   setText('offline-banner','offline'); setText('update-text','updateReady'); setText('update-reload','reload');
   $('admin-link').href = 'admin.html' + (lang === 'en' ? '' : '?lang=' + lang);
  }
@@ -547,7 +549,7 @@
     announce(t('asap')); return;
    }
    const estimate = cartPrep();
-   MenuOrders.append({ table, profileId: profileId(),
+   const appended = MenuOrders.append({ table, profileId: profileId(),
     estimateMinutes: estimate.available ? estimate.minutes : undefined,
     estimateBaseMinutes: estimate.available ? estimate.baseMinutes + estimate.volumeMinutes : undefined,
     totalMinor: priced.totalMinor, subtotalMinor: subtotal,
@@ -570,10 +572,129 @@
     menu = MenuMenu.getMenu();
    }
    cart = MenuCart.clearCart(); saveCart(); closePanel('cart'); renderMenu(); renderCart(); renderFab(); renderMyOrders(); renderMyBookings();
+   if (offline && appended.order) saveOutbox(MenuOutbox.enqueue(loadOutbox(), appended.order).entries);
    announce(offline ? t('queuedNote') : t('orderSent')); if (!offline) window.open(url, '_blank', 'noopener');
    else { $('my-orders').hidden = false; $('my-orders-btn').setAttribute('aria-expanded', 'true'); }
   }; $('preview').hidden = count === 0; setText('preview-label','previewOrder');
   $('preview-text').textContent = count ? message : ''; setText('preview-copy','copy');
+ }
+
+ // Round 8: service requests, offline outbox, receipt + feedback (device-local).
+ function loadOutbox() { const v = MenuStore.load('outbox', []); return Array.isArray(v) ? MenuOutbox.recoverStale(v, Date.now()) : []; }
+ function saveOutbox(entries) { MenuStore.save('outbox', entries); }
+ function loadFeedback() { const v = MenuStore.load('feedback', []); return Array.isArray(v) ? v : []; }
+ function sendService(kind) {
+  if (!table) return;
+  const result = MenuService.append({ kind, table, profileId: profileId() });
+  if (!result.ok) { announce(result.duplicate ? t('serviceAlready') : t('serviceQueued')); return; }
+  const message = pick(menu.restaurant.name) + '\n' + t('service.' + kind, { table });
+  const url = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, message);
+  if (url && navigator.onLine) { announce(t('serviceSent')); window.open(url, '_blank', 'noopener'); }
+  else announce(t('serviceQueued'));
+ }
+ async function sendOutboxEntry(entry) {
+  const order = MenuOrders.loadLog().orders.find((o) => o.id === entry.orderId);
+  if (!order || !order.message) throw new Error('order message missing');
+  const url = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, order.message);
+  if (!url) throw new Error('no WhatsApp number');
+  // Sent only when the hand-off actually happened: window.open returning a
+  // window is the evidence; a blocked popup is a failure, not a send.
+  const opened = window.open(url, '_blank', 'noopener');
+  if (!opened) throw new Error('popup blocked');
+  MenuOrders.markSent(order.id);
+  return true;
+ }
+ async function runOutbox(onlyId) {
+  let entries = loadOutbox();
+  if (onlyId) entries = entries.map((e) => e.orderId === onlyId && e.state === 'failed'
+   ? MenuOutbox.transition(e, 'retry', { nowMs: Date.now() }).entry : e);
+  const plan = MenuOutbox.sendAllPlan(entries, Date.now(), navigator.onLine)
+   .filter((e) => !onlyId || e.orderId === onlyId);
+  if (!navigator.onLine) { announce(t('outboxOffline')); renderOutbox(); return; }
+  for (const planned of plan) {
+   let entry = MenuOutbox.transition(entries.find((e) => e.orderId === planned.orderId), 'start', { nowMs: Date.now() }).entry;
+   entries = entries.map((e) => e.orderId === entry.orderId ? entry : e); saveOutbox(entries); renderOutbox();
+   try {
+    await sendOutboxEntry(entry);
+    entry = MenuOutbox.transition(entry, 'sent', { nowMs: Date.now() }).entry;
+   } catch (err) {
+    entry = MenuOutbox.transition(entry, 'failed', { nowMs: Date.now(), error: String(err && err.message || err) }).entry;
+    entries = entries.map((e) => e.orderId === entry.orderId ? entry : e); saveOutbox(entries);
+    renderOutbox(); renderMyOrders(); return; // stop at first failure
+   }
+   entries = entries.map((e) => e.orderId === entry.orderId ? entry : e); saveOutbox(entries);
+  }
+  renderOutbox(); renderMyOrders();
+ }
+ function renderOutbox() {
+  const box = $('outbox-box'); if (!box) return;
+  // Prune entries whose order left the log, reporting unsent drops.
+  const orders = MenuOrders.loadLog().orders;
+  const pruned = MenuOutbox.pruneOutbox(loadOutbox(), orders.map((o) => o.id));
+  if (pruned.droppedCount) saveOutbox(pruned.entries);
+  const entries = pruned.entries.filter((e) => e.state !== 'sent');
+  box.hidden = !entries.length; if (!entries.length) return;
+  setText('outbox-title', 'outbox'); setText('outbox-send-all', 'sendAll');
+  $('outbox-note').textContent = navigator.onLine ? '' : t('outboxOffline');
+  const list = $('outbox-list'); list.innerHTML = '';
+  for (const entry of entries.slice().sort((a, b) => a.queuedAtMs - b.queuedAtMs)) {
+   const order = orders.find((o) => o.id === entry.orderId);
+   const stateKey = entry.state === 'sending' ? 'outboxSending' : entry.state === 'failed' ? 'outboxFailed' : 'outboxQueued';
+   const li = el('li', 'outbox-row', (order ? MenuMoney.formatMoney(order.totalMinor, order.currency, lang) : entry.orderId) +
+    ' · ' + t(stateKey) + (entry.nextRetryMs && entry.state === 'failed'
+     ? ' · ' + t('outboxRetryAt', { time: MenuHours.formatTime(menu.restaurant.timezone, entry.nextRetryMs, lang) }) : ''));
+   const retry = el('button', 'btn', t('resend'));
+   retry.disabled = !navigator.onLine || entry.state === 'sending';
+   retry.addEventListener('click', () => runOutbox(entry.orderId));
+   const copy = el('button', 'btn', t('copy'));
+   copy.addEventListener('click', () => { if (order && order.message && navigator.clipboard) navigator.clipboard.writeText(order.message); announce(t('copied')); });
+   li.append(retry, copy); list.appendChild(li);
+  }
+ }
+ function renderReceipt(order) {
+  const box = $('receipt-box'); box.innerHTML = ''; box.hidden = false;
+  const model = MenuFeedback.receiptModel(order, menu, { lang });
+  const card = el('div', 'receipt-card');
+  card.appendChild(el('h2', '', t('receipt') + ' · ' + (model.restaurantName || pick(menu.restaurant.name))));
+  if (model.table) card.appendChild(el('p', 'small muted', t('table') + ' ' + model.table));
+  for (const line of model.lines) {
+   card.appendChild(el('div', 'total-row small-row', line.qty + ' × ' + line.name +
+    (line.optionsLabel ? ' (' + line.optionsLabel + ')' : '')));
+   card.lastChild.appendChild(el('strong', '', MenuMoney.formatMoney(line.lineMinor, model.currency, lang)));
+  }
+  for (const row of model.moneyRows) {
+   const div = el('div', 'total-row' + (row.key === 'total' ? '' : ' small-row'), t(row.key === 'total' ? 'total' : row.key) === row.key ? row.label : t(row.key));
+   div.appendChild(el('strong', '', (row.sign || '') + MenuMoney.formatMoney(row.minor, model.currency, lang)));
+   card.appendChild(div);
+  }
+  card.appendChild(el('p', 'small muted', t('paidOnDevice')));
+  const print = el('button', 'btn', t('printTicket'));
+  print.addEventListener('click', () => printTicket(order));
+  card.appendChild(print);
+  // Rating: stars + one-line comment, stored with order + profile, device-only.
+  const existing = loadFeedback().find((r) => r.orderId === order.id);
+  card.appendChild(el('h3', '', t('rateOrder')));
+  const stars = el('div', 'star-row'); let chosen = existing ? existing.stars : 0;
+  const paint = () => [...stars.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i < chosen)));
+  for (let n = 1; n <= 5; n += 1) {
+   const b = el('button', 'star-btn', '★'); b.setAttribute('aria-label', t('starsLabel', { n }));
+   b.addEventListener('click', () => { chosen = n; paint(); });
+   stars.appendChild(b);
+  }
+  paint(); card.appendChild(stars);
+  const comment = el('input'); comment.type = 'text'; comment.maxLength = 140;
+  comment.placeholder = t('ratingComment'); comment.value = existing ? existing.comment : '';
+  card.appendChild(comment);
+  const save = el('button', 'btn primary', t('saveRating'));
+  save.addEventListener('click', () => {
+   const rating = MenuFeedback.create({ orderId: order.id, profileId: order.profileId || profileId(), stars: chosen, comment: comment.value });
+   if (!rating) { announce(t('rateOrder')); return; }
+   MenuStore.save('feedback', MenuFeedback.upsert(loadFeedback(), rating));
+   announce(t('ratingSaved')); renderReceipt(order);
+  });
+  card.append(save, el('p', 'small muted', t('ratingDeviceNote')));
+  box.appendChild(card);
+  box.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
  }
  function renderMyOrders() {
   setText('my-orders-title','myOrders'); setText('status-device-note','statusDeviceNote'); const list = $('my-orders-list'); list.innerHTML = '';
@@ -591,6 +712,9 @@
    const track = el('button', 'btn', t('trackingCopy'));
    track.addEventListener('click', () => copyTracking(o));
    li.appendChild(track);
+   const receipt = el('button', 'btn', t('receipt'));
+   receipt.addEventListener('click', () => renderReceipt(o));
+   li.appendChild(receipt);
    const again = el('button', 'btn', t('orderAgain'));
    again.addEventListener('click', () => startReorder(o));
    li.appendChild(again);
@@ -604,7 +728,7 @@
    list.appendChild(li);
   }
  }
- function renderMyBookings() {
+ function renderMyBookings() { renderOutbox();
   setText('my-bookings-title', 'myBookings');
   const list = $('my-bookings-list'); list.innerHTML = '';
   const log = MenuBookings.loadLog();
@@ -676,7 +800,7 @@
   };
   const check = MenuBookings.validate(input, menu.restaurant, Date.now(), menu.restaurant.timezone);
   if (!check.ok) { $('booking-problem').textContent = bookingProblemText(check.problems[0]); renderBookingSlots(); return; }
-  const booking = MenuBookings.makeBooking(input);
+  const booking = MenuBookings.makeBooking({ ...input, profileId: profileId() });
   MenuBookings.append(booking);
   const message = MenuBookings.message(booking, menu.restaurant, lang, {
    t: (key, vars) => t(key, vars), restaurantName: pick(menu.restaurant.name), tz: menu.restaurant.timezone,
@@ -788,6 +912,9 @@
  $('booking-overlay').addEventListener('click', () => closePanel('booking'));
  $('booking-date').addEventListener('change', renderBookingSlots);
  $('booking-send').addEventListener('click', sendBooking);
+ $('call-waiter-btn').addEventListener('click', () => sendService('waiter'));
+ $('ask-bill-btn').addEventListener('click', () => sendService('bill'));
+ $('outbox-send-all').addEventListener('click', () => runOutbox());
  $('cart-close').addEventListener('click', () => closePanel('cart'));
  $('cart-overlay').addEventListener('click', () => closePanel('cart'));
  $('sheet-close').addEventListener('click', closeSheet); $('sheet-overlay').addEventListener('click', closeSheet);
@@ -844,7 +971,7 @@
  }, 60000); function updateOnline() {
   $('offline-banner').hidden = navigator.onLine; refreshCheckout();
  }
- window.addEventListener('online', updateOnline); window.addEventListener('offline', updateOnline);
+ window.addEventListener('online', () => { updateOnline(); renderOutbox(); }); window.addEventListener('offline', updateOnline);
  let swReg = null;
  $('update-reload').addEventListener('click', () => {
   if (swReg && swReg.waiting) {
@@ -873,6 +1000,7 @@
  // in plain words, and never pretends to update itself.
  async function copyTracking(order) {
   const encoded = await MenuTracking.encode(order, menu.restaurant);
+  if (!encoded.ok) { announce(t('trackingTooLong')); return; }
   const link = MenuTracking.link(location.href.split('#')[0], encoded.fragment);
   try {
    if (!navigator.clipboard) throw new Error('no clipboard');
@@ -881,8 +1009,8 @@
  }
  function renderTracking() {
   const snap = trackingView; if (!snap) return;
-  const zone = menu.restaurant.timezone;
-  setText('tracking-title', 'trackingTitle'); setText('tracking-snapshot', 'trackingSnapshot');
+  const zone = snap.z || menu.restaurant.timezone;
+  $('tracking-title').textContent = snap.n ? snap.n + ' · ' + t('trackingTitle') : t('trackingTitle'); setText('tracking-snapshot', 'trackingSnapshot');
   setText('tracking-note', 'trackingNote'); setText('tracking-menu', 'trackingOpenMenu');
   $('tracking-table').textContent = snap.b ? t('trackingTable') + ' ' + snap.b : '';
   $('tracking-placed').textContent = t('trackingPlaced') + ' · ' +
@@ -902,13 +1030,16 @@
    body.appendChild(el('span', 'timeline-meta', when));
    li.appendChild(body); list.appendChild(li);
   }
+  const lines = $('tracking-lines'); lines.innerHTML = '';
+  for (const [qty, name] of snap.l || []) lines.appendChild(el('li', '', qty + '× ' + name));
+  if (snap.x) lines.appendChild(el('li', 'muted', t('trackingMoreLines')));
   const note = $('tracking-note');
   note.textContent = t('trackingNote') + (snap.s === 'queued' ? ' ' + t('trackingQueued') : '');
  }
  async function openTracking() {
   const fragment = MenuTracking.readHash(location.hash);
   if (!fragment) return false;
-  const result = await MenuTracking.decode(fragment, (snap) => snap.c === menu.restaurant.currency);
+  const result = await MenuTracking.decode(fragment);
   if (!result.ok) {
    setText('log-notice', 'trackingInvalid'); $('log-notice').hidden = false;
    return false;

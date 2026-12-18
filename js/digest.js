@@ -75,8 +75,12 @@ function weekFigures(input, week) {
    const status = booking.status === 'confirmed' || booking.status === 'declined' ? booking.status : 'pending';
    bookingCounts[status] += 1;
   }
-  const closes = list(input.closes).filter((close) => close && typeof close.day === 'string' &&
+  const closes = list(input.closes).filter((close) => close && !close.reopenedAtMs && typeof close.day === 'string' &&
    inWeek.has(close.day));
+  const ratings = list(input.ratings).filter((r) => r && Number.isInteger(r.stars) && r.stars >= 1 && r.stars <= 5 &&
+   Number.isFinite(r.atMs) && inWeek.has(dayKey(r.atMs, tz)));
+  const rating = { count: ratings.length,
+   average: ratings.length ? Math.round((ratings.reduce((s, r) => s + r.stars, 0) / ratings.length) * 10) / 10 : null };
   const busiestDay = byDay.reduce((top, row) => {
    if (!top) return row.count > 0 ? row : null;
    if (row.count !== top.count) return row.count > top.count ? row : top;
@@ -93,7 +97,7 @@ function weekFigures(input, week) {
    byDay, busiestDay, busiestHour, perHour,
    topItems: [...items.values()].sort((a, b) => b.qty - a.qty || b.revenueMinor - a.revenueMinor ||
     (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).slice(0, 5),
-   bookings: bookingCounts,
+   bookings: bookingCounts, rating,
    closes: {
     count: closes.length,
     totalMinor: closes.reduce((sum, close) => sum + (Number.isInteger(close.totalMinor) ? close.totalMinor : 0), 0),
@@ -130,7 +134,7 @@ function build(input) {
     baseline: previous.count > 0,
    },
    translationGaps: { total: gaps.total, byLanguage: gaps.byLanguage || {} },
-   empty: current.count === 0 && current.bookings.confirmed + current.bookings.declined + current.bookings.pending === 0,
+   empty: current.count === 0 && current.closes.count === 0 && current.bookings.confirmed + current.bookings.declined + current.bookings.pending === 0,
   };
 }
 function signedPct(value) {
@@ -164,6 +168,8 @@ function text(digest, labels) {
    lines.push(label('closes', 'Closes') + ': ' + d.closes.count +
     (d.closes.lastDay ? ' · ' + d.closes.lastDay : '') + ' · ' + fmt(d.closes.totalMinor));
   }
+  if (d.rating) lines.push(label('rating', 'Rating') + ': ' +
+   (d.rating.count ? d.rating.average.toFixed(1) + ' over ' + d.rating.count : 'no ratings yet'));
   if (d.translationGaps) {
    lines.push(label('translationGaps', 'Translation gaps') + ': ' + (d.translationGaps.total || 0));
   }
