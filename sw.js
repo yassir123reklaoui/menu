@@ -1,0 +1,21 @@
+// SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
+const VERSION = '2.0.0'; const CACHE = 'menu-v' + VERSION;
+const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg']
+ .concat(['money','i18n','store','data','options','cart','order','hours','menu','orders','app','qr','admin'].map((n) => 'js/' + n + '.js'));
+self.addEventListener('install', (e) => {
+ e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+}); self.addEventListener('activate', (e) => {
+ e.waitUntil(caches.keys().then((keys) => Promise.all(
+  keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))
+ )).then(() => self.clients.claim()));
+}); self.addEventListener('message', (e) => {
+ if (e.data === 'skip-waiting') self.skipWaiting();
+}); self.addEventListener('fetch', (e) => {
+ const url = new URL(e.request.url);
+ if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('version.json')) return;
+ e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => {
+  const network = fetch(e.request).then((res) => {
+   if (res.ok) caches.open(CACHE).then((c) => c.put(e.request, res.clone())); return res;
+  }).catch(() => hit || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error())); return hit || network;
+ }));
+});

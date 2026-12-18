@@ -1,4 +1,4 @@
-# Architecture v1 (round 1 — additive over v0)
+# Architecture v2 (round 2 — additive over v1)
 
 Static-first, module-isolated, backend-ready. Each module owns its state and
 exposes a small contract; modules never reach into each other's internals.
@@ -25,7 +25,25 @@ removed or narrowed; the additions are listed at the end.
 | admin | `js/admin.js` | Owner console | Renders settings, hours, categories, items, tables/QR, import/export; commits through `menu` |
 
 Planned for future rounds: `analytics` (local stats), `share` (menu encoded in
-URL), `photos`, `orders` (local order log), `revisions`.
+URL), `search`, `offers`, `ticket` (kitchen print view).
+
+Round 2 modules: `orders` (`js/orders.js` — versioned local order log:
+`append`, `loadLog` returning `{orders, notice}`, `prune`, `cap/setCap`,
+`toCSV`, `summarize`, `markSent`, `ackNotice`; keys `menu.v1.orders`,
+`menu.v1.ordersSeen` marker, `menu.v1.ordersCap`) and the root `sw.js`
+service worker + `manifest.webmanifest` + `version.json`. `menu` gained
+photo validation (`photoBytes`, `photoProblem`, `PHOTO_MAX_BYTES`) and
+revisions (`listRevisions`, `restoreRevision`, `summarize`, `REV_MAX`;
+key `menu.v1.revisions`, ring of 20 full documents, quota-aware pruning).
+`menu.setMenu(menu, opts?)` gained an optional second argument
+(`{force, summary}`) used by restore; the one-argument contract is
+unchanged. Data model: `item.photo` (JPEG/WebP data URL ≤120 KB) replaces
+the never-implemented `imageUrl?`; order records
+`{id, atMs, table, status: sent|queued, currency, totalMinor, timing,
+message, lines:[{itemId, name, optionsLabel, note, qty, unitMinor,
+lineMinor}]}` with integer minor units throughout. The guest page no
+longer loads `js/qr.js` (owner-only); the JS budget is total `js/*.js` +
+`sw.js` < 120,000 bytes unminified, enforced by `tests/round2.test.js`.
 
 ## Data model
 

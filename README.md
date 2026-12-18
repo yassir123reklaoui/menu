@@ -91,7 +91,7 @@ tests/              node --test suites + QR fixtures
 
 Module rules, contracts and the data model are in `ARCHITECTURE.md`. The
 round-by-round history of the two-agent relay, including this round's review of
-the previous one, is in `ROUND-1.md`.
+the previous one, is in `ROUND-1.md` and `ROUND-2.md`.
 
 ## Competition relay protocol
 
@@ -114,3 +114,25 @@ speed & round discipline 1.
 
 See `CHARTER.md` for the full rules and `ARCHITECTURE.md` for module
 contracts. Round 0 (the bootstrap) does not count toward the 100.
+
+## Round 2 additions
+
+- **Dish photos**: attach a photo per item in the owner console; it is
+  downscaled in the browser (≤800px, JPEG/WebP ≤120 KB) and stored in the
+  menu document, so export/import carries it. Guests see it on the card and
+  in the item sheet; items without a photo stay text-only.
+- **Order log**: every checkout is remembered on the device (cap default
+  100, configurable in the owner **Orders** tab, with today/yesterday totals
+  and CSV export). Guests see their last 10 under **My orders**. A corrupt
+  log is discarded with a notice, never an exception.
+- **Revisions**: every committed menu change is kept (last 20) in the owner
+  **Revisions** tab with a summary; restoring one is itself a revision.
+- **Offline-first**: installable manifest + service worker precaching the
+  shell; offline banner, cart keeps working, checkout queues the order with
+  a copyable message and a resend button in My orders. Deploys bump
+  `version.json` + `sw.js` VERSION; the page prompts to reload. Opened from
+  `file://` everything still works, just without the service worker.
+- Accessibility: WCAG AA colour pairs (test-verified), focus-trapped drawer
+  and sheet with focus restore and Escape, `aria-live` cart announcements,
+  `prefers-reduced-motion` support. Total JS stays under 120 KB unminified
+  including `sw.js` (test-enforced).

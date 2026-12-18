@@ -1,44 +1,24 @@
 // Order: build the plain-text WhatsApp message. Pure functions.
 (function (root) {
-  const isNode = typeof module !== 'undefined' && module.exports;
-  const money = isNode ? require('./money.js') : root.MenuMoney;
-  const i18n = isNode ? require('./i18n.js') : root.MenuI18n;
-
-  // lines: [{ name, qty, priceMinor, optionsLabel?, note? }]
-  // priceMinor is the unit price, option deltas already included.
-  // timing: { asap: true } | { atMs, label } | null
-  function buildOrderMessage({ restaurant, lines, table, totalMinor, lang, timing }) {
-    const locale = lang || 'en';
-    const currency = restaurant.currency;
-    const t = (key) => i18n.t(locale, key);
-    const out = [];
-    out.push('🍽️ ' + i18n.pickName(restaurant.name, locale));
-    if (table) out.push(t('order.table') + ': ' + table);
-    if (timing) {
-      const label = timing.asap ? i18n.t(locale, 'asap') : (timing.label || '');
-      if (label) out.push(t('order.time') + ': ' + label);
-    }
-    out.push('—');
-    for (const l of lines) {
-      const name = l.optionsLabel ? l.name + ' (' + l.optionsLabel + ')' : l.name;
-      out.push(
-        l.qty + ' × ' + name + ' — ' +
-        money.formatMoney(l.priceMinor * l.qty, currency, locale)
-      );
-      if (l.note) out.push('   ↳ ' + l.note);
-    }
-    out.push('—');
-    out.push(t('order.total') + ': ' + money.formatMoney(totalMinor, currency, locale));
-    return out.join('\n');
+ const isNode = typeof module !== 'undefined' && module.exports; const money = isNode ? require('./money.js') : root.MenuMoney;
+ const i18n = isNode ? require('./i18n.js') : root.MenuI18n;
+ function buildOrderMessage({ restaurant, lines, table, totalMinor, lang, timing }) {
+  const locale = lang || 'en'; const currency = restaurant.currency;
+  const t = (key) => i18n.t(locale, key); const out = []; out.push('🍽️ ' + i18n.pickName(restaurant.name, locale));
+  if (table) out.push(t('order.table') + ': ' + table); if (timing) {
+   const label = timing.asap ? i18n.t(locale, 'asap') : (timing.label || ''); if (label) out.push(t('order.time') + ': ' + label);
   }
-
-  function whatsappUrl(number, message) {
-    const digits = String(number || '').replace(/\D/g, '');
-    if (!digits) return null;
-    return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(message);
+  out.push('—'); for (const l of lines) {
+   const name = l.optionsLabel ? l.name + ' (' + l.optionsLabel + ')' : l.name; out.push(
+    l.qty + ' × ' + name + ' — ' +
+    money.formatMoney(l.priceMinor * l.qty, currency, locale)
+   ); if (l.note) out.push('   ↳ ' + l.note);
   }
-
-  const api = { buildOrderMessage, whatsappUrl };
-  if (isNode) module.exports = api;
-  root.MenuOrder = api;
+  out.push('—'); out.push(t('order.total') + ': ' + money.formatMoney(totalMinor, currency, locale)); return out.join('\n');
+ }
+ function whatsappUrl(number, message) {
+  const digits = String(number || '').replace(/\D/g, ''); if (!digits) return null;
+  return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(message);
+ }
+ const api = { buildOrderMessage, whatsappUrl }; if (isNode) module.exports = api; root.MenuOrder = api;
 })(typeof window !== 'undefined' ? window : globalThis);

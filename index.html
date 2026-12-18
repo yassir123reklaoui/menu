@@ -6,9 +6,15 @@
   <title>Menu — QR menu &amp; WhatsApp ordering</title>
   <meta name="description" content="Scan the table code, pick your dishes, send the order on WhatsApp.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c2410c'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='18' font-weight='700' fill='white' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#c2410c">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="offline-banner" class="banner" role="status" hidden></div>
+  <div id="update-banner" class="banner" role="status" hidden><span id="update-text"></span> <button id="update-reload" class="btn" type="button"></button></div>
+  <div id="log-notice" class="banner warn" role="alert" hidden></div>
+  <p id="live" class="visually-hidden" aria-live="polite"></p>
   <div class="app">
     <header class="topbar">
       <div class="brand">
@@ -17,6 +23,7 @@
       </div>
       <div class="topbar-actions">
         <span id="status-badge" class="badge" hidden></span>
+        <button id="my-orders-btn" class="chip" type="button" aria-expanded="false"></button>
         <select id="lang-select" aria-label="Language"></select>
       </div>
     </header>
@@ -27,6 +34,10 @@
       <button id="allergen-clear" class="chip chip-clear" type="button" hidden></button>
     </section>
 
+    <section id="my-orders" class="card" hidden aria-labelledby="my-orders-title">
+      <h2 id="my-orders-title"></h2>
+      <ul id="my-orders-list" class="order-list"></ul>
+    </section>
     <main id="menu" class="menu"></main>
     <p id="menu-empty" class="muted center" hidden></p>
 
@@ -41,7 +52,7 @@
   </button>
 
   <div id="cart-overlay" class="overlay" hidden></div>
-  <aside id="cart" class="drawer" aria-hidden="true" aria-labelledby="cart-title">
+  <aside id="cart" class="drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="cart-title">
     <div class="drawer-head">
       <h2 id="cart-title"></h2>
       <button id="cart-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
@@ -75,6 +86,7 @@
       <button id="sheet-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
     </div>
     <div class="sheet-body">
+      <img id="sheet-photo" class="sheet-photo" width="800" height="600" loading="lazy" alt="" hidden>
       <p id="sheet-desc" class="muted"></p>
       <div id="sheet-options"></div>
       <label class="field">
@@ -104,7 +116,7 @@
   <script src="js/order.js"></script>
   <script src="js/hours.js"></script>
   <script src="js/menu.js"></script>
-  <script src="js/qr.js"></script>
+  <script src="js/orders.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

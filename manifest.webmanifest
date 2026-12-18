@@ -1,0 +1,1 @@
+{"background_color":"#fffaf3","description":"Scan the table code, pick your dishes, send the order on WhatsApp.","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"icon.svg","type":"image/svg+xml"}],"name":"Menu — QR menu & WhatsApp ordering","scope":"./","short_name":"Menu","start_url":"index.html","theme_color":"#c2410c"}
