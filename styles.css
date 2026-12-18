@@ -2669,3 +2669,106 @@ a:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
     to { transform: none; opacity: 1; } }
 }
 @media print { .digest-delivery, .station-roster { display: none; } }
+
+/* ============================================================================
+   Round 21: the design system.
+   One spacing scale, one type scale, one radius, one control height, one card,
+   one field, one button, one badge, one empty state. Every panel and every
+   guest screen draws from these tokens instead of inventing its own numbers.
+   The brand stays what it already was: warm cream ground, burgundy, gold,
+   serif display type.
+   ========================================================================= */
+html {
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  --t-xs: 0.78rem; --t-sm: 0.86rem; --t-base: 0.95rem; --t-md: 1.05rem;
+  --t-lg: 1.25rem; --t-xl: 1.5rem; --t-2xl: 1.9rem;
+  --lh-tight: 1.25; --lh-body: 1.55;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
+  --control-h: 44px; --control-h-sm: 36px;
+  --card-pad: var(--s4);
+  --space-section: var(--s5);
+  --shadow-card: 0 1px 2px rgb(42 15 51 / 0.05), 0 8px 24px rgb(42 15 51 / 0.05);
+}
+
+/* Arabic gets a readable treatment: a real Arabic face first, a line height
+   that can hold its marks, and slightly larger body text than Latin. */
+html[dir="rtl"] body { font-family: "Noto Naskh Arabic", "Geeza Pro", "Segoe UI", Tahoma, system-ui, sans-serif; }
+html[dir="rtl"] { --lh-body: 1.75; }
+html[dir="rtl"] body { line-height: var(--lh-body); }
+html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3 { line-height: 1.45; letter-spacing: 0; }
+
+/* One card. */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: var(--card-pad); box-shadow: var(--shadow-card); }
+.card > h2, .card > h3 { margin: 0 0 var(--s2); font-size: var(--t-md); line-height: var(--lh-tight); }
+.card > h2 + p, .card > h3 + p { margin-block-start: 0; }
+.card + .card { margin-block-start: var(--s4); }
+.card .row-actions { margin-block-start: var(--s3); }
+
+/* One field. */
+.field-label, .field-inline { font-size: var(--t-sm); }
+input.field, select.field, textarea.field, .field > input, .field > select, .field > textarea {
+  min-height: var(--control-h); }
+
+/* One button: 44px tall, same radius, same weight; a link that acts like a
+   button looks like a button. */
+.btn, a.btn { min-height: var(--control-h); display: inline-flex; align-items: center;
+  justify-content: center; gap: var(--s2); padding-inline: var(--s4);
+  border-radius: var(--r-pill); font-weight: 700; text-decoration: none; }
+.btn.small, .btn.btn-sm { min-height: var(--control-h-sm); padding-inline: var(--s3); }
+a.btn { color: var(--ink); background: var(--card); border: 1px solid var(--line); }
+a.btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+
+/* One badge. */
+.badge, .pill { border-radius: var(--r-pill); padding: 2px var(--s2); font-size: var(--t-xs);
+  font-weight: 700; }
+
+/* One empty state: an icon-free sentence with air around it, never a blank box. */
+.empty { display: grid; gap: var(--s1); padding: var(--s4); border-radius: var(--r-md);
+  background: var(--accent-soft); color: var(--muted); font-size: var(--t-sm); }
+.empty strong { color: var(--ink); font-size: var(--t-base); }
+
+/* The console chrome: a title block with its actions on one line when there is
+   room, wrapping into two tidy rows when there is not. */
+.admin-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+  gap: var(--s3) var(--s4); padding-block: var(--s3) var(--s4); border-block-end: 1px solid var(--line); }
+.admin-bar h1 { font-size: var(--t-xl); line-height: var(--lh-tight); margin: 0; }
+.admin-bar .row-actions { margin: 0; gap: var(--s2); flex-wrap: wrap; justify-content: flex-end; }
+.admin-bar .row-actions .field-inline { gap: 2px; font-size: var(--t-xs); }
+@media (max-width: 720px) {
+  .admin-bar { grid-template-columns: minmax(0, 1fr); }
+  .admin-bar .row-actions { justify-content: flex-start; }
+  .admin-bar .row-actions .btn { flex: 1 1 auto; }
+}
+
+/* The tab strip scrolls instead of crushing 23 labels into a phone: one row,
+   snapping, no wrap, and the selected tab is scrolled into view by app code. */
+.tabs { display: flex; flex-wrap: nowrap; gap: var(--s2); overflow-x: auto;
+  overflow-y: hidden; padding-block: var(--s3); margin-block: 0;
+  scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs .tab { flex: 0 0 auto; min-height: var(--control-h-sm); border-radius: var(--r-pill);
+  scroll-snap-align: start; white-space: nowrap; }
+
+/* Panels breathe the same way. */
+.panel { padding-block: var(--space-section); display: grid; gap: var(--s4); }
+
+/* A data table that reads on a phone: real columns on a wide screen, one
+   labelled row per record on a narrow one. */
+.data-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.data-table th, .data-table td { text-align: start; padding: var(--s2) var(--s3);
+  border-block-end: 1px solid var(--line); font-size: var(--t-sm); }
+.data-table th { font-size: var(--t-xs); color: var(--muted); font-weight: 700; }
+@media (max-width: 640px) {
+  .data-table thead { display: none; }
+  .data-table tr { display: grid; gap: 2px; padding-block: var(--s2); border-block-end: 1px solid var(--line); }
+  .data-table td { border: 0; padding: 2px 0; display: grid; grid-template-columns: 40% 1fr; gap: var(--s2); }
+  .data-table td::before { content: attr(data-label); color: var(--muted); font-size: var(--t-xs); }
+}
+
+/* Native date/time fields were the last raw browser inputs in the console. */
+input[type="datetime-local"], input[type="date"], input[type="time"], input[type="tel"] {
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); max-width: 100%; min-height: var(--control-h-sm);
+  direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums;
+}

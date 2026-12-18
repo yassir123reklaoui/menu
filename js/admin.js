@@ -554,35 +554,35 @@
    return next === null ? null : next;
   };
   box.append(
-   el('span', { class: 'profile-label', text: 'Menu profile' }),
+   el('span', { class: 'profile-label', text: TX('admin.r21.profileLabel', 'Menu profile') }),
    select,
-   el('button', { class: 'btn', text: '+ New', title: 'A new profile starts as a copy of this one', onclick: () => {
+   el('button', { class: 'btn', text: TX('admin.r21.profileNew', '+ New'), title: 'A new profile starts as a copy of this one', onclick: () => {
     if (!confirmDiscard('Create a profile')) return;
     const name = askName(''); if (name === null) return;
     const result = MenuMenu.createProfile(name);
     if (!result.ok) { setStatus('Could not create a profile: ' + result.reason, 'error'); return; }
     doc = clone(MenuMenu.getMenu()); setStatus('Profile created: ' + result.profile.name, 'ok'); renderAll();
    } }),
-   el('button', { class: 'btn', text: 'Rename', onclick: () => {
+   el('button', { class: 'btn', text: TX('admin.r21.profileRename', 'Rename'), onclick: () => {
     const name = askName(MenuMenu.activeProfile().name); if (name === null) return;
     const result = MenuMenu.renameProfile(activeId(), name);
     if (!result.ok) { setStatus('Could not rename: ' + result.reason, 'error'); return; }
     setStatus('Renamed', 'ok'); renderProfiles(); updateSubtitle();
    } }),
-   el('button', { class: 'btn', text: 'Duplicate', onclick: () => {
+   el('button', { class: 'btn', text: TX('admin.r21.profileDuplicate', 'Duplicate'), onclick: () => {
     if (!confirmDiscard('Duplicate this profile')) return;
     const result = MenuMenu.duplicateProfile(activeId());
     if (!result.ok) { setStatus('Could not duplicate: ' + result.reason, 'error'); return; }
     doc = clone(MenuMenu.getMenu()); setStatus('Duplicated as ' + result.profile.name, 'ok'); renderAll();
    } }),
-   el('button', { class: 'btn danger', text: 'Delete', onclick: () => {
+   el('button', { class: 'btn danger', text: TX('admin.r21.profileDelete', 'Delete'), onclick: () => {
     const current = MenuMenu.activeProfile();
     if (!window.confirm('Delete "' + current.name + '" and its revisions? Orders and bookings already logged stay on the device.')) return;
     const result = MenuMenu.deleteProfile(current.id);
     if (!result.ok) { setStatus('Cannot delete: ' + result.reason, 'error'); return; }
     doc = clone(MenuMenu.getMenu()); setStatus('Profile deleted', 'ok'); renderAll();
    } }),
-   el('span', { class: 'small muted profile-note', text: 'Each profile is a full menu with its own revisions. Orders, bookings and closes are tagged with the profile that took them.' }),
+   el('span', { class: 'small muted profile-note', text: TX('admin.r21.profileNote', 'Each profile is a full menu with its own revisions. Orders, bookings and closes are tagged with the profile that took them.') }),
   );
  }
  // Round 15: the last failure per order on the kitchen board, so a refused
