@@ -287,3 +287,41 @@ test('review-09: the ready card has no progress bar, the queued card does', asyn
     await server.close();
   }
 });
+
+test('review-10: a dine-in ready card names the table, not the counter', async (t) => {
+  if (skipWithoutChrome(t)) return;
+  const server = await startServer();
+  let page = null;
+  try {
+    await seedReadyOrder(server, 'mode1', '7');
+    // The same order shape as pickup: no table, so the counter line is right.
+    const pickup = await server.api.handle({ method: 'POST', path: '/api/restaurants/cafe-atlas/orders',
+      body: { id: 'mode2', mode: 'pickup', lines: [{ itemId: 'tagine', qty: 1 }] }, headers: {} });
+    assert.equal(pickup.status, 201, JSON.stringify(pickup.body));
+    const signed = await server.api.handle({ method: 'POST', path: '/api/sessions',
+      body: { email: 'owner@cafe-atlas.test', password: 'atlas-demo-2026' }, headers: {} });
+    const auth = { authorization: 'Bearer ' + signed.body.token };
+    for (const status of ['preparing', 'ready']) {
+      await server.api.handle({ method: 'PATCH', path: '/api/orders/mode2', body: { status }, headers: auth });
+    }
+    const detail = `document.getElementById('tracking-queue-detail').innerText.trim()`;
+    for (const lang of ['en', 'ar']) {
+      page = await openBrowser();
+      await configure(page, server, lang);
+      await page.goto(server.origin + '/index.html?order=mode1', 1200);
+      await page.waitFor(`!document.getElementById('tracking-queue').hidden`, 9000);
+      const dineIn = await page.evaluate(detail);
+      assert.match(dineIn, lang === 'ar' ? /طاولتك/ : /your table/, lang + ' dine-in: ' + dineIn);
+      assert.equal(/counter|الكونتر/.test(dineIn), false, lang + ' dine-in does not send the guest to the counter');
+      await page.goto(server.origin + '/index.html?order=mode2', 1200);
+      await page.waitFor(`!document.getElementById('tracking-queue').hidden`, 9000);
+      const pickupDetail = await page.evaluate(detail);
+      assert.match(pickupDetail, lang === 'ar' ? /الكونتر/ : /counter/, lang + ' pickup keeps the counter line');
+      await page.close();
+      page = null;
+    }
+  } finally {
+    if (page) await page.close();
+    await server.close();
+  }
+});

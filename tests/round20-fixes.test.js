@@ -185,3 +185,15 @@ test('review-06: a held dish reads as its name and its allergens as words', asyn
   assert.equal(admin.indexOf("+ String(row.itemId).split(':').pop() +"), -1, 'no id slug in the row');
   assert.match(admin, /function dishLabel\(itemId\) \{[\s\S]{0,400}MenuI18n\.pickName\(item\.name, consoleLang\)/);
 });
+
+test('review-10: the queue route carries the order mode the card branches on', async () => {
+  const h = await harness();
+  const dineIn = await h.call('POST', h.base + '/orders', { id: 'm1', table: '7', lines: [{ itemId: 'tagine', qty: 1 }] });
+  assert.equal(dineIn.status, 201, JSON.stringify(dineIn.body));
+  const pickup = await h.call('POST', h.base + '/orders', { id: 'm2', mode: 'pickup', lines: [{ itemId: 'tagine', qty: 1 }] });
+  assert.equal(pickup.status, 201, JSON.stringify(pickup.body));
+  const one = await h.call('GET', '/api/orders/m1/queue');
+  const two = await h.call('GET', '/api/orders/m2/queue');
+  assert.equal(one.body.mode, 'dine-in');
+  assert.equal(two.body.mode, 'pickup');
+});

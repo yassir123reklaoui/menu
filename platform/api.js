@@ -2333,6 +2333,9 @@
     waitMinutes: place.waitMinutes, readyInMinutes: place.readyInMinutes,
     readyAtMs: place.readyAtMs, byStation: place.byStation || [],
     state: card.state, table: card.table, ready: card.ready,
+    // Review fix 10: the card says where the food is going, so a dine-in guest
+    // is told their table and a pickup guest the counter.
+    mode: order.mode || 'dine-in',
     deepLink: '/index.html?order=' + encodeURIComponent(order.id) });
   }
   // Measured ready times against configured prep, per dish. A suggestion only:

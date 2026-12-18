@@ -3530,7 +3530,13 @@ async function deleteGuestData() {
    const table = (queue && queue.table) || snap.b || '';
    $('tracking-queue-head').textContent = table
     ? t('guest.r20.queueReadyTable', { table }) : t('guest.r20.queueReadyHead');
-   $('tracking-queue-detail').textContent = t('guest.r20.queueReadyDetail');
+   // Review fix 10: a dine-in guest is told their table is served, not sent to
+   // the counter; pickup keeps the counter line, and a delivery order says
+   // nothing about either.
+   const mode = (queue && queue.mode) || (table ? 'dine-in' : 'pickup');
+   $('tracking-queue-detail').textContent = mode === 'delivery' ? ''
+    : mode === 'dine-in' && table ? t('guest.r20.queueReadyDetailTable')
+    : t('guest.r20.queueReadyDetail');
    // Review fix 9: there is no queue left to measure, so the bar goes away
    // instead of sitting at zero under the word "ready".
    const readyBar = $('tracking-queue-bar');

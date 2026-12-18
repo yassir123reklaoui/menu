@@ -283,5 +283,5 @@ test('i18n: every cuisine and round-12 guest string exists in all four languages
  const counts = i18n.LOCALES.map((lang) => Object.keys(i18n.STRINGS[lang]).length);
  // Round 13 adds 88 keys (the account box, the read-only server menu, the
  // re-order flags and the console's platform panel) to every locale.
- assert.deepEqual(counts, [1049, 1049, 1049, 1049], 'same key set in every language');
+ assert.deepEqual(counts, [1050, 1050, 1050, 1050], 'same key set in every language');
 });

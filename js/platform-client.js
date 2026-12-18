@@ -796,7 +796,8 @@
     readyInMinutes: whole(payload.readyInMinutes), readyAtMs: payload.readyAtMs || null,
     byStation: Array.isArray(payload.byStation) ? payload.byStation : [],
     ready: payload.ready === true, state: payload.state || null,
-    table: payload.table || null, deepLink: payload.deepLink || '',
+    table: payload.table || null, mode: payload.mode || null,
+    deepLink: payload.deepLink || '',
     atMs: Number.isFinite(payload.nowMs) ? payload.nowMs : null,
     payload };
   }
