@@ -557,3 +557,12 @@ Costs & margin, and Feedback tabs sit beside the existing console tabs;
 item editing gains recipe/margin and allergens-declared; analytics gains
 margin; revisions show stored health and its change from the previous
 revision.
+
+
+## Round 10 additions
+
+- `js/receiving.js` (delivery receiving + variance), `js/backupstate.js`
+  (export marker, reminder, restore diff); console surfaces for pantry/
+  dayparts/backup/pin in `admin.html`; analytics/close daypart splits;
+  saved splits in `js/split.js`; plum/gold visual layer in `styles.css`.
+  Platform direction: see PLATFORM-BRIEF.md (round 11 foundation task).

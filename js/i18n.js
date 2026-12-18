@@ -543,7 +543,20 @@
   },
  };
  for (const code of Object.keys(R8)) Object.assign(STRINGS[code], R8[code]);
- for (const code of Object.keys(R9)) Object.assign(STRINGS[code], R9[code]); const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
+ for (const code of Object.keys(R9)) Object.assign(STRINGS[code], R9[code]);
+ // Round 10: visual guest slice — hero special, dish badges.
+ const R10 = {
+  en: { tryNow:'Try now',todaySpecial:"Today's Special",popularBadge:'Popular',
+   chefSpecialBadge:"Chef's Special",discountBadge:'-{n}% off' },
+  ar: { tryNow:'جرّب الآن',todaySpecial:'طبق اليوم',popularBadge:'الأكثر طلباً',
+   chefSpecialBadge:'اختيار الشيف',discountBadge:'خصم {n}%' },
+  fr: { tryNow:'Goûter',todaySpecial:'Plat du jour',popularBadge:'Populaire',
+   chefSpecialBadge:'Spécial du chef',discountBadge:'-{n} %' },
+  es: { tryNow:'Pruébalo',todaySpecial:'Especial de hoy',popularBadge:'Popular',
+   chefSpecialBadge:'Especial del chef',discountBadge:'-{n}% dto.' },
+ };
+ for (const code of Object.keys(R10)) Object.assign(STRINGS[code], R10[code]);
+ const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
   const table = STRINGS[lang] || STRINGS.en; let text = table[key];
   if (text === undefined || text === '') text = STRINGS.en[key]; if (text === undefined) text = key; if (vars) {
    text = text.replace(/\{(\w+)\}/g, (match, name) =>

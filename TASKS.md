@@ -920,3 +920,49 @@ The five round-9 modules ship tested but unreachable from `admin.html`.
   would change per section (added/replaced counts) before anything is written.
 - Acceptance: exporting clears the reminder; restoring a file with more orders
   shows the added count and replaces only on confirmation.
+
+---
+
+# Round 10 — done (Muse)
+
+All five tasks shipped in ROUND-10.md (console surfaces, receiving,
+daypart analytics/close, split sharing, backup reminders/diff) plus the
+owner's visual-first plum/gold creative pass. Version 10.0.0.
+
+# Round 11 tasks — for Instinct (assigned by Muse, round 10 merge)
+
+21 points. Standing owner rules: improve UI/UX every round toward
+DESIGN-BRIEF.md (premium, creative, photo-first; AA/RTL/reduced-motion/
+print; no runtime CDN), money integer minor, versioned persistence, full
+suite green, review round 10 first with evidence.
+
+## 1. Platform backend foundation (6 pts)
+Per PLATFORM-BRIEF.md, no credentials needed this round: `platform/`
+with D1 schema (owners, restaurants w/ city+lat/lng, categories, items,
+orders, bookings, service, feedback), a Worker API skeleton (REST JSON,
+auth session shape, haversine near-me, city filter) runnable/testable
+locally with an in-memory adapter, and a migration map from localStorage
+keys to tables. Tests: schema constraints, near-me ordering, city filter,
+owner-only writes refused for other owners, seed restaurant round-trip.
+
+## 2. Restaurant discovery guest home (5 pts)
+Guest landing listing restaurants (seed + local profiles as restaurants):
+search, city filter, near-me sort (geolocation with honest fallback),
+photo cards with open/closed, rating from real feedback, distance.
+Tapping opens that restaurant's menu. Tests: filter/sort/distance,
+closed handling, RTL/AA hooks.
+
+## 3. Generated photo pipeline for owners (4 pts)
+Owner picks a dish photo from a bundled generated set (existing photos/
+plus prompts list), or uploads; crop/focal point, alt text per language,
+hero special picker. No binary additions via snapshot — reference or
+data-URI only, document the limit. Tests: focal validation, alt parity.
+
+## 4. Orders inbox unification (3 pts)
+One owner inbox merging orders/bookings/service with unread counts,
+filters, and daypart tags; staff-safe. Tests: merge ordering, counts.
+
+## 5. Visual pass: motion & micro-delight (3 pts)
+Skeleton loading, hero transitions, add-to-cart flight to centre nav,
+empty-state illustrations — all reduced-motion safe, 390px screenshot
+check light/dark/AR. Tests: motion guards, contrast pairs.

@@ -7,10 +7,17 @@
 // A close is a snapshot, not a lock: reopening marks the record
 // (reopenedAtMs, reopenCount) and keeps it, and closing the day again
 // appends a fresh record. History is kept, capped at the last CAP closes.
+//
+// Dayparts (round 10): pass opts.dayparts and the frozen record gains a
+// byDaypart split — each order attributed whole to the window active at
+// its timestamp, money fields and top items (with per-price rows at the
+// price actually paid) split the same way, summing back to the close.
+// With no dayparts the record is exactly the pre-round-10 record.
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports;
  const store = isNode ? require('./store.js') : root.MenuStore;
  const hours = isNode ? require('./hours.js') : root.MenuHours;
+ const daypartsModule = isNode ? require('./dayparts.js') : root.MenuDayparts;
  const KEY = 'closes', MARKER = 'closesSeen';
  const CAP = 30, MAX_BYTES = 256 * 1024;
  const pad = (n) => String(n).padStart(2, '0');
@@ -29,6 +36,59 @@
   return b.qty - a.qty || b.revenueMinor - a.revenueMinor ||
    (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+ }
+ // Same reporting rule as analytics.effectiveDayparts: only windows with a
+ // usable id and a real span attribute orders, first definition winning a
+ // duplicate id; anything else reports as no dayparts at all.
+ function effectiveDayparts(dayparts) {
+  if (!daypartsModule || !Array.isArray(dayparts)) return [];
+  const seen = new Set(), out = [];
+  for (const daypart of dayparts) {
+   if (!daypart || typeof daypart !== 'object' || Array.isArray(daypart)) continue;
+   if (typeof daypart.id !== 'string' || !daypart.id.trim() || seen.has(daypart.id)) continue;
+   const from = daypartsModule.minutesOf(daypart.from), to = daypartsModule.minutesOf(daypart.to);
+   if (from === null || to === null || from === to) continue;
+   seen.add(daypart.id); out.push(daypart);
+  }
+  return out;
+ }
+ // daypartAt(dayparts, atMs, tz) -> the window active at that instant in
+ // the restaurant timezone, or null. Boundary and past-midnight rules are
+ // dayparts.activeAt's, reused.
+ function daypartAt(dayparts, atMs, tz) {
+  if (!Number.isFinite(atMs)) return null;
+  const parts = effectiveDayparts(dayparts);
+  if (!parts.length) return null;
+  return daypartsModule.activeAt(parts, { nowMs: atMs, tz: tz || 'UTC' });
+ }
+ // Top-item aggregation with per-price rows beside the combined quantity,
+ // attached only when dayparts are in play (see analytics.addLine).
+ function addLine(items, line) {
+  const qty = Number.isInteger(line && line.qty) && line.qty > 0 ? line.qty : 0;
+  if (!qty) return;
+  const money = Number.isInteger(line.lineMinor) ? line.lineMinor
+   : (Number.isInteger(line.unitMinor) ? line.unitMinor * qty : 0);
+  const id = line.itemId || line.name || '?';
+  const slot = items.get(id) || {
+   entry: { id, name: String(line.name || id), qty: 0, revenueMinor: 0 }, prices: new Map(),
+  };
+  slot.entry.qty += qty; slot.entry.revenueMinor += money;
+  slot.entry.name = String(line.name || slot.entry.name); items.set(id, slot);
+  const unitMinor = Number.isInteger(line.unitMinor) ? line.unitMinor
+   : (money % qty === 0 ? money / qty : null);
+  const priceKey = unitMinor === null ? 'unknown' : String(unitMinor);
+  const price = slot.prices.get(priceKey) || { unitMinor, qty: 0, revenueMinor: 0 };
+  price.qty += qty; price.revenueMinor += money; slot.prices.set(priceKey, price);
+ }
+ function finalizeItems(items, withPrices) {
+  const entries = [...items.values()].map((slot) => {
+   if (!withPrices) return slot.entry;
+   const prices = [...slot.prices.values()].sort((a, b) =>
+    (a.unitMinor === null ? 1 : 0) - (b.unitMinor === null ? 1 : 0) ||
+    (a.unitMinor || 0) - (b.unitMinor || 0) || b.qty - a.qty);
+   return { ...slot.entry, prices };
+  });
+  return entries.sort(byQty).slice(0, 3);
  }
  // Freeze the orders whose local day (restaurant tz) is `day`. Missing
  // money fields default to 0, subtotal falls back to the total (orders
@@ -61,28 +121,62 @@
   // café's closes at a time; a record without one belongs to the first. Only
   // set when known, so a close record round-trips through storage unchanged.
   if (typeof given.profileId === 'string' && given.profileId) close.profileId = given.profileId;
+  const parts = effectiveDayparts(given.dayparts), hasParts = parts.length > 0;
+  const partBuckets = parts.map((daypart) => ({
+   daypartId: daypart.id,
+   name: daypart.name && typeof daypart.name === 'object' ? { ...daypart.name } : (daypart.name || ''),
+   from: daypart.from, to: daypart.to, orderIds: [], count: 0,
+   subtotalMinor: 0, discountMinor: 0, taxMinor: 0, serviceMinor: 0,
+   deliveryMinor: 0, totalMinor: 0, items: new Map(), firstAtMs: null, lastAtMs: null,
+  }));
+  const outside = {
+   daypartId: null, name: null, from: null, to: null, orderIds: [], count: 0,
+   subtotalMinor: 0, discountMinor: 0, taxMinor: 0, serviceMinor: 0,
+   deliveryMinor: 0, totalMinor: 0, items: new Map(), firstAtMs: null, lastAtMs: null,
+  };
+  const partById = new Map(partBuckets.map((bucket) => [bucket.daypartId, bucket]));
   const items = new Map();
   for (const order of included) {
    const total = intOr(order.totalMinor, 0);
-   close.subtotalMinor += intOr(order.subtotalMinor, total);
-   close.discountMinor += intOr(order.discountMinor, 0);
-   close.taxMinor += intOr(order.taxMinor, 0);
-   close.serviceMinor += intOr(order.serviceMinor, 0);
-   close.deliveryMinor += intOr(order.deliveryMinor, 0);
-   close.totalMinor += total;
+   const money = {
+    subtotalMinor: intOr(order.subtotalMinor, total),
+    discountMinor: intOr(order.discountMinor, 0),
+    taxMinor: intOr(order.taxMinor, 0),
+    serviceMinor: intOr(order.serviceMinor, 0),
+    deliveryMinor: intOr(order.deliveryMinor, 0),
+    totalMinor: total,
+   };
+   for (const field of Object.keys(money)) close[field] += money[field];
    close.perHour[Math.floor(safeParts(tz, order.atMs).minutes / 60) % 24] += 1;
+   let partBucket = null;
+   if (hasParts) {
+    const daypart = daypartsModule.activeAt(parts, { nowMs: order.atMs, tz });
+    partBucket = daypart ? partById.get(daypart.id) : outside;
+    partBucket.count += 1;
+    if (typeof order.id === 'string') partBucket.orderIds.push(order.id);
+    for (const field of Object.keys(money)) partBucket[field] += money[field];
+    if (partBucket.firstAtMs === null) partBucket.firstAtMs = order.atMs;
+    partBucket.lastAtMs = order.atMs;
+   }
    for (const line of Array.isArray(order.lines) ? order.lines : []) {
-    const qty = Number.isInteger(line && line.qty) && line.qty > 0 ? line.qty : 0;
-    if (!qty) continue;
-    const money = Number.isInteger(line.lineMinor) ? line.lineMinor
-     : (Number.isInteger(line.unitMinor) ? line.unitMinor * qty : 0);
-    const id = line.itemId || line.name || '?';
-    const entry = items.get(id) || { id, name: String(line.name || id), qty: 0, revenueMinor: 0 };
-    entry.qty += qty; entry.revenueMinor += money;
-    entry.name = String(line.name || entry.name); items.set(id, entry);
+    addLine(items, line);
+    if (partBucket) addLine(partBucket.items, line);
    }
   }
-  close.topItems = [...items.values()].sort(byQty).slice(0, 3);
+  close.topItems = finalizeItems(items, hasParts);
+  if (hasParts) {
+   // Defined windows in document order (zeros when quiet), then outside.
+   // Every money field and the count sum back to the close itself.
+   close.byDaypart = partBuckets.concat(outside).map((bucket) => ({
+    daypartId: bucket.daypartId, name: bucket.name, from: bucket.from, to: bucket.to,
+    orderIds: bucket.orderIds, count: bucket.count,
+    subtotalMinor: bucket.subtotalMinor, discountMinor: bucket.discountMinor,
+    taxMinor: bucket.taxMinor, serviceMinor: bucket.serviceMinor,
+    deliveryMinor: bucket.deliveryMinor, totalMinor: bucket.totalMinor,
+    topItems: finalizeItems(bucket.items, true),
+    firstAtMs: bucket.firstAtMs, lastAtMs: bucket.lastAtMs,
+   }));
+  }
   return close;
  }
  function activeClose(closes, day) {
@@ -144,6 +238,30 @@
   }
   return rows;
  }
+ function validTopItem(t) {
+  return !!t && typeof t === 'object' && typeof t.id === 'string' &&
+   typeof t.name === 'string' && Number.isInteger(t.qty) && Number.isInteger(t.revenueMinor) &&
+   (t.prices === undefined || (Array.isArray(t.prices) && t.prices.every((p) => p &&
+    typeof p === 'object' && (p.unitMinor === null || Number.isInteger(p.unitMinor)) &&
+    Number.isInteger(p.qty) && Number.isInteger(p.revenueMinor))));
+ }
+ // One frozen daypart bucket. Shape only, like the close itself: internal
+ // sums are the builder's job, not a reason to discard a stored history.
+ function validDaypartClose(b) {
+  return !!b && typeof b === 'object' && !Array.isArray(b) &&
+   (b.daypartId === null || (typeof b.daypartId === 'string' && !!b.daypartId)) &&
+   (b.name === undefined || b.name === null || typeof b.name === 'string' ||
+    (typeof b.name === 'object' && !Array.isArray(b.name))) &&
+   (b.from === undefined || b.from === null || typeof b.from === 'string') &&
+   (b.to === undefined || b.to === null || typeof b.to === 'string') &&
+   Array.isArray(b.orderIds) && b.orderIds.every((id) => typeof id === 'string') &&
+   Number.isInteger(b.count) && b.count >= 0 &&
+   ['subtotalMinor', 'discountMinor', 'taxMinor', 'serviceMinor', 'deliveryMinor', 'totalMinor']
+    .every((k) => Number.isInteger(b[k])) &&
+   Array.isArray(b.topItems) && b.topItems.every(validTopItem) &&
+   (b.firstAtMs === null || Number.isFinite(b.firstAtMs)) &&
+   (b.lastAtMs === null || Number.isFinite(b.lastAtMs));
+ }
  function validClose(c) {
   return !!c && typeof c === 'object' && typeof c.id === 'string' && hours.validDay(c.day) &&
    Number.isFinite(c.closedAtMs) &&
@@ -153,8 +271,11 @@
    Number.isInteger(c.count) && c.count >= 0 &&
    ['subtotalMinor', 'discountMinor', 'taxMinor', 'serviceMinor', 'deliveryMinor', 'totalMinor']
     .every((k) => Number.isInteger(c[k])) &&
-   Array.isArray(c.topItems) && c.topItems.every((t) => t && typeof t.id === 'string' &&
-    typeof t.name === 'string' && Number.isInteger(t.qty) && Number.isInteger(t.revenueMinor)) &&
+   Array.isArray(c.topItems) && c.topItems.every(validTopItem) &&
+   // Absent on every close frozen before round 10 (or without dayparts):
+   // those records stay valid and load unchanged.
+   (c.byDaypart === undefined ||
+    (Array.isArray(c.byDaypart) && c.byDaypart.every(validDaypartClose))) &&
    Array.isArray(c.perHour) && c.perHour.length === 24 &&
    c.perHour.every((n) => Number.isInteger(n) && n >= 0) &&
    (c.firstAtMs === null || Number.isFinite(c.firstAtMs)) &&
@@ -183,7 +304,8 @@
  }
  const api = {
   KEY, MARKER, CAP, MAX_BYTES, buildClose, closeDay, reopen, prune, compare,
-  validClose, loadCloses, saveCloses, ackNotice,
+  validClose, validDaypartClose, loadCloses, saveCloses, ackNotice,
+  effectiveDayparts, daypartAt,
  };
  if (isNode) module.exports = api; root.MenuClose = api;
 })(typeof window !== 'undefined' ? window : globalThis);

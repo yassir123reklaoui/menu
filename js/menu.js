@@ -276,6 +276,7 @@ const dayparts = isNode ? require('./dayparts.js') : root.MenuDayparts;
   if (!isPlainObject(next.restaurant.hours)) next.restaurant.hours = {};
   if (!Array.isArray(next.restaurant.offers)) next.restaurant.offers = [];
   if (!Array.isArray(next.ingredients)) next.ingredients = [];
+  if (!Array.isArray(next.dayparts)) next.dayparts = [];
   next.ingredients.forEach((ing) => { if (ing && typeof ing === 'object') ing.name = localized(ing.name); });
   if (!Array.isArray(next.restaurant.closures)) next.restaurant.closures = [];
   next.restaurant.closures = next.restaurant.closures.filter((closure) => closure && typeof closure === 'object');
@@ -489,7 +490,7 @@ const dayparts = isNode ? require('./dayparts.js') : root.MenuDayparts;
  function exportJSON() {
   const menu = getMenu(); return JSON.stringify({
    schemaVersion: SCHEMA_VERSION, profileName: activeProfile().name,
-   restaurant: menu.restaurant, categories: menu.categories, items: menu.items, ingredients: menu.ingredients || [],
+   restaurant: menu.restaurant, categories: menu.categories, items: menu.items, ingredients: menu.ingredients || [], dayparts: menu.dayparts || [],
   }, null, 2);
  }
  function importJSON(text) {
@@ -498,7 +499,7 @@ const dayparts = isNode ? require('./dayparts.js') : root.MenuDayparts;
   }
   const doc = parsed && parsed.restaurant ? parsed : null;
   if (!doc) return { ok: false, errors: ['expected an object with restaurant, categories and items'] };
-  const result = setMenu({ schemaVersion: SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items, ingredients: doc.ingredients });
+  const result = setMenu({ schemaVersion: SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items, ingredients: doc.ingredients, dayparts: doc.dayparts });
   // The profile name travels with the file so two cafés can be moved between
   // phones without the owner retyping which one this is.
   if (result.ok && typeof doc.profileName === 'string' && doc.profileName.trim()) {

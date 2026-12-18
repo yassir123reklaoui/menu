@@ -14,7 +14,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '9.0.0';
+ let slots = [], lastFocus = null; const VERSION = '10.0.0';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let view = { daypart: null, categories: menu.categories, items: menu.items, priced: 0, hiddenItems: [], hiddenCategories: [] };
@@ -124,7 +124,7 @@
  function toggleFavourite(item) {
   favourites = MenuFavourites.toggle(favourites, item.id);
   MenuStore.save('favourites', favourites);
-  renderCatNav(); renderMenu();
+  renderCatNav(); renderMenu(); renderSpecials();
   if (sheet && sheet.item.id === item.id) renderSheetFav();
  }
  function renderHeader() {
@@ -134,7 +134,7 @@
   $('brand-name').textContent = name;
   setText('hero-kicker-2', 'specialsTitle'); $('hero-title-2').textContent = t('specialsTitle'); setText('hero-sub-2', 'specialsHint');
   setText('hero-kicker-3', 'tabOrder'); $('hero-title-3').textContent = t('heroTitle3'); setText('hero-sub-3', 'heroSub3');
-  setText('filter-btn-label', 'filterLabel'); setText('filter-title', 'filterTitle'); setText('filter-done', 'done');
+  setText('filter-btn-label', 'filterLabel'); $('filter-btn').setAttribute('aria-label', t('filterLabel')); setText('filter-title', 'filterTitle'); setText('filter-done', 'done');
   setText('filter-empty', 'filterEmpty'); setText('tab-menu-label', 'tabMenu'); setText('tab-specials-label', 'tabSpecials');
   setText('tab-order-label', 'tabOrder'); setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabInfo');
   $('tabbar').setAttribute('aria-label', t('sections'));
@@ -213,6 +213,7 @@
  }
  function renderSearch() {
   setText('search-label', 'searchPlaceholder'); const input = $('search-input');
+  input.placeholder = t('searchPlaceholder');
   input.setAttribute('aria-label', t('searchPlaceholder')); $('search-clear').hidden = !query;
   setText('search-clear', 'searchClear');
  }
@@ -237,7 +238,13 @@
    const tile = el('button', 'rail-tile'); tile.type = 'button';
    tile.setAttribute('aria-pressed', String(activeCat === entry.id));
    const icon = el('span', 'rail-icon'); icon.setAttribute('aria-hidden', 'true');
-   icon.innerHTML = entry.id === '__fav' ? STAR_ICON : RAIL_ICONS[index % RAIL_ICONS.length];
+   const tilePhoto = entry.id && entry.id !== '__fav'
+    ? photoOf(view.items.find((item) => item.categoryId === entry.id && photoOf(item))) : '';
+   if (tilePhoto) {
+    const img = el('img', 'rail-photo'); img.src = tilePhoto; img.alt = '';
+    img.loading = 'lazy'; img.decoding = 'async'; icon.appendChild(img);
+    tile.classList.add('has-photo');
+   } else icon.innerHTML = entry.id === '__fav' ? STAR_ICON : RAIL_ICONS[index % RAIL_ICONS.length];
    tile.append(icon, el('span', 'rail-label', entry.name));
    tile.addEventListener('click', () => {
     activeCat = entry.id; renderCatNav(); renderMenu();
@@ -254,7 +261,10 @@
   const active = nav.querySelector('.rail-tile[aria-pressed="true"]');
   if (!glow || !active) return;
   glow.style.width = active.offsetWidth + 'px';
-  glow.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+  const rtl = document.documentElement.dir === 'rtl';
+  const logical = rtl ? nav.scrollWidth - active.offsetLeft - active.offsetWidth : active.offsetLeft;
+  glow.style.transform = 'none';
+  glow.style.setProperty('inset-inline-start', logical + 'px');
  }
  // Search, allergen filter and category chip compose: an item shows only when it
  // passes all three, and the hidden count is the number that failed any of them.
@@ -291,16 +301,23 @@
      const left = el('span', 'allergen-tag stock-tag'); left.textContent = t('onlyLeft', { n: state.stock }); meta.appendChild(left);
     }
     body.append(title, desc, meta);
-    if (!state.available) body.appendChild(el('span', 'item-reason', reasonText(state)));
+    // One unavailable message only: the pill below carries the reason.
     const hint = el('span', 'add-hint'); hint.textContent = state.available ? t('add') : reasonText(state);
+    const media = el('span', 'item-media');
     const photo = photoOf(item);
     if (photo) {
-     const img = el('img', 'item-photo'); img.src = photo; img.alt = ''; img.width = 160; img.height = 120; img.loading = 'lazy'; img.decoding = 'async';
-     main.classList.add('has-photo'); main.appendChild(img);
+     const img = el('img', 'item-photo'); img.src = photo; img.alt = ''; img.width = 640; img.height = 480; img.loading = 'lazy'; img.decoding = 'async';
+     main.classList.add('has-photo'); media.appendChild(img);
     } else {
-     main.appendChild(photoPlaceholder(item));
+     media.appendChild(photoPlaceholder(item));
     }
-    main.append(body, hint); main.addEventListener('click', () => openSheet(item));
+    const badges = dishBadges(item);
+    if (badges.length) {
+     const stack = el('span', 'dish-badges');
+     for (const badge of badges) stack.appendChild(el('span', 'dish-badge ' + badge.cls, badge.text));
+     media.appendChild(stack);
+    }
+    main.append(media, body, hint); main.addEventListener('click', () => openSheet(item));
     const star = el('button', 'fav-btn', MenuFavourites.has(favourites, item.id) ? '★' : '☆');
     star.type = 'button';
     star.setAttribute('aria-pressed', String(MenuFavourites.has(favourites, item.id)));
@@ -337,7 +354,8 @@
   setText('sheet-note-label','note'); $('sheet-note').placeholder = t('notePlaceholder');
   $('sheet-note').value = ''; setText('sheet-add-label','addToOrder');
   $('sheet-close').setAttribute('aria-label', t('close')); const photo = $('sheet-photo');
-  photo.hidden = !item.photo; if (item.photo) photo.src = item.photo; else photo.removeAttribute('src');
+  const sheetPhoto = photoOf(item);
+  photo.hidden = !sheetPhoto; if (sheetPhoto) photo.src = sheetPhoto; else photo.removeAttribute('src');
   const box = $('sheet-options'); box.innerHTML = ''; const groups = MenuOptions.groupsFor(item); if (!groups.length) box.hidden = true;
   else {
    box.hidden = false; for (const group of groups) {
@@ -961,6 +979,65 @@
   box.appendChild(el('span', 'photo-mark'));
   return box;
  }
+ // Round 10 badges, all from real local data: the owner's special flag,
+ // this device's favourites, and a live no-code percent offer with no
+ // minimum basket. Ratings come only from saved feedback (below), never
+ // from a number typed onto a dish.
+ function autoDiscountPercent() {
+  const offers = (menu.restaurant && menu.restaurant.offers) || [];
+  const day = MenuOffers.dayKey(Date.now(), menu.restaurant.timezone);
+  let best = 0;
+  for (const offer of offers) {
+   if (!offer || offer.code || offer.kind !== 'percent') continue;
+   if (Number.isInteger(offer.minSubtotalMinor) && offer.minSubtotalMinor > 0) continue;
+   if (MenuOffers.status(offer, { day, subtotalMinor: 0 }) !== 'ok') continue;
+   if (Number.isInteger(offer.value)) best = Math.max(best, Math.min(offer.value, 100));
+  }
+  return best;
+ }
+ function dishBadges(item) {
+  const badges = [];
+  if (item.special === true) badges.push({ cls: 'is-chef', text: t('chefSpecialBadge') });
+  if (MenuFavourites.has(favourites, item.id)) badges.push({ cls: 'is-popular', text: t('popularBadge') });
+  const percent = autoDiscountPercent();
+  if (percent > 0) badges.push({ cls: 'is-discount', text: t('discountBadge', { n: percent }) });
+  return badges;
+ }
+ function feedbackRating() {
+  try {
+   const agg = MenuFeedback.aggregate(loadFeedback(), {
+    days: 365, nowMs: Date.now(), tz: menu.restaurant.timezone, profileId: profileId(),
+   });
+   return agg && agg.count > 0 && Number.isFinite(agg.average) ? agg : null;
+  } catch (e) { return null; }
+ }
+ function heroSpecialItem() {
+  const pool = specialsList();
+  return pool.find((item) => itemStatus(item).available) || pool[0] || null;
+ }
+ // The hero is Today's Special: the flagged dish, its photo, name and
+ // price, a real feedback rating when this device has one, and Try Now
+ // straight into the item sheet. No special dish: the brand hero stays.
+ function renderHeroSpecial() {
+  const item = heroSpecialItem();
+  const box = $('hero-special'); if (!box) return;
+  const photo = $('hero-special-photo');
+  if (!item) {
+   box.hidden = true;
+   setText('hero-kicker', 'heroKicker'); setText('hero-cta', 'heroCta');
+   if (photo && !photo.src.endsWith('photos/hero-1.webp')) photo.src = 'photos/hero-1.webp';
+   return;
+  }
+  box.hidden = false;
+  setText('hero-kicker', 'todaySpecial'); setText('hero-cta', 'tryNow');
+  $('hero-special-name').textContent = pick(item.name);
+  $('hero-special-price').textContent = money(item.priceMinor);
+  const rating = feedbackRating(); const pill = $('hero-rating');
+  pill.hidden = !rating;
+  if (rating) pill.textContent = '★ ' + rating.average.toFixed(1) + ' (' + rating.count + ')';
+  const dishPhoto = photoOf(item) || 'photos/hero-1.webp';
+  if (photo && !photo.src.endsWith(dishPhoto)) photo.src = dishPhoto;
+ }
  function specialsList() {
   const flagged = view.items.filter((item) => item.special === true);
   const pool = flagged.length ? flagged : view.items.filter((item) => !!photoOf(item));
@@ -981,11 +1058,16 @@
     const img = el('img', 'special-photo'); img.src = photo; img.alt = ''; img.loading = 'eager'; img.decoding = 'async';
     img.width = 800; img.height = 600; media.appendChild(img);
    } else media.appendChild(photoPlaceholder(item));
+   const badges = dishBadges(item);
+   if (badges.length) {
+    const stack = el('span', 'dish-badges');
+    for (const badge of badges) stack.appendChild(el('span', 'dish-badge ' + badge.cls, badge.text));
+    media.appendChild(stack);
+   }
    const body = el('div', 'special-body');
    body.appendChild(el('h3', 'special-name', pick(item.name)));
    const meta = el('div', 'special-meta');
    meta.appendChild(el('span', 'price', money(item.priceMinor)));
-   if (Number.isFinite(item.rating)) meta.appendChild(el('span', 'rating', '★ ' + item.rating.toFixed(1)));
    body.appendChild(meta);
    const add = el('button', 'special-add', t('add')); add.type = 'button';
    add.setAttribute('aria-label', t('add') + ' · ' + pick(item.name));
@@ -1030,6 +1112,8 @@
   const badge = $('tab-order-count'); if (!badge) return;
   const n = Number.isInteger(count) ? count : MenuCart.cartCount(cart);
   badge.hidden = !n; badge.textContent = String(n);
+  const centre = $('tab-order');
+  if (centre) centre.setAttribute('aria-label', t('tabOrder') + (n ? ' · ' + n : ''));
  }
  function renderTabbar() {
   updateTabCount();
@@ -1214,6 +1298,11 @@
   box.appendChild(el('p', 'small muted', t('splitNote')));
   let people = 3, mode = 'equal';
   const assign = {};
+  const savedSplit = MenuSplit.loadSplit ? MenuSplit.loadSplit(order.id, order.profileId) : null;
+  if (savedSplit) {
+   people = savedSplit.people || people; mode = savedSplit.mode === 'lines' ? 'lines' : 'equal';
+   if (savedSplit.assignments) for (const k of Object.keys(savedSplit.assignments)) assign[k] = savedSplit.assignments[k];
+  }
   const controls = el('div', 'split-controls');
   const out = el('div', 'split-out');
   const format = (minor) => MenuMoney.formatMoney(minor, order.currency || menu.restaurant.currency, lang);
@@ -1268,7 +1357,17 @@
     if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => announce(t('copied')), () => announce(text));
     else announce(text);
    });
-   out.append(copy, el('p', 'small muted', t('splitDevice')));
+   const printBtn = el('button', 'btn', t('printTicket')); printBtn.type = 'button';
+   printBtn.addEventListener('click', () => {
+    const saved = MenuSplit.saveSplit(order, result, { profileId: order.profileId, currency: order.currency, table: order.table, orderAtMs: order.atMs });
+    const model = MenuPrint.buildSplitReceipt(saved.ok ? saved.split : result,
+     { restaurant: menu.restaurant, lang, currency: order.currency, order });
+    const sheet = $('ticket-sheet'); if (!sheet || !model) return;
+    sheet.innerHTML = ''; sheet.appendChild(MenuPrint.renderSplitReceipt(model, document));
+    document.body.classList.add('ticket-mode'); window.print();
+   });
+   MenuSplit.saveSplit(order, result, { profileId: order.profileId, currency: order.currency, table: order.table, orderAtMs: order.atMs });
+   out.append(copy, printBtn, el('p', 'small muted', t('splitDevice')));
   };
   draw();
   box.append(controls, out);
@@ -1300,7 +1399,10 @@
   $('filter-done').addEventListener('click', () => { closeFilter(); renderMenu(); });
   $('info-close').addEventListener('click', () => closePanel('info'));
   $('info-overlay').addEventListener('click', () => closePanel('info'));
-  $('hero-cta').addEventListener('click', () => scrollToId('menu'));
+  $('hero-cta').addEventListener('click', () => {
+   const item = heroSpecialItem();
+   if (item && itemStatus(item).available) openSheet(item); else scrollToId('menu');
+  });
   document.querySelectorAll('.hero-slide').forEach((slide, index) => {
    slide.addEventListener('click', (event) => { if (!event.target.closest('button')) return; showSlide(index); });
   });
@@ -1317,7 +1419,7 @@
  function renderAll() {
   refreshDaypart();
   renderHeader(); renderLangSelect(); renderStatus(); renderClosure(); renderAllergens(); renderDiet();
-  renderSearch(); renderCatNav(); renderMenu(); renderSpecials(); renderCart(); renderFab();
+  renderSearch(); renderCatNav(); renderMenu(); renderSpecials(); renderHeroSpecial(); renderCart(); renderFab();
   renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots();
  }
  $('lang-select').addEventListener('change', (event) => {

@@ -255,6 +255,103 @@
   article.appendChild(el(d, 'p', 'digest-note', t('digestPrintNote')));
   return article;
  }
- const api = { buildSheet, buildPoster, renderSheet, renderPoster, renderMatrix, buildDigest, renderDigest };
+ // The split receipt (round 10): one line per person, the total, and the
+ // no-payment-taken note, on paper. The model takes a saved split
+ // (split.js record), a decoded split link, or a bare split result —
+ // whichever the caller has — plus opts { restaurant, lang, currency,
+ // order, labels }. labels { title, person, total, lines, extras, note }
+ // override the i18n strings (splitTitle/splitPerson/total/splitLinesList/
+ // splitDevice), which already say no payment is taken in every language.
+ function buildSplitReceipt(saved, opts) {
+  const given = opts || {}, lang = given.lang || 'en';
+  const restaurant = given.restaurant || {};
+  const source = saved && typeof saved === 'object' ? saved : {};
+  const order = given.order && typeof given.order === 'object' ? given.order : {};
+  const labels = given.labels || {};
+  const t = (key, vars) => i18n.t(lang, key, vars);
+  const mode = source.mode === 'lines' ? 'lines' : 'equal';
+  const rows = (Array.isArray(source.shares) ? source.shares : [])
+   .filter((share) => share && Number.isInteger(share.person) && Number.isInteger(share.minor))
+   .slice().sort((a, b) => a.person - b.person)
+   .map((share) => {
+    const lines = mode === 'lines' && Array.isArray(share.lines)
+     ? share.lines.filter((index) => Number.isInteger(index) && index >= 0) : [];
+    return {
+     person: share.person, minor: share.minor, lines,
+     label: (labels.person || t('splitPerson', { n: '{n}' }))
+      .replace('{n}', String(share.person)),
+     linesLabel: lines.length
+      ? (labels.lines || t('splitLinesList', { list: '{list}' }))
+        .replace('{list}', lines.map((index) => index + 1).join(', '))
+      : '',
+    };
+   });
+  const totalMinor = Number.isInteger(source.totalMinor) ? source.totalMinor
+   : rows.reduce((sum, row) => sum + row.minor, 0);
+  const note = labels.note || t('splitDevice');
+  return {
+   restaurant: i18n.pickName(restaurant.name, lang) || source.restaurantName || '',
+   lang, dir: i18n.dirFor(lang),
+   currency: given.currency || source.currency || order.currency || restaurant.currency || 'MAD',
+   orderId: typeof source.orderId === 'string' ? source.orderId
+    : (typeof order.id === 'string' ? order.id : ''),
+   table: String(source.table || order.table || ''),
+   atMs: Number.isFinite(source.orderAtMs) ? source.orderAtMs
+    : (Number.isFinite(order.atMs) ? order.atMs : null),
+   mode,
+   people: Number.isInteger(source.people) ? source.people : rows.length,
+   rows,
+   extrasMinor: mode === 'lines' && Number.isInteger(source.extrasMinor) ? source.extrasMinor : 0,
+   extrasLabel: labels.extras || 'Shared extras',
+   totalMinor,
+   title: labels.title || t('splitTitle'),
+   totalLabel: labels.total || t('total'),
+   tableLabel: labels.table || t('table'),
+   // Arithmetic only, never proof of payment — the sheet says so.
+   paid: false,
+   note: note === 'splitDevice' ? 'Split on this device only — no payment is taken.' : note,
+   valid: rows.length > 0 &&
+    rows.reduce((sum, row) => sum + row.minor, 0) === totalMinor,
+  };
+ }
+ function renderSplitReceipt(model, doc) {
+  const d = doc || (typeof document === 'undefined' ? null : document);
+  if (!d) return null;
+  const fmt = (minor) => money.formatMoney(minor, model.currency, model.lang);
+  const article = el(d, 'article', 'print-split-doc');
+  article.setAttribute('dir', model.dir);
+  article.setAttribute('lang', model.lang);
+  const head = el(d, 'header', 'print-head');
+  if (model.restaurant) head.appendChild(el(d, 'h1', '', model.restaurant));
+  head.appendChild(el(d, 'p', 'print-tax-note',
+   model.title + (model.table ? ' · ' + model.tableLabel + ' ' + model.table : '')));
+  article.appendChild(head);
+  const list = el(d, 'ul', 'print-items print-split-rows');
+  for (const row of model.rows) {
+   const item = el(d, 'li', 'print-item print-split-row');
+   const main = el(d, 'div', 'print-item-main');
+   main.appendChild(el(d, 'span', 'print-item-name', row.label));
+   if (row.linesLabel) main.appendChild(el(d, 'span', 'print-item-desc', row.linesLabel));
+   item.append(main, el(d, 'span', 'price', fmt(row.minor)));
+   list.appendChild(item);
+  }
+  article.appendChild(list);
+  if (model.mode === 'lines' && model.extrasMinor) {
+   const extras = el(d, 'p', 'print-split-extras');
+   extras.append(el(d, 'span', '', model.extrasLabel),
+    el(d, 'span', 'price', fmt(model.extrasMinor)));
+   article.appendChild(extras);
+  }
+  const total = el(d, 'p', 'print-split-total');
+  total.append(el(d, 'span', '', model.totalLabel),
+   el(d, 'strong', 'price', fmt(model.totalMinor)));
+  article.appendChild(total);
+  article.appendChild(el(d, 'p', 'print-split-note', model.note));
+  return article;
+ }
+ const api = {
+  buildSheet, buildPoster, renderSheet, renderPoster, renderMatrix,
+  buildDigest, renderDigest, buildSplitReceipt, renderSplitReceipt,
+ };
  if (isNode) module.exports = api; root.MenuPrint = api;
 })(typeof window !== 'undefined' ? window : globalThis);

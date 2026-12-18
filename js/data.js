@@ -19,10 +19,10 @@
      { id: 'double', name: L('Double','مزدوج','Double','Doble'), priceDeltaMinor: 1200 },
     ] },
    ] },
-  { id: 'beghrir', categoryId: 'breakfast', priceMinor: 2200, allergens: ['gluten', 'eggs', 'dairy'], available: true, photoUrl: 'photos/dish-chebakia.webp',
+  { id: 'beghrir', categoryId: 'breakfast', priceMinor: 2200, allergens: ['gluten', 'eggs', 'dairy'], available: true,
    name: L('Beghrir','بغرير','Beghrir','Beghrir'), desc: L('Thousand-hole pancakes with honey.','رقائق بالعسل.','Crêpes mille trous au miel.','Tortitas con miel.'),
    options: [] },
-  { id: 'tagine', categoryId: 'mains', priceMinor: 6500, allergens: [], available: true, photoUrl: 'photos/dish-tagine.webp',
+  { id: 'tagine', categoryId: 'mains', priceMinor: 6500, allergens: [], available: true, special: true, photoUrl: 'photos/dish-tagine.webp',
    name: L('Chicken Tagine','طاجين الدجاج','Tajine de poulet','Tajín de pollo'), desc: L('Preserved lemon, olives, saffron.','ليمون مخلل وزيتون وزعفران.','Citron confit, olives, safran.','Limón en conserva, aceitunas, azafrán.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
@@ -33,7 +33,7 @@
      { id: 'hot', name: L('Hot','حار','Fort','Picante'), priceDeltaMinor: 0 },
     ] },
    ] },
-  { id: 'couscous', categoryId: 'mains', priceMinor: 7000, allergens: ['gluten'], available: true, photoUrl: 'photos/dish-couscous.webp',
+  { id: 'couscous', categoryId: 'mains', priceMinor: 7000, allergens: ['gluten'], available: true, special: true, photoUrl: 'photos/dish-couscous.webp',
    name: L('Beef Couscous','كسكس باللحم','Couscous au bœuf','Cuscús de ternera'), desc: L('Seven vegetables, chickpeas.','سبع خضار وحمص.','Sept légumes, pois chiches.','Siete verduras, garbanzos.'),
    options: [
     { id: 'portion', required: true, name: L('Portion','الحصة','Portion','Ración'), choices: [
@@ -69,10 +69,10 @@
      { id: 'large', name: L('Large','كبير','Grand','Grande'), priceDeltaMinor: 700 },
     ] },
    ] },
-  { id: 'briouat', categoryId: 'desserts', priceMinor: 2400, allergens: ['nuts', 'sesame', 'gluten'], available: true, photoUrl: 'photos/dish-briouat.webp',
+  { id: 'briouat', categoryId: 'desserts', priceMinor: 2400, allergens: ['nuts', 'sesame', 'gluten'], available: true, special: true, photoUrl: 'photos/dish-briouat.webp',
    name: L('Almond Briouat','بريوات باللوز','Briouat aux amandes','Briouat de almendra'), desc: L('Almond paste, honey, sesame.','حشوة اللوز والعسل والسمسم.','Pâte d’amande, miel, sésame.','Pasta de almendra, miel, sésamo.'),
    options: [] },
-  { id: 'chebakia', categoryId: 'desserts', priceMinor: 1800, allergens: ['gluten', 'sesame', 'nuts'], available: false,
+  { id: 'chebakia', categoryId: 'desserts', priceMinor: 1800, allergens: ['gluten', 'sesame', 'nuts'], available: false, photoUrl: 'photos/dish-chebakia.webp',
    name: L('Chebakia','الشباكية','Chebakia','Chebakia'), desc: L('Sesame, honey, orange blossom.','سمسم وعسل وماء الزهر.','Sésame, miel, fleur d’oranger.','Sésamo, miel, azahar.'),
    options: [] },
  ]; const api = { RESTAURANT, CATEGORIES, ITEMS };
