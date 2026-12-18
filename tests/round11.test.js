@@ -377,7 +377,7 @@ test('regression: the theme button label follows the language', () => {
 
 test('regression: counts read as words, not "1 orders"', () => {
  assert.match(admin, /function plural\(n, one, many\)/);
- assert.match(admin, /plural\(strip\.todayCount, 'order'\)/);
+ assert.match(admin, /orderCount\(strip\.todayCount\)/);
  // Round 21 routes the count through orderCount(), which pluralises the
  // translated noun, so English still reads "1 order" and Arabic reads "1 طلب".
  assert.match(admin, /function orderCount\(n\) \{/);

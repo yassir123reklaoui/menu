@@ -1240,7 +1240,7 @@ function applyConsoleLang() {
        (strip.nextOpenMs ? TX('admin.r21.stripOpens', ' · opens {when}',
         { when: MenuHours.formatDayTime(consoleZone(), strip.nextOpenMs, consoleLang) }) : ''))
     : TX('admin.r21.stripNoHours', 'Open (no hours set)'), 'settings', strip.open ? 'is-open' : 'is-closed'),
-   chip('Today', plural(strip.todayCount, 'order') + ' · ' + fmt(strip.todayRevenueMinor), 'orders'),
+   chip('Today', orderCount(strip.todayCount) + ' · ' + fmt(strip.todayRevenueMinor), 'orders'),
    chip('Top today', strip.topItem ? strip.topItem.name + ' ×' + strip.topItem.qty : '—', 'analytics'),
    chip('Queued unsent', String(strip.queued), 'orders'),
    chip('Service waiting', String(MenuService.waitingToday(MenuService.loadLog().requests,
