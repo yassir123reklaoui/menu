@@ -1110,7 +1110,8 @@ body.is-tracking #my-orders { display: none !important; }
 
 /* Design elevation pass 3 (round 8): one quiet, confident system. */
 .cat-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
-  mask-image: linear-gradient(to right, black 92%, transparent); }
+  mask-image: linear-gradient(to inline-end, black 92%, transparent); }
+[dir="rtl"] .cat-nav { mask-image: linear-gradient(to left, black 92%, transparent); }
 .cat-nav::-webkit-scrollbar { display: none; }
 .cat-nav .chip { scroll-snap-align: start; }
 .allergen-tag { background: #fde8d7; color: #7c2d12; border: 1px solid #f3c49b; }
@@ -1132,3 +1133,6 @@ body.is-tracking #my-orders { display: none !important; }
 .health-warning:hover { border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .star-btn { transition: none; } .star-btn:active { transform: none; } }
 @media print { .service-btn, .outbox-box, .health-warning { display: none !important; } }
+
+/* hotfix 8.0.1 */
+#lang-select { min-height: 44px; }
