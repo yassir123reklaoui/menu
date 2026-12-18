@@ -2429,3 +2429,70 @@ body:not(.admin) footer {
 .account-push .row-actions { margin-block-start: 8px; align-items: center; gap: 10px; }
 .account-push .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .account-push .btn[disabled] { opacity: 0.6; }
+
+/* ---------- round 17 nav, second reference (owner, 18 Dec 2026) -----------
+   A cream pill bar with no divider, the active item a dark-purple pill inset
+   in it with a warm gold hairline, inactive items plain purple icon over
+   label, and a raised cream centre button with a gold ring carrying a
+   chef-hat glyph. Light is the reference exactly; dark keeps the same shape
+   with the plum surface and the gold pill, so the bar stays one component. */
+.tabbar {
+  --nav-cream: #fdf4ec;
+  --nav-plum: #3b1035;
+  --nav-gold: #d9a24a;
+  inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
+  max-width: 520px; margin-inline: auto;
+  padding: 9px 10px; gap: 2px;
+  border: 0; border-radius: 999px;
+  background: var(--nav-cream);
+  box-shadow: 0 16px 36px rgba(59, 16, 53, 0.18), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  backdrop-filter: none;
+}
+.tabbar-item {
+  min-height: 54px; padding: 5px 4px; border-radius: 999px;
+  color: var(--nav-plum); background: transparent; box-shadow: none;
+  gap: 4px; font-weight: 600;
+}
+.tabbar-item svg { stroke: currentColor; width: 21px; height: 21px; }
+.tabbar-item > span:last-child { font-size: 0.66rem; white-space: nowrap; }
+.tabbar-item.is-active, .tabbar-item[aria-current="page"] {
+  background: var(--nav-plum); color: var(--nav-cream);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--nav-gold) 80%, transparent);
+}
+.tabbar-item.is-active svg { stroke: var(--nav-cream); }
+.tabbar-item.is-active > span:last-child { color: var(--nav-cream); font-weight: 700; }
+.tabbar-item:active { transform: translateY(1px) scale(0.985); }
+.tabbar-center { padding: 0; gap: 0; }
+.tabbar-center-btn {
+  width: 64px; height: 64px; margin-top: -34px;
+  background: var(--nav-cream); color: var(--nav-plum);
+  border: 3px solid var(--nav-gold);
+  box-shadow: 0 12px 26px rgba(59, 16, 53, 0.28), 0 0 0 3px rgba(253, 244, 236, 0.9);
+}
+.tabbar-center-btn svg { stroke: var(--nav-plum); }
+.tabbar-count { background: var(--nav-plum); color: var(--nav-cream); border-color: var(--nav-cream); }
+html[data-theme="dark"] .tabbar {
+  --nav-cream: #2b1a38;
+  --nav-plum: #f7ecd9;
+  --nav-gold: #e8b44a;
+  background: #2b1a38;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+html[data-theme="dark"] .tabbar-item.is-active { background: var(--nav-gold); color: #2a0f33; }
+html[data-theme="dark"] .tabbar-item.is-active svg { stroke: #2a0f33; }
+html[data-theme="dark"] .tabbar-item.is-active > span:last-child { color: #2a0f33; }
+html[data-theme="dark"] .tabbar-center-btn { background: #fdf4ec; color: #3b1035; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .tabbar {
+    --nav-cream: #2b1a38; --nav-plum: #f7ecd9; --nav-gold: #e8b44a;
+    background: #2b1a38; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  }
+  html:not([data-theme="light"]) .tabbar-item.is-active { background: var(--nav-gold); color: #2a0f33; }
+  html:not([data-theme="light"]) .tabbar-item.is-active svg { stroke: #2a0f33; }
+  html:not([data-theme="light"]) .tabbar-item.is-active > span:last-child { color: #2a0f33; }
+  html:not([data-theme="light"]) .tabbar-center-btn { background: #fdf4ec; color: #3b1035; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabbar-item { transition: none; }
+  .tabbar-item:active { transform: none; }
+}

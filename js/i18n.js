@@ -2131,7 +2131,12 @@ const R17 = {
   "admin.r17.deadLetters": "Dead letters ({n})",
   "admin.r17.requeue": "Send again",
   "admin.r17.requeuedSent": "Sent again",
-  "admin.r17.requeuedFailed": "Tried again, still failing"
+  "admin.r17.requeuedFailed": "Tried again, still failing",
+  "tabHome": "Home",
+  "tabMenu": "Menu",
+  "tabOrders": "Orders",
+  "tabInfo": "Profile",
+  "tabOrder": "Order"
  },
  "ar": {
   "admin.r17.categoryPhoto": "صورة القسم",
@@ -2166,7 +2171,12 @@ const R17 = {
   "admin.r17.deadLetters": "رسائل ميتة ({n})",
   "admin.r17.requeue": "أرسل مرة أخرى",
   "admin.r17.requeuedSent": "أُرسلت مرة أخرى",
-  "admin.r17.requeuedFailed": "حاولت مرة أخرى، ما زال يفشل"
+  "admin.r17.requeuedFailed": "حاولت مرة أخرى، ما زال يفشل",
+  "tabHome": "الرئيسية",
+  "tabMenu": "القائمة",
+  "tabOrders": "الطلبات",
+  "tabInfo": "الملف",
+  "tabOrder": "اطلب"
  },
  "fr": {
   "admin.r17.categoryPhoto": "Photo de la catégorie",
@@ -2201,7 +2211,12 @@ const R17 = {
   "admin.r17.deadLetters": "Lettres mortes ({n})",
   "admin.r17.requeue": "Renvoyer",
   "admin.r17.requeuedSent": "Renvoyée",
-  "admin.r17.requeuedFailed": "Réessayée, échoue encore"
+  "admin.r17.requeuedFailed": "Réessayée, échoue encore",
+  "tabHome": "Accueil",
+  "tabMenu": "Carte",
+  "tabOrders": "Commandes",
+  "tabInfo": "Profil",
+  "tabOrder": "Commander"
  },
  "es": {
   "admin.r17.categoryPhoto": "Foto de la categoría",
@@ -2236,7 +2251,12 @@ const R17 = {
   "admin.r17.deadLetters": "Cartas muertas ({n})",
   "admin.r17.requeue": "Enviar otra vez",
   "admin.r17.requeuedSent": "Enviada otra vez",
-  "admin.r17.requeuedFailed": "Reintentada, sigue fallando"
+  "admin.r17.requeuedFailed": "Reintentada, sigue fallando",
+  "tabHome": "Inicio",
+  "tabMenu": "Carta",
+  "tabOrders": "Pedidos",
+  "tabInfo": "Perfil",
+  "tabOrder": "Pedir"
  }
 };
 for (const code of Object.keys(R17)) Object.assign(STRINGS[code], R17[code]);

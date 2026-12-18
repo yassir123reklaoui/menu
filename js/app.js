@@ -179,8 +179,12 @@ let serverMenuView = null, guestAccount = null;
   setText('hero-kicker-2', 'specialsTitle'); $('hero-title-2').textContent = t('specialsTitle'); setText('hero-sub-2', 'specialsHint');
   setText('hero-kicker-3', 'tabOrder'); $('hero-title-3').textContent = t('heroTitle3'); setText('hero-sub-3', 'heroSub3');
   setText('filter-btn-label', 'filterLabel'); $('filter-btn').setAttribute('aria-label', t('filterLabel')); setText('filter-title', 'filterTitle'); setText('filter-done', 'done');
-  setText('filter-empty', 'filterEmpty'); setText('tab-menu-label', 'tabMenu'); setText('tab-specials-label', 'tabSpecials');
-  setText('tab-order-label', 'tabOrder'); setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabInfo');
+  setText('filter-empty', 'filterEmpty');
+  // Round 17 nav (owner reference): Home · Menu · [raised order] · Orders · Profile
+  setText('tab-home-label', 'tabHome'); setText('tab-menu-label', 'tabMenu');
+  setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabInfo');
+  const centre = $('tab-order');
+  if (centre) centre.setAttribute('aria-label', t('tabOrder'));
   $('tabbar').setAttribute('aria-label', t('sections'));
   $('hero-track').setAttribute('aria-label', t('menu'));
   document.title = name; const label = $('table-label'); label.hidden = !table;
@@ -1764,8 +1768,8 @@ let serverMenuView = null, guestAccount = null;
    if (!item) return;
    const which = item.dataset.tab;
    setActiveTab(which);
-   if (which === 'menu') { closeAnyPanel(); scrollToId('menu'); return; }
-   if (which === 'specials') { scrollToId($('specials').hidden ? 'menu' : 'specials'); return; }
+   if (which === 'home') { closeAnyPanel(); openHome(); return; }
+   if (which === 'menu') { closeAnyPanel(); if (homeMode) { homeMode = false; renderAll(); } scrollToId('menu'); return; }
    if (which === 'orders') { showMyOrders(); return; }
    if (which === 'info') { renderInfo(); openPanel('info'); }
   });
