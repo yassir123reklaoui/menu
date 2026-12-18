@@ -90,7 +90,10 @@ button { cursor: pointer; }
 .badge.is-open { background: var(--ok-soft); color: var(--ok); }
 .badge.is-closed { background: var(--warn-soft); color: var(--warn); }
 
-select, input[type="text"], input[type="url"], input[type="number"], input[type="search"], input[type="date"], textarea {
+/* Review fix 7: type="email" belongs to the field rule. The digest form's
+   owner-email field was the only raw browser input in the console (2px inset
+   UA border, 1px 2px padding, 27px tall next to 39px siblings). */
+select, input[type="text"], input[type="url"], input[type="number"], input[type="search"], input[type="date"], input[type="email"], textarea {
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;

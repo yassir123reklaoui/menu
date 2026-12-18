@@ -186,3 +186,33 @@ test('review-06: the held-dish line names the dish and its allergens in Arabic',
     await server.close();
   }
 });
+
+test('review-07: the owner-email field matches every other console field', async (t) => {
+  if (skipWithoutChrome(t)) return;
+  const server = await startServer();
+  let page = null;
+  try {
+    page = await openBrowser({ width: 390, height: 844 });
+    await openConsole(page, server, 'en');
+    const fields = await page.evaluate(`(() => {
+      const style = (selector) => {
+        const node = document.querySelector(selector);
+        if (!node) return null;
+        const css = getComputedStyle(node);
+        const rect = node.getBoundingClientRect();
+        return { border: css.borderTopWidth + ' ' + css.borderTopStyle, padding: css.paddingTop,
+          height: Math.round(rect.height) };
+      };
+      return { email: style('.digest-email'), hour: style('.digest-hour'), select: style('.digest-channel') };
+    })()`);
+    assert.ok(fields.email && fields.hour, 'the digest fields are on screen');
+    assert.equal(fields.email.border, fields.hour.border, 'same border as the hour field');
+    assert.equal(fields.email.border, '1px solid');
+    assert.equal(fields.email.padding, fields.hour.padding);
+    assert.ok(Math.abs(fields.email.height - fields.hour.height) <= 2,
+      'same height: ' + fields.email.height + ' vs ' + fields.hour.height);
+  } finally {
+    if (page) await page.close();
+    await server.close();
+  }
+});
