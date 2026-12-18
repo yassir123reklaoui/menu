@@ -2189,3 +2189,8 @@ body:not(.has-panel) .tabbar { transform: none; visibility: visible; }
 @media (min-width: 900px) { .hero { margin-inline: 0; } }
 @media (prefers-reduced-motion: reduce) { .tabbar { transition: none; } }
 @media print { .tabbar { display: none !important; } }
+
+/* Hotfix 14.0.1: sheet close always tappable; hero footer compact */
+.sheet-head { position: relative; z-index: 3; }
+.sheet-head .icon-btn { position: relative; z-index: 4; pointer-events: auto; min-width: 44px; min-height: 44px; }
+.hero-actions { padding-block: 10px 12px; }
