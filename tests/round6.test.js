@@ -125,3 +125,11 @@ test('guest address cannot inject message lines; csv cells cannot be formulas', 
   const csv = orders.toCSV([{ atMs: 0, table: '', totalMinor: 100, lines: [{ name: '=2+2', qty: 1, unitMinor: 100, lineMinor: 100 }] }]);
   assert.match(csv, /'=2\+2/);
 });
+
+test('hotfix 6.0.1: service worker is network-first and bypasses HTTP cache on update', () => {
+  const sw = read('sw.js'); const app = read('js/app.js');
+  assert.match(sw, /respondWith\(fetch\(e\.request\)/);
+  assert.doesNotMatch(sw, /return hit \|\| network/);
+  assert.match(app, /updateViaCache: 'none'/);
+  assert.match(app, /reg\.update\(\)/);
+});

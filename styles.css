@@ -887,3 +887,9 @@ input:focus, select:focus, textarea:focus {
 @media print {
   .card, .item, .banner, .primary, .cart-fab { box-shadow: none; background-image: none; }
 }
+
+/* hotfix 6.0.1: sticky nav bar, tag contrast, topbar wrap */
+.cat-nav { background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-block-end: 1px solid var(--line); }
+.allergen-tag { color: var(--accent-deep, #9a3412); font-weight: 600; }
+.topbar { flex-wrap: wrap; }
+.topbar-actions { flex-wrap: wrap; }

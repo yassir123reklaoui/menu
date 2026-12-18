@@ -12,7 +12,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '6.0.0';
+ let slots = [], lastFocus = null; const VERSION = '6.0.1';
  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
  function setText(id, key, vars) { $(id).textContent = t(key, vars); }
  function announce(msg) { $('live').textContent = ''; setTimeout(() => { $('live').textContent = msg; }, 30); }
@@ -779,10 +779,11 @@
   if (swReg && swReg.waiting) {
    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
    swReg.waiting.postMessage('skip-waiting');
-  } else location.reload();
+  } else if (swReg) { swReg.update().catch(() => {}).finally(() => setTimeout(() => location.reload(), 600)); }
+  else location.reload();
  }); if (/^https?:$/.test(location.protocol)) {
   if ('serviceWorker' in navigator) {
-   navigator.serviceWorker.register('sw.js').then((reg) => { swReg = reg;
+   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { swReg = reg; reg.update().catch(() => {});
     reg.addEventListener('updatefound', () => {
      const worker = reg.installing; if (worker) worker.addEventListener('statechange', () => {
       if (worker.state === 'installed' && navigator.serviceWorker.controller) $('update-banner').hidden = false;
