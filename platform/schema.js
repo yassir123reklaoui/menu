@@ -27,13 +27,17 @@
    columns: {
     id: { type: 'text', required: true },
     owner_id: { type: 'text', required: true },
+    // Round 14: a staff session is scoped to one restaurant with one role;
+    // both stay null for an ordinary owner session.
+    restaurant_id: { type: 'text', required: false },
+    role: { type: 'text', required: false, oneOf: ['owner', 'manager', 'kitchen', 'staff'] },
     token: { type: 'text', required: true },
     created_at: { type: 'int', required: true },
     expires_at: { type: 'int', required: true },
    },
    primary: 'id',
    unique: [['token']],
-   foreign: [{ column: 'owner_id', table: 'owners' }],
+   foreign: [{ column: 'owner_id', table: 'owners' }, { column: 'restaurant_id', table: 'restaurants' }],
    checks: [{ name: 'session_window', sql: 'expires_at > created_at',
     test: (row) => row.expires_at > row.created_at }],
   },
@@ -105,6 +109,8 @@
     available: { type: 'bool', required: true, default: 1 },
     special: { type: 'bool', required: true, default: 0 },
     photo: { type: 'text', required: true, default: '' },
+    // Round 14: {thumb320|card640|hero1280: {key,url,width,byteLength,...}}
+    photo_variants_json: { type: 'json', required: true, default: {} },
     focal_x: { type: 'real', required: false, range: [0, 1] },
     focal_y: { type: 'real', required: false, range: [0, 1] },
     alt_json: { type: 'json', required: true, default: {} },
@@ -239,12 +245,145 @@
    unique: [],
    foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
   },
+  staff_invites: {
+   // Round 14: only the SHA-256 of the invite token is stored, like a reset
+   // token. An invite is single-use, expires, and can be revoked before use.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    email: { type: 'text', required: true, minLength: 3, maxLength: 160 },
+    role: { type: 'text', required: true, oneOf: ['manager', 'kitchen'] },
+    token_hash: { type: 'text', required: true },
+    invited_by: { type: 'text', required: true },
+    created_at: { type: 'int', required: true },
+    expires_at: { type: 'int', required: true },
+    accepted_at: { type: 'int', required: false },
+    revoked_at: { type: 'int', required: false },
+   },
+   primary: 'id',
+   unique: [['token_hash']],
+   foreign: [
+    { column: 'restaurant_id', table: 'restaurants' },
+    { column: 'invited_by', table: 'owners' },
+   ],
+   checks: [{ name: 'invite_window', sql: 'expires_at > created_at',
+    test: (row) => row.expires_at > row.created_at }],
+  },
+  staff_memberships: {
+   // The live grant an accepted invite creates. Role lives here (and on the
+   // scoped session), never on the account: one person can manage one
+   // restaurant, cook in another and own a third.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    owner_id: { type: 'text', required: true },
+    email: { type: 'text', required: true, minLength: 3, maxLength: 160 },
+    role: { type: 'text', required: true, oneOf: ['manager', 'kitchen'] },
+    created_at: { type: 'int', required: true },
+    revoked_at: { type: 'int', required: false },
+   },
+   primary: 'id',
+   unique: [['restaurant_id', 'owner_id']],
+   foreign: [
+    { column: 'restaurant_id', table: 'restaurants' },
+    { column: 'owner_id', table: 'owners' },
+   ],
+  },
+  audit_log: {
+   // One row per successful API write. Deliberately no foreign keys: the
+   // trail must survive the restaurant (or actor) it describes being deleted,
+   // and it never carries a password, token or request body.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: false },
+    actor_id: { type: 'text', required: true, default: '' },
+    actor_email: { type: 'text', required: true, default: '' },
+    action: { type: 'text', required: true, minLength: 1, maxLength: 80 },
+    target_type: { type: 'text', required: true, default: '' },
+    target_id: { type: 'text', required: true, default: '' },
+    detail_json: { type: 'json', required: true, default: {} },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [],
+  },
+  menu_versions: {
+   // Immutable published menus. A rollback writes a NEW row pointing at the
+   // version it restored; an old row is never rewritten.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    version_no: { type: 'int', required: true, min: 1 },
+    source: { type: 'text', required: true, oneOf: ['publish', 'rollback'], default: 'publish' },
+    rolled_back_from: { type: 'text', required: false },
+    summary_json: { type: 'json', required: true, default: {} },
+    snapshot_json: { type: 'json', required: true, default: {} },
+    actor_id: { type: 'text', required: true, default: '' },
+    actor_email: { type: 'text', required: true, default: '' },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [['restaurant_id', 'version_no']],
+   foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
+  },
+  order_status_history: {
+   // Every validated kitchen move, stamped. The guest tracking read is this
+   // table plus the order's current status; actor fields stay server-side.
+   columns: {
+    id: { type: 'text', required: true },
+    order_id: { type: 'text', required: true },
+    status: { type: 'text', required: true, oneOf: ['new', 'preparing', 'ready', 'done', 'cancelled'] },
+    actor_id: { type: 'text', required: true, default: '' },
+    actor_email: { type: 'text', required: true, default: '' },
+    at_ms: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'order_id', table: 'orders' }],
+  },
+  photo_objects: {
+   // One row per stored photo variant object, so storage per restaurant and
+   // the unused list are facts, not guesses from URLs. `id` is the object key.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    item_id: { type: 'text', required: false },
+    variant: { type: 'text', required: true, oneOf: ['thumb320', 'card640', 'hero1280', 'original'], default: 'original' },
+    width: { type: 'int', required: true, min: 0, default: 0 },
+    byte_length: { type: 'int', required: true, min: 0, default: 0 },
+    content_type: { type: 'text', required: true, default: '' },
+    url: { type: 'text', required: true, default: '' },
+    resized: { type: 'bool', required: true, default: 0 },
+    created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
+  },
+  guest_shares: {
+   // A read-only saved-places link: a snapshot list behind a hashed token.
+   // The recipient needs no code; the snapshot never changes after sharing.
+   columns: {
+    id: { type: 'text', required: true },
+    profile_id: { type: 'text', required: true },
+    token_hash: { type: 'text', required: true },
+    saved_json: { type: 'json', required: true, default: [] },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [['token_hash']],
+   foreign: [{ column: 'profile_id', table: 'guest_profiles' }],
+  },
  };
 
  const TABLES_LIST = Object.keys(TABLES);
  // Insertion order matters for cascades: children go before parents.
- const DELETE_ORDER = ['guest_profiles', 'events', 'order_lines', 'orders', 'items', 'categories', 'bookings',
-  'service_requests', 'feedback', 'sessions', 'password_resets', 'restaurants', 'owners'];
+ const DELETE_ORDER = ['guest_shares', 'guest_profiles', 'photo_objects', 'menu_versions',
+  'staff_invites', 'staff_memberships', 'order_status_history', 'events', 'order_lines', 'orders',
+  'items', 'categories', 'bookings', 'service_requests', 'feedback', 'sessions',
+  'password_resets', 'restaurants', 'owners', 'audit_log'];
 
  function isJsonColumn(spec) { return spec.type === 'json'; }
  function typeProblem(spec, value) {

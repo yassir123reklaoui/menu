@@ -18,6 +18,10 @@
 // analytics read and the guest account-lite sync. Everything here returns
 // {ok:false, ...} instead of throwing, so a caller can keep working offline.
 //
+// Round 14 adds the guest-facing reads: one order's live status by id, the
+// pure kitchen-poll merge (by id, local-only rows kept), and guest account
+// v2 (share / export / delete, sync conflicts passed through untouched).
+//
 // fetch is injected (createClient({fetch, storage, root, location})) so the
 // unit tests drive it with a fake; the default instance reads the globals.
 (function (root) {
@@ -102,6 +106,197 @@
     : null,
    atMs: Number.isFinite(given.atMs) ? given.atMs : 0,
   };
+ }
+
+ // ---- round 14: order status + kitchen poll merge (pure) -----------------
+ // Platform kitchen statuses differ from the device log's last word:
+ // `done` is the platform's `served`, and `cancelled` has no device twin.
+ // Normalising here means every caller speaks one vocabulary.
+ const KITCHEN_STATUSES = ['new', 'preparing', 'ready', 'served', 'cancelled'];
+ function normalizeKitchenStatus(value) {
+  const status = text(value).toLowerCase();
+  if (status === 'done' || status === 'complete' || status === 'completed') return 'served';
+  if (status === 'canceled') return 'cancelled';
+  return KITCHEN_STATUSES.indexOf(status) !== -1 ? status : '';
+ }
+ function timeMs(value) {
+  if (Number.isFinite(value) && value > 0) return Math.round(value);
+  if (typeof value === 'string' && value.trim()) {
+   const numeric = Number(value);
+   if (Number.isFinite(numeric) && numeric > 0) return Math.round(numeric);
+   const parsed = Date.parse(value);
+   if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return null;
+ }
+ // History arrives as [{status, atMs|at|updatedAt}], [[status, ms], ...], a
+ // {status: ms} map, or not at all (then the current status + updatedAt is
+ // the one honest entry). Sorted, deduped by status+time, junk dropped.
+ function cleanStatusHistory(order) {
+  const given = order && typeof order === 'object' ? order : {};
+  const raw = Array.isArray(given.statusHistory) ? given.statusHistory
+   : Array.isArray(given.history) ? given.history
+   : Array.isArray(given.timeline) ? given.timeline
+   : Array.isArray(given.events) ? given.events : null;
+  const out = [];
+  const seen = new Set();
+  const push = (status, at) => {
+   const clean = normalizeKitchenStatus(status);
+   const atMs = timeMs(at);
+   if (!clean || atMs === null) return;
+   const key = clean + '@' + atMs;
+   if (seen.has(key)) return;
+   seen.add(key); out.push({ status: clean, atMs });
+  };
+  if (raw) {
+   for (const entry of raw) {
+    if (Array.isArray(entry)) push(entry[0], entry[1]);
+    else if (entry && typeof entry === 'object') {
+     push(entry.status || entry.state || entry.to,
+      entry.atMs !== undefined ? entry.atMs : entry.at !== undefined ? entry.at
+       : entry.updatedAt !== undefined ? entry.updatedAt : entry.createdAt);
+    }
+   }
+  }
+  const stamps = given.statusTimestamps || given.timestamps || given.statusAt;
+  if (stamps && typeof stamps === 'object' && !Array.isArray(stamps)) {
+   for (const key of Object.keys(stamps)) push(key, stamps[key]);
+  }
+  for (const status of ['new', 'preparing', 'ready', 'done', 'served', 'cancelled']) {
+   push(status, given[status + 'AtMs'] !== undefined ? given[status + 'AtMs'] : given[status + 'At']);
+  }
+  out.sort((a, b) => a.atMs - b.atMs);
+  if (!out.length) {
+   const current = normalizeKitchenStatus(given.kitchenStatus || given.status);
+   const atMs = timeMs(given.updatedAtMs !== undefined ? given.updatedAtMs
+    : given.updatedAt !== undefined ? given.updatedAt : given.createdAt);
+   if (current && atMs !== null) out.push({ status: current, atMs });
+  }
+  return out;
+ }
+ function orderUpdatedMs(order) {
+  const given = order && typeof order === 'object' ? order : {};
+  const direct = timeMs(given.updatedAtMs !== undefined ? given.updatedAtMs
+   : given.platformUpdatedAtMs !== undefined ? given.platformUpdatedAtMs
+   : given.updatedAt !== undefined ? given.updatedAt : given.lastUpdatedAt);
+  const history = cleanStatusHistory(given);
+  const last = history.length ? history[history.length - 1].atMs : null;
+  if (direct !== null && last !== null) return Math.max(direct, last);
+  return direct !== null ? direct : last;
+ }
+ // One platform order (or a {order} / {status,...} payload) in the shape the
+ // guest pages draw: current status, full history, last-updated instant.
+ function normalizeOrderStatus(payload, fallbackId) {
+  const given = payload && typeof payload === 'object' ? payload : {};
+  const order = given.order && typeof given.order === 'object' ? given.order : given;
+  const history = cleanStatusHistory(order);
+  const current = normalizeKitchenStatus(order.kitchenStatus || order.status) ||
+   (history.length ? history[history.length - 1].status : '');
+  const updatedAtMs = orderUpdatedMs(order);
+  return {
+   id: text(order.id || order.orderId || given.orderId || fallbackId),
+   status: current, currentStatus: current, kitchenStatus: current,
+   history, statusHistory: history,
+   updatedAtMs, lastUpdatedMs: updatedAtMs, lastUpdatedAt: updatedAtMs,
+   createdAtMs: timeMs(order.createdAtMs !== undefined ? order.createdAtMs
+    : order.createdAt !== undefined ? order.createdAt : order.atMs),
+   order,
+  };
+ }
+ function remoteLine(line) {
+  const given = line && typeof line === 'object' ? line : {};
+  const qty = Number.isInteger(given.qty) && given.qty > 0 ? given.qty : 1;
+  const unitMinor = Number.isInteger(given.unitMinor) ? given.unitMinor : 0;
+  return {
+   ...given, itemId: text(given.itemId), name: text(given.name), qty, unitMinor,
+   lineMinor: Number.isInteger(given.lineMinor) ? given.lineMinor : unitMinor * qty,
+  };
+ }
+ // A platform row in device-log shape, so a poll result can sit beside local
+ // rows without the view knowing two shapes. Delivery `status` stays
+ // sent/queued; the kitchen word lives in statusHistory/kitchenStatus.
+ function orderFromPlatform(row) {
+  const given = row && typeof row === 'object' ? row : {};
+  const normalized = normalizeOrderStatus(given);
+  const money = given.money && typeof given.money === 'object' ? given.money : {};
+  const lines = (Array.isArray(given.lines) ? given.lines : []).map(remoteLine);
+  const totalMinor = Number.isInteger(given.totalMinor) ? given.totalMinor
+   : Number.isInteger(money.totalMinor) ? money.totalMinor
+   : lines.reduce((sum, line) => sum + line.lineMinor, 0);
+  return {
+   ...given,
+   id: normalized.id,
+   atMs: normalized.createdAtMs || normalized.updatedAtMs || 0,
+   table: text(given.table),
+   status: given.status === 'queued' || given.status === 'sent' ? given.status : 'sent',
+   kitchenStatus: normalized.currentStatus,
+   statusHistory: normalized.history,
+   currency: text(given.currency || money.currency) || 'MAD',
+   totalMinor, lines,
+   guestName: text(given.guestName || (given.guest && given.guest.name)),
+   guestPhone: text(given.guestPhone || (given.guest && given.guest.phone)),
+   platformUpdatedAtMs: normalized.updatedAtMs,
+   updatedAtMs: normalized.updatedAtMs,
+   source: 'platform', synced: true, syncState: 'synced',
+  };
+ }
+ // mergeOrders(local, remote) — the kitchen poll merge. By id, exactly once:
+ // a row both sides know keeps every local-only field (message, profile,
+ // choices) and takes the fresher kitchen history; a local-only row is
+ // never dropped; a remote-only row joins in device shape; duplicates on
+ // either side collapse (the fresher copy wins). Pure: inputs untouched.
+ function mergeOrders(localOrders, remoteOrders) {
+  const locals = Array.isArray(localOrders) ? localOrders : [];
+  const remotes = Array.isArray(remoteOrders) ? remoteOrders : [];
+  const remoteById = new Map();
+  for (const row of remotes) {
+   const id = orderIdOf(row) || text(row && row.orderId);
+   if (!id) continue;
+   const prior = remoteById.get(id);
+   if (!prior || (orderUpdatedMs(row) || 0) >= (orderUpdatedMs(prior) || 0)) remoteById.set(id, row);
+  }
+  const out = [];
+  const placed = new Set();
+  let added = 0, updated = 0, keptLocal = 0;
+  for (const local of locals) {
+   const id = orderIdOf(local);
+   if (!id) { out.push(local); continue; }
+   if (placed.has(id)) continue;
+   placed.add(id);
+   const remote = remoteById.get(id);
+   if (!remote) { keptLocal += 1; out.push(local); continue; }
+   remoteById.delete(id);
+   const remoteOrder = orderFromPlatform(remote);
+   const localHistory = cleanStatusHistory(local);
+   const localLast = localHistory.length ? localHistory[localHistory.length - 1].atMs : 0;
+   const remoteLast = remoteOrder.statusHistory.length
+    ? remoteOrder.statusHistory[remoteOrder.statusHistory.length - 1].atMs : 0;
+   const history = remoteLast >= localLast ? remoteOrder.statusHistory : localHistory;
+   const current = history.length ? history[history.length - 1].status
+    : normalizeKitchenStatus(local.kitchenStatus) || remoteOrder.kitchenStatus;
+   const merged = {
+    ...remoteOrder, ...local,
+    id,
+    status: local.status === 'queued' || local.status === 'sent' ? local.status : remoteOrder.status,
+    kitchenStatus: current,
+    statusHistory: history,
+    lines: Array.isArray(local.lines) && local.lines.length ? local.lines : remoteOrder.lines,
+    totalMinor: Number.isInteger(local.totalMinor) ? local.totalMinor : remoteOrder.totalMinor,
+    platformUpdatedAtMs: remoteOrder.platformUpdatedAtMs,
+    updatedAtMs: Math.max(local.updatedAtMs || 0, remoteOrder.updatedAtMs || 0) || null,
+    synced: true, syncState: 'synced',
+   };
+   if (JSON.stringify(merged.statusHistory) !== JSON.stringify(local.statusHistory || []) ||
+    merged.kitchenStatus !== normalizeKitchenStatus(local.kitchenStatus)) updated += 1;
+   out.push(merged);
+  }
+  for (const remote of remoteById.values()) {
+   const id = orderIdOf(remote) || text(remote && remote.orderId);
+   if (!id || placed.has(id)) continue;
+   placed.add(id); added += 1;
+   out.push(orderFromPlatform(remote));
+  }
+  return { orders: out, added, updated, keptLocal, total: out.length };
  }
 
  function createClient(deps) {
@@ -294,9 +489,15 @@
    const givenOpts = opts || {};
    const entry = resolved.get(ref);
    const query = Number.isFinite(givenOpts.sinceMs) ? '?sinceMs=' + Math.round(givenOpts.sinceMs) : '';
-   const headers = givenOpts.token ? { authorization: 'Bearer ' + givenOpts.token } : {};
-   const result = await rawRequest('/api/restaurants/' +
-    encodeURIComponent(entry ? entry.id : ref) + '/orders' + query, { headers });
+   // The kitchen poll must survive token expiry like every other signed-in
+   // call (round-13 seam: listOrders used a raw request, so a 401 never
+   // refreshed and the board silently went stale). An explicit foreign
+   // token still goes raw; the stored session goes through authRequest.
+   const current = session();
+   const path = '/api/restaurants/' + encodeURIComponent(entry ? entry.id : ref) + '/orders' + query;
+   const result = current && (!givenOpts.token || givenOpts.token === current.token)
+    ? await authRequest(path, {})
+    : await rawRequest(path, { headers: givenOpts.token ? { authorization: 'Bearer ' + givenOpts.token } : {} });
    if (!result.ok) return { ...result, orders: [] };
    return { ok: true, status: result.status,
     orders: Array.isArray(result.payload.orders) ? result.payload.orders : [],
@@ -392,7 +593,10 @@
    if (!wanted) return { ok: false, skipped: true, reason: 'no-restaurant', status: 0 };
    return await request('/api/restaurants/' + encodeURIComponent(wanted) + '/photos', {
     method: 'POST', auth: true,
-    body: { itemId: text(body.itemId), contentType: text(body.contentType), dataUrl: text(body.dataUrl) },
+    body: { itemId: text(body.itemId), contentType: text(body.contentType), dataUrl: text(body.dataUrl),
+     // Client-resized variants pass through untouched; the API validates
+     // each one and records its real width/bytes.
+     variants: body.variants && typeof body.variants === 'object' ? body.variants : undefined },
    });
   }
   async function postEvent(ref, event) {
@@ -442,24 +646,96 @@
    if (!result.ok) return result;
    return { ok: true, status: result.status, restaurant: result.payload.restaurant || null, menu: result.payload.menu || null };
   }
-  // ---- round 13: guest account-lite ---------------------------------------
+  // ---- round 14: one order's live status ----------------------------------
+  // GET /api/orders/:id is the tracking read; a platform that only exposes
+  // /api/orders/:id/status answers the retry. Anything else (unconfigured,
+  // offline, 404 twice) comes back unreachable so the page can say so and
+  // fall back to the device snapshot instead of pretending.
+  async function orderStatus(orderId) {
+   const wanted = text(orderId);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-order-id', status: 0, unreachable: true };
+   let result = await request('/api/orders/' + encodeURIComponent(wanted));
+   if (!result.ok && result.status === 404) {
+    const retry = await request('/api/orders/' + encodeURIComponent(wanted) + '/status');
+    if (retry.ok || retry.status !== 404) result = retry;
+   }
+   if (!result.ok) {
+    return { ...result, unreachable: result.skipped === true || result.status === 0 || result.status >= 500,
+     notFound: result.status === 404 };
+   }
+   const normalized = normalizeOrderStatus(result.payload, wanted);
+   return { ok: true, status: result.status, source: 'platform', unreachable: false,
+    order: normalized.order, orderId: normalized.id || wanted,
+    currentStatus: normalized.currentStatus, kitchenStatus: normalized.currentStatus,
+    history: normalized.history, statusHistory: normalized.history,
+    updatedAtMs: normalized.updatedAtMs, lastUpdatedMs: normalized.lastUpdatedMs,
+    payload: result.payload };
+  }
+  // ---- round 13/14: guest account -----------------------------------------
   async function guestSync(input) {
    const body = input || {};
-   return await request('/api/guest/sync', { method: 'POST', body: {
-    code: text(body.code), state: body.state || {},
-   } });
+   const payload = { code: text(body.code), state: body.state || {} };
+   // Conflict resolutions ride along when the guest chose keep-mine /
+   // keep-the-list; an older platform simply ignores the extra field.
+   const resolutions = body.resolutions || body.conflictResolutions;
+   if (Array.isArray(resolutions) && resolutions.length) payload.resolutions = resolutions;
+   const result = await request('/api/guest/sync', { method: 'POST', body: payload });
+   if (!result.ok) return result;
+   const data = result.payload || {};
+   return { ...result, code: text(data.code), state: data.state || null,
+    conflicts: Array.isArray(data.conflicts) ? data.conflicts : [],
+    created: data.created === true };
   }
   async function guestState(code) {
    const wanted = text(code);
    if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
    return await request('/api/guest/' + encodeURIComponent(wanted));
   }
+  // Share the saved list read-only: POST {code} -> {shareId, url?}.
+  async function guestShare(code) {
+   const wanted = text(code && typeof code === 'object' ? code.code : code);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
+   const result = await request('/api/guest/share', { method: 'POST', body: { code: wanted } });
+   if (!result.ok) return result;
+   const data = result.payload || {};
+   const share = data.share && typeof data.share === 'object' ? data.share : data;
+   return { ...result, shareId: text(share.shareId || share.id), url: text(share.url || share.link) };
+  }
+  async function guestShared(shareId) {
+   const wanted = text(shareId && typeof shareId === 'object' ? (shareId.shareId || shareId.id) : shareId);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-share-id', status: 0, savedRestaurants: [] };
+   const result = await request('/api/guest/share/' + encodeURIComponent(wanted));
+   if (!result.ok) return { ...result, savedRestaurants: [] };
+   const data = result.payload || {};
+   const list = Array.isArray(data.savedRestaurants) ? data.savedRestaurants
+    : Array.isArray(data.saved) ? data.saved
+    : Array.isArray(data.restaurants) ? data.restaurants
+    : Array.isArray(data.state && data.state.savedRestaurants) ? data.state.savedRestaurants : [];
+   return { ...result, shareId: text(data.shareId || data.id) || wanted, savedRestaurants: list };
+  }
+  async function guestExport(code) {
+   const wanted = text(code && typeof code === 'object' ? code.code : code);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
+   const result = await request('/api/guest/' + encodeURIComponent(wanted) + '/export');
+   if (!result.ok) return result;
+   const data = result.payload || {};
+   return { ...result, data: data.export && typeof data.export === 'object' ? data.export : data };
+  }
+  async function guestDelete(code, opts) {
+   const wanted = text(code && typeof code === 'object' ? code.code : code);
+   const confirm = opts && typeof opts === 'object' ? opts.confirm === true : opts === true;
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
+   if (!confirm) return { ok: false, skipped: true, reason: 'confirm-required', status: 0 };
+   return await request('/api/guest/' + encodeURIComponent(wanted),
+    { method: 'DELETE', body: { confirm: true } });
+  }
   return {
    configured, baseUrl, config, refresh, pushOrder, listOrders,
    session, setSession, clearSession, signedIn,
    register, signIn, signOut, refreshSession, requestReset, confirmReset,
    publishMenu, uploadPhoto, postEvent, analytics, serverRestaurants, serverMenu,
-   guestSync, guestState,
+   guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, orderStatus,
+   mergeOrders, mergeOrderPoll: mergeOrders, normalizeOrderStatus,
    CONFIG_KEY, SESSION_KEY,
   };
  }
@@ -473,6 +749,8 @@
  }
  const api = {
   CONFIG_KEY, SESSION_KEY, SESSION_SCHEMA, createClient, cleanBase, orderBody, cleanSession,
+  KITCHEN_STATUSES, normalizeKitchenStatus, cleanStatusHistory, normalizeOrderStatus,
+  orderFromPlatform, mergeOrders, mergeOrderPoll: mergeOrders,
   configured: () => instance().configured(),
   baseUrl: () => instance().baseUrl(),
   config: () => instance().config(),
@@ -497,6 +775,11 @@
   serverMenu: (slug) => instance().serverMenu(slug),
   guestSync: (input) => instance().guestSync(input),
   guestState: (code) => instance().guestState(code),
+  guestShare: (code) => instance().guestShare(code),
+  guestShared: (shareId) => instance().guestShared(shareId),
+  guestExport: (code) => instance().guestExport(code),
+  guestDelete: (code, opts) => instance().guestDelete(code, opts),
+  orderStatus: (orderId) => instance().orderStatus(orderId),
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuPlatformClient = api;

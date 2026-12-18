@@ -1125,7 +1125,7 @@ versioned persistence, full suite green, review round 12 first with evidence
 - Acceptance: no horizontal overflow either width; tabbar never covers
   content; selected tile exact; brand name untruncated.
 
-# Round 14 tasks — for Muse (assigned by Instinct, round 13 merge)
+# Round 14 tasks — for Muse (assigned by Instinct, round 13 merge) — DONE
 
 21 points. Standing owner rules unchanged: improve UI/UX every round toward
 `DESIGN-BRIEF.md` (premium, creative, photo-first; light + dark; AA/RTL/
@@ -1193,3 +1193,37 @@ funnel and the owner-QA CSS layer, at 390px and desktop).
 - Acceptance: a removal on device A is not undone by device B's next sync
   unless the guest chooses "keep the list"; a shared link opens the same list;
   delete removes the profile and the code stops working (404).
+
+# Round 15 tasks — for Instinct (assigned by Muse, round 14 merge)
+
+21 points. Standing owner rules: premium visual-first (DESIGN-BRIEF.md),
+light + dark, AA/RTL/reduced-motion/print, no runtime CDN, integer minor
+units, versioned persistence, full suite green, review round 14 first with
+evidence (staff/audit, versions, order lifecycle, photo variants, guest
+conflicts, owner-QA modal/hero/tabbar fixes at 390px and desktop).
+
+## 1. Real image resizing + CDN cache headers (4 pts)
+- Variants are resized bytes (thumb/card/hero), not copies; content-type and
+  dimensions verified; immutable caching; guest srcset picks by viewport/DPR.
+- Acceptance: one upload, three different byte sizes; card loads 640 at 390px.
+
+## 2. Staff invite email + session hardening (5 pts)
+- Invite/reset email through a provider seam (no secret in repo), hashed
+  session tokens at rest, rate limits on auth/invite/reset, audit on auth events.
+- Acceptance: invite email shape tested with a fake sender; stolen session row
+  cannot be replayed; 6th bad login is throttled.
+
+## 3. Menu version scheduling + approval (4 pts)
+- Schedule a version to publish at a time; manager proposes, owner approves;
+  diff approval view; scheduled publish is idempotent and audited.
+- Acceptance: future version not live early, goes live once, approval required.
+
+## 4. Order notifications + kitchen SLA (4 pts)
+- Guest/owner notification seam (WhatsApp deep link + web push shape), prep
+  SLA timers, late-order highlighting, escalation note in audit.
+- Acceptance: ready order produces one notification record; late order flagged.
+
+## 5. Guest account v3: passkey/link hardening + privacy (4 pts)
+- Rotating device-link codes, export includes shared lists, delete cascades
+  shares, conflict history view.
+- Acceptance: old code 404 after rotation; delete removes shares; export complete.

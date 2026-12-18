@@ -36,6 +36,29 @@
 //   GET    /api/guest/:code                    guest account-lite state
 //   OPTIONS *                                  CORS preflight
 //
+// Round 14 adds:
+//   POST   /api/restaurants/:id/staff/invites  owner: invite manager|kitchen
+//   GET    /api/restaurants/:id/staff          owner: members + invites
+//   DELETE /api/restaurants/:id/staff/invites/:inviteId   owner: revoke
+//   DELETE /api/restaurants/:id/staff/members/:memberId   owner: revoke
+//   POST   /api/staff/invites/accept           {token,name?,password} -> scoped session
+//   GET    /api/restaurants/:id/audit?action&actor&limit  owner|manager (last 50)
+//   DELETE /api/restaurants/:id                owner only
+//   GET    /api/restaurants/:id/menu/versions  owner|manager: immutable versions
+//   POST   /api/restaurants/:id/menu/versions/:versionId/rollback  owner
+//   POST   /api/restaurants/:id/menu/rollback  owner {versionId} (alias)
+//   GET|POST /api/restaurants/:id/menu/diff    working vs published, per dish
+//   GET    /api/orders/:id                     public tracking (status+history)
+//   GET    /api/restaurants/:id/photos/storage owner|manager: bytes + unused
+//   POST   /api/restaurants/:id/photos/cleanup owner|manager {keys?}
+//   POST   /api/guest/share {code}             read-only saved-list link
+//   GET    /api/guest/share/:token             the shared list
+//   POST   /api/guest/share/:token/save-all    {code?} save the whole list
+//   GET    /api/guest/:code/export             everything held for the code
+//   DELETE /api/guest/:code {confirm:true}     delete the profile (then 404)
+// Roles are enforced here, not only in the UI: kitchen = queue + order
+// status, manager = + menu edit, owner = + publish/delete/staff/rollback.
+//
 // Rules: money is integer minor units; a write names the owner it acts for and
 // is refused for anybody else; a body is validated against the schema before
 // the store sees it; every response is JSON with a stable error shape.
@@ -47,10 +70,15 @@
  const uploadsModule = isNode ? require('./uploads.js') : root.MenuPlatformUploads;
  const funnel = isNode ? require('./funnel.js') : root.MenuPlatformFunnel;
  const guestSync = isNode ? require('./guest-sync.js') : root.MenuPlatformGuestSync;
+ const orderSync = isNode ? require('./order-sync.js') : root.MenuPlatformOrderSync;
 
- const VERSION = '13.0.0';
+ const VERSION = '14.0.0';
  const PHOTO_PREFIX = '/api/photos/';
  const ORDER_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
+ const ORDER_TRANSITIONS = orderSync && orderSync.ORDER_TRANSITIONS ? orderSync.ORDER_TRANSITIONS : {
+  new: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['done'], done: [], cancelled: [],
+ };
+ const PHOTO_VARIANTS = ['thumb320', 'card640', 'hero1280'];
  const BOOKING_STATUSES = ['pending', 'confirmed', 'declined'];
  const SERVICE_STATUSES = ['waiting', 'acknowledged', 'done'];
 
@@ -140,7 +168,9 @@
    if (!session) return null;
    if (session.expires_at <= clock()) return null;
    const owner = await store.get('owners', session.owner_id);
-   return owner ? { session, owner } : null;
+   if (!owner) return null;
+   return { session, owner, role: session.role || owner.role,
+    restaurantId: session.restaurant_id || null, scoped: !!session.restaurant_id };
   }
   // The refresh route reads the session even when it has expired: that is the
   // only way "refresh on a 401" can mean anything, because the 401 a client
@@ -155,17 +185,93 @@
    const session = await store.first('sessions', { token });
    if (!session) return null;
    const owner = await store.get('owners', session.owner_id);
-   return owner ? { session, owner } : null;
+   if (!owner) return null;
+   return { session, owner, role: session.role || owner.role,
+    restaurantId: session.restaurant_id || null, scoped: !!session.restaurant_id };
   }
-  async function ownedRestaurant(request, id) {
+  async function membershipOf(restaurantId, ownerId) {
+   const rows = await store.all('staff_memberships', { restaurant_id: restaurantId, owner_id: ownerId });
+   return rows.find((row) => !row.revoked_at) || null;
+  }
+  async function membershipsOf(ownerId) {
+   return (await store.all('staff_memberships', { owner_id: ownerId })).filter((row) => !row.revoked_at);
+  }
+  // accessRestaurant(request, ref, capability): the one gate every
+  // restaurant-scoped route goes through. A scoped session only ever acts
+  // on its own restaurant with its scoped role (verified against the live
+  // membership, so revoking a member kills the session's power at once);
+  // an unscoped session acts as owner of its own restaurants and as the
+  // membership role everywhere else.
+  async function accessRestaurant(request, ref, capability) {
    const session = await sessionOf(request);
    if (!session) return { status: 401, code: 'unauthenticated', message: 'Sign in to write.' };
-   const restaurant = await store.get('restaurants', id);
+   const restaurant = await restaurantByRef(ref);
    if (!restaurant) return { status: 404, code: 'not-found', message: 'No such restaurant.' };
-   if (restaurant.owner_id !== session.owner.id) {
-    return { status: 403, code: 'forbidden', message: 'This restaurant belongs to another owner.' };
+   let role = null; let member = null;
+   if (session.scoped) {
+    if (session.restaurantId !== restaurant.id) {
+     return { status: 403, code: 'forbidden', message: 'This session is scoped to another restaurant.' };
+    }
+    role = session.role;
+    if (role === 'owner') {
+     if (restaurant.owner_id !== session.owner.id) return { status: 403, code: 'forbidden', message: 'This restaurant belongs to another owner.' };
+    } else {
+     member = await membershipOf(restaurant.id, session.owner.id);
+     if (!member || member.role !== role) {
+      return { status: 403, code: 'forbidden', message: 'That staff access has been revoked.' };
+     }
+    }
+   } else if (restaurant.owner_id === session.owner.id) {
+    role = 'owner';
+   } else {
+    member = await membershipOf(restaurant.id, session.owner.id);
+    if (!member) return { status: 403, code: 'forbidden', message: 'This restaurant belongs to another owner.' };
+    role = member.role;
    }
-   return { session, restaurant };
+   if (capability === 'owner-only' && role !== 'owner') {
+    return { status: 403, code: 'forbidden', message: 'Only the owner can do that (your role: ' + role + ').' };
+   }
+   if (capability && capability !== 'owner-only' && capability !== 'any-member' && !auth.can(role, capability)) {
+    return { status: 403, code: 'forbidden', message: 'A ' + role + ' account cannot do that.' };
+   }
+   return { session, restaurant, role, member };
+  }
+  function actorOf(access) {
+   if (!access) return { id: 'guest', email: '', role: 'guest' };
+   if (access.session && access.owner === undefined && access.session.owner) {
+    return { id: access.session.owner.id, email: access.session.owner.email, role: access.role || access.session.role };
+   }
+   if (access.owner) return { id: access.owner.id, email: access.owner.email, role: access.role || access.owner.role };
+   if (access.id !== undefined) return access;
+   return { id: 'guest', email: '', role: 'guest' };
+  }
+  function cleanDetail(value, depth) {
+   if (!value || typeof value !== 'object' || (depth || 0) > 3) return value;
+   if (Array.isArray(value)) return value.slice(0, 50).map((entry) => cleanDetail(entry, (depth || 0) + 1));
+   const out = {};
+   for (const [key, entry] of Object.entries(value)) {
+    if (/password|token|secret|salt|hash|phone|code/i.test(key)) continue;
+    out[key] = cleanDetail(entry, (depth || 0) + 1);
+   }
+   return out;
+  }
+  // One audit row per successful write, written only after the write lands
+  // (a refused write records nothing). Detail is allowlist-sanitised: no
+  // password, token, code or phone can ride along.
+  async function audit(access, restaurantId, action, targetType, targetId, detail) {
+   try {
+    const actor = actorOf(access);
+    await store.insert('audit_log', {
+     id: store.nextId('aud'), restaurant_id: restaurantId || null,
+     actor_id: actor.id || '', actor_email: actor.email || '',
+     action, target_type: targetType || '', target_id: targetId || '',
+     detail_json: cleanDetail({ ...(detail || {}), actorRole: actor.role || '' }),
+     created_at: clock(),
+    });
+   } catch (error) { /* the write already succeeded; audit must not undo it */ }
+  }
+  async function ownedRestaurant(request, id, capability) {
+   return accessRestaurant(request, id, capability || 'owner-only');
   }
   function restaurantView(row, origin) {
    if (!row) return null;
@@ -180,11 +286,43 @@
     updatedAt: row.updated_at,
    };
   }
+  // photo_variants_json: {thumb320|card640|hero1280: {key,url,width,
+  // byteLength,contentType,resized}, _selected?: variantName}. Values that
+  // arrive as bare URL strings (a console publish) are normalised here.
+  function normalizeVariants(value) {
+   const out = {};
+   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+   const aliases = { thumb: 'thumb320', card: 'card640', hero: 'hero1280' };
+   for (const [rawName, entry] of Object.entries(value)) {
+    const name = aliases[rawName] || rawName;
+    if (PHOTO_VARIANTS.indexOf(name) === -1) continue;
+    if (typeof entry === 'string' && text(entry)) out[name] = { name, url: text(entry) };
+    else if (entry && typeof entry === 'object' && (text(entry.url) || text(entry.key))) {
+     out[name] = { name, key: text(entry.key), url: text(entry.url),
+      width: Number.isInteger(entry.width) ? entry.width : { thumb320: 320, card640: 640, hero1280: 1280 }[name],
+      byteLength: Number.isInteger(entry.byteLength) ? entry.byteLength : null,
+      contentType: text(entry.contentType), resized: entry.resized === true };
+    }
+   }
+   const selected = text(value._selected || value.selected);
+   if (PHOTO_VARIANTS.indexOf(selected) !== -1 && out[selected]) out._selected = selected;
+   return out;
+  }
+  function selectedVariant(row, variants) {
+   if (variants._selected) return variants._selected;
+   for (const name of PHOTO_VARIANTS) {
+    if (variants[name] && variants[name].url && variants[name].url === row.photo) return name;
+   }
+   return variants.card640 ? 'card640' : (PHOTO_VARIANTS.find((name) => variants[name]) || null);
+  }
   function itemView(row) {
+   const variants = normalizeVariants(row.photo_variants_json);
+   const photoVariant = selectedVariant(row, variants);
    return {
     id: row.id, categoryId: row.category_id, name: row.name_json || {}, desc: row.desc_json || {},
     priceMinor: row.price_minor, available: row.available === 1 || row.available === true,
     special: row.special === 1 || row.special === true, photo: row.photo || '',
+    photoVariants: variants, variants, photoVariant,
     focal: row.focal_x === null || row.focal_x === undefined ? null : { x: row.focal_x, y: row.focal_y },
     alt: row.alt_json || {}, allergens: row.allergens_json || [], sort: row.sort,
    };
@@ -199,8 +337,22 @@
     items: items.map(itemView),
    };
   }
+  async function orderHistory(row) {
+   let rows = [];
+   try { rows = await store.all('order_status_history', { order_id: row.id }); } catch (error) { rows = []; }
+   const history = rows.slice().sort((a, b) => a.at_ms - b.at_ms)
+    .map((entry) => ({ status: entry.status, atMs: entry.at_ms,
+     actorId: entry.actor_id || '', actorEmail: entry.actor_email || '' }));
+   if (!history.length) {
+    // A pre-round-14 order: the two honest stamps it carries.
+    history.push({ status: 'new', atMs: row.created_at, actorId: '', actorEmail: '' });
+    if (row.status !== 'new') history.push({ status: row.status, atMs: row.updated_at, actorId: '', actorEmail: '' });
+   }
+   return history;
+  }
   async function orderView(row) {
    const lines = await store.all('order_lines', { order_id: row.id });
+   const history = await orderHistory(row);
    return {
     id: row.id, restaurantId: row.restaurant_id, table: row.table_label,
     guest: { name: row.guest_name, phone: row.guest_phone }, mode: row.mode, status: row.status,
@@ -210,6 +362,8 @@
      currency: row.currency,
     },
     note: row.note, createdAt: row.created_at, updatedAt: row.updated_at,
+    lastUpdated: row.updated_at, lastUpdatedAt: row.updated_at,
+    history, statusHistory: history,
     lines: lines.map((line) => ({
      itemId: line.item_id, name: line.name, qty: line.qty,
      unitMinor: line.unit_minor, lineMinor: line.line_minor,
@@ -225,6 +379,27 @@
   async function health() {
    return ok({ ok: true, version: VERSION, seeded, tables: store.tables ? store.tables() : null });
   }
+  function memberView(row) {
+   return { id: row.id, memberId: row.id, restaurantId: row.restaurant_id,
+    ownerId: row.owner_id, email: row.email, role: row.role,
+    status: row.revoked_at ? 'revoked' : 'active',
+    createdAt: row.created_at, revokedAt: row.revoked_at || null };
+  }
+  async function createSession(owner, scope) {
+   const record = auth.sessionRecord(owner.id, { nowMs: clock(),
+    restaurantId: scope && scope.restaurantId, role: scope && scope.role });
+   const inserted = await insertRow('sessions', auth.sessionRow(record));
+   if (inserted.error) return inserted;
+   return { record };
+  }
+  async function sessionPayload(record, owner, scope, extra) {
+   const memberships = (await membershipsOf(owner.id)).map(memberView);
+   const role = scope && scope.role ? scope.role : owner.role;
+   return { token: record.token, expiresAt: record.expiresAt,
+    owner: { ...auth.publicOwner(owner), role, accountRole: owner.role },
+    role, restaurantId: scope && scope.restaurantId ? scope.restaurantId : null,
+    scoped: !!(scope && scope.restaurantId), memberships, ...(extra || {}) };
+  }
   async function signIn(request) {
    const body = request.body || {};
    const email = text(body.email).toLowerCase();
@@ -236,18 +411,66 @@
     salt: owner.salt, iterations: owner.iterations, passwordHash: owner.password_hash,
    });
    if (!matches) return fail(401, 'bad-credentials', 'Email or password is wrong.');
-   const record = auth.sessionRecord(owner.id, { nowMs: clock() });
-   const inserted = await insertRow('sessions', {
-    id: record.id, owner_id: owner.id, token: record.token,
-    created_at: record.createdAt, expires_at: record.expiresAt,
-   });
-   if (inserted.error) return inserted.error;
-   return ok({ token: record.token, expiresAt: record.expiresAt, owner: auth.publicOwner(owner) }, 201);
+   // Scope: an explicit restaurant the account belongs to, else a staff
+   // account with exactly one membership lands scoped to it. An owner
+   // account stays unscoped (its own restaurants are its scope).
+   let scope = null;
+   const wantedRef = text(body.restaurantId || body.restaurant || body.slug);
+   const memberships = await membershipsOf(owner.id);
+   if (wantedRef) {
+    const restaurant = await restaurantByRef(wantedRef);
+    if (!restaurant) return fail(404, 'not-found', 'No such restaurant.');
+    if (restaurant.owner_id === owner.id) scope = { restaurantId: restaurant.id, role: 'owner' };
+    else {
+     const member = memberships.find((row) => row.restaurant_id === restaurant.id);
+     if (!member) return fail(403, 'forbidden', 'That account is not staff of this restaurant.');
+     scope = { restaurantId: restaurant.id, role: member.role };
+    }
+   } else if (owner.role !== 'owner' && memberships.length === 1) {
+    scope = { restaurantId: memberships[0].restaurant_id, role: memberships[0].role };
+   }
+   const created = await createSession(owner, scope);
+   if (created.error) return created.error;
+   await audit({ owner, role: scope ? scope.role : owner.role },
+    scope ? scope.restaurantId : null, 'session.create', 'session', created.record.id, {});
+   return ok(await sessionPayload(created.record, owner, scope), 201);
+  }
+  async function sessionMe(request) {
+   const session = await sessionOf(request);
+   if (!session) return fail(401, 'unauthenticated', 'Sign in first.');
+   return ok(await sessionPayload(
+    { token: session.session.token, expiresAt: session.session.expires_at }, session.owner,
+    session.scoped ? { restaurantId: session.restaurantId, role: session.role } : null));
+  }
+  async function scopeSession(request) {
+   const session = await sessionOf(request);
+   if (!session) return fail(401, 'unauthenticated', 'Sign in first.');
+   const body = request.body || {};
+   const ref = text(body.restaurantId || body.restaurant || body.slug);
+   if (!ref) return fail(400, 'invalid-body', 'restaurantId: required');
+   const restaurant = await restaurantByRef(ref);
+   if (!restaurant) return fail(404, 'not-found', 'No such restaurant.');
+   let role = null;
+   if (restaurant.owner_id === session.owner.id) role = 'owner';
+   else {
+    const member = await membershipOf(restaurant.id, session.owner.id);
+    if (!member) return fail(403, 'forbidden', 'That account is not staff of this restaurant.');
+    role = member.role;
+   }
+   const result = await store.update('sessions', session.session.id,
+    { restaurant_id: restaurant.id, role });
+   if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+   await audit({ owner: session.owner, role }, restaurant.id, 'session.scope', 'session', session.session.id, { role });
+   return ok(await sessionPayload(
+    { token: session.session.token, expiresAt: session.session.expires_at }, session.owner,
+    { restaurantId: restaurant.id, role }));
   }
   async function signOut(request) {
    const session = await sessionOf(request);
    if (!session) return fail(401, 'unauthenticated', 'Sign in first.');
    await store.remove('sessions', session.session.id);
+   await audit({ owner: session.owner, role: session.role }, session.restaurantId,
+    'session.delete', 'session', session.session.id, {});
    return ok({ signedOut: true });
   }
   async function refreshSession(request) {
@@ -264,10 +487,9 @@
      token: record.token, expires_at: record.expiresAt,
     });
     if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
-    return ok({
-     token: record.token, expiresAt: record.expiresAt, rotated: true, renewed: true,
-     owner: auth.publicOwner(session.owner),
-    });
+    return ok(await sessionPayload(record, session.owner,
+     session.scoped ? { restaurantId: session.restaurantId, role: session.role } : null,
+     { rotated: true, renewed: true }));
    }
    const body = request.body || {};
    // Rotate by default: the old bearer token stops working immediately.
@@ -280,10 +502,10 @@
     token: refreshed.session.token, expires_at: refreshed.session.expiresAt,
    });
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '), { fields: result.errors });
-   return ok({
-    token: refreshed.session.token, expiresAt: refreshed.session.expiresAt,
-    rotated: refreshed.rotated, owner: auth.publicOwner(session.owner),
-   });
+   return ok(await sessionPayload(
+    { token: refreshed.session.token, expiresAt: refreshed.session.expiresAt }, session.owner,
+    session.scoped ? { restaurantId: session.restaurantId, role: session.role } : null,
+    { rotated: refreshed.rotated }));
   }
   async function requestPasswordReset(request) {
    const body = request.body || {};
@@ -352,6 +574,7 @@
      await store.update('password_resets', other.id, { used_at: clock() });
     }
    }
+   await audit({ owner, role: owner.role }, null, 'owner.password-reset', 'owner', owner.id, {});
    return ok({ ok: true, reset: true, owner: auth.publicOwner(owner) });
   }
   async function listRestaurants(request) {
@@ -384,8 +607,8 @@
    const row = await store.first('restaurants', { slug });
    if (!row) return fail(404, 'not-found', 'No restaurant at that address.');
    if (!(row.published === 1 || row.published === true)) {
-    const session = await sessionOf(request);
-    if (!session || session.owner.id !== row.owner_id) return fail(404, 'not-found', 'No restaurant at that address.');
+    const access = await accessRestaurant(request, row.id, 'any-member');
+    if (access.status || access.role === 'kitchen') return fail(404, 'not-found', 'No restaurant at that address.');
    }
    const query = request.query || {};
    const origin = { lat: numberOrNull(query.lat), lng: numberOrNull(query.lng) };
@@ -394,7 +617,7 @@
   async function createRestaurant(request) {
    const session = await sessionOf(request);
    if (!session) return fail(401, 'unauthenticated', 'Sign in to write.');
-   if (session.owner.role !== 'owner') return fail(403, 'forbidden', 'A staff account cannot create a restaurant.');
+   if (session.scoped || session.owner.role !== 'owner') return fail(403, 'forbidden', 'A staff account cannot create a restaurant.');
    const body = request.body || {};
    const name = localized(body.name);
    if (!name) return fail(400, 'invalid-body', 'name: at least one language is required');
@@ -417,10 +640,29 @@
     published: body.published === false ? 0 : 1, created_at: nowMs, updated_at: nowMs,
    });
    if (inserted.error) return inserted.error;
+   await audit({ owner: session.owner, role: 'owner' }, inserted.row.id, 'restaurant.create', 'restaurant', inserted.row.id, { slug });
    return ok({ restaurant: restaurantView(inserted.row, null), menu: await menuOf(inserted.row.id) }, 201);
   }
+  async function deleteRestaurant(request, id) {
+   const owned = await ownedRestaurant(request, id, 'delete-restaurant');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const restaurant = owned.restaurant;
+   // Stored photo objects go with the restaurant; the audit row (no FK)
+   // is what survives it.
+   let removedObjects = 0;
+   try {
+    for (const object of await store.all('photo_objects', { restaurant_id: restaurant.id })) {
+     if (typeof uploads.remove === 'function' && await uploads.remove(object.id)) removedObjects += 1;
+    }
+   } catch (error) { /* objects are best-effort; the row delete is the fact */ }
+   const result = await store.remove('restaurants', restaurant.id);
+   if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+   await audit(owned, restaurant.id, 'restaurant.delete', 'restaurant', restaurant.id,
+    { slug: restaurant.slug, removedObjects });
+   return ok({ deleted: true, restaurantId: restaurant.id, slug: restaurant.slug, removedObjects });
+  }
   async function patchRestaurant(request, id) {
-   const owned = await ownedRestaurant(request, id);
+   const owned = await ownedRestaurant(request, id, 'menu-edit');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const body = request.body || {};
    const patch = {};
@@ -452,14 +694,21 @@
     patch.cuisines_json = cuisineList(body.cuisines);
    }
    if (body.heroItemId !== undefined) patch.hero_item_id = text(body.heroItemId) || null;
-   if (body.published !== undefined) patch.published = body.published ? 1 : 0;
+   if (body.published !== undefined) {
+    // Publishing/unpublishing is the owner's call, even for a manager.
+    if (owned.role !== 'owner') return fail(403, 'forbidden', 'Only the owner can publish or unpublish.');
+    patch.published = body.published ? 1 : 0;
+   }
    patch.updated_at = clock();
-   const result = await store.update('restaurants', id, patch);
+   const result = await store.update('restaurants', owned.restaurant.id, patch);
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '), { fields: result.errors });
-   return ok({ restaurant: restaurantView(result.row, null), menu: await menuOf(id) });
+   await audit(owned, owned.restaurant.id, 'restaurant.update', 'restaurant', owned.restaurant.id,
+    { fields: Object.keys(patch).filter((key) => key !== 'updated_at') });
+   return ok({ restaurant: restaurantView(result.row, null), menu: await menuOf(owned.restaurant.id) });
   }
   async function createCategory(request, restaurantId) {
-   const owned = await ownedRestaurant(request, restaurantId);
+   const owned = await ownedRestaurant(request, restaurantId, 'menu-edit');
+   restaurantId = owned.restaurant ? owned.restaurant.id : restaurantId;
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const body = request.body || {};
    const name = localized(body.name);
@@ -469,10 +718,24 @@
     sort: Number.isInteger(body.sort) ? body.sort : 0,
    });
    if (inserted.error) return inserted.error;
+   await audit(owned, restaurantId, 'category.create', 'category', inserted.row.id, { name: name.en || '' });
    return ok({ category: { id: inserted.row.id, name: inserted.row.name_json, sort: inserted.row.sort } }, 201);
   }
+  async function deleteCategory(request, id) {
+   const category = await store.get('categories', id);
+   if (!category) return fail(404, 'not-found', 'No such category.');
+   const owned = await ownedRestaurant(request, category.restaurant_id, 'menu-edit');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const items = await store.all('items', { category_id: id });
+   if (items.length) return fail(409, 'category-not-empty', 'Move or delete its dishes first.');
+   const result = await store.remove('categories', id);
+   if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+   await audit(owned, category.restaurant_id, 'category.delete', 'category', id, {});
+   return ok({ deleted: true, categoryId: id });
+  }
   async function createItem(request, restaurantId) {
-   const owned = await ownedRestaurant(request, restaurantId);
+   const owned = await ownedRestaurant(request, restaurantId, 'menu-edit');
+   restaurantId = owned.restaurant ? owned.restaurant.id : restaurantId;
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const body = request.body || {};
    const name = localized(body.name);
@@ -489,22 +752,45 @@
    if (focal && (!Number.isFinite(focal.x) || !Number.isFinite(focal.y) || focal.x < 0 || focal.x > 1 || focal.y < 0 || focal.y > 1)) {
     return fail(400, 'invalid-body', 'focal: x and y must be between 0 and 1');
    }
+   const variants = normalizeVariants(body.photoVariants || body.variants);
+   const wantedVariant = text(body.photoVariant || body.variant);
+   if (wantedVariant && PHOTO_VARIANTS.indexOf(wantedVariant) === -1) {
+    return fail(400, 'invalid-body', 'photoVariant: must be one of ' + PHOTO_VARIANTS.join(', '));
+   }
+   if (wantedVariant && variants[wantedVariant]) variants._selected = wantedVariant;
    const inserted = await insertRow('items', {
     id: text(body.id) || store.nextId('itm'), restaurant_id: restaurantId, category_id: categoryId,
     name_json: name, desc_json: localized(body.desc) || {},
     price_minor: price.value, available: body.available === false ? 0 : 1,
-    special: body.special === true ? 1 : 0, photo: text(body.photo),
+    special: body.special === true ? 1 : 0,
+    photo: text(body.photo) || (variants._selected ? variants[variants._selected].url : ''),
+    photo_variants_json: variants,
     focal_x: focal ? focal.x : null, focal_y: focal ? focal.y : null,
     alt_json: localized(body.alt) || {}, allergens_json: Array.isArray(body.allergens) ? body.allergens : [],
     sort: Number.isInteger(body.sort) ? body.sort : 0,
    });
    if (inserted.error) return inserted.error;
+   await audit(owned, restaurantId, 'item.create', 'item', inserted.row.id,
+    { name: name.en || '', priceMinor: price.value });
    return ok({ item: itemView(inserted.row) }, 201);
+  }
+  async function deleteItem(request, id) {
+   const item = await store.get('items', id);
+   if (!item) return fail(404, 'not-found', 'No such item.');
+   const owned = await ownedRestaurant(request, item.restaurant_id, 'menu-edit');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const result = await store.remove('items', id);
+   if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+   // Its photo objects stay stored and now list as unused (storage report);
+   // cleanup is the explicit delete, never a side effect here.
+   await audit(owned, item.restaurant_id, 'item.delete', 'item', id,
+    { name: (item.name_json && item.name_json.en) || '' });
+   return ok({ deleted: true, itemId: id });
   }
   async function patchItem(request, id) {
    const item = await store.get('items', id);
    if (!item) return fail(404, 'not-found', 'No such item.');
-   const owned = await ownedRestaurant(request, item.restaurant_id);
+   const owned = await ownedRestaurant(request, item.restaurant_id, 'menu-edit');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const body = request.body || {};
    const patch = {};
@@ -525,6 +811,24 @@
    if (body.available !== undefined) patch.available = body.available ? 1 : 0;
    if (body.special !== undefined) patch.special = body.special ? 1 : 0;
    if (body.photo !== undefined) patch.photo = text(body.photo);
+   if (body.photoVariants !== undefined || body.variants !== undefined) {
+    patch.photo_variants_json = normalizeVariants(body.photoVariants || body.variants);
+   }
+   const wantedVariant = text(body.photoVariant || body.variant);
+   if (wantedVariant) {
+    if (PHOTO_VARIANTS.indexOf(wantedVariant) === -1) {
+     return fail(400, 'invalid-body', 'photoVariant: must be one of ' + PHOTO_VARIANTS.join(', '));
+    }
+    const variants = patch.photo_variants_json || normalizeVariants(item.photo_variants_json);
+    if (!variants[wantedVariant] || !variants[wantedVariant].url) {
+     return fail(400, 'invalid-body', 'photoVariant: this item has no ' + wantedVariant + ' variant yet');
+    }
+    variants._selected = wantedVariant;
+    patch.photo_variants_json = variants;
+    if (body.photo === undefined) patch.photo = variants[wantedVariant].url;
+   }
+   if (body.allergens !== undefined) patch.allergens_json = Array.isArray(body.allergens) ? body.allergens : [];
+   if (body.sort !== undefined && Number.isInteger(body.sort)) patch.sort = body.sort;
    if (body.alt !== undefined) patch.alt_json = localized(body.alt) || {};
    if (body.focal !== undefined) {
     if (body.focal === null) { patch.focal_x = null; patch.focal_y = null; }
@@ -542,6 +846,8 @@
    }
    const result = await store.update('items', id, patch);
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '), { fields: result.errors });
+   await audit(owned, item.restaurant_id, 'item.update', 'item', id,
+    { fields: Object.keys(patch), priceMinor: patch.price_minor });
    return ok({ item: itemView(result.row) });
   }
   async function createOrder(request, restaurantId) {
@@ -573,7 +879,8 @@
    if (!lines.length) return fail(400, 'invalid-body', 'lines: an order needs at least one line');
    const clean = [];
    for (const line of lines) {
-    const item = await store.get('items', text(line && line.itemId));
+    let item = await store.get('items', text(line && line.itemId));
+    if (!item) item = await store.get('items', platformId(restaurantKey, text(line && line.itemId)));
     if (!item || item.restaurant_id !== restaurantKey) return fail(400, 'invalid-body', 'lines: unknown item "' + text(line && line.itemId) + '"');
     if (!Number.isInteger(line.qty) || line.qty < 1 || line.qty > 99) return fail(400, 'invalid-body', 'lines: qty must be 1..99');
     if (!(item.available === 1 || item.available === true)) return fail(409, 'item-unavailable', item.id + ' is not available');
@@ -633,29 +940,80 @@
     });
     if (lineRow.error) return lineRow.error;
    }
+   await insertRow('order_status_history', {
+    id: store.nextId('osh'), order_id: orderId, status: 'new',
+    actor_id: 'guest', actor_email: '', at_ms: nowMs,
+   });
+   await audit(null, restaurantKey, 'order.create', 'order', orderId,
+    { totalMinor: total, lines: clean.length, mode });
    return ok({ order: await orderView(inserted.row) }, 201);
   }
+  // Public tracking: status + stamped history by order id, no guest
+  // name/phone (the id is the guest's own receipt reference).
+  async function trackOrder(request, id) {
+   const order = await store.get('orders', id);
+   if (!order) return fail(404, 'not-found', 'No such order.');
+   const restaurant = await store.get('restaurants', order.restaurant_id);
+   const view = await orderView(order);
+   const history = view.history.map((entry) => ({ status: entry.status, atMs: entry.atMs }));
+   const tracked = {
+    id: order.id, restaurantId: order.restaurant_id,
+    restaurantSlug: restaurant ? restaurant.slug : '',
+    restaurantName: restaurant ? restaurant.name_json : {},
+    table: order.table_label, mode: order.mode, status: order.status,
+    history, statusHistory: history,
+    createdAt: order.created_at, updatedAt: order.updated_at,
+    lastUpdated: order.updated_at, lastUpdatedAt: order.updated_at,
+    totalMinor: order.total_minor, currency: order.currency,
+    lines: view.lines,
+   };
+   return ok({ order: tracked, status: order.status, history, statusHistory: history,
+    lastUpdated: order.updated_at, lastUpdatedAt: order.updated_at, updatedAt: order.updated_at });
+  }
   async function listOrders(request, restaurantId) {
-   const owned = await ownedRestaurant(request, restaurantId);
+   const owned = await ownedRestaurant(request, restaurantId, 'read-orders');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const query = request.query || {};
    const since = numberOrNull(query.sinceMs);
-   const rows = (await store.all('orders', { restaurant_id: restaurantId }))
+   const updatedSince = numberOrNull(query.updatedSinceMs !== undefined ? query.updatedSinceMs : query.sinceUpdatedMs);
+   const rows = (await store.all('orders', { restaurant_id: owned.restaurant.id }))
     .filter((row) => (since === null ? true : row.created_at >= since))
+    .filter((row) => (updatedSince === null ? true : row.updated_at >= updatedSince))
+    .filter((row) => (!query.status || row.status === query.status))
     .sort((a, b) => b.created_at - a.created_at);
    return ok({ count: rows.length, orders: await Promise.all(rows.map(orderView)) });
   }
   async function patchOrder(request, id) {
    const order = await store.get('orders', id);
    if (!order) return fail(404, 'not-found', 'No such order.');
-   const owned = await ownedRestaurant(request, order.restaurant_id);
+   const owned = await ownedRestaurant(request, order.restaurant_id, 'order-status');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const body = request.body || {};
    if (!ORDER_STATUSES.includes(body.status)) {
     return fail(400, 'invalid-body', 'status: must be one of ' + ORDER_STATUSES.join(', '));
    }
-   const result = await store.update('orders', id, { status: body.status, updated_at: clock() });
+   // Round 14 lifecycle (round-13 defect: any status overwrote any other):
+   // new -> preparing -> ready -> done, cancel from new/preparing only.
+   // Same status is an idempotent no-op: no history stamp, no audit row.
+   if (body.status === order.status) {
+    return ok({ order: await orderView(order), idempotent: true, unchanged: true });
+   }
+   const allowed = ORDER_TRANSITIONS[order.status] || [];
+   if (allowed.indexOf(body.status) === -1) {
+    return fail(409, 'invalid-transition',
+     'An order cannot move from ' + order.status + ' to ' + body.status + '.',
+     { from: order.status, to: body.status, allowed });
+   }
+   const nowMs = clock();
+   const result = await store.update('orders', id, { status: body.status, updated_at: nowMs });
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+   const actor = actorOf(owned);
+   await insertRow('order_status_history', {
+    id: store.nextId('osh'), order_id: id, status: body.status,
+    actor_id: actor.id, actor_email: actor.email, at_ms: nowMs,
+   });
+   await audit(owned, order.restaurant_id, 'order.status', 'order', id,
+    { from: order.status, to: body.status });
    return ok({ order: await orderView(result.row) });
   }
   async function createBooking(request, restaurantId) {
@@ -674,25 +1032,33 @@
     status: 'pending', note: text(body.note), created_at: clock(),
    });
    if (inserted.error) return inserted.error;
+   await audit(null, restaurant.id, 'booking.create', 'booking', inserted.row.id, { party: body.party });
    return ok({ booking: { id: inserted.row.id, atMs: inserted.row.at_ms, party: inserted.row.party, status: inserted.row.status } }, 201);
   }
   async function patchBooking(request, id) {
    const booking = await store.get('bookings', id);
    if (!booking) return fail(404, 'not-found', 'No such booking.');
-   const owned = await ownedRestaurant(request, booking.restaurant_id);
+   const owned = await ownedRestaurant(request, booking.restaurant_id, 'bookings');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const body = request.body || {};
    if (!BOOKING_STATUSES.includes(body.status)) {
     return fail(400, 'invalid-body', 'status: must be one of ' + BOOKING_STATUSES.join(', '));
    }
+   if (body.status === booking.status) return ok({ booking: { id: booking.id, status: booking.status }, idempotent: true });
+   if (booking.status !== 'pending') {
+    return fail(409, 'invalid-transition', 'A ' + booking.status + ' booking cannot move to ' + body.status + '.',
+     { from: booking.status, to: body.status, allowed: [] });
+   }
    const result = await store.update('bookings', id, { status: body.status });
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+   await audit(owned, booking.restaurant_id, 'booking.status', 'booking', id,
+    { from: booking.status, to: body.status });
    return ok({ booking: { id: result.row.id, status: result.row.status } });
   }
   async function listBookings(request, restaurantId) {
-   const owned = await ownedRestaurant(request, restaurantId);
+   const owned = await ownedRestaurant(request, restaurantId, 'bookings');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
-   const rows = (await store.all('bookings', { restaurant_id: restaurantId })).sort((a, b) => a.at_ms - b.at_ms);
+   const rows = (await store.all('bookings', { restaurant_id: owned.restaurant.id })).sort((a, b) => a.at_ms - b.at_ms);
    return ok({ count: rows.length, bookings: rows.map((row) => ({
     id: row.id, name: row.guest_name, phone: row.guest_phone, party: row.party,
     atMs: row.at_ms, status: row.status, note: row.note, createdAt: row.created_at,
@@ -710,23 +1076,33 @@
     kind, status: 'waiting', created_at: nowMs, updated_at: nowMs,
    });
    if (inserted.error) return inserted.error;
+   await audit(null, restaurant.id, 'service.create', 'service_request', inserted.row.id, { kind });
    return ok({ request: { id: inserted.row.id, kind: inserted.row.kind, status: inserted.row.status } }, 201);
   }
   async function patchService(request, id) {
    const row = await store.get('service_requests', id);
    if (!row) return fail(404, 'not-found', 'No such request.');
-   const owned = await ownedRestaurant(request, row.restaurant_id);
+   const owned = await ownedRestaurant(request, row.restaurant_id, 'service');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const body = request.body || {};
    if (!SERVICE_STATUSES.includes(body.status)) {
     return fail(400, 'invalid-body', 'status: must be one of ' + SERVICE_STATUSES.join(', '));
    }
+   if (body.status === row.status) return ok({ request: { id: row.id, status: row.status }, idempotent: true });
+   const allowed = { waiting: ['acknowledged', 'done'], acknowledged: ['done'], done: [] }[row.status] || [];
+   if (allowed.indexOf(body.status) === -1) {
+    return fail(409, 'invalid-transition', 'A ' + row.status + ' request cannot move to ' + body.status + '.',
+     { from: row.status, to: body.status, allowed });
+   }
    const result = await store.update('service_requests', id, { status: body.status, updated_at: clock() });
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+   await audit(owned, row.restaurant_id, 'service.status', 'service_request', id,
+    { from: row.status, to: body.status });
    return ok({ request: { id: result.row.id, status: result.row.status } });
   }
   async function listService(request, restaurantId) {
-   const owned = await ownedRestaurant(request, restaurantId);
+   const owned = await ownedRestaurant(request, restaurantId, 'service');
+   restaurantId = owned.restaurant ? owned.restaurant.id : restaurantId;
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const rows = (await store.all('service_requests', { restaurant_id: restaurantId })).sort((a, b) => b.created_at - a.created_at);
    return ok({ count: rows.length, requests: rows.map((row) => ({
@@ -746,10 +1122,12 @@
     stars: body.stars, comment: text(body.comment), created_at: clock(),
    });
    if (inserted.error) return inserted.error;
+   await audit(null, restaurant.id, 'feedback.create', 'feedback', inserted.row.id, { stars: body.stars });
    return ok({ feedback: { id: inserted.row.id, stars: inserted.row.stars } }, 201);
   }
   async function listFeedback(request, restaurantId) {
-   const owned = await ownedRestaurant(request, restaurantId);
+   const owned = await ownedRestaurant(request, restaurantId, 'feedback');
+   restaurantId = owned.restaurant ? owned.restaurant.id : restaurantId;
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const rows = (await store.all('feedback', { restaurant_id: restaurantId })).sort((a, b) => b.created_at - a.created_at);
    const total = rows.reduce((sum, row) => sum + row.stars, 0);
@@ -790,17 +1168,16 @@
     id: store.nextId('own'), name, email,
     password_hash: hashed.record.passwordHash, salt: hashed.record.salt,
     iterations: hashed.record.iterations,
-    role: body.role === 'staff' ? 'staff' : 'owner', created_at: nowMs,
+    // Round 14 review fix: the account role is never client-chosen. A
+    // self-registered account is an owner of its own restaurants; staff
+    // access to somebody else's comes only from an accepted invite.
+    role: 'owner', created_at: nowMs,
    });
    if (inserted.error) return inserted.error;
-   const record = auth.sessionRecord(inserted.row.id, { nowMs });
-   const session = await insertRow('sessions', {
-    id: record.id, owner_id: inserted.row.id, token: record.token,
-    created_at: record.createdAt, expires_at: record.expiresAt,
-   });
-   if (session.error) return session.error;
-   return ok({ token: record.token, expiresAt: record.expiresAt,
-    owner: auth.publicOwner(inserted.row), registered: true }, 201);
+   const created = await createSession(inserted.row, null);
+   if (created.error) return created.error;
+   await audit({ owner: inserted.row, role: 'owner' }, null, 'owner.register', 'owner', inserted.row.id, {});
+   return ok(await sessionPayload(created.record, inserted.row, null, { registered: true }), 201);
   }
   // A menu id is namespaced with its restaurant, so two restaurants' menus can
   // both call a category "drinks" and a dish "tagine" without colliding, and
@@ -821,33 +1198,131 @@
    if (byId) return byId;
    return await store.first('restaurants', { slug: value.toLowerCase() });
   }
-  // Publish: one request carries the whole menu, so a republish is idempotent
-  // by construction. The restaurant is upserted by slug (created on the first
-  // publish), categories and items are upserted by their namespaced id, and
-  // rows the document no longer has are removed — a deleted dish disappears
-  // from the guest menu instead of lingering.
-  async function publishMenu(request, slugRef) {
-   const session = await sessionOf(request);
-   if (!session) return fail(401, 'unauthenticated', 'Sign in to publish.');
-   if (session.owner.role !== 'owner') return fail(403, 'forbidden', 'A staff account cannot publish a menu.');
-   const body = request.body || {};
-   const source = body.restaurant && typeof body.restaurant === 'object' ? body.restaurant : {};
-   const slug = slugify(text(slugRef) || text(source.slug) || text(source.name && (source.name.en || Object.values(source.name)[0])));
-   if (!slug) return fail(400, 'invalid-body', 'slug: could not be derived from the name');
-   const nowMs = clock();
-   let row = await store.first('restaurants', { slug });
-   let restaurantState = 'updated';
-   if (row && row.owner_id !== session.owner.id) {
-    return fail(403, 'forbidden', 'That address belongs to another owner.');
+  // ---- round 14: menu versions -------------------------------------------
+  function stableStringify(value) {
+   if (value === null || typeof value !== 'object') return JSON.stringify(value);
+   if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+   return '{' + Object.keys(value).sort()
+    .map((key) => JSON.stringify(key) + ':' + stableStringify(value[key])).join(',') + '}';
+  }
+  async function fingerprint(snapshot) { return auth.hashToken(stableStringify(snapshot)); }
+  function snapshotRestaurant(id, slug, fields, heroItemId) {
+   return {
+    id, slug, name: fields.name_json, city: fields.city, country: fields.country,
+    lat: fields.lat, lng: fields.lng, currency: fields.currency, timezone: fields.timezone,
+    whatsapp: fields.whatsapp, hours: fields.hours_json, cuisines: fields.cuisines_json,
+    photo: fields.photo, published: fields.published === 1 || fields.published === true,
+    heroItemId: heroItemId || '',
+   };
+  }
+  async function snapshotFromDb(row) {
+   const menu = await menuOf(row.id);
+   return {
+    restaurant: snapshotRestaurant(row.id, row.slug, row, row.hero_item_id),
+    categories: menu.categories, items: menu.items,
+   };
+  }
+  function dishName(item) {
+   const name = item && item.name && typeof item.name === 'object' ? item.name : {};
+   return name.en || Object.values(name)[0] || (item && item.id) || '';
+  }
+  // diffMenus(before, after): added = in after only, removed = in before
+  // only, changed = same id, different dish fields (price named per dish).
+  function diffMenus(before, after) {
+   const beforeItems = new Map(((before && before.items) || []).map((item) => [item.id, item]));
+   const afterItems = new Map(((after && after.items) || []).map((item) => [item.id, item]));
+   const beforeCats = new Set(((before && before.categories) || []).map((cat) => cat.id));
+   const afterCats = new Set(((after && after.categories) || []).map((cat) => cat.id));
+   const fields = ['name', 'desc', 'priceMinor', 'categoryId', 'available', 'special',
+    'photo', 'photoVariants', 'photoVariant', 'focal', 'alt', 'allergens', 'sort'];
+   const dishes = [];
+   for (const [id, item] of afterItems) {
+    const prior = beforeItems.get(id);
+    if (!prior) { dishes.push({ id, name: dishName(item), change: 'added', changes: {} }); continue; }
+    const changes = {};
+    for (const field of fields) {
+     if (stableStringify(prior[field] === undefined ? null : prior[field]) !==
+      stableStringify(item[field] === undefined ? null : item[field])) {
+      changes[field] = { from: prior[field] === undefined ? null : prior[field],
+       to: item[field] === undefined ? null : item[field] };
+     }
+    }
+    if (Object.keys(changes).length) dishes.push({ id, name: dishName(item), change: 'changed', changes });
    }
+   for (const [id, item] of beforeItems) {
+    if (!afterItems.has(id)) dishes.push({ id, name: dishName(item), change: 'removed', changes: {} });
+   }
+   const names = (change) => dishes.filter((dish) => dish.change === change).map((dish) => dish.name);
+   const counts = {
+    added: names('added').length, changed: names('changed').length, removed: names('removed').length,
+    priceChanged: dishes.filter((dish) => dish.changes.priceMinor).length,
+    categoriesAdded: [...afterCats].filter((id) => !beforeCats.has(id)).length,
+    categoriesRemoved: [...beforeCats].filter((id) => !afterCats.has(id)).length,
+   };
+   const lines = dishes.map((dish) => ({ kind: dish.change, id: dish.id, name: dish.name,
+    fields: Object.keys(dish.changes),
+    beforePriceMinor: dish.changes.priceMinor ? dish.changes.priceMinor.from
+     : (beforeItems.get(dish.id) ? beforeItems.get(dish.id).priceMinor : null),
+    afterPriceMinor: dish.changes.priceMinor ? dish.changes.priceMinor.to
+     : (afterItems.get(dish.id) ? afterItems.get(dish.id).priceMinor : null) }));
+   return {
+    counts, dishes, lines,
+    priceChanges: counts.priceChanged,
+    addedNames: names('added'), changedNames: names('changed'), removedNames: names('removed'),
+    dishNames: dishes.map((dish) => dish.name),
+    added: dishes.filter((dish) => dish.change === 'added'),
+    changed: dishes.filter((dish) => dish.change === 'changed'),
+    removed: dishes.filter((dish) => dish.change === 'removed'),
+    addedDishNames: names('added'), changedDishNames: names('changed'), removedDishNames: names('removed'),
+    itemCount: afterItems.size, categoryCount: afterCats.size,
+    text: counts.added + ' added, ' + counts.changed + ' changed' +
+     (counts.changed ? ' (' + names('changed').join(', ') + ')' : '') + ', ' + counts.removed + ' removed',
+   };
+  }
+  function versionView(row, currentId, includeSnapshot) {
+   const summary = row.summary_json || {};
+   const view = {
+    id: row.id, versionId: row.id, version: row.version_no, versionNo: row.version_no,
+    restaurantId: row.restaurant_id, source: row.source,
+    rolledBackFrom: row.rolled_back_from || null,
+    createdAt: row.created_at, publishedAt: row.created_at, atMs: row.created_at,
+    actor: { id: row.actor_id || '', email: row.actor_email || '' }, actorEmail: row.actor_email || '',
+    summary, counts: summary.counts || summary,
+    itemCount: summary.itemCount === undefined ? null : summary.itemCount,
+    categoryCount: summary.categoryCount === undefined ? null : summary.categoryCount,
+    current: currentId ? row.id === currentId : false,
+   };
+   if (includeSnapshot !== false) { view.snapshot = row.snapshot_json || {}; view.document = view.snapshot; }
+   return view;
+  }
+  async function latestVersion(restaurantId) {
+   const rows = await store.all('menu_versions', { restaurant_id: restaurantId });
+   return rows.sort((a, b) => b.version_no - a.version_no)[0] || null;
+  }
+  async function createVersion(restaurantId, snapshot, summary, source, rolledBackFrom, actor) {
+   const latest = await latestVersion(restaurantId);
+   const inserted = await insertRow('menu_versions', {
+    id: store.nextId('ver'), restaurant_id: restaurantId,
+    version_no: latest ? latest.version_no + 1 : 1,
+    source: source || 'publish', rolled_back_from: rolledBackFrom || null,
+    summary_json: summary, snapshot_json: snapshot,
+    actor_id: actor.id || '', actor_email: actor.email || '', created_at: clock(),
+   });
+   return inserted;
+  }
+  // Normalise + validate a whole menu document WITHOUT writing anything
+  // (round-13 defect: publish mutated the restaurant, then failed on a bad
+  // dish, leaving a half-published menu and — now — would have audited it).
+  async function normalizeMenuDoc(body, row, slug, restaurantId) {
+   const source = body.restaurant && typeof body.restaurant === 'object' ? body.restaurant : {};
    const name = localized(source.name) || (row ? row.name_json : null);
-   if (!name) return fail(400, 'invalid-body', 'restaurant.name: at least one language is required');
+   if (!name) return { error: fail(400, 'invalid-body', 'restaurant.name: at least one language is required') };
    const city = text(source.city) || (row ? row.city : '');
-   if (!city) return fail(400, 'invalid-body', 'restaurant.city: required');
+   if (!city) return { error: fail(400, 'invalid-body', 'restaurant.city: required') };
    const lat = source.lat === undefined ? (row ? row.lat : null) : numberOrNull(source.lat);
    const lng = source.lng === undefined ? (row ? row.lng : null) : numberOrNull(source.lng);
    if (!geo.validCoord({ lat, lng })) {
-    return fail(400, 'invalid-body', 'restaurant.lat/lng: a point on the map is required');
+    return { error: fail(400, 'invalid-body', 'restaurant.lat/lng: a point on the map is required') };
    }
    const fields = {
     name_json: name, city,
@@ -855,127 +1330,280 @@
     lat, lng,
     currency: (text(source.currency) || (row ? row.currency : 'MAD')).toUpperCase(),
     timezone: text(source.timezone) || (row ? row.timezone : 'Africa/Casablanca'),
-    whatsapp: text(source.whatsapp).replace(/[^0-9]/g, ''),
+    whatsapp: source.whatsapp === undefined ? (row ? row.whatsapp : '')
+     : text(source.whatsapp).replace(/[^0-9]/g, ''),
     hours_json: source.hours && typeof source.hours === 'object' ? source.hours : (row ? row.hours_json : {}),
-    cuisines_json: cuisineList(source.cuisines),
+    cuisines_json: source.cuisines === undefined ? (row ? row.cuisines_json : []) : cuisineList(source.cuisines),
     photo: text(source.photo) || (row ? row.photo : ''),
-    published: source.published === false ? 0 : 1,
-    updated_at: nowMs,
+    published: source.published === undefined ? (row ? row.published : 1) : (source.published === false ? 0 : 1),
    };
-   if (!row) {
-    const inserted = await insertRow('restaurants', {
-     id: store.nextId('rst'), owner_id: session.owner.id, slug,
-     ...fields, hero_item_id: null, created_at: nowMs,
-    });
-    if (inserted.error) return inserted.error;
-    row = inserted.row;
-    restaurantState = 'created';
-   } else {
-    const updated = await store.update('restaurants', row.id, fields);
-    if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '), { fields: updated.errors });
-    row = updated.row;
-   }
-   const restaurantId = row.id;
-   // Categories first (items point at them), then items.
-   const categoryRows = Array.isArray(body.categories) ? body.categories : null;
-   const itemRows = Array.isArray(body.items) ? body.items : null;
-   const categoryCounts = { created: 0, updated: 0, removed: 0 };
-   const itemCounts = { created: 0, updated: 0, removed: 0 };
-   const keptCategories = new Set();
-   if (categoryRows) {
-    for (const entry of categoryRows) {
+   const existingCategories = row ? await store.all('categories', { restaurant_id: row.id }) : [];
+   const existingItems = row ? await store.all('items', { restaurant_id: row.id }) : [];
+   const categoryById = new Map();
+   if (Array.isArray(body.categories)) {
+    for (const entry of body.categories) {
      if (!entry || typeof entry !== 'object') continue;
      const localId = text(entry.id) || slugify(entry.name && (entry.name.en || Object.values(entry.name)[0]));
      const id = platformId(restaurantId, localId);
      if (!id) continue;
      const categoryName = localized(entry.name);
-     if (!categoryName) return fail(400, 'invalid-body', 'categories: every category needs a name');
-     const sort = Number.isInteger(entry.sort) ? entry.sort : 0;
-     const existing = await store.get('categories', id);
-     if (existing) {
-      const updated = await store.update('categories', id, { name_json: categoryName, sort });
-      if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
-      categoryCounts.updated += 1;
-     } else {
-      const inserted = await insertRow('categories', { id, restaurant_id: restaurantId, name_json: categoryName, sort });
-      if (inserted.error) return inserted.error;
-      categoryCounts.created += 1;
-     }
-     keptCategories.add(id);
+     if (!categoryName) return { error: fail(400, 'invalid-body', 'categories: every category needs a name') };
+     categoryById.set(id, { id, restaurant_id: restaurantId, name_json: categoryName,
+      sort: Number.isInteger(entry.sort) ? entry.sort : 0 });
     }
-    for (const existing of await store.all('categories', { restaurant_id: restaurantId })) {
-     if (keptCategories.has(existing.id)) continue;
-     await store.remove('categories', existing.id);
-     categoryCounts.removed += 1;
-    }
+   } else {
+    for (const cat of existingCategories) categoryById.set(cat.id, { ...cat });
    }
-   const keptItems = new Set();
-   if (itemRows) {
-    for (const entry of itemRows) {
+   const itemById = new Map();
+   if (Array.isArray(body.items)) {
+    for (const entry of body.items) {
      if (!entry || typeof entry !== 'object') continue;
      const localId = text(entry.id) || slugify(entry.name && (entry.name.en || Object.values(entry.name)[0]));
      const id = platformId(restaurantId, localId);
      if (!id) continue;
      const itemName = localized(entry.name);
-     if (!itemName) return fail(400, 'invalid-body', 'items: every item needs a name');
+     if (!itemName) return { error: fail(400, 'invalid-body', 'items: every item needs a name') };
      const categoryId = platformId(restaurantId, text(entry.categoryId));
-     const category = categoryId ? await store.get('categories', categoryId) : null;
-     if (!category || category.restaurant_id !== restaurantId) {
-      return fail(400, 'invalid-body', 'items: categoryId "' + text(entry.categoryId) + '" is not a category of this restaurant');
+     if (!categoryById.has(categoryId)) {
+      return { error: fail(400, 'invalid-body',
+       'items: categoryId "' + text(entry.categoryId) + '" is not a category of this restaurant') };
      }
      const price = money(entry.priceMinor, 'priceMinor');
-     if (!price.ok) return fail(400, 'invalid-body', price.message);
-     if (price.value <= 0) return fail(400, 'invalid-body', 'items: priceMinor must be greater than zero');
+     if (!price.ok) return { error: fail(400, 'invalid-body', price.message) };
+     if (price.value <= 0) return { error: fail(400, 'invalid-body', 'items: priceMinor must be greater than zero') };
      const focal = entry.focal === undefined || entry.focal === null ? null : entry.focal;
      if (focal && (!Number.isFinite(focal.x) || !Number.isFinite(focal.y) ||
       focal.x < 0 || focal.x > 1 || focal.y < 0 || focal.y > 1)) {
-      return fail(400, 'invalid-body', 'items: focal x and y must be between 0 and 1');
+      return { error: fail(400, 'invalid-body', 'items: focal x and y must be between 0 and 1') };
      }
-     const patch = {
-      category_id: categoryId, name_json: itemName, desc_json: localized(entry.desc) || {},
+     const variants = normalizeVariants(entry.photoVariants || entry.variants);
+     const wantedVariant = text(entry.photoVariant || entry.variant);
+     if (wantedVariant && PHOTO_VARIANTS.indexOf(wantedVariant) !== -1 && variants[wantedVariant]) {
+      variants._selected = wantedVariant;
+     }
+     itemById.set(id, {
+      id, restaurant_id: restaurantId, category_id: categoryId,
+      name_json: itemName, desc_json: localized(entry.desc) || {},
       price_minor: price.value, available: entry.available === false ? 0 : 1,
-      special: entry.special === true ? 1 : 0, photo: text(entry.photo),
+      special: entry.special === true ? 1 : 0,
+      photo: text(entry.photo) || (variants._selected ? variants[variants._selected].url : ''),
+      photo_variants_json: variants,
       focal_x: focal ? focal.x : null, focal_y: focal ? focal.y : null,
       alt_json: localized(entry.alt) || {},
       allergens_json: Array.isArray(entry.allergens) ? entry.allergens : [],
       sort: Number.isInteger(entry.sort) ? entry.sort : 0,
-     };
-     const existing = await store.get('items', id);
-     if (existing) {
-      const updated = await store.update('items', id, patch);
-      if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
-      itemCounts.updated += 1;
-     } else {
-      const inserted = await insertRow('items', { id, restaurant_id: restaurantId, ...patch });
-      if (inserted.error) return inserted.error;
-      itemCounts.created += 1;
-     }
-     keptItems.add(id);
+     });
     }
-    for (const existing of await store.all('items', { restaurant_id: restaurantId })) {
-     if (keptItems.has(existing.id)) continue;
-     await store.remove('items', existing.id);
-     itemCounts.removed += 1;
-    }
+   } else {
+    for (const item of existingItems) itemById.set(item.id, { ...item });
    }
-   // The hero dish is published as a local id; store it namespaced so the
-   // guest can find it in the server menu.
+   let heroItemId = row ? row.hero_item_id : null;
    if (source.heroItemId !== undefined) {
-    const wanted = text(source.heroItemId);
-    const heroId = wanted ? platformId(restaurantId, wanted) : null;
-    const heroExists = heroId ? await store.get('items', heroId) : null;
-    const patched = await store.update('restaurants', restaurantId, {
-     hero_item_id: heroExists ? heroId : null, updated_at: nowMs,
+    const wanted = platformId(restaurantId, text(source.heroItemId));
+    heroItemId = wanted && itemById.has(wanted) ? wanted : null;
+   } else if (heroItemId && !itemById.has(heroItemId)) heroItemId = null;
+   const categories = [...categoryById.values()].sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
+   const items = [...itemById.values()].sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
+   const snapshot = {
+    restaurant: snapshotRestaurant(restaurantId, slug, fields, heroItemId),
+    categories: categories.map((cat) => ({ id: cat.id, name: cat.name_json, sort: cat.sort })),
+    items: items.map(itemView),
+   };
+   return { fields, categories, items, heroItemId, snapshot, existingCategories, existingItems };
+  }
+  function menuCounts(normalized) {
+   const count = (proposed, existing) => {
+    const existingIds = new Set(existing.map((row) => row.id));
+    const proposedIds = new Set(proposed.map((row) => row.id));
+    return {
+     created: proposed.filter((row) => !existingIds.has(row.id)).length,
+     updated: proposed.filter((row) => existingIds.has(row.id)).length,
+     removed: existing.filter((row) => !proposedIds.has(row.id)).length,
+    };
+   };
+   return {
+    categories: count(normalized.categories, normalized.existingCategories),
+    items: count(normalized.items, normalized.existingItems),
+   };
+  }
+  async function applyMenu(row, ownerId, slug, normalized, nowMs) {
+   const counts = menuCounts(normalized);
+   let restaurant = row;
+   const fields = { ...normalized.fields, hero_item_id: normalized.heroItemId, updated_at: nowMs };
+   if (!restaurant) {
+    const inserted = await insertRow('restaurants', {
+     id: normalized.snapshot.restaurant.id, owner_id: ownerId, slug, ...fields, created_at: nowMs,
     });
-    if (patched.ok) row = patched.row;
+    if (inserted.error) return inserted;
+    restaurant = inserted.row;
+   } else {
+    const updated = await store.update('restaurants', restaurant.id, fields);
+    if (!updated.ok) return { error: fail(400, 'invalid-row', updated.errors.join('; '), { fields: updated.errors }) };
+    restaurant = updated.row;
    }
+   for (const cat of normalized.categories) {
+    const existing = await store.get('categories', cat.id);
+    const result = existing ? await store.update('categories', cat.id, { name_json: cat.name_json, sort: cat.sort })
+     : await store.insert('categories', cat);
+    if (!result.ok) return { error: fail(400, 'invalid-row', result.errors.join('; ')) };
+   }
+   for (const item of normalized.items) {
+    const existing = await store.get('items', item.id);
+    const { id, restaurant_id, ...patch } = item;
+    const result = existing ? await store.update('items', item.id, patch)
+     : await store.insert('items', item);
+    if (!result.ok) return { error: fail(400, 'invalid-row', result.errors.join('; ')) };
+   }
+   // Items before categories: deleting a category cascades to its items,
+   // which would eat dishes the document kept under another category.
+   const keptItems = new Set(normalized.items.map((item) => item.id));
+   for (const existing of await store.all('items', { restaurant_id: restaurant.id })) {
+    if (!keptItems.has(existing.id)) await store.remove('items', existing.id);
+   }
+   const keptCategories = new Set(normalized.categories.map((cat) => cat.id));
+   for (const existing of await store.all('categories', { restaurant_id: restaurant.id })) {
+    if (!keptCategories.has(existing.id)) await store.remove('categories', existing.id);
+   }
+   return { row: restaurant, counts };
+  }
+  // Publish: one request carries the whole menu, so a republish is idempotent
+  // by construction — and now versioned: a changed publish is a new immutable
+  // version, an identical republish creates none and writes nothing.
+  async function publishMenu(request, slugRef) {
+   const session = await sessionOf(request);
+   if (!session) return fail(401, 'unauthenticated', 'Sign in to publish.');
+   const body = request.body || {};
+   const source = body.restaurant && typeof body.restaurant === 'object' ? body.restaurant : {};
+   const slug = slugify(text(slugRef) || text(source.slug) ||
+    text(source.name && (typeof source.name === 'string' ? source.name : (source.name.en || Object.values(source.name)[0]))));
+   if (!slug) return fail(400, 'invalid-body', 'slug: could not be derived from the name');
+   const nowMs = clock();
+   const row = await store.first('restaurants', { slug });
+   let access = null;
+   if (row) {
+    access = await accessRestaurant(request, row.id, 'publish');
+    if (access.status) return fail(access.status, access.code, access.message);
+   } else if (session.scoped || session.owner.role !== 'owner') {
+    return fail(403, 'forbidden', 'A staff account cannot publish a menu.');
+   }
+   const restaurantId = row ? row.id : store.nextId('rst');
+   const normalized = await normalizeMenuDoc(body, row, slug, restaurantId);
+   if (normalized.error) return normalized.error;
+   const latest = row ? await latestVersion(row.id) : null;
+   const current = row ? await snapshotFromDb(row) : null;
+   const proposedPrint = await fingerprint(normalized.snapshot);
+   const latestPrint = latest ? await fingerprint(latest.snapshot_json) : null;
+   const currentPrint = current ? await fingerprint(current) : null;
+   const counts = menuCounts(normalized);
+   if (latest && proposedPrint === latestPrint && proposedPrint === currentPrint) {
+    return ok({
+     restaurant: restaurantView(row, null), menu: await menuOf(row.id),
+     published: { restaurant: 'updated', slug, categories: counts.categories, items: counts.items,
+      atMs: latest.created_at, unchanged: true, versionCreated: false,
+      version: versionView(latest, latest.id) },
+     version: versionView(latest, latest.id), unchanged: true,
+    });
+   }
+   const applied = await applyMenu(row, session.owner.id, slug, normalized, nowMs);
+   if (applied.error) return applied.error;
+   const actor = access ? actorOf(access) : { id: session.owner.id, email: session.owner.email, role: 'owner' };
+   let version = latest; let versionCreated = false; let summary = null;
+   if (!latest || proposedPrint !== latestPrint) {
+    summary = diffMenus(latest ? latest.snapshot_json : (current || { categories: [], items: [] }),
+     normalized.snapshot);
+    const created = await createVersion(applied.row.id, normalized.snapshot, summary, 'publish', null, actor);
+    if (created.error) return created.error;
+    version = created.row; versionCreated = true;
+   }
+   await audit(access || { owner: session.owner, role: 'owner' }, applied.row.id, 'menu.publish', 'restaurant',
+    applied.row.id, { slug, version: version ? version.version_no : null, versionCreated,
+     summary: summary ? summary.text : 'restored to the published version' });
    return ok({
-    restaurant: restaurantView(row, null), menu: await menuOf(restaurantId),
-    published: {
-     restaurant: restaurantState, slug,
-     categories: categoryCounts, items: itemCounts,
-     atMs: nowMs,
-    },
+    restaurant: restaurantView(applied.row, null), menu: await menuOf(applied.row.id),
+    published: { restaurant: row ? 'updated' : 'created', slug,
+     categories: applied.counts.categories, items: applied.counts.items, atMs: nowMs,
+     unchanged: false, versionCreated, version: version ? versionView(version, version.id) : null },
+    version: version ? versionView(version, version.id) : null,
+   });
+  }
+  async function listMenuVersions(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = (await store.all('menu_versions', { restaurant_id: owned.restaurant.id }))
+    .sort((a, b) => b.version_no - a.version_no);
+   const includeSnapshot = !(request.query && (request.query.includeSnapshot === 'false' || request.query.snapshot === 'false'));
+   const currentId = rows.length ? rows[0].id : null;
+   return ok({ restaurantId: owned.restaurant.id, count: rows.length,
+    versions: rows.map((row) => versionView(row, currentId, includeSnapshot)) });
+  }
+  async function getMenuVersion(request, ref, versionRef) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = await store.all('menu_versions', { restaurant_id: owned.restaurant.id });
+   const row = rows.find((entry) => entry.id === versionRef || String(entry.version_no) === String(versionRef));
+   if (!row) return fail(404, 'not-found', 'No such menu version.');
+   const latest = await latestVersion(owned.restaurant.id);
+   return ok({ version: versionView(row, latest && latest.id) });
+  }
+  async function rollbackMenu(request, ref, versionRef) {
+   const owned = await ownedRestaurant(request, ref, 'rollback');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const wanted = text(versionRef || body.versionId || body.version || body.id);
+   if (!wanted) return fail(400, 'invalid-body', 'versionId: required');
+   const rows = await store.all('menu_versions', { restaurant_id: owned.restaurant.id });
+   const target = rows.find((entry) => entry.id === wanted || String(entry.version_no) === wanted);
+   if (!target) return fail(404, 'not-found', 'No such menu version.');
+   const snapshot = target.snapshot_json || {};
+   const doc = {
+    restaurant: { ...(snapshot.restaurant || {}), slug: owned.restaurant.slug },
+    categories: snapshot.categories || [],
+    items: snapshot.items || [],
+   };
+   const normalized = await normalizeMenuDoc(doc, owned.restaurant, owned.restaurant.slug, owned.restaurant.id);
+   if (normalized.error) return normalized.error;
+   const latestBefore = await latestVersion(owned.restaurant.id);
+   const applied = await applyMenu(owned.restaurant, owned.restaurant.owner_id,
+    owned.restaurant.slug, normalized, clock());
+   if (applied.error) return applied.error;
+   const summary = diffMenus(latestBefore ? latestBefore.snapshot_json : { categories: [], items: [] },
+    normalized.snapshot);
+   summary.rolledBackFrom = target.id;
+   const created = await createVersion(owned.restaurant.id, normalized.snapshot, summary,
+    'rollback', target.id, actorOf(owned));
+   if (created.error) return created.error;
+   await audit(owned, owned.restaurant.id, 'menu.rollback', 'menu_version', created.row.id,
+    { rolledBackFrom: target.id, version: created.row.version_no, summary: summary.text });
+   return ok({
+    restaurant: restaurantView(applied.row, null), menu: await menuOf(owned.restaurant.id),
+    version: versionView(created.row, created.row.id),
+    published: { restaurant: 'updated', slug: owned.restaurant.slug, atMs: created.row.created_at,
+     versionCreated: true, version: versionView(created.row, created.row.id) },
+   });
+  }
+  async function menuDiff(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const latest = await latestVersion(owned.restaurant.id);
+   const published = latest ? latest.snapshot_json : await snapshotFromDb(owned.restaurant);
+   let working;
+   if (request.method === 'POST') {
+    const body = request.body || {};
+    const doc = body.menu && typeof body.menu === 'object' ? body.menu
+     : (body.working && typeof body.working === 'object' ? body.working : body);
+    const normalized = await normalizeMenuDoc(
+     { restaurant: doc.restaurant || {}, categories: doc.categories, items: doc.items },
+     owned.restaurant, owned.restaurant.slug, owned.restaurant.id);
+    if (normalized.error) return normalized.error;
+    working = normalized.snapshot;
+   } else {
+    working = await snapshotFromDb(owned.restaurant);
+   }
+   const diff = diffMenus(published, working);
+   return ok({
+    restaurantId: owned.restaurant.id,
+    publishedVersion: latest ? versionView(latest, latest.id, false) : null,
+    diff, counts: diff.counts, dishes: diff.dishes,
    });
   }
   function base64Bytes(base64) {
@@ -1018,10 +1646,296 @@
   // a raw body from a native client). The adapter decides type and size, and
   // nothing is written on a refusal. The stored URL goes back into the item in
   // the same call, so the console has one step, not two.
+  // ---- round 14: staff invites, members, audit ---------------------------
+  const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  function inviteView(row) {
+   const status = row.revoked_at ? 'revoked' : (row.accepted_at ? 'accepted'
+    : (row.expires_at <= clock() ? 'expired' : 'pending'));
+   return { id: row.id, inviteId: row.id, restaurantId: row.restaurant_id, email: row.email,
+    role: row.role, status, invitedBy: row.invited_by, createdAt: row.created_at,
+    expiresAt: row.expires_at, acceptedAt: row.accepted_at || null, revokedAt: row.revoked_at || null };
+  }
+  async function listStaff(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'staff');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const members = (await store.all('staff_memberships', { restaurant_id: owned.restaurant.id }))
+    .sort((a, b) => a.created_at - b.created_at).map(memberView);
+   const invites = (await store.all('staff_invites', { restaurant_id: owned.restaurant.id }))
+    .sort((a, b) => b.created_at - a.created_at).map(inviteView);
+   return ok({ restaurantId: owned.restaurant.id, members, staff: members, invites,
+    pending: invites.filter((invite) => invite.status === 'pending') });
+  }
+  async function createInvite(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'staff');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const email = text(body.email).toLowerCase();
+   const problem = emailProblem(email);
+   if (problem) return fail(400, 'invalid-body', problem);
+   const role = text(body.role);
+   if (auth.STAFF_ROLES.indexOf(role) === -1) {
+    return fail(400, 'invalid-body', 'role: must be manager or kitchen');
+   }
+   const restaurantOwner = await store.get('owners', owned.restaurant.owner_id);
+   if (restaurantOwner && restaurantOwner.email === email) {
+    return fail(409, 'already-owner', 'That email already owns this restaurant.');
+   }
+   const existingMember = (await store.all('staff_memberships', { restaurant_id: owned.restaurant.id }))
+    .find((row) => row.email === email && !row.revoked_at);
+   if (existingMember) return fail(409, 'already-member', 'That email is already staff here.');
+   const nowMs = clock();
+   // A fresh invite supersedes a still-pending one for the same email, so
+   // only the newest token can ever be accepted.
+   for (const prior of await store.all('staff_invites', { restaurant_id: owned.restaurant.id })) {
+    if (prior.email === email && !prior.accepted_at && !prior.revoked_at) {
+     await store.update('staff_invites', prior.id, { revoked_at: nowMs });
+    }
+   }
+   const token = auth.randomHex(32);
+   const inserted = await insertRow('staff_invites', {
+    id: store.nextId('inv'), restaurant_id: owned.restaurant.id, email, role,
+    token_hash: await auth.hashToken(token), invited_by: owned.session.owner.id,
+    created_at: nowMs, expires_at: nowMs + INVITE_TTL_MS, accepted_at: null, revoked_at: null,
+   });
+   if (inserted.error) return inserted.error;
+   await audit(owned, owned.restaurant.id, 'staff.invite', 'staff_invite', inserted.row.id, { email, role });
+   // The token is shown once, to the owner who created it (there is no mail
+   // sender yet); only its hash is stored and it never reaches the audit log.
+   return ok({ invite: inviteView(inserted.row), token, inviteToken: token }, 201);
+  }
+  async function revokeInvite(request, ref, inviteId) {
+   const owned = await ownedRestaurant(request, ref, 'staff');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const invite = await store.get('staff_invites', inviteId);
+   if (!invite || invite.restaurant_id !== owned.restaurant.id) return fail(404, 'not-found', 'No such invite.');
+   if (invite.accepted_at) return fail(409, 'invite-used', 'That invite was already accepted; revoke the member instead.');
+   if (!invite.revoked_at) {
+    const result = await store.update('staff_invites', inviteId, { revoked_at: clock() });
+    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+    await audit(owned, owned.restaurant.id, 'staff.invite.revoke', 'staff_invite', inviteId,
+     { email: invite.email, role: invite.role });
+   }
+   return ok({ revoked: true, invite: inviteView({ ...invite, revoked_at: invite.revoked_at || clock() }) });
+  }
+  async function revokeMember(request, ref, memberId) {
+   const owned = await ownedRestaurant(request, ref, 'staff');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const member = await store.get('staff_memberships', memberId);
+   if (!member || member.restaurant_id !== owned.restaurant.id) return fail(404, 'not-found', 'No such staff member.');
+   if (!member.revoked_at) {
+    const result = await store.update('staff_memberships', memberId, { revoked_at: clock() });
+    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+    // Scoped sessions for this grant die with it.
+    for (const session of await store.all('sessions', { owner_id: member.owner_id })) {
+     if (session.restaurant_id === owned.restaurant.id) await store.remove('sessions', session.id);
+    }
+    await audit(owned, owned.restaurant.id, 'staff.member.revoke', 'staff_membership', memberId,
+     { email: member.email, role: member.role });
+   }
+   return ok({ revoked: true, member: memberView({ ...member, revoked_at: member.revoked_at || clock() }) });
+  }
+  async function acceptInvite(request) {
+   const body = request.body || {};
+   const token = typeof body.token === 'string' ? body.token.trim()
+    : (typeof body.inviteToken === 'string' ? body.inviteToken.trim() : '');
+   if (!token) return fail(400, 'invalid-body', 'token: required');
+   const invite = await store.first('staff_invites', { token_hash: await auth.hashToken(token) });
+   if (!invite) return fail(400, 'invalid-invite', 'That invite is invalid.');
+   if (invite.revoked_at) return fail(409, 'invite-revoked', 'That invite was revoked.');
+   if (invite.accepted_at) return fail(409, 'invite-used', 'That invite was already accepted.');
+   if (invite.expires_at <= clock()) return fail(410, 'invite-expired', 'That invite has expired.');
+   const email = text(body.email).toLowerCase() || invite.email;
+   if (email !== invite.email) return fail(400, 'invalid-body', 'email: this invite is for a different address');
+   const restaurant = await store.get('restaurants', invite.restaurant_id);
+   if (!restaurant) return fail(404, 'not-found', 'No such restaurant.');
+   let account = await store.first('owners', { email: invite.email });
+   const password = typeof body.password === 'string' ? body.password : '';
+   if (account) {
+    // An existing account proves itself with its password, or with a live
+    // session for the same address.
+    const session = await sessionOf(request);
+    const sessionOk = session && session.owner.id === account.id;
+    if (!sessionOk) {
+     if (!password) return fail(401, 'unauthenticated', 'Sign in, or give the account password, to accept.');
+     const matches = await auth.verifyPassword(password, {
+      salt: account.salt, iterations: account.iterations, passwordHash: account.password_hash,
+     });
+     if (!matches) return fail(401, 'bad-credentials', 'Email or password is wrong.');
+    }
+   } else {
+    const name = text(body.name) || invite.email.split('@')[0];
+    const hashed = await auth.createPassword(password);
+    if (!hashed.ok) return fail(400, 'invalid-body', 'password: at least 8 characters');
+    const inserted = await insertRow('owners', {
+     id: store.nextId('own'), name: name.slice(0, 80), email: invite.email,
+     password_hash: hashed.record.passwordHash, salt: hashed.record.salt,
+     iterations: hashed.record.iterations, role: 'staff', created_at: clock(),
+    });
+    if (inserted.error) return inserted.error;
+    account = inserted.row;
+   }
+   const nowMs = clock();
+   // Claim the invite before granting anything: single-use even if a later
+   // write fails, so it can never be accepted twice.
+   const claimed = await store.update('staff_invites', invite.id, { accepted_at: nowMs });
+   if (!claimed.ok) return fail(409, 'invite-used', 'That invite was already accepted.');
+   let member = (await store.all('staff_memberships',
+    { restaurant_id: invite.restaurant_id, owner_id: account.id }))[0] || null;
+   if (member) {
+    const updated = await store.update('staff_memberships', member.id,
+     { email: invite.email, role: invite.role, revoked_at: null });
+    if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+    member = updated.row;
+   } else {
+    const inserted = await insertRow('staff_memberships', {
+     id: store.nextId('mem'), restaurant_id: invite.restaurant_id, owner_id: account.id,
+     email: invite.email, role: invite.role, created_at: nowMs, revoked_at: null,
+    });
+    if (inserted.error) return inserted.error;
+    member = inserted.row;
+   }
+   const scope = { restaurantId: invite.restaurant_id, role: invite.role };
+   const created = await createSession(account, scope);
+   if (created.error) return created.error;
+   await audit({ owner: account, role: invite.role }, invite.restaurant_id, 'staff.accept',
+    'staff_membership', member.id, { email: invite.email, role: invite.role });
+   return ok(await sessionPayload(created.record, account, scope,
+    { member: memberView(member), invite: inviteView({ ...invite, accepted_at: nowMs }),
+      restaurant: restaurantView(restaurant, null) }), 201);
+  }
+  async function listAudit(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'audit');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const query = request.query || {};
+   const limitRaw = numberOrNull(query.limit);
+   const limit = limitRaw === null ? 50 : Math.max(1, Math.min(200, Math.round(limitRaw)));
+   const action = text(query.action); const actor = text(query.actor || query.actorEmail).toLowerCase();
+   const targetType = text(query.targetType); const targetId = text(query.targetId);
+   const since = numberOrNull(query.sinceMs); const until = numberOrNull(query.untilMs);
+   const rows = (await store.all('audit_log', { restaurant_id: owned.restaurant.id }))
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => (!action || row.action === action || row.action.indexOf(action) === 0))
+    .filter(({ row }) => (!actor || row.actor_email.toLowerCase().indexOf(actor) !== -1 || row.actor_id === actor))
+    .filter(({ row }) => (!targetType || row.target_type === targetType))
+    .filter(({ row }) => (!targetId || row.target_id === targetId))
+    .filter(({ row }) => (since === null || row.created_at >= since))
+    .filter(({ row }) => (until === null || row.created_at <= until))
+    .sort((a, b) => b.row.created_at - a.row.created_at || b.index - a.index)
+    .slice(0, limit)
+    .map(({ row }) => ({
+     id: row.id, restaurantId: row.restaurant_id, actorId: row.actor_id,
+     actorEmail: row.actor_email, actor: row.actor_email || row.actor_id,
+     action: row.action, targetType: row.target_type, targetId: row.target_id,
+     target: row.target_id, detail: row.detail_json || {},
+     createdAt: row.created_at, atMs: row.created_at,
+    }));
+   return ok({ restaurantId: owned.restaurant.id, count: rows.length, limit, audit: rows, entries: rows });
+  }
+  // ---- round 14: photo storage report + cleanup --------------------------
+  function photoKeyOf(url) {
+   const value = text(url);
+   const marker = '/api/photos/';
+   if (value.indexOf(marker) !== -1) {
+    try { return decodeURIComponent(value.slice(value.indexOf(marker) + marker.length).split('?')[0]); }
+    catch (error) { return value.slice(value.indexOf(marker) + marker.length); }
+   }
+   const base = String(uploads.baseUrl || '').replace(/\/+$/, '');
+   if (value && base && value.indexOf(base + '/') === 0) {
+    try { return decodeURIComponent(value.slice(base.length + 1).split('?')[0]); }
+    catch (error) { return value.slice(base.length + 1); }
+   }
+   return '';
+  }
+  async function storageReport(restaurant) {
+   const prefix = restaurant.id + '/';
+   const known = new Map();
+   for (const row of await store.all('photo_objects', { restaurant_id: restaurant.id })) {
+    known.set(row.id, { key: row.id, url: row.url || uploadsModule.publicUrl(uploads.baseUrl, row.id),
+     variant: row.variant, width: row.width, byteLength: row.byte_length, bytes: row.byte_length,
+     contentType: row.content_type, itemId: row.item_id || null, resized: row.resized === 1 || row.resized === true });
+   }
+   if (typeof uploads.listDetailed === 'function') {
+    const listed = await uploads.listDetailed(prefix);
+    for (const object of listed || []) {
+     const prior = known.get(object.key) || {};
+     known.set(object.key, { ...prior, key: object.key,
+      url: prior.url || object.url, variant: object.variant || prior.variant || 'original',
+      byteLength: Number.isInteger(object.byteLength) ? object.byteLength : (prior.byteLength || 0),
+      bytes: Number.isInteger(object.byteLength) ? object.byteLength : (prior.bytes || 0),
+      contentType: object.contentType || prior.contentType || '' });
+    }
+   }
+   const referenced = new Set();
+   const items = await store.all('items', { restaurant_id: restaurant.id });
+   for (const item of items) {
+    const mainKey = photoKeyOf(item.photo);
+    if (mainKey) referenced.add(mainKey);
+    const variants = normalizeVariants(item.photo_variants_json);
+    for (const name of PHOTO_VARIANTS) {
+     if (!variants[name]) continue;
+     if (variants[name].key) referenced.add(variants[name].key);
+     const key = photoKeyOf(variants[name].url);
+     if (key) referenced.add(key);
+    }
+   }
+   const heroKey = photoKeyOf(restaurant.photo);
+   if (heroKey) referenced.add(heroKey);
+   const objects = [...known.values()].sort((a, b) => (a.key < b.key ? -1 : 1))
+    .map((object) => ({ ...object, used: referenced.has(object.key) }));
+   const unused = objects.filter((object) => !object.used);
+   const totalBytes = objects.reduce((sum, object) => sum + (object.byteLength || 0), 0);
+   const unusedBytes = unused.reduce((sum, object) => sum + (object.byteLength || 0), 0);
+   const byVariant = {};
+   for (const object of objects) {
+    const name = object.variant || 'original';
+    byVariant[name] = byVariant[name] || { objects: 0, bytes: 0 };
+    byVariant[name].objects += 1; byVariant[name].bytes += object.byteLength || 0;
+   }
+   return {
+    restaurantId: restaurant.id, slug: restaurant.slug,
+    bytes: totalBytes, totalBytes, usedBytes: totalBytes - unusedBytes, unusedBytes,
+    objects: objects.length, objectCount: objects.length,
+    unusedCount: unused.length, byVariant, objectsList: objects, unused, unusedObjects: unused,
+   };
+  }
+  async function getStorage(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'storage');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const report = await storageReport(owned.restaurant);
+   return ok({ ...report, storage: report });
+  }
+  async function cleanupStorage(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'storage');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const requested = Array.isArray(body.keys) ? body.keys
+    : (Array.isArray(body.names) ? body.names : null);
+   const before = await storageReport(owned.restaurant);
+   const unusedKeys = new Set(before.unused.map((object) => object.key));
+   // Exactly the unused keys named (or every unused key when none are
+   // named): a used or unknown key is skipped, never deleted.
+   const wanted = requested ? requested.map((key) => text(key)).filter(Boolean) : [...unusedKeys];
+   const deletedKeys = []; const skipped = [];
+   for (const key of wanted) {
+    if (!unusedKeys.has(key)) { skipped.push(key); continue; }
+    let removed = false;
+    if (typeof uploads.remove === 'function') removed = await uploads.remove(key);
+    const tracked = await store.get('photo_objects', key);
+    if (tracked) { await store.remove('photo_objects', key); removed = true; }
+    if (removed) deletedKeys.push(key); else skipped.push(key);
+   }
+   if (deletedKeys.length) {
+    await audit(owned, owned.restaurant.id, 'photo.cleanup', 'photo_objects', owned.restaurant.id,
+     { deletedKeys, count: deletedKeys.length });
+   }
+   const after = await storageReport(owned.restaurant);
+   return ok({ deleted: deletedKeys, deletedKeys, skipped, count: deletedKeys.length,
+    storage: after, ...after });
+  }
   async function uploadItemPhoto(request, restaurantRef) {
    const restaurant = await restaurantByRef(restaurantRef);
    if (!restaurant) return fail(404, 'not-found', 'No such restaurant.');
-   const owned = await ownedRestaurant(request, restaurant.id);
+   const owned = await ownedRestaurant(request, restaurant.id, 'menu-edit');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const body = request.body && typeof request.body === 'object' && !Array.isArray(request.body)
     && !(request.body instanceof Uint8Array) && !(typeof ArrayBuffer !== 'undefined' && request.body instanceof ArrayBuffer)
@@ -1029,7 +1943,8 @@
    const query = request.query || {};
    const headers = request.headers || {};
    const itemId = text(body.itemId || query.itemId);
-   const item = itemId ? await store.get('items', itemId) : null;
+   let item = itemId ? await store.get('items', itemId) : null;
+   if (!item && itemId) item = await store.get('items', platformId(restaurant.id, itemId));
    if (!item || item.restaurant_id !== restaurant.id) {
     return fail(400, 'invalid-body', 'itemId: name an item of this restaurant');
    }
@@ -1039,44 +1954,159 @@
    const data = parsed ? base64Bytes(parsed.base64)
     : (body.data !== undefined ? body.data : (request.rawBody !== undefined ? request.rawBody : request.body));
    const declared = Number.isInteger(body.byteLength) ? body.byteLength : undefined;
-   const ready = await uploads.put({
-    prefix: restaurant.id + '/items',
-    id: localIdOf(restaurant.id, item.id),
-    contentType, data, byteLength: declared,
-   });
-   if (!ready.ok) {
-    const status = ready.code === 'too-large' ? 413 : (ready.code === 'bad-type' ? 415 : 400);
-    return fail(status, ready.code === 'too-large' ? 'too-large' : ready.code,
-     ready.message, ready.maxBytes ? { maxBytes: ready.maxBytes, byteLength: ready.byteLength } : null);
+   const wantedVariant = text(body.photoVariant || body.variant || query.photoVariant);
+   if (wantedVariant && PHOTO_VARIANTS.indexOf(wantedVariant) === -1) {
+    return fail(400, 'invalid-body', 'photoVariant: must be one of ' + PHOTO_VARIANTS.join(', '));
+   }
+   // The declared type must match the bytes (round-13 review: a script
+   // labelled image/webp was stored and served as a photo). Size/type are
+   // validated first so an oversized upload still names the cap.
+   const sniff = (bytes) => {
+    const view = bytes instanceof Uint8Array ? bytes
+     : (bytes && typeof bytes === 'object' && typeof bytes.byteLength === 'number'
+      ? new Uint8Array(bytes) : null);
+    if (!view || view.length < 3) return '';
+    if (view[0] === 0xff && view[1] === 0xd8 && view[2] === 0xff) return 'image/jpeg';
+    if (view.length >= 8 && view[0] === 0x89 && view[1] === 0x50 && view[2] === 0x4e &&
+     view[3] === 0x47) return 'image/png';
+    if (view.length >= 12 && String.fromCharCode(...view.slice(0, 4)) === 'RIFF' &&
+     String.fromCharCode(...view.slice(8, 12)) === 'WEBP') return 'image/webp';
+    return '';
+   };
+   const checkBytes = (type, bytes, byteLength) => {
+    const checked = uploadsModule.validateUpload({ contentType: type, data: bytes, byteLength });
+    if (!checked.ok) return checked;
+    const actual = sniff(bytes);
+    if (actual !== checked.contentType) {
+     return { ok: false, code: 'bad-type',
+      message: 'the upload bytes are not ' + checked.contentType + ' (they sniff as ' +
+       (actual || 'not an image') + ')' };
+    }
+    return checked;
+   };
+   const refuse = (ready) => fail(ready.code === 'too-large' ? 413 : (ready.code === 'bad-type' ? 415 : 400),
+    ready.code, ready.message,
+    ready.maxBytes ? { maxBytes: ready.maxBytes, byteLength: ready.byteLength } : null);
+   // Client-resized variants (the console canvas) are used as supplied and
+   // recorded resized:true with their real width/bytes; any variant the
+   // client did not supply falls back to the main bytes, resized:false.
+   const supplied = {};
+   const rawVariants = body.variants && typeof body.variants === 'object' ? body.variants : null;
+   if (rawVariants) {
+    const entries = Array.isArray(rawVariants)
+     ? rawVariants.map((entry) => [entry && (entry.name || entry.variant), entry])
+     : Object.entries(rawVariants);
+    for (const [name, entry] of entries) {
+     if (PHOTO_VARIANTS.indexOf(name) === -1 || !entry || typeof entry !== 'object') continue;
+     const variantParsed = dataUrlParts(entry.dataUrl);
+     const variantData = variantParsed ? base64Bytes(variantParsed.base64) : entry.data;
+     if (variantData === undefined || variantData === null) continue;
+     supplied[name] = {
+      contentType: text(entry.contentType) || (variantParsed && variantParsed.contentType) || contentType,
+      data: variantData,
+      width: Number.isInteger(entry.width) && entry.width > 0 ? entry.width : null,
+     };
+    }
+   }
+   const hasMainBytes = !!parsed || body.data !== undefined || request.rawBody !== undefined;
+   const mainData = !hasMainBytes && supplied.card640 ? supplied.card640.data : data;
+   const mainType = mainData === data ? contentType : supplied.card640.contentType;
+   const mainCheck = checkBytes(mainType, mainData, hasMainBytes ? declared : undefined);
+   if (!mainCheck.ok) return refuse(mainCheck);
+   for (const [name, variant] of Object.entries(supplied)) {
+    const checked = checkBytes(variant.contentType, variant.data, undefined);
+    if (!checked.ok) return refuse(checked);
+    variant.contentType = checked.contentType;
+    variant.byteLength = checked.byteLength;
+   }
+   let ready;
+   if (Object.keys(supplied).length) {
+    const widths = { thumb320: 320, card640: 640, hero1280: 1280 };
+    const variants = {}; const storedKeys = [];
+    for (const name of PHOTO_VARIANTS) {
+     const variant = supplied[name];
+     const stored = await uploads.put({
+      prefix: restaurant.id + '/items',
+      id: localIdOf(restaurant.id, item.id) + '-' + name,
+      contentType: variant ? variant.contentType : mainCheck.contentType,
+      data: variant ? variant.data : mainData,
+     });
+     if (!stored.ok) {
+      for (const key of storedKeys) if (typeof uploads.remove === 'function') await uploads.remove(key);
+      return refuse(stored);
+     }
+     storedKeys.push(stored.key);
+     variants[name] = { name, width: variant && variant.width ? variant.width : widths[name],
+      key: stored.key, url: stored.url, contentType: stored.contentType,
+      byteLength: stored.byteLength, resized: !!variant };
+    }
+    ready = { ok: true, key: variants.card640.key, url: variants.card640.url,
+     contentType: variants.card640.contentType, byteLength: variants.card640.byteLength,
+     variants, resized: true };
+   } else {
+    // One upload, three stable variant keys (same bytes under each until a
+    // resizer exists — see platform/uploads.js).
+    const uploadInput = { prefix: restaurant.id + '/items', id: localIdOf(restaurant.id, item.id),
+     contentType: mainCheck.contentType, data: mainData, byteLength: declared };
+    ready = typeof uploads.putVariants === 'function'
+     ? await uploads.putVariants(uploadInput)
+     : await uploads.put(uploadInput);
+    if (!ready.ok) return refuse(ready);
    }
    const previous = text(item.photo);
-   const storedUrl = absolutePhotoUrl(ready.url, request);
-   const patched = await store.update('items', item.id, { photo: storedUrl });
+   const previousVariants = normalizeVariants(item.photo_variants_json);
+   const variants = {};
+   const sourceVariants = ready.variants || { card640: { name: 'card640', width: 640, key: ready.key,
+    url: ready.url, contentType: ready.contentType, byteLength: ready.byteLength, resized: false } };
+   for (const [name, variant] of Object.entries(sourceVariants)) {
+    variants[name] = { ...variant, url: absolutePhotoUrl(variant.url, request) };
+   }
+   const selected = wantedVariant && variants[wantedVariant] ? wantedVariant
+    : (previousVariants._selected && variants[previousVariants._selected] ? previousVariants._selected : 'card640');
+   variants._selected = selected;
+   const storedUrl = variants[selected] ? variants[selected].url : absolutePhotoUrl(ready.url, request);
+   const patched = await store.update('items', item.id, { photo: storedUrl, photo_variants_json: variants });
    if (!patched.ok) return fail(400, 'invalid-row', patched.errors.join('; '));
-   // Replacing a photo leaves the old object behind. When the old URL is one
-   // of ours (same base, same prefix) it is removed here and reported; a photo
-   // the console still holds as a local data URI is not ours to delete.
-   let removedKey = null;
-   // The old object is ours to delete when the stored URL points at this
-   // platform's photo route, whatever origin it was written under.
-   let oldKey = '';
-   const photoPath = previous.indexOf('/api/photos/') !== -1
-    ? previous.slice(previous.indexOf('/api/photos/') + '/api/photos/'.length) : '';
-   const base = String(uploads.baseUrl || '').replace(/\/+$/, '');
-   if (photoPath) oldKey = decodeURIComponent(photoPath);
-   else if (previous && base && previous.indexOf(base + '/') === 0) {
-    oldKey = decodeURIComponent(previous.slice(base.length + 1));
+   const nowMs = clock();
+   for (const variant of Object.values(variants)) {
+    if (!variant || typeof variant !== 'object' || !variant.key) continue;
+    const row = { id: variant.key, restaurant_id: restaurant.id, item_id: item.id,
+     variant: variant.name, width: variant.width || 0, byte_length: variant.byteLength || 0,
+     content_type: variant.contentType || ready.contentType, url: variant.url,
+     resized: variant.resized ? 1 : 0, updated_at: nowMs };
+    const existing = await store.get('photo_objects', variant.key);
+    if (existing) await store.update('photo_objects', variant.key, row);
+    else await store.insert('photo_objects', { ...row, created_at: nowMs });
    }
-   if (oldKey && oldKey !== ready.key && typeof uploads.remove === 'function') {
-    const removed = await uploads.remove(oldKey);
-    if (removed) removedKey = oldKey;
+   // Replacing a photo removes the old objects that are ours and no longer
+   // pointed at by this item (a different extension, another item's key).
+   const newKeys = new Set(Object.values(variants).filter((v) => v && v.key).map((v) => v.key));
+   const oldKeys = new Set();
+   const previousKey = photoKeyOf(previous);
+   if (previousKey) oldKeys.add(previousKey);
+   for (const name of PHOTO_VARIANTS) {
+    if (previousVariants[name] && previousVariants[name].key) oldKeys.add(previousVariants[name].key);
+    const key = previousVariants[name] ? photoKeyOf(previousVariants[name].url) : '';
+    if (key) oldKeys.add(key);
    }
+   const removedKeys = [];
+   for (const oldKey of oldKeys) {
+    if (newKeys.has(oldKey)) continue;
+    let removed = false;
+    if (typeof uploads.remove === 'function') removed = await uploads.remove(oldKey);
+    if (await store.get('photo_objects', oldKey)) { await store.remove('photo_objects', oldKey); removed = true; }
+    if (removed) removedKeys.push(oldKey);
+   }
+   await audit(owned, restaurant.id, 'photo.upload', 'item', item.id,
+    { variantKeys: [...newKeys], selected, byteLength: ready.byteLength });
    return ok({
-    photo: { url: storedUrl, key: ready.key, contentType: ready.contentType, byteLength: ready.byteLength },
+    photo: { url: storedUrl, key: variants[selected] ? variants[selected].key : ready.key,
+     contentType: ready.contentType, byteLength: ready.byteLength, variants },
+    variants, photoVariants: variants, photoVariant: selected,
     item: itemView(patched.row),
-    // A stable key means a re-upload of the same item overwrites its own
-    // object in place (no orphan); a different key removes the old object.
-    replaced: !!previous, sameKey: !!previous && previous === storedUrl, removedKey,
+    replaced: !!previous, sameKey: !!previous && previous === storedUrl,
+    removedKey: previousKey && removedKeys.indexOf(previousKey) !== -1 ? previousKey : null,
+    removedKeys,
    }, 201);
   }
   // Serving: a stored key comes back with its content type and an immutable
@@ -1157,7 +2187,7 @@
   async function restaurantAnalytics(request, restaurantRef) {
    const restaurant = await restaurantByRef(restaurantRef);
    if (!restaurant) return fail(404, 'not-found', 'No such restaurant.');
-   const owned = await ownedRestaurant(request, restaurant.id);
+   const owned = await ownedRestaurant(request, restaurant.id, 'analytics');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const query = request.query || {};
    const days = numberOrNull(query.days);
@@ -1195,11 +2225,19 @@
     note: 'API rows only: this device\u2019s own log is counted separately in the console.',
    });
   }
-  // Guest account-lite: one device-link code names one guest's small state.
+  // Guest account: one device-link code names one guest's small state.
   // Only the code's SHA-256 is stored; the code itself is shown once, to the
-  // guest who asked for it.
+  // guest who asked for it. Round 14: tombstone conflicts on sync, a
+  // read-only shared saved list, export and confirmed delete.
   async function guestCodeHash(code) {
    return await auth.hashToken('menu.guest-code:' + code);
+  }
+  async function guestProfileByCode(rawCode) {
+   const code = guestSync.normaliseCode(rawCode);
+   if (!code) return { error: fail(400, 'invalid-code', 'code: 4-32 letters and digits') };
+   const row = await store.first('guest_profiles', { code_hash: await guestCodeHash(code) });
+   if (!row) return { error: fail(404, 'unknown-code', 'That device-link code does not exist.') };
+   return { code, row };
   }
   async function guestSyncRequest(request) {
    const body = request.body || {};
@@ -1216,7 +2254,12 @@
    }
    const code = supplied || guestSync.randomCode();
    if (!code) return fail(500, 'internal', 'No crypto source available to mint a device-link code.');
-   const merged = guestSync.merge(state, row ? row.data_json : null);
+   // A removal on either side wins and is surfaced as a conflict; only an
+   // explicit keep-list resolution (body.resolutions / body.resolution)
+   // restores the kept copy. See platform/guest-sync.js.
+   const resolutions = body.resolutions !== undefined ? body.resolutions
+    : (body.conflictResolutions !== undefined ? body.conflictResolutions : body.resolution);
+   const merged = guestSync.merge(state, row ? row.data_json : null, { resolutions });
    const data = { ...merged.state, updatedAt: Math.max(merged.state.updatedAt, nowMs) };
    if (row) {
     const updated = await store.update('guest_profiles', row.id, { data_json: data, updated_at: nowMs });
@@ -1228,14 +2271,142 @@
     });
     if (inserted.error) return inserted.error;
    }
-   return ok({ code, state: data, counts: merged.counts, created: !row }, row ? 200 : 201);
+   return ok({ code, state: data, counts: merged.counts, conflicts: merged.conflicts,
+    created: !row }, row ? 200 : 201);
   }
   async function guestState(request, rawCode) {
-   const code = guestSync.normaliseCode(rawCode);
-   if (!code) return fail(400, 'invalid-code', 'code: 4-32 letters and digits');
-   const row = await store.first('guest_profiles', { code_hash: await guestCodeHash(code) });
-   if (!row) return fail(404, 'unknown-code', 'That device-link code does not exist.');
-   return ok({ code, state: guestSync.cleanState(row.data_json), updatedAt: row.updated_at });
+   const found = await guestProfileByCode(rawCode);
+   if (found.error) return found.error;
+   return ok({ code: found.code, state: guestSync.cleanState(found.row.data_json),
+    updatedAt: found.row.updated_at });
+  }
+  function shareView(row, token) {
+   const saved = Array.isArray(row.saved_json) ? row.saved_json : [];
+   return { id: token || row.id, shareId: token || row.id, token: token || undefined,
+    url: token ? '/api/guest/share/' + token : undefined,
+    savedRestaurants: saved, saved, readOnly: true, createdAt: row.created_at };
+  }
+  async function guestShareCreate(request) {
+   const body = request.body || {};
+   let profile = null; let code = '';
+   if (text(body.code)) {
+    const found = await guestProfileByCode(body.code);
+    if (found.error) return found.error;
+    profile = found.row; code = found.code;
+   }
+   const explicit = Array.isArray(body.savedRestaurants) ? body.savedRestaurants
+    : (Array.isArray(body.saved) ? body.saved : null);
+   if (!profile && !explicit) return fail(400, 'invalid-body', 'code: required to share a saved list');
+   const nowMs = clock();
+   if (!profile) {
+    code = guestSync.randomCode();
+    if (!code) return fail(500, 'internal', 'No crypto source available to mint a device-link code.');
+    const inserted = await insertRow('guest_profiles', {
+     id: store.nextId('gst'), code_hash: await guestCodeHash(code),
+     data_json: { ...guestSync.cleanState({ savedRestaurants: explicit }), updatedAt: nowMs },
+     created_at: nowMs, updated_at: nowMs,
+    });
+    if (inserted.error) return inserted.error;
+    profile = inserted.row;
+   }
+   const saved = guestSync.cleanState({
+    savedRestaurants: explicit || guestSync.cleanState(profile.data_json).savedRestaurants,
+   }).savedRestaurants;
+   const token = auth.randomHex(16);
+   const inserted = await insertRow('guest_shares', {
+    id: store.nextId('shr'), profile_id: profile.id,
+    token_hash: await auth.hashToken('menu.guest-share:' + token),
+    saved_json: saved, created_at: nowMs,
+   });
+   if (inserted.error) return inserted.error;
+   await audit(null, null, 'guest.share.create', 'guest_share', inserted.row.id, { saved: saved.length });
+   const share = shareView(inserted.row, token);
+   return ok({ share, shareId: token, token, url: share.url, savedRestaurants: saved,
+    readOnly: true, code: code || undefined }, 201);
+  }
+  async function guestShareByToken(rawToken) {
+   const token = text(rawToken);
+   if (!token) return null;
+   return store.first('guest_shares', { token_hash: await auth.hashToken('menu.guest-share:' + token) });
+  }
+  async function guestShareRead(request, rawToken) {
+   const row = await guestShareByToken(rawToken);
+   if (!row) return fail(404, 'unknown-share', 'That shared list does not exist.');
+   const share = shareView(row, text(rawToken));
+   return ok({ share, shareId: share.shareId, savedRestaurants: share.savedRestaurants,
+    saved: share.savedRestaurants, readOnly: true, createdAt: row.created_at });
+  }
+  async function guestShareSaveAll(request, rawToken) {
+   const row = await guestShareByToken(rawToken);
+   if (!row) return fail(404, 'unknown-share', 'That shared list does not exist.');
+   const body = request.body || {};
+   const saved = Array.isArray(row.saved_json) ? row.saved_json : [];
+   const nowMs = clock();
+   let profile = null; let code = '';
+   if (text(body.code)) {
+    const found = await guestProfileByCode(body.code);
+    if (found.error) return found.error;
+    profile = found.row; code = found.code;
+   }
+   if (!profile) {
+    code = guestSync.randomCode();
+    if (!code) return fail(500, 'internal', 'No crypto source available to mint a device-link code.');
+    const data = { ...guestSync.cleanState({ savedRestaurants: saved }), updatedAt: nowMs };
+    const inserted = await insertRow('guest_profiles', {
+     id: store.nextId('gst'), code_hash: await guestCodeHash(code),
+     data_json: data, created_at: nowMs, updated_at: nowMs,
+    });
+    if (inserted.error) return inserted.error;
+    await audit(null, null, 'guest.share.save-all', 'guest_profile', inserted.row.id, { saved: saved.length });
+    return ok({ code, state: data, savedRestaurants: data.savedRestaurants,
+     saved: saved.length, created: true }, 201);
+   }
+   // Save-all is the recipient's explicit choice, so it is a keep-list
+   // resolution for exactly these ids (their tombstones are dropped).
+   const current = guestSync.cleanState(profile.data_json);
+   const merged = guestSync.merge(
+    { ...current, savedRestaurants: current.savedRestaurants.concat(saved) }, current,
+    { resolutions: saved.map((id) => ({ type: 'saved', id, choice: 'keep-list' })) });
+   const data = { ...merged.state, updatedAt: nowMs };
+   const updated = await store.update('guest_profiles', profile.id, { data_json: data, updated_at: nowMs });
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(null, null, 'guest.share.save-all', 'guest_profile', profile.id, { saved: saved.length });
+   return ok({ code, state: data, savedRestaurants: data.savedRestaurants,
+    saved: saved.length, conflicts: merged.conflicts, created: false });
+  }
+  async function guestExport(request, rawCode) {
+   const body = request.body || {};
+   const found = await guestProfileByCode(rawCode || body.code);
+   if (found.error) return found.error;
+   const shares = (await store.all('guest_shares', { profile_id: found.row.id }))
+    .map((row) => ({ id: row.id, savedRestaurants: row.saved_json || [],
+     readOnly: true, createdAt: row.created_at }));
+   const exported = {
+    profileId: found.row.id, createdAt: found.row.created_at, updatedAt: found.row.updated_at,
+    state: guestSync.cleanState(found.row.data_json), sharedLists: shares,
+   };
+   return ok({ export: exported, ...exported });
+  }
+  async function guestDelete(request, rawCode) {
+   const body = request.body || {};
+   const query = request.query || {};
+   const confirmed = body.confirm === true || body.confirmed === true ||
+    text(body.confirmation).toUpperCase() === 'DELETE' ||
+    query.confirm === 'true' || query.confirm === '1';
+   if (!confirmed) {
+    return fail(400, 'confirmation-required',
+     'Deleting removes this guest profile and its shared lists for good. Send {confirm:true} to confirm.');
+   }
+   const found = await guestProfileByCode(rawCode || body.code);
+   if (found.error) return found.error;
+   for (const share of await store.all('guest_shares', { profile_id: found.row.id })) {
+    await store.remove('guest_shares', share.id);
+   }
+   const result = await store.remove('guest_profiles', found.row.id);
+   if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
+   await audit(null, null, 'guest.delete', 'guest_profile', found.row.id, {});
+   return ok({ deleted: true, profileId: found.row.id,
+    message: 'Your guest profile and its shared lists were deleted. The code no longer works.' });
   }
 
   async function route(request) {
@@ -1244,8 +2415,12 @@
    const rawPath = String(req.path || '/');
    const [pathname, search] = rawPath.split('?');
    const query = { ...parseQuery(search), ...(req.query || {}) };
-   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
-   const normalized = { method, query, body: req.body || {}, headers: req.headers || {} };
+   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean)
+    .map((part) => { try { return decodeURIComponent(part); } catch (error) { return part; } });
+   // rawBody rides along: a raw photo upload arrives there from the Worker /
+   // dev server (round-13 defect: it was dropped here, so raw uploads only
+   // worked when a test put the bytes in `body`).
+   const normalized = { method, query, body: req.body || {}, headers: req.headers || {}, rawBody: req.rawBody };
    if (method === 'OPTIONS') return { status: 204, body: null };
    if (parts[0] !== 'api') return fail(404, 'not-found', 'Not an API route.');
    if (parts[1] === 'health' && method === 'GET') return await health();
@@ -1253,13 +2428,42 @@
    if (parts[1] === 'photos' && method === 'GET') {
     return await servePhoto(normalized, pathname.slice('/api/photos/'.length));
    }
-   if (parts[1] === 'guest' && (parts.length === 2 || (parts.length === 3 && parts[2] === 'sync')) && method === 'POST') {
-    return await guestSyncRequest(normalized);
+   if (parts[1] === 'staff' && method === 'POST' &&
+    ((parts.length === 4 && parts[2] === 'invites' && parts[3] === 'accept') ||
+     (parts.length === 3 && parts[2] === 'accept'))) return await acceptInvite(normalized);
+   if (parts[1] === 'invites' && parts.length === 3 && parts[2] === 'accept' && method === 'POST') {
+    return await acceptInvite(normalized);
    }
-   if (parts[1] === 'guest' && parts.length === 3 && method === 'GET') return await guestState(normalized, parts[2]);
+   if (parts[1] === 'guest') {
+    if ((parts.length === 2 || (parts.length === 3 && parts[2] === 'sync')) && method === 'POST') {
+     return await guestSyncRequest(normalized);
+    }
+    if (parts.length === 3 && (parts[2] === 'share' || parts[2] === 'shared') && method === 'POST') {
+     return await guestShareCreate(normalized);
+    }
+    if (parts.length === 4 && (parts[2] === 'share' || parts[2] === 'shared') && method === 'GET') {
+     return await guestShareRead(normalized, parts[3]);
+    }
+    if (parts.length === 5 && (parts[2] === 'share' || parts[2] === 'shared') &&
+     (parts[4] === 'save-all' || parts[4] === 'save') && method === 'POST') {
+     return await guestShareSaveAll(normalized, parts[3]);
+    }
+    if (parts.length === 3 && parts[2] === 'export' && method === 'POST') return await guestExport(normalized, null);
+    if (parts.length === 3 && parts[2] === 'delete' && method === 'POST') return await guestDelete(normalized, null);
+    if (parts.length === 4 && parts[3] === 'export' && method === 'GET') return await guestExport(normalized, parts[2]);
+    if (parts.length === 4 && parts[3] === 'delete' && method === 'POST') return await guestDelete(normalized, parts[2]);
+    if (parts.length === 3 && method === 'GET') return await guestState(normalized, parts[2]);
+    if (parts.length === 3 && method === 'DELETE') return await guestDelete(normalized, parts[2]);
+   }
    if (parts[1] === 'sessions' && parts.length === 2 && method === 'POST') return signIn(normalized);
    if (parts[1] === 'sessions' && parts.length === 3 && parts[2] === 'refresh' && method === 'POST') {
     return await refreshSession(normalized);
+   }
+   if (parts[1] === 'sessions' && parts.length === 3 && parts[2] === 'scope' && method === 'POST') {
+    return await scopeSession(normalized);
+   }
+   if (parts[1] === 'sessions' && parts.length === 3 && parts[2] === 'me' && method === 'GET') {
+    return await sessionMe(normalized);
    }
    if (parts[1] === 'password-reset' && parts.length === 3 && parts[2] === 'request' && method === 'POST') {
     return await requestPasswordReset(normalized);
@@ -1274,7 +2478,60 @@
     const id = parts[2];
     if (parts.length === 3 && method === 'GET') return await getRestaurant(normalized, id);
     if (parts.length === 3 && method === 'PATCH') return await patchRestaurant(normalized, id);
+    if (parts.length === 3 && method === 'DELETE') return await deleteRestaurant(normalized, id);
     if (parts.length === 4 && parts[3] === 'menu' && method === 'PUT') return await publishMenu(normalized, id);
+    if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'versions' && method === 'GET') {
+     return await listMenuVersions(normalized, id);
+    }
+    if (parts.length === 6 && parts[3] === 'menu' && parts[4] === 'versions' && method === 'GET') {
+     return await getMenuVersion(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'versions' &&
+     parts[6] === 'rollback' && method === 'POST') return await rollbackMenu(normalized, id, parts[5]);
+    if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'rollback' && method === 'POST') {
+     return await rollbackMenu(normalized, id, null);
+    }
+    if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'diff' &&
+     (method === 'GET' || method === 'POST')) return await menuDiff(normalized, id);
+    if (parts.length === 4 && parts[3] === 'staff' && method === 'GET') return await listStaff(normalized, id);
+    if (parts.length === 5 && parts[3] === 'staff' && parts[4] === 'invites' && method === 'GET') {
+     return await listStaff(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'staff' &&
+     (parts[4] === 'invites' || parts[4] === 'invite') && method === 'POST') return await createInvite(normalized, id);
+    if (parts.length === 4 && parts[3] === 'invites' && method === 'POST') return await createInvite(normalized, id);
+    if (parts.length === 6 && parts[3] === 'staff' && parts[4] === 'invites' && method === 'DELETE') {
+     return await revokeInvite(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'staff' && parts[4] === 'invites' &&
+     parts[6] === 'revoke' && method === 'POST') return await revokeInvite(normalized, id, parts[5]);
+    if (parts.length === 5 && parts[3] === 'invites' && method === 'DELETE') {
+     return await revokeInvite(normalized, id, parts[4]);
+    }
+    if (parts.length === 6 && parts[3] === 'staff' && parts[4] === 'members' && method === 'DELETE') {
+     return await revokeMember(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'staff' && parts[4] === 'members' &&
+     parts[6] === 'revoke' && method === 'POST') return await revokeMember(normalized, id, parts[5]);
+    if (parts.length === 5 && parts[3] === 'staff' && method === 'DELETE') {
+     return await revokeMember(normalized, id, parts[4]);
+    }
+    if (parts.length === 4 && (parts[3] === 'audit' || parts[3] === 'audit-log') && method === 'GET') {
+     return await listAudit(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'photos' && parts[4] === 'storage' && method === 'GET') {
+     return await getStorage(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'photos' && parts[4] === 'cleanup' && method === 'POST') {
+     return await cleanupStorage(normalized, id);
+    }
+    if (parts.length === 4 && parts[3] === 'storage' && method === 'GET') return await getStorage(normalized, id);
+    if (parts.length === 5 && parts[3] === 'storage' && parts[4] === 'cleanup' && method === 'POST') {
+     return await cleanupStorage(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'storage' && parts[4] === 'unused' && method === 'DELETE') {
+     return await cleanupStorage(normalized, id);
+    }
     if (parts.length === 4 && parts[3] === 'photos' && method === 'POST') return await uploadItemPhoto(normalized, id);
     if (parts.length === 4 && parts[3] === 'events' && method === 'POST') return await createEvent(normalized, id);
     if (parts.length === 4 && parts[3] === 'analytics' && method === 'GET') return await restaurantAnalytics(normalized, id);
@@ -1290,6 +2547,11 @@
     if (parts.length === 4 && parts[3] === 'feedback' && method === 'GET') return await listFeedback(normalized, id);
    }
    if (parts[1] === 'items' && parts.length === 3 && method === 'PATCH') return await patchItem(normalized, parts[2]);
+   if (parts[1] === 'items' && parts.length === 3 && method === 'DELETE') return await deleteItem(normalized, parts[2]);
+   if (parts[1] === 'categories' && parts.length === 3 && method === 'DELETE') return await deleteCategory(normalized, parts[2]);
+   if (parts[1] === 'orders' && parts.length === 3 && method === 'GET') return await trackOrder(normalized, parts[2]);
+   if (parts[1] === 'orders' && parts.length === 4 &&
+    (parts[3] === 'tracking' || parts[3] === 'status') && method === 'GET') return await trackOrder(normalized, parts[2]);
    if (parts[1] === 'orders' && parts.length === 3 && method === 'PATCH') return await patchOrder(normalized, parts[2]);
    if (parts[1] === 'bookings' && parts.length === 3 && method === 'PATCH') return await patchBooking(normalized, parts[2]);
    if (parts[1] === 'service' && parts.length === 3 && method === 'PATCH') return await patchService(normalized, parts[2]);

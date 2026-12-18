@@ -19,6 +19,20 @@
 // Both inputs may be arrays or {orders: [...]} envelopes. Entries already
 // marked synced (synced:true or syncState:'synced') are not queued again.
 (function (root) {
+ // Round 14 lifecycle, mirrored by the API: a strict chain, cancel only
+ // from new/preparing, same-status is an idempotent no-op.
+ const ORDER_TRANSITIONS = {
+  new: ['preparing', 'cancelled'],
+  preparing: ['ready', 'cancelled'],
+  ready: ['done'],
+  done: [],
+  cancelled: [],
+ };
+ function canTransition(from, to) {
+  if (from === to) return ORDER_TRANSITIONS[from] !== undefined;
+  return (ORDER_TRANSITIONS[from] || []).indexOf(to) !== -1;
+ }
+ function nextStatuses(from) { return (ORDER_TRANSITIONS[from] || []).slice(); }
  function orderIdOf(order) {
   if (!order || typeof order !== 'object') return '';
   const id = order.id || order.clientOrderId || order.client_order_id || '';
@@ -121,7 +135,7 @@
   });
  }
 
- const api = { orderIdOf, reconcile, planQueue, dedupe };
+ const api = { ORDER_TRANSITIONS, canTransition, nextStatuses, orderIdOf, reconcile, planQueue, dedupe };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuPlatformOrderSync = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

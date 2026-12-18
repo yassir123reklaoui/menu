@@ -41,7 +41,9 @@ export default {
   const url = new URL(request.url);
   let body = null;
   let rawBody;
-  if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'DELETE') {
+  // DELETE carries a body too (guest delete confirmation), so only the
+  // body-less methods skip parsing.
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
    const type = (request.headers.get('content-type') || '').toLowerCase();
    if (type.indexOf('application/json') === 0) {
     try { body = await request.json(); } catch (e) { body = null; }

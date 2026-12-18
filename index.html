@@ -73,6 +73,16 @@
       </div>
     </section>
 
+    <section id="shared-list-box" class="card shared-list-box" hidden aria-labelledby="shared-list-title">
+      <h2 id="shared-list-title"></h2>
+      <p id="shared-list-note" class="muted small" role="status"></p>
+      <ul id="shared-list-items" class="shared-list-items"></ul>
+      <div class="row-actions">
+        <button id="shared-list-save-all" class="btn primary" type="button"></button>
+        <button id="shared-list-dismiss" class="btn" type="button"></button>
+      </div>
+    </section>
+
     <section class="hero" id="hero" aria-labelledby="restaurant-name">
       <div class="hero-track" id="hero-track">
         <article class="hero-slide is-active" data-slide="0">
@@ -130,8 +140,14 @@
         <span id="tracking-placed" class="tracking-fact"></span>
         <span id="tracking-total" class="tracking-fact"></span>
       </div>
+      <p id="tracking-current" class="tracking-current" role="status"></p>
+      <p id="tracking-updated" class="small muted"></p>
+      <p id="tracking-source" class="small muted" role="status"></p>
       <p id="tracking-note" class="small muted"></p>
-      <button id="tracking-menu" class="btn" type="button"></button>
+      <div class="row-actions tracking-actions">
+        <button id="tracking-refresh" class="btn" type="button"></button>
+        <button id="tracking-menu" class="btn" type="button"></button>
+      </div>
     </section>
 
     <section id="search-bar" class="search-shell" aria-labelledby="search-label">
@@ -164,6 +180,10 @@
       <h2 id="my-orders-title"></h2>
       <p id="status-device-note" class="muted small"></p>
       <p id="sync-note" class="muted small" role="status"></p>
+      <div class="row-actions my-orders-actions">
+        <button id="my-orders-refresh" class="btn" type="button"></button>
+        <span id="my-orders-refreshed" class="small muted" role="status"></span>
+      </div>
       <ul id="my-orders-list" class="order-list"></ul>
       <div id="outbox-box" hidden>
         <h2 id="outbox-title"></h2>
@@ -187,6 +207,42 @@
           <label id="account-link-label" for="account-code-input"></label>
           <input id="account-code-input" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
           <button id="account-link-save" class="btn primary" type="button"></button>
+        </div>
+        <div id="account-conflicts" class="account-conflicts" role="group" aria-labelledby="account-conflicts-title" hidden>
+          <h3 id="account-conflicts-title"></h3>
+          <p id="account-conflicts-note" class="muted small"></p>
+          <ul id="account-conflicts-list" class="account-conflicts-list"></ul>
+        </div>
+        <div class="account-share">
+          <h3 id="account-share-title"></h3>
+          <p id="account-share-note" class="muted small"></p>
+          <div class="row-actions">
+            <button id="account-share-btn" class="btn" type="button"></button>
+            <button id="account-share-copy" class="btn" type="button" hidden></button>
+          </div>
+          <p id="account-share-link" class="account-share-link small" dir="ltr" hidden></p>
+          <div class="account-share-open">
+            <label id="account-share-open-label" for="account-share-input"></label>
+            <input id="account-share-input" type="text" autocomplete="off" spellcheck="false" dir="ltr">
+            <button id="account-share-open-btn" class="btn" type="button"></button>
+          </div>
+        </div>
+        <div class="account-data">
+          <h3 id="account-data-title"></h3>
+          <p id="account-data-note" class="muted small"></p>
+          <div class="row-actions">
+            <button id="account-export-download" class="btn" type="button"></button>
+            <button id="account-export-copy" class="btn" type="button"></button>
+            <button id="account-delete-btn" class="btn danger" type="button"></button>
+          </div>
+          <div id="account-delete-confirm" class="account-delete-confirm" role="alertdialog" aria-labelledby="account-delete-title" aria-describedby="account-delete-note" hidden>
+            <h4 id="account-delete-title"></h4>
+            <p id="account-delete-note" class="small"></p>
+            <div class="row-actions">
+              <button id="account-delete-yes" class="btn danger" type="button"></button>
+              <button id="account-delete-no" class="btn" type="button"></button>
+            </div>
+          </div>
         </div>
       </div>
       <div id="reorder-box" class="reorder-box" hidden>
