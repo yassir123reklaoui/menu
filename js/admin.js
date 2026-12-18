@@ -2280,6 +2280,22 @@
     : TX('admin.r14.kitchenLocal',
       'Oldest first. No platform is connected, so this board is this device only and moves are saved here. A queued (unsent) order can still be cooked and marked Ready; its card keeps a Send now action for the message.') }),
   ]);
+  // Round 21: the board's own labels (column titles, status pills, move and
+  // delivery buttons) come from the kitchen model in English; the console says
+  // them in the console's language.
+  const kitchenColumnLabel = (column) => T('status.' + column.status);
+  const kitchenActionLabel = (action) => {
+   if (action.kind === 'copy') return TX('admin.r14.copyTracking', 'Copy tracking link');
+   if (action.id === 'send') return TX('admin.r21.kitchenSendNow', 'Send now');
+   if (action.id === 'undo') return TX('admin.r14.undo', 'Undo');
+   if (typeof action.id === 'string' && action.id.indexOf('move:') === 0) {
+    const to = action.id.slice(5);
+    if (to === 'cancelled') return TX('admin.r21.kitchenCancel', 'Cancel');
+    if (to === 'done') return T('status.served');
+    return T('status.' + to);
+   }
+   return action.label;
+  };
   const statusLabel = (status) => (status === 'done' ? T('status.served')
    : status === 'cancelled' ? TX('admin.r14.statusCancelled', 'Cancelled')
     : T('status.' + status));
@@ -2375,7 +2391,7 @@
   const boardEl = el('div', { class: 'board' });
   for (const column of view.columns) {
    const col = el('div', { class: 'board-col' }, [
-    el('h3', { text: column.label + ' (' + column.orders.length + ')' }),
+    el('h3', { text: kitchenColumnLabel(column) + ' (' + column.orders.length + ')' }),
    ]);
    if (!column.orders.length) col.appendChild(el('p', { class: 'muted small', text: '—' }));
    for (const card of column.orders) {
@@ -2386,7 +2402,7 @@
      actionRow.appendChild(el('button', {
       class: 'btn' + (action.emphasis === 'primary' ? ' primary' : '') +
        (action.emphasis === 'danger' ? ' danger' : ''),
-      text: action.kind === 'copy' ? TX('admin.r14.copyTracking', 'Copy tracking link') : action.label,
+      text: kitchenActionLabel(action),
       disabled: !action.enabled,
       'aria-disabled': action.enabled ? 'false' : 'true',
       title: action.enabled ? '' : action.reason,
@@ -2399,7 +2415,7 @@
      if (action.kind !== 'error' && !action.enabled && action.reason) notes.push(action.label + ': ' + action.reason);
     }
     col.appendChild(el('div', { class: 'board-card' }, [
-     el('p', {}, [el('span', { class: 'status-pill', text: card.statusLabel }),
+     el('p', {}, [el('span', { class: 'status-pill', text: T('status.' + card.status) }),
       ' ' + (card.table ? T('table') + ' ' + card.table + ' · ' : '') +
       (Number.isInteger(card.totalMinor) ? fmt(card.totalMinor) : '') +
       (card.remote ? ' · ' + TX('admin.r14.sourcePlatform', 'platform')
