@@ -62,7 +62,8 @@ test('the brand name is not clipped and the app bar gives it the space', () => {
  assert.match(css, /\.brand-name \{[^}]*max-width:\s*none/);
  assert.match(css, /\.brand-name \{[^}]*text-overflow:\s*clip/);
  assert.match(css, /\.brand \{ flex: 1 1 auto; min-width: 0; \}/);
- assert.match(css, /@media \(max-width: 430px\)[\s\S]{0,300}#lang-select \{ max-width: 66px/);
+ // Round 19: 66px clipped "العربية" at 390, so the select is 88px there.
+ assert.match(css, /@media \(max-width: 430px\)[\s\S]{0,400}#lang-select \{ max-width: 88px/);
 });
 
 test('long category labels wrap instead of clipping', () => {
