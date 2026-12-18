@@ -3505,6 +3505,16 @@ async function deleteGuestData() {
  // position. It polls while the panel is visible and says how old the number
  // is rather than showing a stale place as if it were live.
  const TRACKING_POLL_MS = 15000;
+ // Round 20 fix: a guest who arrives from a push or a tracking link is asking
+ // for the card, so the card is revealed in place once the queue read fills it
+ // instead of waiting a page of status above it.
+ let queueCardScrolled = false;
+ function revealQueueCard(box) {
+  box.hidden = false;
+  if (queueCardScrolled || !document.body.classList.contains('is-tracking')) return;
+  queueCardScrolled = true;
+  if (box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'auto' });
+ }
  function renderQueueCard() {
   const box = $('tracking-queue');
   if (!box) return;
@@ -3515,7 +3525,7 @@ async function deleteGuestData() {
   // guest who taps the push lands on "your order is ready · table N".
   const readyNow = status === 'ready' || (queue && queue.state === 'ready');
   if (readyNow) {
-   box.hidden = false;
+   revealQueueCard(box);
    box.classList.add('is-ready');
    const table = (queue && queue.table) || snap.b || '';
    $('tracking-queue-head').textContent = table
@@ -3533,7 +3543,7 @@ async function deleteGuestData() {
   box.classList.remove('is-ready');
   const finished = !snap || ['served', 'done', 'cancelled'].indexOf(status) !== -1;
   if (!queue || !queue.ok || queue.position === null || finished) { box.hidden = true; return; }
-  box.hidden = false;
+  revealQueueCard(box);
   const total = Math.max(1, queue.total || 1);
   $('tracking-queue-head').textContent = t('guest.r19.queueHead',
    { position: queue.position, total });
@@ -3682,7 +3692,15 @@ async function deleteGuestData() {
   }
   trackingLive = { source: 'device', unreachable: false, loading: false,
    orderId: trackingView.i || orderId };
+  // Round 20 fix: the push deep link (?order=, and the older ?tracking= /
+  // ?track=) asked for the card, not for the discovery list. Leaving homeMode
+  // on put the tracking panel behind body.is-home, so the card was in the DOM
+  // and invisible: the guest landed on "where are you eating?".
+  homeMode = false;
+  homeLoading = false;
   showTracking();
+  const section = $('tracking');
+  if (section && section.scrollIntoView) section.scrollIntoView({ block: 'start', behavior: 'auto' });
   return true;
  }
  function openSharedMenu() {
