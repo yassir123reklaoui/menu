@@ -2827,8 +2827,10 @@ a.admin-link, #admin-link { display: inline-flex; align-items: center; min-heigh
   border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
   font-size: var(--t-base); }
 
-/* The share link is a long URL in a small box: give it room, and a gap before
-   the copy button that used to sit on its bottom edge. */
+/* The share link is a long URL in a small box: give it room, and its own row
+   under the box so the copy button never sits on the last line of the URL. */
+.share-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+.share-actions .btn { width: 100%; }
 .card textarea[readonly] { min-height: 5.5rem; margin-block-end: var(--s2); }
 
 /* The tracking card is landed on, not scrolled to by hand: without this its

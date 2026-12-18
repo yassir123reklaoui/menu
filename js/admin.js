@@ -467,7 +467,12 @@
   const node = document.createElement(tag); if (tag === 'button') node.type = 'button'; if (props) {
    for (const key of Object.keys(props)) {
     const value = props[key]; if (value === undefined || value === null) continue; if (key === 'class') node.className = value;
-    else if (key === 'text') node.textContent = value;
+    // Round 21: every label the console renders goes through the source-text
+    // table, so a string written inline in English still reaches the owner in
+    // their language. A missing entry keeps the English instead of a raw key,
+    // and dir=auto keeps a Latin run's punctuation where it belongs in RTL.
+    else if (key === 'text') { node.textContent = typeof value === 'string' ? TT(value) : value; node.setAttribute('dir', 'auto'); }
+    else if (key === 'title' || key === 'placeholder' || key === 'aria-label') node.setAttribute(key, TT(value));
     else if (key === 'html') node.innerHTML = value;
     else if (key.slice(0, 2) === 'on') node.addEventListener(key.slice(2), value);
     else if (key === 'checked' || key === 'disabled' || key === 'selected') node[key] = !!value;
@@ -2407,7 +2412,7 @@
    const col = el('div', { class: 'board-col' }, [
     el('h3', { text: kitchenColumnLabel(column) + ' (' + column.orders.length + ')' }),
    ]);
-   if (!column.orders.length) col.appendChild(el('p', { class: 'muted small', text: '—' }));
+   if (!column.orders.length) col.appendChild(el('p', { class: 'empty small', text: '—' }));
    for (const card of column.orders) {
     const order = mergedOrders.find((entry) => entry.id === card.id) || card;
     const actionRow = el('div', { class: 'row-actions' });
@@ -2872,7 +2877,7 @@ function platformFunnelCard() {
  })])));
  const model = platformView.funnel;
  if (!model) {
-  card.appendChild(el('p', { class: 'muted small', text: platformReadable() ? T('admin.platform.funnelIdle') : T('admin.platform.funnelNeedsSession') }));
+  card.appendChild(el('p', { class: 'empty small', text: platformReadable() ? T('admin.platform.funnelIdle') : T('admin.platform.funnelNeedsSession') }));
   return card;
  }
  const table = el('table', { class: 'funnel-table' }, [
@@ -3675,7 +3680,7 @@ function r14MaybeLoad() {
    const area = el('textarea', { rows: '3', readonly: 'readonly', style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.78rem' });
    area.value = link;
    out.appendChild(area);
-   out.appendChild(el('div', { class: 'row-actions' }, [
+   out.appendChild(el('div', { class: 'row-actions share-actions' }, [
     el('button', { class: 'btn primary', text: TX('admin.r21.shareCopy', 'Copy link'), onclick: () => {
      navigator.clipboard.writeText(link).then(() => setStatus(TX('admin.r21.shareCopied', 'Link copied'), 'ok'), () => {
       area.select(); setStatus(TX('admin.r21.shareCopyFailed', 'Copy failed — select the text instead'), 'error');
@@ -5039,7 +5044,7 @@ function renderPublishing() {
  panel.appendChild(head);
 
  const list = el('div', { class: 'card' }, [el('h2', { text: TX('admin.r15.scheduleTitle', 'Scheduled publishes') })]);
- if (!publishingState.schedules.length) list.appendChild(el('p', { class: 'muted small', text: TX('admin.r15.noSchedules', 'No scheduled publishes yet.') }));
+ if (!publishingState.schedules.length) list.appendChild(el('p', { class: 'empty small', text: TX('admin.r15.noSchedules', 'No scheduled publishes yet.') }));
  for (const schedule of publishingState.schedules) {
   const diff = schedule.diff || {};
   const counts = diff.counts || {};
@@ -5099,7 +5104,7 @@ function renderPublishing() {
  panel.appendChild(slaCard);
 
  const notes = el('div', { class: 'card' }, [el('h2', { text: TX('admin.r15.notifications', 'Notifications') })]);
- if (!publishingState.notifications.length) notes.appendChild(el('p', { class: 'muted small', text: TX('admin.r15.noNotifications', 'No notifications yet.') }));
+ if (!publishingState.notifications.length) notes.appendChild(el('p', { class: 'empty small', text: TX('admin.r15.noNotifications', 'No notifications yet.') }));
  for (const note of publishingState.notifications) {
   notes.appendChild(el('p', { class: 'small', text: note.kind + ' · ' + note.channel + ' · ' + note.status +
    ' · ' + MenuHours.formatDayTime(consoleZone(), note.createdAt, consoleLang) }));
@@ -5142,7 +5147,7 @@ function renderRolloutsCard() {
   }),
  ]));
  if (!publishingState.rollouts.length) {
-  card.appendChild(el('p', { class: 'muted small', text: TX('admin.r16.noRollouts', 'No staged rollouts yet.') }));
+  card.appendChild(el('p', { class: 'empty small', text: TX('admin.r16.noRollouts', 'No staged rollouts yet.') }));
  }
  for (const rollout of publishingState.rollouts) {
   const actions = el('div', { class: 'row-actions' });
