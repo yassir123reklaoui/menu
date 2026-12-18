@@ -3531,10 +3531,10 @@ async function deleteGuestData() {
    $('tracking-queue-head').textContent = table
     ? t('guest.r20.queueReadyTable', { table }) : t('guest.r20.queueReadyHead');
    $('tracking-queue-detail').textContent = t('guest.r20.queueReadyDetail');
+   // Review fix 9: there is no queue left to measure, so the bar goes away
+   // instead of sitting at zero under the word "ready".
    const readyBar = $('tracking-queue-bar');
-   readyBar.setAttribute('aria-valuemax', '1');
-   readyBar.setAttribute('aria-valuenow', '0');
-   readyBar.setAttribute('aria-valuetext', t('guest.r20.queueReadyHead'));
+   readyBar.hidden = true;
    readyBar.style.setProperty('--done', '0%');
    $('tracking-queue-stations').textContent = '';
    $('tracking-queue-note').textContent = '';
@@ -3554,6 +3554,7 @@ async function deleteGuestData() {
   // same number the line above states, so "#1 of 5 · you are next" draws an
   // empty bar and it empties as the guest reaches the front.
   const bar = $('tracking-queue-bar');
+  bar.hidden = false;
   const ahead = Math.max(0, Math.min(total, queue.position - 1));
   bar.setAttribute('aria-valuemax', String(total));
   bar.setAttribute('aria-valuenow', String(ahead));

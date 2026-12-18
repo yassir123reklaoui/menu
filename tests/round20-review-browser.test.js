@@ -256,3 +256,34 @@ test('review-08: the "Send weekly" toggle keeps its size and sits with its label
     await server.close();
   }
 });
+
+test('review-09: the ready card has no progress bar, the queued card does', async (t) => {
+  if (skipWithoutChrome(t)) return;
+  const server = await startServer();
+  let page = null;
+  try {
+    await seedReadyOrder(server, 'bar1', '7');
+    const queuedOrder = await server.api.handle({ method: 'POST', path: '/api/restaurants/cafe-atlas/orders',
+      body: { id: 'bar2', table: '9', lines: [{ itemId: 'couscous', qty: 1 }] }, headers: {} });
+    assert.equal(queuedOrder.status, 201, JSON.stringify(queuedOrder.body));
+    const barState = `(() => { const bar = document.getElementById('tracking-queue-bar');
+      if (!bar) return null; const rect = bar.getBoundingClientRect();
+      return { hidden: bar.hidden, height: Math.round(rect.height), display: getComputedStyle(bar).display }; })()`;
+    page = await openBrowser();
+    await configure(page, server, 'en');
+    await page.goto(server.origin + '/index.html?order=bar1', 1200);
+    await page.waitFor(`!document.getElementById('tracking-queue').hidden`, 9000);
+    const ready = await page.evaluate(barState);
+    assert.equal(ready.hidden, true, 'the ready bar is hidden');
+    assert.equal(ready.display, 'none');
+    assert.equal(ready.height, 0);
+    await page.goto(server.origin + '/index.html?order=bar2', 1200);
+    await page.waitFor(`!document.getElementById('tracking-queue').hidden`, 9000);
+    const queued = await page.evaluate(barState);
+    assert.equal(queued.hidden, false, 'the queued bar is visible');
+    assert.ok(queued.height > 0, 'the queued bar has height ' + queued.height);
+  } finally {
+    if (page) await page.close();
+    await server.close();
+  }
+});
