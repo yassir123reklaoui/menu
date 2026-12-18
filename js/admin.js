@@ -1556,7 +1556,7 @@
    rank.appendChild(el('h3', { class: 'small muted', text: dir === 'desc' ? 'Most profitable' : 'Least profitable' }));
    const list = el('ol', { class: 'ranked' });
    for (const row of MenuCosts.profitability(doc, dir).slice(0, 5)) {
-    list.appendChild(el('li', {}, [el('span', { text: row.name }),
+    list.appendChild(el('li', {}, [el('span', { text: MenuI18n.pickName(row.name, 'en') }),
      el('b', { text: row.complete && row.marginPct !== null ? row.marginPct + '% · ' + fmtMinor(row.marginMinor) : 'cost incomplete' })]));
    }
    rank.appendChild(list);

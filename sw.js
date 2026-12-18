@@ -1,5 +1,5 @@
 // SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
-const VERSION = '8.0.0'; const CACHE = 'menu-v' + VERSION;
+const VERSION = '8.0.1'; const CACHE = 'menu-v' + VERSION;
 const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg']
  .concat(['money','i18n','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','bookings','translations','matrix','close','profiles','tracking','prep','digest','illustrations','costs','health','service','feedback','outbox','app','qr','admin'].map((n) => 'js/' + n + '.js'));
 self.addEventListener('install', (e) => {
