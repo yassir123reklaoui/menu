@@ -2,7 +2,8 @@
 (function () {
  const { MenuMenu, MenuCart, MenuOptions, MenuOrder, MenuI18n, MenuHours, MenuMoney, MenuStore, MenuOrders,
   MenuOffers, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuFavourites,
-  MenuClosures, MenuGuest, MenuStock, MenuFilters, MenuStatus, MenuBookings } = window;
+  MenuClosures, MenuGuest, MenuStock, MenuFilters, MenuStatus, MenuBookings,
+  MenuPrep, MenuTracking, MenuIllustrations } = window;
  const LANG_LABELS = { en:'English', ar:'العربية', fr:'Français', es:'Español' }; const $ = (id) => document.getElementById(id);
  const params = new URLSearchParams(location.search); const rawTable = params.get('table');
  const table = rawTable ? String(rawTable).trim().slice(0, 12) : '';
@@ -12,7 +13,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '6.0.1';
+ let slots = [], lastFocus = null; const VERSION = '7.0.0';
  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
  function setText(id, key, vars) { $(id).textContent = t(key, vars); }
  function announce(msg) { $('live').textContent = ''; setTimeout(() => { $('live').textContent = msg; }, 30); }
@@ -26,6 +27,18 @@
   return MenuMenu.ALLERGENS.filter((allergen) => seen.has(allergen));
  }
  function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+ // One shape for every empty state: the inline illustration, a title and a
+ // line of help. The art is a static SVG string from illustrations.js.
+ function emptyState(kind, title, hint) {
+  const box = el('div', 'empty-state');
+  const art = el('span', 'empty-art-box'); art.innerHTML = MenuIllustrations.get(kind); art.setAttribute('aria-hidden', 'true');
+  box.appendChild(art);
+  if (title) box.appendChild(el('h2', '', title));
+  if (hint) box.appendChild(el('p', 'muted', hint));
+  return box;
+ }
+ function profileId() { try { return MenuMenu.activeProfile().id; } catch (e) { return ''; } }
+ let trackingView = null;
  function resolveLang() {
   const locales = menu.restaurant.locales || MenuI18n.LOCALES; const fromUrl = params.get('lang');
   if (fromUrl && MenuI18n.isLocale(fromUrl) && locales.indexOf(fromUrl) !== -1) return fromUrl; const saved = MenuStore.load('lang', 'en');
@@ -77,6 +90,31 @@
  function cartProblems() {
   return MenuAvailability.cartProblems(cart.lines, itemsById(), Date.now(), menu.restaurant.timezone);
  }
+ // Prep time: the kitchen's own numbers (category minutes + what the board
+ // still has to cook). Nothing is shown when the owner has not set any.
+ function cartPrep() {
+  return MenuPrep.estimate({
+   menu, lines: cart.lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+   orders: MenuOrders.loadLog().orders, nowMs: Date.now(), tz: menu.restaurant.timezone,
+  });
+ }
+ function prepText(est) {
+  if (!est || !est.available) return '';
+  const zone = menu.restaurant.timezone;
+  const parts = [t('prepEstimate', { n: est.minutes })];
+  if (est.readyAtMs) {
+   const ready = t('prepReadyAt', { time: MenuHours.formatTime(zone, est.readyAtMs, lang) });
+   parts.push(est.closed ? ready + ' (' + t('prepFromOpening') + ')' : ready);
+  }
+  return parts.join(' · ');
+ }
+ function flashAdded(itemId) {
+  for (const card of document.querySelectorAll('#menu .item')) {
+   if (card.dataset.itemId !== itemId) continue;
+   card.classList.add('is-added');
+   setTimeout(() => card.classList.remove('is-added'), 1200);
+  }
+ }
  function toggleFavourite(item) {
   favourites = MenuFavourites.toggle(favourites, item.id);
   MenuStore.save('favourites', favourites);
@@ -86,6 +124,7 @@
  function renderHeader() {
   document.documentElement.lang = lang; document.documentElement.dir = MenuI18n.dirFor(lang);
   const name = pick(menu.restaurant.name); $('restaurant-name').textContent = name;
+  setText('hero-kicker', 'menu');
   document.title = name; const label = $('table-label'); label.hidden = !table;
   label.textContent = table ? t('table') + ' ' + table : ''; $('lang-select').setAttribute('aria-label', t('lang'));
   setText('admin-link','ownerConsole'); setText('my-orders-btn','myOrders'); setText('book-btn','bookTable'); $('cart-close').setAttribute('aria-label', t('close'));
@@ -104,7 +143,7 @@
   const reason = pick(state.closure.reason) || t('holidayClosure');
   banner.textContent = t('closedHoliday', { reason }) +
    (state.reopensDayKey && state.nextOpenMs
-    ? ' · ' + t('reopensOn', { day: MenuHours.formatDayTime(menu.restaurant.timezone, state.nextOpenMs, lang).split(' ')[0] })
+    ? ' · ' + t('reopensOn', { day: MenuHours.formatWeekday(menu.restaurant.timezone, state.nextOpenMs, lang) })
     : '');
   banner.hidden = false;
  }
@@ -122,7 +161,7 @@
   } else {
    badge.textContent = state.nextOpenMs
     ? t('closed') + ' · ' + t('opensDay', {
-     day: MenuHours.formatDayTime(menu.restaurant.timezone, state.nextOpenMs, lang).split(' ')[0],
+     day: MenuHours.formatWeekday(menu.restaurant.timezone, state.nextOpenMs, lang),
      time: MenuHours.formatTime(menu.restaurant.timezone, state.nextOpenMs, lang),
     })
     : t('closed');
@@ -196,6 +235,7 @@
    heading.textContent = pick(category.name); section.appendChild(heading); for (const item of visible) {
     const state = itemStatus(item);
     const card = el('div', 'item' + (state.available ? '' : ' unavailable'));
+    card.dataset.itemId = item.id;
     const main = el('button', 'item-main');
     main.disabled = !state.available; main.setAttribute('aria-label', pick(item.name));
     const body = el('div', 'item-body');
@@ -228,8 +268,12 @@
    container.appendChild(section);
   }
   const empty = $('menu-empty'); empty.hidden = shownCount > 0;
-  empty.textContent = shownCount > 0 ? ''
-   : (query ? t('searchEmpty', { q: query }) : favOnly ? t('favouritesEmpty') : t('emptyHint'));
+  if (shownCount === 0) {
+   const art = $('menu-empty-art');
+   art.innerHTML = MenuIllustrations.get(query || filters.size || dietFilters.size || favOnly ? 'search' : 'menu');
+   $('menu-empty-title').textContent = query ? t('emptySearchTitle') : favOnly ? t('favouritesEmpty') : t('emptyMenuTitle');
+   $('menu-empty-hint').textContent = query ? t('searchEmpty', { q: query }) : favOnly ? t('favouritesEmpty') : t('emptyMenuHint');
+  }
   const clear = $('allergen-clear'); clear.hidden = filters.size === 0 && !query && !activeCat && dietFilters.size === 0;
   clear.textContent = t('clear') + (hiddenCount ? ' · ' + t('hiddenCount', { n: hiddenCount }) : '');
   return shownCount;
@@ -276,6 +320,12 @@
   $('sheet-price').textContent = money(unit * sheet.qty);
   const missing = MenuOptions.missingGroups(sheet.item, sheet.choices);
   $('sheet-add').disabled = missing.length > 0 || !itemStatus(sheet.item).available;
+  const est = MenuPrep.estimate({
+   menu, lines: [{ itemId: sheet.item.id, qty: sheet.qty }], orders: MenuOrders.loadLog().orders,
+   nowMs: Date.now(), tz: menu.restaurant.timezone,
+  });
+  const line = $('sheet-prep'); const text = est.available ? prepText(est) : '';
+  line.hidden = !text; line.textContent = text;
  }
  function closeSheet() {
   sheet = null; closePanel('sheet');
@@ -283,7 +333,8 @@
  function addFromSheet() {
   if (!sheet || !itemStatus(sheet.item).available) return;
   cart = MenuCart.addLine(cart, sheet.item.id, sheet.qty, { choices: sheet.choices, note: sheet.note });
-  saveCart(); const name = pick(sheet.item.name); closeSheet(); renderCart(); renderFab(); announce(t('added', { name }));
+  saveCart(); const name = pick(sheet.item.name); const itemId = sheet.item.id;
+  closeSheet(); renderCart(); renderFab(); flashAdded(itemId); announce(t('added', { name }));
  }
  function lineOptionsLabel(item, line) {
   return MenuOptions.selected(item, line.choices)
@@ -381,7 +432,11 @@
  }
  function renderCart() {
   const byId = itemsById(); const count = MenuCart.cartCount(cart); setText('cart-title','cart'); setText('total-label','total');
-  $('cart-empty').textContent = count ? '' : t('empty') + '. ' + t('emptyHint'); $('cart-empty').hidden = count > 0;
+  $('cart-empty').hidden = count > 0;
+  if (!count) {
+   $('cart-empty-art').innerHTML = MenuIllustrations.get('cart');
+   $('cart-empty-text').textContent = t('empty') + '. ' + t('emptyHint');
+  }
   const list = $('cart-lines'); list.innerHTML = '';
   const problems = new Map(cartProblems().map((p) => [p.key, p]));
   const stockProblems = new Map(MenuStock.cartProblems(cart.lines, byId).map((p) => [p.key, p]));
@@ -416,6 +471,8 @@
   }
   const subtotal = MenuCart.cartTotalMinor(cart, byId), priced = priceCart(subtotal);
   renderOffer(subtotal, priced); $('cart-total').textContent = money(priced.totalMinor);
+  const prepLine = $('prep-estimate'); const prepLabel = count ? prepText(cartPrep()) : '';
+  prepLine.hidden = !prepLabel; prepLine.textContent = prepLabel;
   renderTiming(); renderCheckout(priced);
  }
  function renderTiming() {
@@ -489,7 +546,11 @@
     timing.mode = 'asap'; timing.atMs = null; renderTiming(); refreshCheckout();
     announce(t('asap')); return;
    }
-   MenuOrders.append({ table, totalMinor: priced.totalMinor, subtotalMinor: subtotal,
+   const estimate = cartPrep();
+   MenuOrders.append({ table, profileId: profileId(),
+    estimateMinutes: estimate.available ? estimate.minutes : undefined,
+    estimateBaseMinutes: estimate.available ? estimate.baseMinutes + estimate.volumeMinutes : undefined,
+    totalMinor: priced.totalMinor, subtotalMinor: subtotal,
     discountMinor: priced.discountMinor, code: priced.offer && priced.offer.code ? priced.offer.code : '',
     taxMinor: priced.taxMinor, taxPercent: priced.taxPercent,
     serviceMinor: priced.serviceMinor, servicePercent: priced.servicePercent,
@@ -517,12 +578,19 @@
  function renderMyOrders() {
   setText('my-orders-title','myOrders'); setText('status-device-note','statusDeviceNote'); const list = $('my-orders-list'); list.innerHTML = '';
   const orders = MenuOrders.loadLog().orders.slice(-10).reverse();
-  if (!orders.length) list.appendChild(el('li', 'muted', t('noOrders'))); for (const o of orders) {
+  if (!orders.length) {
+   const li = el('li'); li.appendChild(emptyState('orders', t('emptyOrdersTitle'), t('emptyOrdersHint')));
+   list.appendChild(li);
+  }
+  for (const o of orders) {
    const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(o.atMs);
    const li = el('li', '', when + (o.table ? ' · ' + t('table') + ' ' + o.table : '') +
     ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent') + ' · ' + t('status.' + MenuStatus.current(o)));
    const print = el('button', 'btn', t('printTicket')); print.addEventListener('click', () => printTicket(o));
    li.appendChild(print);
+   const track = el('button', 'btn', t('trackingCopy'));
+   track.addEventListener('click', () => copyTracking(o));
+   li.appendChild(track);
    const again = el('button', 'btn', t('orderAgain'));
    again.addEventListener('click', () => startReorder(o));
    li.appendChild(again);
@@ -541,7 +609,10 @@
   const list = $('my-bookings-list'); list.innerHTML = '';
   const log = MenuBookings.loadLog();
   const items = log.bookings.slice(-10).reverse();
-  if (!items.length) list.appendChild(el('li', 'muted', t('noOrders')));
+  if (!items.length) {
+   const li = el('li'); li.appendChild(emptyState('bookings', t('emptyBookingsTitle'), t('emptyBookingsHint')));
+   list.appendChild(li);
+  }
   for (const b of items) {
    const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn', timeZone: menu.restaurant.timezone }).format(b.atMs);
    const statusKey = b.status === 'confirmed' ? 'bookingConfirmed' : b.status === 'declined' ? 'bookingDeclined' : 'bookingPending';
@@ -798,6 +869,61 @@
  const logCheck = MenuOrders.loadLog(); if (logCheck.notice) {
   setText('log-notice','logDiscarded'); $('log-notice').hidden = false; MenuOrders.ackNotice();
  }
+ // A tracking link is a snapshot: this page draws the timeline once, says so
+ // in plain words, and never pretends to update itself.
+ async function copyTracking(order) {
+  const encoded = await MenuTracking.encode(order, menu.restaurant);
+  const link = MenuTracking.link(location.href.split('#')[0], encoded.fragment);
+  try {
+   if (!navigator.clipboard) throw new Error('no clipboard');
+   await navigator.clipboard.writeText(link); announce(t('trackingCopied'));
+  } catch (e) { announce(link); }
+ }
+ function renderTracking() {
+  const snap = trackingView; if (!snap) return;
+  const zone = menu.restaurant.timezone;
+  setText('tracking-title', 'trackingTitle'); setText('tracking-snapshot', 'trackingSnapshot');
+  setText('tracking-note', 'trackingNote'); setText('tracking-menu', 'trackingOpenMenu');
+  $('tracking-table').textContent = snap.b ? t('trackingTable') + ' ' + snap.b : '';
+  $('tracking-placed').textContent = t('trackingPlaced') + ' · ' +
+   new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn', timeZone: zone })
+    .format(snap.t);
+  $('tracking-total').textContent = t('trackingTotal') + ' · ' + MenuMoney.formatMoney(snap.m, snap.c, lang);
+  const list = $('tracking-timeline'); list.innerHTML = '';
+  for (const step of MenuTracking.timeline(snap)) {
+   const li = el('li', 'timeline-step' + (step.reached ? ' is-reached' : '') + (step.current ? ' is-current' : ''));
+   li.appendChild(el('span', 'timeline-dot'));
+   const body = el('div', 'timeline-body');
+   body.appendChild(el('strong', '', t('status.' + step.status)));
+   const minutes = step.atMs ? MenuTracking.elapsedMinutes(snap, step.status, Date.now()) : null;
+   const when = step.atMs
+    ? MenuHours.formatTime(zone, step.atMs, lang) + (minutes !== null ? ' · ' + t('trackingElapsed', { n: minutes }) : '')
+    : '—';
+   body.appendChild(el('span', 'timeline-meta', when));
+   li.appendChild(body); list.appendChild(li);
+  }
+  const note = $('tracking-note');
+  note.textContent = t('trackingNote') + (snap.s === 'queued' ? ' ' + t('trackingQueued') : '');
+ }
+ async function openTracking() {
+  const fragment = MenuTracking.readHash(location.hash);
+  if (!fragment) return false;
+  const result = await MenuTracking.decode(fragment, (snap) => snap.c === menu.restaurant.currency);
+  if (!result.ok) {
+   setText('log-notice', 'trackingInvalid'); $('log-notice').hidden = false;
+   return false;
+  }
+  trackingView = result.snapshot;
+  document.body.classList.add('is-tracking');
+  $('tracking').hidden = false;
+  $('tracking-menu').addEventListener('click', () => {
+   document.body.classList.remove('is-tracking'); $('tracking').hidden = true;
+   history.replaceState(null, '', location.pathname + location.search);
+   renderAll();
+  });
+  renderTracking();
+  return true;
+ }
  function openSharedMenu() {
   const fragment = MenuShare.readHash(location.hash); if (!fragment) return Promise.resolve(false);
   return MenuShare.decode(fragment, (doc) => MenuMenu.validateMenu(doc).ok).then((result) => {
@@ -808,5 +934,6 @@
    return true;
   });
  }
- openSharedMenu().then(() => { renderAll(); $('offline-banner').hidden = navigator.onLine; });
+ const startView = MenuTracking.readHash(location.hash) ? openTracking() : openSharedMenu();
+ Promise.resolve(startView).then(() => { renderAll(); $('offline-banner').hidden = navigator.onLine; });
 })();

@@ -111,6 +111,18 @@
  function formatTime(tz, ms, lang) {
   if (ms === null || ms === undefined) return ''; return timeFormatter(tz, lang).format(new Date(ms));
  }
+ // The weekday on its own, for "reopens Sunday". French and Spanish short
+// weekdays carry a trailing dot or comma ("dim.", "dom,"), which a naive
+// split on the date-time string used to leak into the sentence.
+function formatWeekday(tz, ms, lang) {
+  if (ms === null || ms === undefined) return '';
+  const opts = { timeZone: tz || 'UTC', weekday: 'short' };
+  if (/^ar\b/i.test(lang || '')) opts.numberingSystem = 'latn';
+  let text;
+  try { text = new Intl.DateTimeFormat(lang || 'en', opts).format(new Date(ms)); }
+  catch (e) { text = new Intl.DateTimeFormat('en', opts).format(new Date(ms)); }
+  return text.replace(/[.,;\s]+$/u, '');
+ }
  function formatDayTime(tz, ms, lang) {
   if (ms === null || ms === undefined) return '';
   const opts = { timeZone: tz || 'UTC', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
@@ -118,6 +130,6 @@
  }
  const api = {
   DAYS, parseTime, formatMinutes, offsetMinutes, localParts, localToUtc,
-  rangesFor, hasSchedule, isOpenAt, status, slots, formatTime, formatDayTime, validDay,
+  rangesFor, hasSchedule, isOpenAt, status, slots, formatTime, formatDayTime, formatWeekday, validDay,
  }; if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuHours = api;
 })(typeof window !== 'undefined' ? window : globalThis);

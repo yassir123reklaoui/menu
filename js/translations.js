@@ -10,13 +10,27 @@
  const clone = (value) => JSON.parse(JSON.stringify(value));
  const list = (value) => (Array.isArray(value) ? value : []);
  const object = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
- function languages(doc) {
+ // Every language the document touches, English first when it is used at all:
+// it is the copy source, so copy operations need it even on a menu that does
+// not serve it.
+function languages(doc) {
   const locales = doc && doc.restaurant && list(doc.restaurant.locales)
    .filter((code) => typeof code === 'string' && code.trim()).map((code) => code.trim());
   const langs = [...new Set(locales && locales.length ? locales : LANGUAGES)];
-  // English is the copy source, so it is always tracked.
   if (langs.indexOf('en') === -1) langs.unshift('en');
   return langs;
+ }
+ // The languages a gap can be reported in: the ones the restaurant actually
+ // serves. A café that runs Arabic and French is not "missing English" on
+ // every field — English is only the copy source there, and telling the owner
+ // otherwise gives him a count he can never clear.
+ function reportedLanguages(doc) {
+  const locales = doc && doc.restaurant && list(doc.restaurant.locales)
+   .filter((code) => typeof code === 'string' && code.trim()).map((code) => code.trim());
+  if (!locales.length) return languages(doc);
+  const langs = languages(doc);
+  const reported = langs.filter((lang) => locales.indexOf(lang) !== -1);
+  return reported.length ? reported : languages(doc);
  }
  // A plain string is a valid localized value meaning English (menu.js
  // normalizes it on the way in, but a raw document may still carry one).
@@ -82,14 +96,16 @@
  }
  function missing(doc) {
   const langs = languages(doc);
+  const reported = reportedLanguages(doc);
   const byLanguage = {};
-  for (const lang of langs) byLanguage[lang] = 0;
+  for (const lang of reported) byLanguage[lang] = 0;
   const fields = [];
   for (const entry of entries(doc)) {
    const gaps = [];
    if (has(entry.values, 'en')) {
-    for (const lang of langs) if (lang !== 'en' && !has(entry.values, lang)) gaps.push(lang);
-   } else if (!entry.optional && langs.some((lang) => has(entry.values, lang))) {
+    for (const lang of reported) if (lang !== 'en' && !has(entry.values, lang)) gaps.push(lang);
+   } else if (!entry.optional && reported.indexOf('en') !== -1 &&
+    reported.some((lang) => has(entry.values, lang))) {
     gaps.push('en');
    }
    for (const language of gaps) {
@@ -102,7 +118,7 @@
     fields.push(field);
    }
   }
-  return { total: fields.length, byLanguage, fields, languages: langs };
+  return { total: fields.length, byLanguage, fields, languages: langs, reported };
  }
  function firstOffenders(doc, n) {
   const limit = Number.isInteger(n) && n >= 0 ? n : 5;

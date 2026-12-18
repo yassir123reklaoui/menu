@@ -79,11 +79,15 @@
   let takesBookings = false;
   // The tail of yesterday's past-midnight range, in today's early hours.
   // rangesOn already empties a closure day, so a closed yesterday has no tail.
+  // A date with its own special hours owns the whole day, so it never inherits
+  // yesterday's tail either — an empty special list closes the early hours too.
   const yesterday = closures.addDays(date, -1);
-  for (const range of closures.rangesOn(restaurant, yesterday).ranges) {
-   if (!range.wrap || range.end === 0) continue;
-   takesBookings = true;
-   addRange(out, seen, zone, yesterday, range.start, range.end + 1440, step, earliest, 1440, 2880);
+  if (!today.special) {
+   for (const range of closures.rangesOn(restaurant, yesterday).ranges) {
+    if (!range.wrap || range.end === 0) continue;
+    takesBookings = true;
+    addRange(out, seen, zone, yesterday, range.start, range.end + 1440, step, earliest, 1440, 2880);
+   }
   }
   if (!closures.hasSchedule(restaurant) && !today.special) {
    // No schedule anywhere: always open, so offer the documented default day.
@@ -173,6 +177,7 @@
    note: String(given.note === undefined || given.note === null ? '' : given.note)
     .trim().slice(0, NOTE_MAX),
    status: STATUSES.indexOf(given.status) !== -1 ? given.status : 'pending',
+   profileId: typeof given.profileId === 'string' && given.profileId ? given.profileId : undefined,
   };
  }
  const LABELS = {
@@ -286,6 +291,7 @@
    id: input.id, createdAtMs: input.createdAtMs, date: input.date, atMs: input.atMs,
    party: input.party, name: input.name, phone: input.phone,
    note: input.note || '', status: input.status || 'pending',
+   profileId: typeof input.profileId === 'string' && input.profileId ? input.profileId : undefined,
   } : makeBooking(input);
   if (!validBooking(booking)) return { ok: false, booking, bookings: log.bookings, notice: log.notice };
   const bookings = prune(log.bookings.concat(booking), cap());

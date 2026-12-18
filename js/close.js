@@ -57,6 +57,10 @@
    currency: typeof given.currency === 'string' && given.currency ? given.currency
     : (included.find((o) => typeof o.currency === 'string' && o.currency) || {}).currency || 'MAD',
   };
+  // The menu profile the day was closed for, so the console can show one
+  // café's closes at a time; a record without one belongs to the first. Only
+  // set when known, so a close record round-trips through storage unchanged.
+  if (typeof given.profileId === 'string' && given.profileId) close.profileId = given.profileId;
   const items = new Map();
   for (const order of included) {
    const total = intOr(order.totalMinor, 0);

@@ -77,9 +77,11 @@ test('Z-report text carries the close figures', () => {
   assert.match(text, /2 × Tagine/);
 });
 
-test('i18n parity at 213 keys and design evolution layer present', () => {
+test('i18n parity at 257 keys and design evolution layer present', () => {
   const keys = Object.keys(i18n.STRINGS.en);
-  assert.equal(keys.length, 213);
+  // 213 after round 6; round 7 added 44 keys in all four languages (tracking,
+  // prep, empty states, the missing booking title, the weekly digest).
+  assert.equal(keys.length, 257);
   for (const lang of i18n.LOCALES) {
     assert.deepEqual(keys.filter((k) => !i18n.STRINGS[lang][k]), [], lang + ' complete');
   }

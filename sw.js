@@ -1,7 +1,7 @@
 // SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
-const VERSION = '6.0.1'; const CACHE = 'menu-v' + VERSION;
+const VERSION = '7.0.0'; const CACHE = 'menu-v' + VERSION;
 const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg']
- .concat(['money','i18n','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','bookings','translations','matrix','close','app','qr','admin'].map((n) => 'js/' + n + '.js'));
+ .concat(['money','i18n','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','bookings','translations','matrix','close','profiles','tracking','prep','digest','illustrations','app','qr','admin'].map((n) => 'js/' + n + '.js'));
 self.addEventListener('install', (e) => {
  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
 }); self.addEventListener('activate', (e) => {

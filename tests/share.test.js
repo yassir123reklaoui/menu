@@ -18,7 +18,9 @@ test('a menu survives the round trip through a link', async () => {
 
 test('the fragment is URL-safe and the link puts it after #m=', async () => {
   const result = await share.encode(JSON.parse(menu.exportJSON()));
-  assert.match(result.fragment, /^[zj][A-Za-z0-9_-]+$/);
+  // Round 7 moved to a checksummed envelope: J plain, Z deflated (lower case
+  // is the round-3/4 format, still readable).
+  assert.match(result.fragment, /^[zjZJ][A-Za-z0-9_-]+$/);
   const link = share.link('https://example.test/menu/index.html', result.fragment);
   assert.equal(link, 'https://example.test/menu/index.html#m=' + result.fragment);
   assert.equal(share.readHash(new URL(link).hash), result.fragment);
