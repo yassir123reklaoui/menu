@@ -23,6 +23,373 @@
   return MenuI18n.isLocale(saved) ? saved : 'en';
  })();
  const T = (key, vars) => MenuI18n.t(consoleLang, key, vars);
+ // Round 14 strings go through the same admin t() as rounds 12-13. Until the
+ // parent lands the new keys in js/i18n.js, a missing key (t() echoes the key)
+ // falls back to the English text given here, so the console never shows a
+ // raw key; once translated, the translation wins automatically.
+ const TX = (key, fallback, vars) => {
+  const text = T(key, vars);
+  if (text !== key) return text;
+  return String(fallback).replace(/\{(\w+)\}/g, (match, name) =>
+   vars && Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match);
+ };
+ // round14-pure:start — DOM-free helpers, extracted and unit-tested directly.
+ const R14_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
+ function r14KitchenStatus(order) {
+  if (!order || typeof order !== 'object') return 'new';
+  const raw = order.platformStatus || order.kitchenStatus ||
+   (R14_STATUSES.indexOf(order.status) !== -1 ? order.status : '');
+  if (raw === 'served') return 'done';
+  if (R14_STATUSES.indexOf(raw) !== -1) return raw;
+  const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+   const status = history[i] && history[i].status;
+   if (status === 'served') return 'done';
+   if (R14_STATUSES.indexOf(status) !== -1) return status;
+  }
+  return 'new';
+ }
+ // Server-validated chain (round 14 task 3): forward one step, cancel only
+ // from new/preparing. Anything else is not offered as a button at all.
+ function r14ValidTransitions(status) {
+  if (status === 'new') return ['preparing', 'cancelled'];
+  if (status === 'preparing') return ['ready', 'cancelled'];
+  if (status === 'ready') return ['done'];
+  return [];
+ }
+ function r14RemoteOrder(order) {
+  const given = order && typeof order === 'object' ? order : {};
+  const money = given.money && typeof given.money === 'object' ? given.money : {};
+  const atMs = Number.isFinite(given.createdAt) ? given.createdAt
+   : (Number.isFinite(given.atMs) ? given.atMs
+    : (Number.isFinite(given.createdAtMs) ? given.createdAtMs : 0));
+  const lines = (Array.isArray(given.lines) ? given.lines : []).map((line) => {
+   const qty = Number.isInteger(line && line.qty) ? line.qty : 1;
+   const unitMinor = Number.isInteger(line && line.unitMinor) ? line.unitMinor : 0;
+   return {
+    itemId: String((line && (line.itemId || line.id)) || ''),
+    name: String((line && line.name) || ''), qty, unitMinor,
+    lineMinor: Number.isInteger(line && line.lineMinor) ? line.lineMinor : unitMinor * qty,
+   };
+  });
+  return {
+   id: String(given.id || ''), table: String(given.table || ''), atMs, createdAtMs: atMs,
+   updatedAtMs: Number.isFinite(given.updatedAt) ? given.updatedAt
+    : (Number.isFinite(given.updatedAtMs) ? given.updatedAtMs : atMs),
+   guestName: String((given.guest && given.guest.name) || given.guestName || ''),
+   guestPhone: String((given.guest && given.guest.phone) || given.guestPhone || ''),
+   totalMinor: Number.isInteger(money.totalMinor) ? money.totalMinor
+    : (Number.isInteger(given.totalMinor) ? given.totalMinor
+     : lines.reduce((sum, line) => sum + line.lineMinor, 0)),
+   currency: String(money.currency || given.currency || ''),
+   lines, mode: given.mode === 'delivery' ? 'delivery' : 'pickup',
+   platformStatus: r14KitchenStatus(given), kitchenStatus: r14KitchenStatus(given),
+   statusHistory: Array.isArray(given.statusHistory) && given.statusHistory.length
+    ? given.statusHistory : [{ status: r14KitchenStatus(given) === 'done' ? 'served'
+      : (r14KitchenStatus(given) === 'cancelled' ? 'new' : r14KitchenStatus(given)), atMs }],
+   source: 'platform', remote: true,
+  };
+ }
+ // Kitchen merge: union by id. A poll never duplicates a row and never drops
+ // a local-only one; for a shared id the platform status wins while local
+ // detail the platform does not carry (estimate, note, delivery) survives.
+ function r14MergeKitchenOrders(localOrders, remoteOrders) {
+  const byId = new Map();
+  for (const order of Array.isArray(localOrders) ? localOrders : []) {
+   if (!order || !order.id) continue;
+   byId.set(String(order.id), {
+    ...order, kitchenStatus: r14KitchenStatus(order), source: 'local', remote: false,
+   });
+  }
+  for (const raw of Array.isArray(remoteOrders) ? remoteOrders : []) {
+   const remote = raw && raw.remote === true && raw.kitchenStatus ? raw : r14RemoteOrder(raw);
+   if (!remote.id) continue;
+   const local = byId.get(String(remote.id));
+   if (!local) { byId.set(String(remote.id), remote); continue; }
+   byId.set(String(remote.id), {
+    ...local, ...remote,
+    lines: remote.lines && remote.lines.length ? remote.lines : local.lines,
+    totalMinor: Number.isInteger(remote.totalMinor) ? remote.totalMinor : local.totalMinor,
+    table: remote.table || local.table || '',
+    guestName: remote.guestName || local.guestName || '',
+    guestPhone: remote.guestPhone || local.guestPhone || '',
+    estimateMinutes: local.estimateMinutes, address: local.address,
+    status: local.status, source: 'both', remote: true,
+   });
+  }
+  return Array.from(byId.values())
+   .filter((order) => Number.isFinite(order.atMs))
+   .sort((a, b) => a.atMs - b.atMs || (String(a.id) < String(b.id) ? -1 : 1));
+ }
+ function r14BareId(id) {
+  const text = String(id || '');
+  return text.indexOf(':') === -1 ? text : text.slice(text.lastIndexOf(':') + 1);
+ }
+ function r14DishName(item) {
+  const name = item && item.name;
+  if (typeof name === 'string') return name;
+  if (name && typeof name === 'object') return name.en || Object.values(name).find(Boolean) || '';
+  return String((item && item.id) || '');
+ }
+ function r14ItemsOf(documentLike) {
+  if (!documentLike || typeof documentLike !== 'object') return [];
+  if (Array.isArray(documentLike.items)) return documentLike.items;
+  if (documentLike.menu && Array.isArray(documentLike.menu.items)) return documentLike.menu.items;
+  if (documentLike.document && Array.isArray(documentLike.document.items)) return documentLike.document.items;
+  if (documentLike.snapshot && Array.isArray(documentLike.snapshot.items)) return documentLike.snapshot.items;
+  return [];
+ }
+ // Working copy vs published snapshot, one row per changed dish. Ids are
+ // compared bare (the platform namespaces them with the restaurant).
+ function r14DiffMenus(working, published) {
+  const before = new Map();
+  for (const item of r14ItemsOf(published)) if (item && item.id) before.set(r14BareId(item.id), item);
+  const rows = [];
+  const seen = new Set();
+  let priceChanges = 0;
+  for (const item of r14ItemsOf(working)) {
+   if (!item || !item.id) continue;
+   const id = r14BareId(item.id);
+   seen.add(id);
+   const old = before.get(id);
+   if (!old) {
+    rows.push({ id, name: r14DishName(item), kind: 'added',
+     priceFrom: null, priceTo: Number.isInteger(item.priceMinor) ? item.priceMinor : null });
+    continue;
+   }
+   const priceChanged = Number.isInteger(item.priceMinor) && Number.isInteger(old.priceMinor) &&
+    item.priceMinor !== old.priceMinor;
+   const changed = priceChanged || r14DishName(item) !== r14DishName(old) ||
+    String(item.categoryId || '') !== String(old.categoryId || '') ||
+    (item.available !== false) !== (old.available !== false) ||
+    String(item.photoUrl || item.photo || '') !== String(old.photoUrl || old.photo || '');
+   if (!changed) continue;
+   if (priceChanged) priceChanges += 1;
+   rows.push({ id, name: r14DishName(item) || r14DishName(old), kind: 'changed',
+    priceFrom: Number.isInteger(old.priceMinor) ? old.priceMinor : null,
+    priceTo: Number.isInteger(item.priceMinor) ? item.priceMinor : null, priceChanged });
+  }
+  for (const [id, old] of before) {
+   if (seen.has(id)) continue;
+   rows.push({ id, name: r14DishName(old), kind: 'removed',
+    priceFrom: Number.isInteger(old.priceMinor) ? old.priceMinor : null, priceTo: null });
+  }
+  return {
+   rows,
+   counts: {
+    added: rows.filter((row) => row.kind === 'added').length,
+    changed: rows.filter((row) => row.kind === 'changed').length,
+    removed: rows.filter((row) => row.kind === 'removed').length,
+    dishes: rows.length, prices: priceChanges,
+   },
+  };
+ }
+ // A server diff payload, normalised to the same rows/counts shape. Accepts
+ // {diff:{rows|changes,counts}}, {rows}, {changes:[{itemId,name,kind,...}]}.
+ function r14NormalizeDiff(payload) {
+  const given = payload && typeof payload === 'object' ? payload : {};
+  const body = given.diff && typeof given.diff === 'object' ? given.diff : given;
+  const rawRows = Array.isArray(body.rows) ? body.rows
+   : (Array.isArray(body.lines) ? body.lines
+    : (Array.isArray(body.changes) ? body.changes
+     : (Array.isArray(body.dishes) ? body.dishes : null)));
+  if (!rawRows) return null;
+  const rows = rawRows.map((row) => {
+   const kind = ['added', 'removed', 'changed'].indexOf(row && row.kind) !== -1 ? row.kind
+    : (['added', 'removed', 'changed'].indexOf(row && row.change) !== -1 ? row.change : 'changed');
+   const priceFrom = Number.isInteger(row && row.priceFrom) ? row.priceFrom
+    : (Number.isInteger(row && row.oldPriceMinor) ? row.oldPriceMinor
+     : (Number.isInteger(row && row.fromPriceMinor) ? row.fromPriceMinor
+     : (Number.isInteger(row && row.beforePriceMinor) ? row.beforePriceMinor : null)));
+   const priceTo = Number.isInteger(row && row.priceTo) ? row.priceTo
+    : (Number.isInteger(row && row.newPriceMinor) ? row.newPriceMinor
+     : (Number.isInteger(row && row.toPriceMinor) ? row.toPriceMinor
+     : (Number.isInteger(row && row.afterPriceMinor) ? row.afterPriceMinor : null)));
+   return {
+    id: r14BareId((row && (row.id || row.itemId)) || ''), kind,
+    name: String((row && (row.name || row.dishName)) || (row && (row.id || row.itemId)) || ''),
+    priceFrom, priceTo,
+    priceChanged: priceFrom !== null && priceTo !== null && priceFrom !== priceTo,
+   };
+  });
+  const counts = body.counts && typeof body.counts === 'object' ? body.counts : body;
+  const pick = (value, fallback) => (Number.isInteger(value) ? value : fallback);
+  return {
+   rows,
+   counts: {
+    added: pick(counts.added, rows.filter((row) => row.kind === 'added').length),
+    changed: pick(counts.changed, rows.filter((row) => row.kind === 'changed').length),
+    removed: pick(counts.removed, rows.filter((row) => row.kind === 'removed').length),
+    dishes: pick(counts.dishes, rows.length),
+    prices: pick(counts.prices, pick(counts.priceChanges,
+     rows.filter((row) => row.priceChanged).length)),
+   },
+  };
+ }
+ function r14VersionSummary(version) {
+  const given = version && typeof version === 'object' ? version : {};
+  if (typeof given.summary === 'string' && given.summary.trim()) return given.summary.trim();
+  const summary = given.summary && typeof given.summary === 'object' ? given.summary : given;
+  const counts = summary.counts && typeof summary.counts === 'object' ? summary.counts : summary;
+  const parts = [];
+  for (const [key, label] of [['added', 'added'], ['changed', 'changed'], ['removed', 'removed']]) {
+   if (Number.isInteger(counts[key])) parts.push(counts[key] + ' ' + label);
+  }
+  const names = Array.isArray(summary.dishNames) ? summary.dishNames
+   : (Array.isArray(summary.names) ? summary.names
+    : (Array.isArray(summary.changedNames) ? summary.changedNames : []));
+  if (names.length) parts.push(names.slice(0, 4).join(', '));
+  return parts.join(' · ');
+ }
+ function r14NormalizeVersions(payload) {
+  const given = payload && typeof payload === 'object' ? payload : {};
+  const list = Array.isArray(given.versions) ? given.versions
+   : (Array.isArray(given.history) ? given.history : (Array.isArray(given) ? given : []));
+  return list.filter((version) => version && typeof version === 'object').map((version) => {
+   const atMs = [version.createdAt, version.publishedAt, version.atMs, version.timestamp, version.created_at]
+    .find((value) => Number.isFinite(value)) ||
+    (typeof version.createdAt === 'string' ? Date.parse(version.createdAt) : NaN);
+   const counts = version.counts && typeof version.counts === 'object' ? version.counts
+    : (version.summary && typeof version.summary === 'object' ? version.summary : {});
+   return {
+    id: String(version.id || version.versionId || version.version || ''),
+    atMs: Number.isFinite(atMs) ? atMs : 0,
+    summary: r14VersionSummary(version),
+    counts: {
+     items: Number.isInteger(counts.items) ? counts.items
+      : (Number.isInteger(version.itemCount) ? version.itemCount : null),
+     categories: Number.isInteger(counts.categories) ? counts.categories
+      : (Number.isInteger(version.categoryCount) ? version.categoryCount : null),
+     added: Number.isInteger(counts.added) ? counts.added : null,
+     changed: Number.isInteger(counts.changed) ? counts.changed : null,
+     removed: Number.isInteger(counts.removed) ? counts.removed : null,
+    },
+    current: version.current === true || version.isCurrent === true || version.published === true,
+    snapshot: version.document || version.snapshot || version.menu || null,
+   };
+  }).filter((version) => version.id)
+   .sort((a, b) => b.atMs - a.atMs);
+ }
+ function r14NormalizeStaff(payload) {
+  const given = payload && typeof payload === 'object' ? payload : {};
+  const pickList = (keys) => {
+   for (const key of keys) if (Array.isArray(given[key])) return given[key];
+   return [];
+  };
+  const person = (row) => ({
+   id: String((row && (row.id || row.inviteId || row.memberId)) || ''),
+   email: String((row && (row.email || row.actorEmail)) || ''),
+   name: String((row && row.name) || ''),
+   role: String((row && row.role) || ''),
+   status: String((row && row.status) || ''),
+   expiresAtMs: [row && row.expiresAt, row && row.expiresAtMs].find((v) => Number.isFinite(v)) || 0,
+   createdAtMs: [row && row.createdAt, row && row.atMs].find((v) => Number.isFinite(v)) || 0,
+  });
+  const invites = pickList(['invites', 'invitations', 'pending']).map(person);
+  let members = pickList(['members', 'staff', 'team']).map(person);
+  // One mixed list: split by status when the API does not.
+  if (!invites.length && members.some((row) => /pending|invited/i.test(row.status))) {
+   return {
+    invites: members.filter((row) => /pending|invited/i.test(row.status)),
+    members: members.filter((row) => !/pending|invited/i.test(row.status)),
+   };
+  }
+  members = members.filter((row) => row.email || row.name);
+  return { invites, members };
+ }
+ // Audit rows: last 50, filterable by action/actor, and never carrying a
+ // password or token into the DOM even if a payload mistakenly includes one.
+ function r14FilterAudit(rows, filter) {
+  const given = filter || {};
+  const action = String(given.action || '').trim().toLowerCase();
+  const actor = String(given.actor || '').trim().toLowerCase();
+  return (Array.isArray(rows) ? rows : [])
+   .filter((row) => row && typeof row === 'object')
+   .map((row) => ({
+    id: String(row.id || ''),
+    atMs: [row.atMs, row.createdAt, row.timestamp, row.created_at].find((v) => Number.isFinite(v)) ||
+     (typeof row.createdAt === 'string' ? Date.parse(row.createdAt) : 0) || 0,
+    actor: String(row.actorEmail || row.actor || row.email || row.ownerEmail || ''),
+    action: String(row.action || row.type || row.event || ''),
+    targetId: String(row.targetId || row.target || row.restaurantId || row.entityId || ''),
+   }))
+   .filter((row) => (!action || row.action.toLowerCase().indexOf(action) !== -1) &&
+    (!actor || row.actor.toLowerCase().indexOf(actor) !== -1))
+   .sort((a, b) => b.atMs - a.atMs)
+   .slice(0, 50);
+ }
+ function r14FormatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return '—';
+  if (bytes < 1024) return Math.round(bytes) + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+ }
+ function r14NormalizeStorage(payload) {
+  const given = payload && typeof payload === 'object' ? payload : {};
+  const body = given.storage && typeof given.storage === 'object' ? given.storage : given;
+  const bytesOf = (row) => [row && row.bytes, row && row.byteLength, row && row.sizeBytes, row && row.size]
+   .find((value) => Number.isFinite(value));
+  const objectRow = (row) => (typeof row === 'string'
+   ? { key: row, bytes: null, url: '' }
+   : {
+    key: String((row && (row.key || row.id || row.name || row.url)) || ''),
+    bytes: bytesOf(row) === undefined ? null : bytesOf(row),
+    url: String((row && row.url) || ''),
+   });
+  const unusedRaw = Array.isArray(body.unused) ? body.unused
+   : (Array.isArray(body.unusedObjects) ? body.unusedObjects
+    : (Array.isArray(body.orphans) ? body.orphans : []));
+  const restaurantsRaw = Array.isArray(body.restaurants) ? body.restaurants
+   : (Array.isArray(body.perRestaurant) ? body.perRestaurant : []);
+  return {
+   totalBytes: [body.totalBytes, body.usedBytes, body.bytes, body.storageBytes]
+    .find((value) => Number.isFinite(value)) ?? null,
+   objectCount: Number.isInteger(body.objectCount) ? body.objectCount
+    : (Number.isInteger(body.objects) ? body.objects : null),
+   unused: unusedRaw.map(objectRow).filter((row) => row.key),
+   restaurants: restaurantsRaw.map((row) => ({
+    ref: String((row && (row.slug || row.id || row.restaurantId || row.name)) || ''),
+    bytes: bytesOf(row) === undefined ? null : bytesOf(row),
+    objectCount: Number.isInteger(row && row.objectCount) ? row.objectCount : null,
+   })).filter((row) => row.ref),
+  };
+ }
+ const R14_VARIANTS = ['thumb320', 'card640', 'hero1280'];
+ const R14_VARIANT_ALIASES = { thumb: 'thumb320', card: 'card640', hero: 'hero1280' };
+ // Variant URLs for a dish: the stored map first, then a naming-pattern
+ // derivation (…-card.webp / …_640.webp siblings) so a platform URL from an
+ // earlier round still offers the three sizes.
+ function r14PhotoVariants(item) {
+  const given = item && typeof item === 'object' ? item : {};
+  const stored = given.photoVariants && typeof given.photoVariants === 'object' ? given.photoVariants : {};
+  const out = {};
+  for (const name of R14_VARIANTS) {
+   const alias = Object.keys(R14_VARIANT_ALIASES).find((key) => R14_VARIANT_ALIASES[key] === name);
+   const raw = stored[name] !== undefined ? stored[name] : stored[alias];
+   const value = raw && typeof raw === 'object' ? raw.url : raw;
+   if (typeof value === 'string' && value.trim()) out[name] = value.trim();
+  }
+  const src = String(given.photoUrl || '');
+  const named = src.match(/^(.*?)[-_.](thumb320|card640|hero1280|thumb|card|hero|320|640|1280)(\.[a-z0-9]+(?:\?.*)?)$/i);
+  if (named) {
+   const bySize = { 320: 'thumb320', 640: 'card640', 1280: 'hero1280' };
+   const current = bySize[named[2]] || R14_VARIANT_ALIASES[named[2].toLowerCase()] ||
+    named[2].toLowerCase();
+   if (!out[current]) out[current] = src;
+   for (const name of R14_VARIANTS) {
+    if (!out[name]) out[name] = named[1] + '-' + name + named[3];
+   }
+  } else if (src && !out.card640) out.card640 = src;
+  return out;
+ }
+ function r14VariantChoice(item, slot) {
+  const given = item && typeof item === 'object' ? item : {};
+  const stored = slot === 'hero' ? given.photoHeroVariant : given.photoCardVariant;
+  if (R14_VARIANTS.indexOf(stored) !== -1) return stored;
+  if (R14_VARIANT_ALIASES[stored]) return R14_VARIANT_ALIASES[stored];
+  return slot === 'hero' ? 'hero1280' : 'card640';
+ }
+ // round14-pure:end
  // Chrome that is not re-rendered per panel: document lang/dir (RTL included),
  // the header, and the tab labels. Panels translate as they render.
  function applyConsoleLang() {
@@ -271,8 +638,13 @@
    totalMinor: Number.isInteger(money.totalMinor) ? money.totalMinor : order.totalMinor,
    currency: money.currency || order.currency || '',
    lines: Array.isArray(order.lines) ? order.lines : [],
+   platformStatus: order.status || '', kitchenStatus: order.status || '',
+   updatedAtMs: Number.isFinite(order.updatedAt) ? order.updatedAt : atMs,
+   remote: true,
    statusHistory: order.status
-    ? [{ status: order.status, atMs: Number.isFinite(order.updatedAt) ? order.updatedAt : atMs }] : [],
+    ? [{ status: order.status === 'done' ? 'served'
+       : (order.status === 'cancelled' ? 'new' : order.status),
+       atMs: Number.isFinite(order.updatedAt) ? order.updatedAt : atMs }] : [],
   };
  }
  // Platform read state: configured means a platformUrl is stored and this is
@@ -1210,7 +1582,7 @@
     box.addEventListener('change', () => {
      const set = new Set(item.allergens || []); if (box.checked) set.add(allergen); else set.delete(allergen);
      item.allergens = ALLERGENS.filter((a) => set.has(a)); commit();
-    }); return el('label', { class: 'radio' }, [box, el('span', { text: MenuI18n.t('en', 'allergen.' + allergen) })]);
+    }); return el('label', { class: 'radio' }, [box, el('span', { text: T('allergen.' + allergen) })]);
    })); const dietBoxes = el('div', { class: 'grid' }, MenuMenu.DIETARY.map((tag) => {
     const box = el('input', { type: 'checkbox', checked: (item.diet || []).indexOf(tag) !== -1 });
     box.addEventListener('change', () => {
@@ -1218,7 +1590,7 @@
      item.diet = MenuMenu.DIETARY.filter((entry) => set.has(entry));
      if (!item.diet.length) delete item.diet;
      commit('Dietary tags saved'); renderToday();
-    }); return el('label', { class: 'radio' }, [box, el('span', { text: MenuI18n.t('en', 'diet.' + tag) })]);
+    }); return el('label', { class: 'radio' }, [box, el('span', { text: T('diet.' + tag) })]);
    })); const body = el('div', {}, [
     el('div', { class: 'grid' }, [idField, priceField,
      el('label', { class: 'field-inline' }, [el('span', { text: 'Category' }), categorySelect]),
@@ -1316,6 +1688,32 @@
    }; img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not an image')); }; img.src = url;
   });
  }
+ // Round 14: the same file at the three variant widths, resized here on the
+ // canvas (never upscaled: a small source records its real width) so the
+ // platform stores real variant bytes instead of three copies.
+ function processPhotoVariants(file) {
+  return new Promise((resolve) => {
+   const url = URL.createObjectURL(file), img = new Image();
+   img.onload = () => {
+    URL.revokeObjectURL(url);
+    const variants = {};
+    for (const [name, target] of [['thumb320', 320], ['card640', 640], ['hero1280', 1280]]) {
+     const scale = Math.min(1, target / Math.max(img.width, img.height));
+     const canvas = document.createElement('canvas');
+     canvas.width = Math.max(1, Math.round(img.width * scale));
+     canvas.height = Math.max(1, Math.round(img.height * scale));
+     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+     let dataUrl = canvas.toDataURL('image/webp', 0.82);
+     if (dataUrl.indexOf('data:image/webp') !== 0) dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+     variants[name] = { dataUrl, width: canvas.width,
+      contentType: (dataUrl.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg' };
+    }
+    resolve(variants);
+   };
+   img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+   img.src = url;
+  });
+ }
  // Round 11 task 3: the photo studio. Pick from the bundled generated set (each
  // thumbnail carries the prompt that produced it), upload (downscaled like
  // round 2), set the focal point that must survive the crop, write alt text per
@@ -1340,7 +1738,7 @@
  // the server-side adapter), so any non-answer falls back to the local
  // data-URI in `photo`, exactly like round 2 — the dish never loses its photo
  // to a missing endpoint.
- function uploadPhoto(item, dataUrl, kb) {
+ function uploadPhoto(item, dataUrl, kb, variants) {
   const keepLocal = (note) => {
    if (!applyPhotoPatch(item, { src: dataUrl })) return;
    if (commit(T('admin.photo.uploadedLocal', { kb }))) {
@@ -1353,11 +1751,23 @@
   // Round 13: the route exists now (/api/restaurants/:ref/photos) and the
   // client owns the session, the 401 refresh and the error shape, so the
   // console makes one call instead of hand-rolling a fetch.
-  MenuPlatformClient.uploadPhoto(platformRef(), { itemId: item.id, contentType, dataUrl })
+  MenuPlatformClient.uploadPhoto(platformRef(), { itemId: item.id, contentType, dataUrl, variants: variants || undefined })
    .then((result) => {
-    const url = result && result.ok && result.payload && result.payload.photo
-     ? result.payload.photo.url : '';
+    const photo = result && result.ok && result.payload ? result.payload.photo : null;
+    const url = photo ? photo.url : '';
     if (url && MenuPhotos.photoFieldFor(url) === 'photoUrl' && applyPhotoPatch(item, { src: url })) {
+     // Round 14: keep the three generated sizes on the dish so the console
+     // can pick which one cards and the hero use.
+     const variants = photo.variants || photo.urls || result.payload.variants;
+     if (variants && typeof variants === 'object') {
+      const clean = {};
+      for (const name of R14_VARIANTS) {
+       const value = variants[name] && typeof variants[name] === 'object'
+        ? variants[name].url : variants[name];
+       if (typeof value === 'string' && value.trim()) clean[name] = value.trim();
+      }
+      if (Object.keys(clean).length) item.photoVariants = clean;
+     }
      if (commit(T('admin.photo.uploadedPlatform'))) renderItems();
      return;
     }
@@ -1370,8 +1780,11 @@
   // on every render (beforeunload prompt, profile-switch confirm). The field
   // is only written when the owner actually types, and pruned when emptied.
   const alt = item.alt && typeof item.alt === 'object' && !Array.isArray(item.alt) ? { ...item.alt } : {};
-  const src = item.photo || item.photoUrl || '';
   const kind = photoCropKind[item.id] === 'hero' ? 'hero' : 'card';
+  const variants = r14PhotoVariants(item);
+  const chosenVariant = r14VariantChoice(item, kind);
+  const src = item.photo || item.photoUrl || '';
+  const previewSrc = variants[chosenVariant] || src;
   const focal = MenuPhotos.focalOf(item, kind);
   const focalField = kind === 'hero' ? 'focalHero' : 'focal';
   wrap.appendChild(el('h3', { class: 'small muted', style: 'margin:0 0 4px', text: T('admin.photo.title') }));
@@ -1386,6 +1799,28 @@
    cropRow.appendChild(button);
   }
   wrap.appendChild(cropRow);
+  // -- round 14: which generated size cards / the hero load --
+  const variantSelect = (slot, label) => {
+   const select = el('select', { 'aria-label': label },
+    R14_VARIANTS.map((name) => el('option', {
+     value: name, selected: r14VariantChoice(item, slot) === name,
+     text: TX('admin.r14.variant.' + name,
+      name === 'thumb320' ? 'Thumb 320' : (name === 'card640' ? 'Card 640' : 'Hero 1280')) +
+      (variants[name] ? '' : ' · ' + TX('admin.r14.variantMissing', 'not uploaded yet')),
+    })));
+   select.addEventListener('change', () => {
+    if (slot === 'hero') item.photoHeroVariant = select.value;
+    else item.photoCardVariant = select.value;
+    if (commit(TX('admin.r14.variantSaved', 'Photo size saved'))) renderItems();
+   });
+   return el('label', { class: 'field-inline' }, [el('span', { text: label }), select]);
+  };
+  wrap.appendChild(el('div', { class: 'grid' }, [
+   variantSelect('card', TX('admin.r14.variantCard', 'Card photo size')),
+   variantSelect('hero', TX('admin.r14.variantHero', 'Hero photo size')),
+  ]));
+  wrap.appendChild(el('p', { class: 'small muted', text: TX('admin.r14.variantHint',
+   'Sizes come from the platform upload (thumb 320, card 640, hero 1280). A local-only photo is used as-is until it is uploaded.') }));
   // -- preview + focal point --
   const preview = el('div', { class: 'focal-preview' });
   preview.style.aspectRatio = kind === 'hero' ? '4 / 5' : '4 / 3';
@@ -1393,7 +1828,7 @@
   preview.setAttribute('role', 'group');
   preview.setAttribute('aria-label', T('admin.photo.preview'));
   if (src) {
-   const img = el('img', { src, alt: '', width: '320', height: '240', loading: 'lazy' });
+   const img = el('img', { src: previewSrc, alt: '', width: '320', height: '240', loading: 'lazy' });
    img.style.objectPosition = MenuPhotos.objectPosition(focal);
    preview.appendChild(img);
   } else {
@@ -1471,7 +1906,8 @@
   const input = el('input', { type: 'file', accept: 'image/*' });
   input.addEventListener('change', () => {
    const file = input.files && input.files[0]; if (!file) return;
-   processPhoto(file).then(({ dataUrl, kb }) => uploadPhoto(item, dataUrl, kb))
+   Promise.all([processPhoto(file), processPhotoVariants(file).catch(() => null)])
+    .then(([{ dataUrl, kb }, variants]) => uploadPhoto(item, dataUrl, kb, variants))
     .catch((e) => setStatus(e.message.startsWith('over-cap')
      ? 'Photo refused: ' + e.message.split(':')[1] + ' KB after downscaling, over the 120 KB cap'
      : 'Could not read that image file', 'error'));
@@ -1600,7 +2036,7 @@
    }
    card.append(qrBox, el('div', { class: 'card-text' }, [
     el('div', { class: 'card-restaurant', text: doc.restaurant.name.en || '' }),
-    el('div', { class: 'card-table', text: MenuI18n.t('en', 'table') + ' ' + tableValue }),
+    el('div', { class: 'card-table', text: T('table') + ' ' + tableValue }),
     el('div', { class: 'card-hint screen-only', text: url }), el('div', { class: 'card-hint print-only', text: 'Scan for the menu' }),
    ])); area.appendChild(card);
   }
@@ -1617,7 +2053,7 @@
   const capInput = el('input', { type: 'number', value: String(MenuOrders.cap()), min: '1', max: '1000', style: 'width:90px' });
   capInput.addEventListener('change', () => { MenuOrders.setCap(Number(capInput.value)); setStatus('Cap saved', 'ok'); renderOrders(); });
   panel.appendChild(el('div', { class: 'card' }, [
-   el('h2', { text: 'Orders (this device)' }), el('p', { text: 'Today: ' + plural(sum.today.count, 'order') + ' · ' + fmt(sum.today.revenueMinor) +
+   el('h2', { text: T('admin.tab.orders') }), el('p', { text: 'Today: ' + plural(sum.today.count, 'order') + ' · ' + fmt(sum.today.revenueMinor) +
     ' — Yesterday: ' + plural(sum.yesterday.count, 'order') + ' · ' + fmt(sum.yesterday.revenueMinor) }),
    el('p', { class: 'small muted', text: 'Log holds ' + plural(log.orders.length, 'order') + ', totals in integer minor units.' }),
    el('p', { class: 'small muted orders-platform-note', text: platformReadable() && platformState.remoteOrders
@@ -1652,54 +2088,118 @@
   }
   panel.appendChild(list);
 
-  // Kitchen board: age-ordered columns, one tap to advance, explicit undo.
-  const boardData = MenuStatus.board(log.orders, Date.now(), tz);
+  // Kitchen board (round 14): platform orders polled and merged by id with
+  // the device log — no duplicates, local-only rows never dropped — and only
+  // valid transitions offered (new → preparing → ready → done, cancel from
+  // new/preparing). Unconfigured, the board is the device log and says so.
+  const mergedOrders = r14MergeKitchenOrders(log.orders,
+   platformState.remoteOrders || []);
   const boardCard = el('div', { class: 'card' }, [
-   el('h2', { text: 'Kitchen board' }),
-   el('p', { class: 'small muted', text: 'Oldest first. A queued (unsent) order cannot be marked Ready. Status lives on this device.' }),
+   el('h2', { text: TX('admin.r14.kitchenTitle', 'Kitchen board') }),
+   el('p', { class: 'small muted', text: platformReadable()
+    ? TX('admin.r14.kitchenPlatform',
+      'Oldest first. Platform and device orders are merged by id and refresh every 30 seconds; a move is checked by the platform.')
+    : TX('admin.r14.kitchenLocal',
+      'Oldest first. No platform is connected, so this board is this device only and moves are saved here. A queued (unsent) order cannot be marked Ready.') }),
   ]);
+  const statusLabel = (status) => (status === 'done' ? T('status.served')
+   : status === 'cancelled' ? TX('admin.r14.statusCancelled', 'Cancelled')
+    : T('status.' + status));
+  const applyLocalKitchen = (order, to) => {
+   const local = log.orders.find((entry) => entry.id === order.id);
+   if (!local) return;
+   if (to === 'cancelled') {
+    MenuOrders.update(order.id, { ...local, kitchenStatus: 'cancelled' });
+    return;
+   }
+   const target = to === 'done' ? 'served' : to;
+   const moved = MenuStatus.move(local, target, { atMs: Date.now() });
+   if (moved) MenuOrders.update(order.id, { ...moved, kitchenStatus: to });
+   else MenuOrders.update(order.id, { ...local, kitchenStatus: to });
+  };
+  const moveKitchen = async (order, to) => {
+   if (r14ValidTransitions(order.kitchenStatus).indexOf(to) === -1) return;
+   if (order.remote && platformReadable()) {
+    const body = { status: to };
+    let result = await r14Api('/api/orders/' + encodeURIComponent(order.id),
+     { method: 'PATCH', body });
+    if (!result.ok && (result.status === 404 || result.status === 405)) {
+     result = await r14Api(r14Path('/orders/' + encodeURIComponent(order.id) + '/status'),
+      { method: 'POST', body });
+    }
+    if (!result.ok) {
+     setStatus(r14FailText(result), 'error');
+     pollPlatform(true);
+     return;
+    }
+    if (platformState.remoteOrders) {
+     platformState.remoteOrders = platformState.remoteOrders.map((entry) =>
+      entry.id === order.id
+       ? { ...entry, platformStatus: to, kitchenStatus: to, updatedAtMs: Date.now() }
+       : entry);
+    }
+    applyLocalKitchen(order, to);
+    setStatus(TX('admin.r14.kitchenMoved', 'Order moved to {status}.',
+     { status: statusLabel(to) }), 'ok');
+   } else {
+    applyLocalKitchen(order, to);
+   }
+   renderOrders(); renderToday();
+  };
   const boardEl = el('div', { class: 'board' });
-  for (const status of MenuStatus.STATUSES) {
+  for (const status of R14_STATUSES) {
+   const column = mergedOrders.filter((order) => order.kitchenStatus === status);
    const col = el('div', { class: 'board-col' }, [
-    el('h3', { text: MenuI18n.t('en', 'status.' + status) + ' (' + boardData.columns[status].length + ')' }),
+    el('h3', { text: statusLabel(status) + ' (' + column.length + ')' }),
    ]);
-   if (!boardData.columns[status].length) col.appendChild(el('p', { class: 'muted small', text: '—' }));
-   for (const entry of boardData.columns[status]) {
-    const o = entry.order;
-    const next = MenuStatus.next(o);
-    const undo = MenuStatus.undoTarget(o);
+   if (!column.length) col.appendChild(el('p', { class: 'muted small', text: '—' }));
+   for (const o of column) {
     const actions = [];
-    if (next) {
-     const check = MenuStatus.canMove(o, next);
+    for (const to of r14ValidTransitions(status)) {
+     const queuedBlock = !o.remote && o.status === 'queued' &&
+      (to === 'ready' || to === 'done');
      actions.push(el('button', {
-      class: 'btn primary', text: '→ ' + MenuI18n.t('en', 'status.' + next), disabled: !check.ok,
-      title: check.ok ? '' : 'Queued order: send it before marking Ready',
+      class: 'btn' + (to === 'cancelled' ? ' danger' : ' primary'),
+      text: (to === 'cancelled' ? '' : '→ ') + statusLabel(to),
+      disabled: queuedBlock,
+      title: queuedBlock ? TX('admin.r14.queuedFirst', 'Queued order: send it before marking Ready') : '',
+      onclick: () => moveKitchen(o, to),
+     }));
+     if (queuedBlock) {
+      actions.push(el('span', { class: 'small muted',
+       text: TX('admin.r14.queuedNote', 'Queued — send first') }));
+     }
+    }
+    // Undo stays a device-only courtesy; the platform chain never goes back.
+    if (!o.remote && status !== 'cancelled') {
+     const local = log.orders.find((entry) => entry.id === o.id);
+     const undo = local ? MenuStatus.undoTarget(local) : null;
+     if (undo) actions.push(el('button', {
+      class: 'btn', text: TX('admin.r14.undo', 'Undo'),
       onclick: () => {
-       const moved = MenuStatus.move(o, next, { atMs: Date.now() });
-       if (moved && moved.ok !== false && moved.order) MenuOrders.update(o.id, moved.order);
-       else if (moved && moved.statusHistory) MenuOrders.update(o.id, moved);
-       renderOrders(); renderToday();
+       const moved = MenuStatus.move(local, undo, { undo: true, atMs: Date.now() });
+       if (moved) {
+        MenuOrders.update(o.id, { ...moved,
+         kitchenStatus: undo === 'served' ? 'done' : undo });
+       }
+       renderOrders();
       },
      }));
-     if (!check.ok) actions.push(el('span', { class: 'small muted', text: 'Queued — send first' }));
     }
-    if (undo) actions.push(el('button', {
-     class: 'btn', text: 'Undo', onclick: () => {
-      const moved = MenuStatus.move(o, undo, { undo: true, atMs: Date.now() });
-      if (moved && moved.order) MenuOrders.update(o.id, moved.order);
-      else if (moved && moved.statusHistory) MenuOrders.update(o.id, moved);
-      renderOrders();
-     },
-    }));
+    const ageMinutes = Math.max(0, Math.floor((Date.now() - o.atMs) / 60000));
     col.appendChild(el('div', { class: 'board-card' }, [
-     el('p', {}, [el('span', { class: 'status-pill', text: MenuI18n.t('en', 'status.' + status) }),
-      ' ' + (o.table ? 'Table ' + o.table + ' · ' : '') + fmt(o.totalMinor)]),
-     el('p', { text: o.lines.map((l) => l.qty + '× ' + l.name).join(', ') }),
-     el('p', { class: 'board-age', text: entry.ageMinutes + ' min ago · ' + MenuHours.formatDayTime(tz, o.atMs, 'en') +
-      (o.status === 'queued' ? ' · queued unsent' : '') +
+     el('p', {}, [el('span', { class: 'status-pill', text: statusLabel(status) }),
+      ' ' + (o.table ? T('table') + ' ' + o.table + ' · ' : '') + fmt(o.totalMinor) +
+      (o.remote ? ' · ' + TX('admin.r14.sourcePlatform', 'platform')
+       : ' · ' + TX('admin.r14.sourceDevice', 'this device'))]),
+     el('p', { text: (o.lines || []).map((l) => l.qty + '× ' + l.name).join(', ') }),
+     el('p', { class: 'board-age', text: TX('admin.r14.ageMinutes', '{n} min ago', { n: ageMinutes }) +
+      ' · ' + MenuHours.formatDayTime(tz, o.atMs, consoleLang) +
+      (o.status === 'queued' ? ' · ' + TX('admin.r14.queuedUnsent', 'queued unsent') : '') +
       (boardEstimateText(o) ? ' · ' + boardEstimateText(o) : '') }),
      el('div', { class: 'row-actions' }, actions.concat([
-      el('button', { class: 'btn', text: 'Copy tracking link', onclick: () => copyTracking(o) }),
+      el('button', { class: 'btn', text: TX('admin.r14.copyTracking', 'Copy tracking link'),
+       onclick: () => copyTracking(o) }),
      ])),
     ]));
    }
@@ -2078,6 +2578,7 @@ function platformPublishCard() {
   platformView.busy = false;
   if (result.ok) {
    platformView.publish = result.published || null;
+   r14View.versions = null; r14View.diff = null; r14View.storage = null; r14View.loadedFor = '';
    // The published slug is worth keeping on the document: the guest card and
    // the order sync both address the restaurant by it.
    if (slug && doc.restaurant.slug !== slug) {
@@ -2215,7 +2716,542 @@ function renderPlatform() {
  if (platformView.error) panel.appendChild(el('p', { class: 'status-line error', text: platformView.error }));
  panel.appendChild(platformAccountCard());
  panel.appendChild(platformPublishCard());
+ if (r14View.message) panel.appendChild(el('p', { class: 'status-line', text: r14View.message }));
+ if (r14View.error) panel.appendChild(el('p', { class: 'status-line error', text: r14View.error }));
+ panel.appendChild(r14StaffCard());
+ panel.appendChild(r14VersionsCard());
+ panel.appendChild(r14StorageCard());
  panel.appendChild(platformFunnelCard());
+ r14MaybeLoad();
+}
+
+
+// ---- round 14: staff, menu versions, photo storage (platform panel) -------
+// Same seam as round 13: MenuPlatformClient owns configuration, the session
+// and the base URL; these calls add the round-14 routes on top. Unconfigured
+// or signed out, every card says so and the local console keeps working.
+const r14View = {
+ busy: '', loadedFor: '', staff: null, audit: null, auditAction: '', auditActor: '',
+ versions: null, diff: null, diffNote: '', storage: null, message: '', error: '',
+ inviteEmail: '', inviteRole: 'manager',
+};
+function r14Key() {
+ return (MenuPlatformClient.baseUrl() || '') + '|' + platformRef() + '|' +
+  (platformToken() ? 'session' : 'none');
+}
+function r14ResetIfStale() {
+ const key = r14Key();
+ if (r14View.loadedFor && r14View.loadedFor !== key) {
+  r14View.staff = null; r14View.audit = null; r14View.versions = null;
+  r14View.diff = null; r14View.storage = null; r14View.diffNote = '';
+ }
+ return key;
+}
+async function r14Api(path, options) {
+ const opts = options || {};
+ if (!platformConfigured()) {
+  return { ok: false, skipped: true, reason: 'unconfigured', status: 0, payload: null };
+ }
+ const headers = { 'content-type': 'application/json' };
+ const token = platformToken();
+ if (token) headers.authorization = 'Bearer ' + token;
+ let response;
+ try {
+  response = await fetch(MenuPlatformClient.baseUrl() + path, {
+   method: opts.method || 'GET', headers,
+   body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+ } catch (error) {
+  return { ok: false, status: 0, reason: 'network', payload: null,
+   error: String((error && error.message) || error || 'network') };
+ }
+ let payload = null;
+ try { payload = response && typeof response.json === 'function' ? await response.json() : null; }
+ catch (e) { payload = null; }
+ const status = response && Number.isInteger(response.status) ? response.status : 0;
+ const ok = response ? (typeof response.ok === 'boolean' ? response.ok : status >= 200 && status < 300) : false;
+ if (!ok) {
+  const detail = payload && (payload.error || payload);
+  return { ok: false, status, payload,
+   code: detail && typeof detail === 'object' ? String(detail.code || '') : '',
+   error: detail && typeof detail === 'object' ? String(detail.message || '') : String(detail || '') };
+ }
+ return { ok: true, status, payload: payload || {} };
+}
+const r14Path = (suffix) => '/api/restaurants/' + encodeURIComponent(platformRef()) + suffix;
+// Try the canonical route, then documented-shape fallbacks, but only when the
+// first answer proves nothing was created (404/405) — never on a 4xx verdict.
+async function r14ApiFallback(attempts) {
+ let result = null;
+ for (const attempt of attempts) {
+  result = await r14Api(attempt[0], attempt[1]);
+  if (result.ok || (result.status !== 404 && result.status !== 405)) return result;
+ }
+ return result;
+}
+function r14FailText(result) {
+ if (!result || result.skipped) return TX('admin.r14.unconfigured',
+  'No platform is connected, so this stays on this device only. The local console keeps working.');
+ if (result.status === 401 || result.status === 403) {
+  return TX('admin.r14.forbidden', 'The platform refused this for your account ({status}).', { status: result.status });
+ }
+ if (result.status === 409) {
+  return TX('admin.r14.conflict', 'The platform refused that change as out of date (409). Refresh and try again.');
+ }
+ return result.error || T('admin.platform.failed');
+}
+function r14Time(atMs) {
+ return Number.isFinite(atMs) && atMs > 0
+  ? MenuHours.formatDayTime(doc.restaurant.timezone, atMs, consoleLang) : '—';
+}
+function r14OfflineNote() {
+ if (!platformConfigured()) {
+  return el('p', { class: 'small muted', text: TX('admin.r14.unconfigured',
+   'No platform is connected, so this stays on this device only. The local console keeps working.') });
+ }
+ if (!platformToken()) {
+  return el('p', { class: 'small muted', text: TX('admin.r14.needsSession',
+   'Sign in above to use this; until then the local console keeps working.') });
+ }
+ return null;
+}
+async function r14LoadStaff(force) {
+ if (!platformReadable() || r14View.busy === 'staff') return;
+ if (r14View.staff && !force) return;
+ r14View.busy = 'staff';
+ const [staffResult, auditResult] = await Promise.all([
+  r14ApiFallback([
+   [r14Path('/staff'), {}],
+   [r14Path('/staff/invites'), {}],
+   [r14Path('/members'), {}],
+  ]),
+  r14LoadAudit(),
+ ]);
+ r14View.busy = '';
+ if (staffResult.ok) r14View.staff = r14NormalizeStaff(staffResult.payload);
+ else r14View.error = r14FailText(staffResult);
+ if (auditResult && !auditResult.ok && !r14View.error) r14View.error = r14FailText(auditResult);
+ renderPlatform();
+}
+async function r14LoadAudit() {
+ const params = new URLSearchParams({ limit: '50' });
+ if (r14View.auditAction) params.set('action', r14View.auditAction);
+ if (r14View.auditActor) params.set('actor', r14View.auditActor);
+ const result = await r14ApiFallback([
+  [r14Path('/audit?' + params.toString()), {}],
+  [r14Path('/audit-log?' + params.toString()), {}],
+ ]);
+ if (result.ok) {
+  const payload = result.payload || {};
+  const rows = Array.isArray(payload.audit) ? payload.audit
+   : (Array.isArray(payload.entries) ? payload.entries
+    : (Array.isArray(payload.rows) ? payload.rows : []));
+  r14View.audit = r14FilterAudit(rows, { action: r14View.auditAction, actor: r14View.auditActor });
+ }
+ return result;
+}
+function r14StaffCard() {
+ const card = el('div', { class: 'card' }, [
+  el('h2', { text: TX('admin.r14.staffTitle', 'Staff & invites') }),
+  el('p', { class: 'small muted', text: TX('admin.r14.staffHint',
+   'Invite a manager (can edit the menu) or kitchen staff (order queue only). Only the owner can change staff.') }),
+ ]);
+ const note = r14OfflineNote();
+ if (note) card.appendChild(note);
+ const email = el('input', {
+  type: 'email', id: 'r14-invite-email', dir: 'ltr', autocomplete: 'off',
+  placeholder: 'staff@example.com', value: r14View.inviteEmail,
+  'aria-label': T('admin.platform.email'),
+ });
+ email.addEventListener('input', () => { r14View.inviteEmail = email.value; });
+ const roleSelect = el('select', { id: 'r14-invite-role', 'aria-label': TX('admin.r14.role', 'Role') }, [
+  el('option', { value: 'manager', selected: r14View.inviteRole === 'manager',
+   text: TX('admin.r14.roleManager', 'Manager') }),
+  el('option', { value: 'kitchen', selected: r14View.inviteRole === 'kitchen',
+   text: TX('admin.r14.roleKitchen', 'Kitchen') }),
+ ]);
+ roleSelect.addEventListener('change', () => { r14View.inviteRole = roleSelect.value; });
+ const invite = el('button', {
+  class: 'btn primary', text: TX('admin.r14.invite', 'Send invite'),
+  disabled: !platformReadable() || r14View.busy === 'invite',
+ });
+ invite.addEventListener('click', async () => {
+  const address = String(email.value || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+   r14View.error = TX('admin.r14.inviteEmailInvalid', 'Enter a valid email address for the invite.');
+   renderPlatform(); return;
+  }
+  r14View.busy = 'invite'; r14View.error = ''; r14View.message = ''; renderPlatform();
+  const body = { email: address, role: roleSelect.value };
+  const result = await r14ApiFallback([
+   [r14Path('/staff/invites'), { method: 'POST', body }],
+   [r14Path('/staff/invite'), { method: 'POST', body }],
+   [r14Path('/invites'), { method: 'POST', body }],
+  ]);
+  r14View.busy = '';
+  if (result.ok) {
+   r14View.inviteEmail = '';
+   r14View.message = TX('admin.r14.inviteSent', 'Invite sent to {email} as {role}.',
+    { email: address, role: body.role });
+   r14View.staff = null;
+   await r14LoadStaff(true);
+  } else {
+   r14View.error = r14FailText(result);
+   renderPlatform();
+  }
+ });
+ card.appendChild(el('div', { class: 'grid' }, [
+  field(T('admin.platform.email'), email),
+  field(TX('admin.r14.role', 'Role'), roleSelect),
+ ]));
+ card.appendChild(el('div', { class: 'row-actions' }, [invite,
+  el('button', { class: 'btn', text: T('admin.platform.refresh'),
+   disabled: !platformReadable(), onclick: () => r14LoadStaff(true) })]));
+ const staff = r14View.staff;
+ if (platformReadable() && !staff) {
+  card.appendChild(el('p', { class: 'small muted', text: T('admin.platform.working') }));
+ } else if (staff) {
+  const personRow = (person, kind) => {
+   const label = [person.email || person.name || person.id, person.role,
+    person.status, person.expiresAtMs ? r14Time(person.expiresAtMs) : '']
+    .filter(Boolean).join(' · ');
+   const actions = [];
+   if (person.id && person.role !== 'owner') {
+    actions.push(el('button', {
+     class: 'btn danger',
+     text: kind === 'invite' ? TX('admin.r14.revokeInvite', 'Revoke invite')
+      : TX('admin.r14.revokeMember', 'Remove'),
+     onclick: async () => {
+      if (!window.confirm(TX('admin.r14.revokeConfirm', 'Revoke access for {email}?',
+       { email: person.email || person.id }))) return;
+      r14View.busy = 'revoke'; r14View.error = ''; renderPlatform();
+      const id = encodeURIComponent(person.id);
+      const result = kind === 'invite'
+       ? await r14ApiFallback([
+        [r14Path('/staff/invites/' + id), { method: 'DELETE' }],
+        [r14Path('/staff/invites/' + id + '/revoke'), { method: 'POST', body: {} }],
+        [r14Path('/invites/' + id), { method: 'DELETE' }],
+       ])
+       : await r14ApiFallback([
+        [r14Path('/staff/members/' + id), { method: 'DELETE' }],
+        [r14Path('/staff/' + id), { method: 'DELETE' }],
+       ]);
+      r14View.busy = '';
+      if (result.ok) {
+       r14View.message = TX('admin.r14.revoked', 'Revoked: {email}.', { email: person.email || person.id });
+       r14View.staff = null;
+       await r14LoadStaff(true);
+      } else {
+       r14View.error = r14FailText(result);
+       renderPlatform();
+      }
+     },
+    }));
+   }
+   return el('div', { class: 'order-row' }, [
+    el('p', { class: 'small', dir: 'auto', text: label }),
+    el('div', { class: 'row-actions' }, actions),
+   ]);
+  };
+  card.appendChild(el('h3', { text: TX('admin.r14.members', 'Members') }));
+  if (!staff.members.length) {
+   card.appendChild(el('p', { class: 'small muted', text: TX('admin.r14.noMembers', 'No staff members yet.') }));
+  }
+  for (const person of staff.members) card.appendChild(personRow(person, 'member'));
+  card.appendChild(el('h3', { text: TX('admin.r14.invites', 'Pending invites') }));
+  if (!staff.invites.length) {
+   card.appendChild(el('p', { class: 'small muted', text: TX('admin.r14.noInvites', 'No pending invites.') }));
+  }
+  for (const person of staff.invites) card.appendChild(personRow(person, 'invite'));
+ }
+ // Audit trail: last 50 writes, filter by action and/or actor.
+ card.appendChild(el('h3', { text: TX('admin.r14.auditTitle', 'Audit trail (last 50)') }));
+ const actionInput = el('input', {
+  type: 'text', id: 'r14-audit-action', dir: 'ltr', value: r14View.auditAction,
+  placeholder: 'menu.publish', 'aria-label': TX('admin.r14.auditAction', 'Action'),
+ });
+ const actorInput = el('input', {
+  type: 'text', id: 'r14-audit-actor', dir: 'ltr', value: r14View.auditActor,
+  placeholder: 'owner@example.com', 'aria-label': TX('admin.r14.auditActor', 'Actor'),
+ });
+ card.appendChild(el('div', { class: 'grid' }, [
+  field(TX('admin.r14.auditAction', 'Action'), actionInput),
+  field(TX('admin.r14.auditActor', 'Actor'), actorInput),
+ ]));
+ card.appendChild(el('div', { class: 'row-actions' }, [
+  el('button', {
+   class: 'btn', text: TX('admin.r14.auditFilter', 'Filter audit'),
+   disabled: !platformReadable(),
+   onclick: async () => {
+    r14View.auditAction = String(actionInput.value || '').trim();
+    r14View.auditActor = String(actorInput.value || '').trim();
+    r14View.error = '';
+    const result = await r14LoadAudit();
+    if (result && !result.ok) r14View.error = r14FailText(result);
+    renderPlatform();
+   },
+  }),
+ ]));
+ if (Array.isArray(r14View.audit)) {
+  if (!r14View.audit.length) {
+   card.appendChild(el('p', { class: 'small muted',
+    text: TX('admin.r14.auditEmpty', 'No audit rows match.') }));
+  } else {
+   const table = el('table', { class: 'funnel-table' }, [
+    el('thead', {}, [el('tr', {}, [
+     el('th', { scope: 'col', text: TX('admin.r14.auditWhen', 'When') }),
+     el('th', { scope: 'col', text: TX('admin.r14.auditActor', 'Actor') }),
+     el('th', { scope: 'col', text: TX('admin.r14.auditAction', 'Action') }),
+     el('th', { scope: 'col', text: TX('admin.r14.auditTarget', 'Target') }),
+    ])]),
+    el('tbody', {}, r14View.audit.map((row) => el('tr', {}, [
+     el('td', { text: r14Time(row.atMs) }),
+     el('td', { dir: 'ltr', text: row.actor || '—' }),
+     el('td', { dir: 'ltr', text: row.action || '—' }),
+     el('td', { dir: 'auto', text: row.targetId || '—' }),
+    ]))),
+   ]);
+   card.appendChild(el('div', { style: 'overflow-x:auto' }, [table]));
+  }
+ }
+ return card;
+}
+async function r14LoadVersions(force) {
+ if (!platformReadable() || r14View.busy === 'versions') return;
+ if (r14View.versions && !force) return;
+ r14View.busy = 'versions';
+ const versionsResult = await r14Api(r14Path('/menu/versions'));
+ if (versionsResult.ok) r14View.versions = r14NormalizeVersions(versionsResult.payload);
+ else if (!r14View.error) r14View.error = r14FailText(versionsResult);
+ // Diff: ask the platform first (POST carries the working document; a GET
+ // shape is tried when POST is not a route), then fall back to a local diff
+ // against whatever published snapshot we can read.
+ const working = savedDoc();
+ let diff = null;
+ let diffResult = await r14Api(r14Path('/menu/diff'), {
+  method: 'POST', body: { working, document: working, items: working.items },
+ });
+ if (!diffResult.ok && (diffResult.status === 404 || diffResult.status === 405)) {
+  diffResult = await r14Api(r14Path('/menu/diff'));
+ }
+ if (diffResult.ok) {
+  diff = r14NormalizeDiff(diffResult.payload);
+  const snapshot = diffResult.payload &&
+   (diffResult.payload.published || diffResult.payload.snapshot || diffResult.payload.menu);
+  if (!diff && snapshot) diff = r14DiffMenus(working, snapshot);
+ }
+ if (!diff) {
+  const latest = (r14View.versions || []).find((version) => version.snapshot);
+  if (latest) diff = r14DiffMenus(working, latest.snapshot);
+ }
+ if (!diff && MenuPlatformClient.serverMenu) {
+  const published = await MenuPlatformClient.serverMenu(platformRef()).catch(() => null);
+  if (published && published.ok && published.menu) diff = r14DiffMenus(working, published.menu);
+ }
+ r14View.diff = diff;
+ r14View.diffNote = diff ? '' : TX('admin.r14.diffUnavailable',
+  'No published snapshot could be read, so the working-vs-published diff is unavailable.');
+ r14View.busy = '';
+ renderPlatform();
+}
+function r14VersionsCard() {
+ const card = el('div', { class: 'card' }, [
+  el('h2', { text: TX('admin.r14.versionsTitle', 'Menu versions') }),
+  el('p', { class: 'small muted', text: TX('admin.r14.versionsHint',
+   'Every publish is kept. Rolling back publishes a new version; it never rewrites an old one.') }),
+ ]);
+ const note = r14OfflineNote();
+ if (note) card.appendChild(note);
+ card.appendChild(el('div', { class: 'row-actions' }, [
+  el('button', { class: 'btn', text: T('admin.platform.refresh'),
+   disabled: !platformReadable(), onclick: () => r14LoadVersions(true) }),
+ ]));
+ // Working vs published diff.
+ card.appendChild(el('h3', { text: TX('admin.r14.diffTitle', 'Working copy vs published') }));
+ const diff = r14View.diff;
+ if (diff) {
+  card.appendChild(el('p', { class: 'small', text: TX('admin.r14.diffCounts',
+   '{dishes} dish(es) differ · {prices} price change(s) · {added} added · {changed} changed · {removed} removed',
+   diff.counts) }));
+  if (!diff.rows.length) {
+   card.appendChild(el('p', { class: 'small muted',
+    text: TX('admin.r14.diffNone', 'The working copy matches the published menu.') }));
+  } else {
+   const fmt = (minor) => (minor === null || minor === undefined
+    ? '—' : MenuMoney.formatMoney(minor, doc.restaurant.currency, consoleLang));
+   const kindLabel = {
+    added: TX('admin.r14.diffAdded', 'Added'),
+    changed: TX('admin.r14.diffChanged', 'Changed'),
+    removed: TX('admin.r14.diffRemoved', 'Removed'),
+   };
+   const table = el('table', { class: 'funnel-table' }, [
+    el('thead', {}, [el('tr', {}, [
+     el('th', { scope: 'col', text: TX('admin.r14.diffDish', 'Dish') }),
+     el('th', { scope: 'col', text: TX('admin.r14.diffKind', 'Change') }),
+     el('th', { scope: 'col', text: TX('admin.r14.diffPrice', 'Price (published → working)') }),
+    ])]),
+    el('tbody', {}, diff.rows.map((row) => el('tr', {}, [
+     el('td', { dir: 'auto', text: row.name || row.id }),
+     el('td', { text: kindLabel[row.kind] || row.kind }),
+     el('td', { text: fmt(row.priceFrom) + ' → ' + fmt(row.priceTo) }),
+    ]))),
+   ]);
+   card.appendChild(el('div', { style: 'overflow-x:auto' }, [table]));
+  }
+ } else if (platformReadable()) {
+  card.appendChild(el('p', { class: 'small muted',
+   text: r14View.diffNote || T('admin.platform.working') }));
+ }
+ // Publish history + rollback.
+ card.appendChild(el('h3', { text: TX('admin.r14.historyTitle', 'Publish history') }));
+ const versions = r14View.versions;
+ if (platformReadable() && !versions) {
+  card.appendChild(el('p', { class: 'small muted', text: T('admin.platform.working') }));
+ } else if (versions && !versions.length) {
+  card.appendChild(el('p', { class: 'small muted',
+   text: TX('admin.r14.noVersions', 'Nothing published yet.') }));
+ } else if (versions) {
+  for (const version of versions) {
+   const detail = [r14Time(version.atMs), version.summary,
+    version.counts.items !== null ? TX('admin.r14.versionCounts', '{items} dishes · {categories} categories',
+     { items: version.counts.items, categories: version.counts.categories ?? '—' }) : '',
+    version.current ? TX('admin.r14.versionCurrent', 'current') : '']
+    .filter(Boolean).join(' · ');
+   card.appendChild(el('div', { class: 'order-row' }, [
+    el('p', { class: 'small', dir: 'auto', text: detail }),
+    el('div', { class: 'row-actions' }, [
+     el('button', {
+      class: 'btn', text: TX('admin.r14.rollback', 'Roll back'),
+      disabled: version.current || r14View.busy === 'rollback',
+      onclick: async () => {
+       if (!window.confirm(TX('admin.r14.rollbackConfirm',
+        'Roll back to the version from {when}? This publishes it as a new version.',
+        { when: r14Time(version.atMs) }))) return;
+       r14View.busy = 'rollback'; r14View.error = ''; r14View.message = ''; renderPlatform();
+       const result = await r14Api(r14Path('/menu/rollback'), {
+        method: 'POST', body: { versionId: version.id },
+       });
+       r14View.busy = '';
+       if (result.ok) {
+        r14View.message = TX('admin.r14.rolledBack', 'Rolled back; the older menu is published as a new version.');
+        r14View.versions = null; r14View.diff = null;
+        await r14LoadVersions(true);
+       } else {
+        r14View.error = r14FailText(result);
+        renderPlatform();
+       }
+      },
+     }),
+    ]),
+   ]));
+  }
+ }
+ return card;
+}
+async function r14LoadStorage(force) {
+ if (!platformReadable() || r14View.busy === 'storage') return;
+ if (r14View.storage && !force) return;
+ r14View.busy = 'storage';
+ const result = await r14Api(r14Path('/photos/storage'));
+ r14View.busy = '';
+ if (result.ok) r14View.storage = r14NormalizeStorage(result.payload);
+ else if (!r14View.error) r14View.error = r14FailText(result);
+ renderPlatform();
+}
+function r14LocalPhotoReport() {
+ let bytes = 0;
+ let count = 0;
+ for (const item of doc.items || []) {
+  if (item.photo && item.photo.indexOf('data:') === 0) {
+   count += 1;
+   bytes += Math.floor((item.photo.length - item.photo.indexOf(',') - 1) * 3 / 4);
+  } else if (item.photoUrl) count += 1;
+ }
+ return { count, bytes };
+}
+function r14StorageCard() {
+ const card = el('div', { class: 'card' }, [
+  el('h2', { text: TX('admin.r14.storageTitle', 'Photo storage') }),
+  el('p', { class: 'small muted', text: TX('admin.r14.storageHint',
+   'Three sizes per upload (thumb 320, card 640, hero 1280). Pick which size cards and the hero use in Items → Photo. Unused objects are uploads no dish points at.') }),
+ ]);
+ const note = r14OfflineNote();
+ if (note) { card.appendChild(note); }
+ const local = r14LocalPhotoReport();
+ card.appendChild(el('p', { class: 'small', text: TX('admin.r14.storageLocal',
+  'On this device: {count} dish photo(s), about {size} stored locally.',
+  { count: local.count, size: r14FormatBytes(local.bytes) }) }));
+ card.appendChild(el('div', { class: 'row-actions' }, [
+  el('button', { class: 'btn', text: T('admin.platform.refresh'),
+   disabled: !platformReadable(), onclick: () => r14LoadStorage(true) }),
+ ]));
+ const storage = r14View.storage;
+ if (platformReadable() && !storage) {
+  card.appendChild(el('p', { class: 'small muted', text: T('admin.platform.working') }));
+  return card;
+ }
+ if (!storage) return card;
+ card.appendChild(el('p', { class: 'small', text: TX('admin.r14.storageTotal',
+  'Platform storage for {ref}: {size}{objects}.',
+  { ref: platformRef(), size: r14FormatBytes(storage.totalBytes),
+   objects: storage.objectCount === null ? ''
+    : ' · ' + TX('admin.r14.storageObjects', '{n} object(s)', { n: storage.objectCount }) }) }));
+ for (const row of storage.restaurants) {
+  card.appendChild(el('div', { class: 'order-row' }, [
+   el('p', { class: 'small', dir: 'auto', text: row.ref }),
+   el('p', { class: 'small', text: r14FormatBytes(row.bytes) +
+    (row.objectCount === null ? '' : ' · ' + row.objectCount) }),
+  ]));
+ }
+ card.appendChild(el('h3', { text: TX('admin.r14.unusedTitle', 'Unused photo objects') }));
+ if (!storage.unused.length) {
+  card.appendChild(el('p', { class: 'small muted',
+   text: TX('admin.r14.unusedNone', 'Nothing unused: every stored photo is pointed at.') }));
+  return card;
+ }
+ for (const object of storage.unused) {
+  card.appendChild(el('div', { class: 'order-row' }, [
+   el('p', { class: 'small', dir: 'ltr', text: object.key }),
+   el('p', { class: 'small muted', text: r14FormatBytes(object.bytes) }),
+  ]));
+ }
+ const keys = storage.unused.map((object) => object.key);
+ card.appendChild(el('div', { class: 'row-actions' }, [
+  el('button', {
+   class: 'btn danger', disabled: r14View.busy === 'cleanup',
+   text: TX('admin.r14.cleanup', 'Delete {n} unused object(s)', { n: keys.length }),
+   onclick: async () => {
+    if (!window.confirm(TX('admin.r14.cleanupConfirm',
+     'Delete exactly these unused objects?\n{keys}', { keys: keys.join('\n') }))) return;
+    r14View.busy = 'cleanup'; r14View.error = ''; r14View.message = ''; renderPlatform();
+    const result = await r14Api(r14Path('/photos/cleanup'), {
+     method: 'POST', body: { keys },
+    });
+    r14View.busy = '';
+    if (result.ok) {
+     const payload = result.payload || {};
+     const deleted = Array.isArray(payload.deleted) ? payload.deleted
+      : (Array.isArray(payload.removed) ? payload.removed : keys);
+     r14View.message = TX('admin.r14.cleaned', 'Deleted: {keys}.',
+      { keys: deleted.join(', ') || '—' });
+     r14View.storage = null;
+     await r14LoadStorage(true);
+    } else {
+     r14View.error = r14FailText(result);
+     renderPlatform();
+    }
+   },
+  }),
+ ]));
+ return card;
+}
+function r14MaybeLoad() {
+ const key = r14ResetIfStale();
+ if (!platformReadable()) return;
+ if (r14View.loadedFor === key && (r14View.staff || r14View.versions || r14View.storage)) return;
+ r14View.loadedFor = key;
+ // Deferred: renderPlatform is mid-render when this is called.
+ setTimeout(() => { r14LoadStaff(false); r14LoadVersions(false); r14LoadStorage(false); }, 0);
 }
 
  function renderAnalytics() {
@@ -2226,11 +3262,11 @@ function renderPlatform() {
   const fmt = (n) => MenuMoney.formatMoney(n, doc.restaurant.currency, 'en');
   const dayLabel = (day) => day.slice(8) + '/' + day.slice(5, 7);
   const days = [7, 30].map((value) => el('button', {
-   class: 'btn' + (analyticsDays === value ? ' primary' : ''), text: value === 7 ? 'Last 7 days' : 'Last 30 days',
+   class: 'btn' + (analyticsDays === value ? ' primary' : ''), text: value === 7 ? T('last7') : T('last30'),
    onclick: () => { analyticsDays = value; renderAnalytics(); },
   }));
   panel.appendChild(el('div', { class: 'card' }, [
-   el('h2', { text: 'Analytics' }),
+   el('h2', { text: T('analytics') }),
    el('div', { class: 'row-actions' }, days),
    el('p', { class: 'small muted', text: 'Based on the last ' + report.logCount + ' logged orders (cap ' + MenuOrders.cap() + ')' +
     (report.capped ? ' — the log is at its cap, older orders were pruned' : '') + '. ' +
@@ -2241,9 +3277,9 @@ function renderPlatform() {
    report.total.count && report.byDay.filter((day) => day.count > 0).length < 2
     ? el('p', { class: 'muted', text: 'Only one day of data so far.' }) : null,
    el('div', { class: 'grid' }, [
-    stat('Orders', String(report.total.count)), stat('Revenue', fmt(report.total.revenueMinor)),
-    stat('Average order', fmt(report.averageMinor)),
-    stat('Busiest hour', report.busiestHour ? String(report.busiestHour.hour).padStart(2, '0') + ':00' : '—'),
+    stat(T('orders'), String(report.total.count)), stat(T('revenue'), fmt(report.total.revenueMinor)),
+    stat(T('averageOrder'), fmt(report.averageMinor)),
+    stat(T('busiestHour'), report.busiestHour ? String(report.busiestHour.hour).padStart(2, '0') + ':00' : '—'),
     stat('Avg order → Ready', report.ready && report.ready.averageMinutes !== null
      ? report.ready.averageMinutes + ' min (' + report.ready.count + ')' : '—'),
     stat('Estimate accuracy', accuracyText(accuracyReport())),
@@ -2251,7 +3287,7 @@ function renderPlatform() {
   ]));
   panel.appendChild(bars('Orders per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.count, text: String(day.count) }))));
   panel.appendChild(bars('Revenue per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.revenueMinor, text: fmt(day.revenueMinor) }))));
-  panel.appendChild(ranked('Top items by quantity', report.topItems, (item) => item.qty + '×'));
+  panel.appendChild(ranked(T('topItems'), report.topItems, (item) => item.qty + '×'));
   panel.appendChild(ranked('Top items by revenue', report.topByRevenue, (item) => {
    const dish = doc.items.find((d) => (d.name.en || d.id) === item.name);
    const m = dish ? MenuCosts.margin(dish, doc.ingredients || []) : null;
@@ -2286,7 +3322,7 @@ function renderPlatform() {
    menu: doc, nowMs: Date.now(), tz: doc.restaurant.timezone, weeksAgo: digestWeeksAgo,
   });
   const fmt = (minor) => MenuMoney.formatMoney(minor, doc.restaurant.currency, 'en');
-  const label = (key) => MenuI18n.t('en', key);
+  const label = (key) => T(key);
   const weekSwitch = [0, 1].map((offset) => el('button', {
    class: 'btn' + (digestWeeksAgo === offset ? ' primary' : ''),
    text: offset === 0 ? 'This week' : 'Last week',
@@ -2306,7 +3342,7 @@ function renderPlatform() {
    noBaseline: label('digestNoBaseline'),
   });
   const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Weekly digest' }),
+   el('h2', { text: T('digestTitle') }),
    el('p', { class: 'small muted', text: 'Monday to Sunday in ' + doc.restaurant.timezone + ', from the logs on this device. ' +
     'Week-over-week deltas appear once there is a week before this one to compare with.' }),
    el('div', { class: 'row-actions' }, weekSwitch),
@@ -2371,7 +3407,7 @@ function renderPlatform() {
   const panel = $('panel-share'); panel.innerHTML = '';
   const out = el('div', {});
   panel.appendChild(el('div', { class: 'card' }, [
-   el('h2', { text: 'Share menu link' }),
+   el('h2', { text: T('share') }),
    el('p', { class: 'small muted', text: 'One link carries the whole menu, so a guest can open it without a server. ' +
     'Dish photos are left out of the link (they would make it too long); export the JSON to move them.' }),
    out,

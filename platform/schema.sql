@@ -1,4 +1,4 @@
--- Menu platform — D1 (SQLite) schema, rounds 11-12.
+-- Menu platform — D1 (SQLite) schema, rounds 11-14.
 -- One database per platform (free tier), one owner per restaurant for now.
 -- Money is always an integer in the currency's minor unit; localized text is
 -- JSON keyed by locale ({en, ar, fr, es}) so a new language needs no column.
@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS owners (
 CREATE TABLE IF NOT EXISTS sessions (
   id         TEXT PRIMARY KEY,
   owner_id   TEXT NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+  restaurant_id TEXT REFERENCES restaurants (id) ON DELETE CASCADE,
+  role       TEXT CHECK (role IS NULL OR role IN ('owner', 'manager', 'kitchen', 'staff')),
   token      TEXT NOT NULL UNIQUE,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
@@ -76,6 +78,7 @@ CREATE TABLE IF NOT EXISTS items (
   available      INTEGER NOT NULL DEFAULT 1 CHECK (available IN (0, 1)),
   special        INTEGER NOT NULL DEFAULT 0 CHECK (special IN (0, 1)),
   photo          TEXT NOT NULL DEFAULT '',
+  photo_variants_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(photo_variants_json)),
   focal_x        REAL CHECK (focal_x IS NULL OR (focal_x >= 0 AND focal_x <= 1)),
   focal_y        REAL CHECK (focal_y IS NULL OR (focal_y >= 0 AND focal_y <= 1)),
   alt_json       TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(alt_json)),
@@ -173,6 +176,104 @@ CREATE TABLE IF NOT EXISTS guest_profiles (
   updated_at INTEGER NOT NULL
 );
 
+-- Round 14: staff invites (token hash only, single-use, expiring, revocable)
+-- and the membership an accepted invite creates. Role is per restaurant.
+CREATE TABLE IF NOT EXISTS staff_invites (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  email         TEXT NOT NULL CHECK (length(email) BETWEEN 3 AND 160),
+  role          TEXT NOT NULL CHECK (role IN ('manager', 'kitchen')),
+  token_hash    TEXT NOT NULL UNIQUE,
+  invited_by    TEXT NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+  created_at    INTEGER NOT NULL,
+  expires_at    INTEGER NOT NULL CHECK (expires_at > created_at),
+  accepted_at   INTEGER,
+  revoked_at    INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS staff_memberships (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  owner_id      TEXT NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+  email         TEXT NOT NULL CHECK (length(email) BETWEEN 3 AND 160),
+  role          TEXT NOT NULL CHECK (role IN ('manager', 'kitchen')),
+  created_at    INTEGER NOT NULL,
+  revoked_at    INTEGER,
+  UNIQUE (restaurant_id, owner_id)
+);
+
+-- Round 14 audit trail: one row per successful API write, no foreign keys on
+-- purpose (the trail survives deletion) and no secret column by construction.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT,
+  actor_id      TEXT NOT NULL DEFAULT '',
+  actor_email   TEXT NOT NULL DEFAULT '',
+  action        TEXT NOT NULL CHECK (length(action) BETWEEN 1 AND 80),
+  target_type   TEXT NOT NULL DEFAULT '',
+  target_id     TEXT NOT NULL DEFAULT '',
+  detail_json   TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(detail_json)),
+  created_at    INTEGER NOT NULL
+);
+
+-- Round 14 menu versions: immutable published snapshots; rollback is a new row.
+CREATE TABLE IF NOT EXISTS menu_versions (
+  id               TEXT PRIMARY KEY,
+  restaurant_id    TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  version_no       INTEGER NOT NULL CHECK (version_no >= 1),
+  source           TEXT NOT NULL DEFAULT 'publish' CHECK (source IN ('publish', 'rollback')),
+  rolled_back_from TEXT,
+  summary_json     TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(summary_json)),
+  snapshot_json    TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(snapshot_json)),
+  actor_id         TEXT NOT NULL DEFAULT '',
+  actor_email      TEXT NOT NULL DEFAULT '',
+  created_at       INTEGER NOT NULL,
+  UNIQUE (restaurant_id, version_no)
+);
+
+-- Round 14 order lifecycle: every validated status move, stamped.
+CREATE TABLE IF NOT EXISTS order_status_history (
+  id          TEXT PRIMARY KEY,
+  order_id    TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  status      TEXT NOT NULL CHECK (status IN ('new', 'preparing', 'ready', 'done', 'cancelled')),
+  actor_id    TEXT NOT NULL DEFAULT '',
+  actor_email TEXT NOT NULL DEFAULT '',
+  at_ms       INTEGER NOT NULL
+);
+
+-- Round 14 photo variants: one row per stored object (id is the object key),
+-- so storage and unused-object reporting are facts.
+CREATE TABLE IF NOT EXISTS photo_objects (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  item_id       TEXT,
+  variant       TEXT NOT NULL DEFAULT 'original' CHECK (variant IN ('thumb320', 'card640', 'hero1280', 'original')),
+  width         INTEGER NOT NULL DEFAULT 0 CHECK (width >= 0),
+  byte_length   INTEGER NOT NULL DEFAULT 0 CHECK (byte_length >= 0),
+  content_type  TEXT NOT NULL DEFAULT '',
+  url           TEXT NOT NULL DEFAULT '',
+  resized       INTEGER NOT NULL DEFAULT 0 CHECK (resized IN (0, 1)),
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+
+-- Round 14 guest sharing: a read-only saved-places snapshot behind a hashed token.
+CREATE TABLE IF NOT EXISTS guest_shares (
+  id         TEXT PRIMARY KEY,
+  profile_id TEXT NOT NULL REFERENCES guest_profiles (id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  saved_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(saved_json)),
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_invites_restaurant ON staff_invites (restaurant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_memberships_restaurant ON staff_memberships (restaurant_id);
+CREATE INDEX IF NOT EXISTS idx_audit_restaurant ON audit_log (restaurant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log (actor_email, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_menu_versions_restaurant ON menu_versions (restaurant_id, version_no DESC);
+CREATE INDEX IF NOT EXISTS idx_order_history_order ON order_status_history (order_id, at_ms);
+CREATE INDEX IF NOT EXISTS idx_photo_objects_restaurant ON photo_objects (restaurant_id);
+
 CREATE INDEX IF NOT EXISTS idx_events_restaurant ON events (restaurant_id, at_ms DESC);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events (restaurant_id, type, at_ms DESC);
 CREATE INDEX IF NOT EXISTS idx_events_phone ON events (restaurant_id, phone_hash);
@@ -189,3 +290,10 @@ CREATE INDEX IF NOT EXISTS idx_feedback_restaurant ON feedback (restaurant_id, c
 CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions (token);
 CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets (token_hash);
 CREATE INDEX IF NOT EXISTS idx_password_resets_owner ON password_resets (owner_id, created_at DESC);
+
+-- Existing round-13 databases also need the two added columns (run once;
+-- SQLite has no ADD COLUMN IF NOT EXISTS, so a duplicate-column error on a
+-- fresh database means it is already there):
+--   ALTER TABLE sessions ADD COLUMN restaurant_id TEXT REFERENCES restaurants (id) ON DELETE CASCADE;
+--   ALTER TABLE sessions ADD COLUMN role TEXT CHECK (role IS NULL OR role IN ('owner', 'manager', 'kitchen', 'staff'));
+--   ALTER TABLE items ADD COLUMN photo_variants_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(photo_variants_json));

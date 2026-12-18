@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '13.0.0';
+ let slots = [], lastFocus = null; const VERSION = '14.0.0';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let priceSnapshots = MenuStore.load('cartPrices', {});
@@ -71,6 +71,10 @@ let serverMenuView = null, guestAccount = null;
  }
  function profileId() { try { return MenuMenu.activeProfile().id; } catch (e) { return ''; } }
  let trackingView = null;
+ // Round 14 live tracking + account v2 view state.
+ let trackingLive = { source: 'device', unreachable: false, loading: false, orderId: '' };
+ let trackingTimer = null, ordersRefreshAtMs = 0, ordersRefreshing = false;
+ let accountShareLink = '', sharedListView = null;
  function resolveLang() {
   const locales = menu.restaurant.locales || MenuI18n.LOCALES; const fromUrl = params.get('lang');
   if (fromUrl && MenuI18n.isLocale(fromUrl) && locales.indexOf(fromUrl) !== -1) return fromUrl; const saved = MenuStore.load('lang', 'en');
@@ -271,9 +275,9 @@ let serverMenuView = null, guestAccount = null;
    const icon = el('span', 'rail-icon'); icon.setAttribute('aria-hidden', 'true');
    const tileItem = entry.id && entry.id !== '__fav'
     ? view.items.find((item) => item.categoryId === entry.id && photoOf(item)) : null;
-   const tilePhoto = photoOf(tileItem);
+   const tilePhoto = photoOf(tileItem, 'thumb');
    if (tilePhoto) {
-    const img = el('img', 'rail-photo'); img.src = tilePhoto; img.alt = '';
+    const img = el('img', 'rail-photo'); setPhoto(img, tileItem, 'thumb', '64px'); img.alt = '';
     img.style.objectPosition = MenuPhotos.objectPosition(MenuPhotos.focalOf(tileItem));
     img.loading = 'lazy'; img.decoding = 'async'; icon.appendChild(img);
     tile.classList.add('has-photo');
@@ -282,7 +286,7 @@ let serverMenuView = null, guestAccount = null;
    tile.addEventListener('click', () => {
     activeCat = entry.id; renderCatNav(); renderMenu();
     const section = activeCat && activeCat !== '__fav' ? document.getElementById('cat-' + activeCat) : null;
-    if (section) section.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    if (section) section?.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
    });
    nav.appendChild(tile);
   });
@@ -325,9 +329,9 @@ let serverMenuView = null, guestAccount = null;
     // One unavailable message only: the pill below carries the reason.
     const hint = el('span', 'add-hint'); hint.textContent = state.available ? t('add') : reasonText(state);
     const media = el('span', 'item-media');
-    const photo = photoOf(item);
+    const photo = photoOf(item, 'card');
     if (photo) {
-     const img = el('img', 'item-photo'); img.src = photo; img.alt = MenuPhotos.altFor(item, lang);
+     const img = el('img', 'item-photo'); setPhoto(img, item, 'card', '(max-width: 640px) 40vw, 320px'); img.alt = MenuPhotos.altFor(item, lang);
      img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
      img.width = 640; img.height = 480; img.loading = 'lazy'; img.decoding = 'async';
      main.classList.add('has-photo'); media.appendChild(img);
@@ -377,10 +381,10 @@ let serverMenuView = null, guestAccount = null;
   setText('sheet-note-label','note'); $('sheet-note').placeholder = t('notePlaceholder');
   $('sheet-note').value = ''; setText('sheet-add-label','addToOrder');
   $('sheet-close').setAttribute('aria-label', t('close')); const photo = $('sheet-photo');
-  const sheetPhoto = photoOf(item);
+  const sheetPhoto = photoOf(item, 'hero');
   photo.hidden = !sheetPhoto;
   if (sheetPhoto) {
-   photo.src = sheetPhoto;
+   setPhoto(photo, item, 'hero', '(max-width: 640px) 100vw, 720px');
    photo.alt = MenuPhotos.altFor(item, lang);
    photo.style.objectPosition = MenuPhotos.objectPosition(item.focal);
   } else { photo.removeAttribute('src'); photo.alt = ''; }
@@ -899,10 +903,79 @@ let serverMenuView = null, guestAccount = null;
   });
   card.append(save, el('p', 'small muted', t('ratingDeviceNote')));
   box.appendChild(card);
-  box.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+  box?.scrollIntoView?.({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+ }
+ // Round 14: the kitchen word for a device row (platform `done` reads as
+ // served, cancelled stays cancelled), and when it last moved.
+ function kitchenStatusOf(order) {
+  if (order && order.kitchenStatus) return MenuTracking.normalizeStatus(order.kitchenStatus) || order.kitchenStatus;
+  const history = MenuTracking.cleanHistory(order || {});
+  return history.length ? history[history.length - 1].status : MenuStatus.current(order || {});
+ }
+ function formatWhen(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(ms);
+ }
+ // Poll the platform for this device's recent orders and merge by id
+ // (platform-client mergeOrders): local-only rows are never dropped, a
+ // status the kitchen moved lands in the device log, nothing duplicates.
+ // Unconfigured/offline it says so in the sync note and fetches nothing.
+ async function refreshOrderStatuses(force) {
+  const note = $('my-orders-refreshed');
+  if (!platformConfigured()) {
+   if (note) note.textContent = t('trackingUnreachableLocal');
+   return { ok: false, skipped: true, reason: 'unconfigured' };
+  }
+  if (!navigator.onLine) {
+   if (note) note.textContent = t('trackingUnreachableLocal');
+   return { ok: false, skipped: true, reason: 'offline' };
+  }
+  if (ordersRefreshing) return { ok: false, skipped: true, reason: 'busy' };
+  if (!force && ordersRefreshAtMs && Date.now() - ordersRefreshAtMs < 15000) {
+   return { ok: true, skipped: true, reason: 'fresh' };
+  }
+  ordersRefreshing = true;
+  const button = $('my-orders-refresh');
+  if (button) button.disabled = true;
+  try {
+   const local = MenuOrders.loadLog().orders;
+   const recent = local.slice(-10).filter((order) => order && order.id);
+   const remote = [];
+   let answered = 0;
+   for (const order of recent) {
+    const result = await MenuPlatformClient.orderStatus(order.id);
+    if (result && result.ok && result.order) { answered += 1; remote.push(result.order); }
+   }
+   ordersRefreshAtMs = Date.now();
+   if (remote.length) {
+    const merged = MenuPlatformClient.mergeOrders(local, remote);
+    const byId = new Map(merged.orders.map((order) => [order.id, order]));
+    for (const order of local) {
+     const next = byId.get(order.id);
+     if (next && JSON.stringify(next) !== JSON.stringify(order)) {
+      MenuOrders.update(order.id, () => next);
+     }
+    }
+   }
+   if (note) {
+    note.textContent = answered
+     ? t('ordersRefreshedAt', { time: formatWhen(ordersRefreshAtMs) })
+     : t('trackingUnreachableLocal');
+   }
+   renderMyOrders();
+   return { ok: answered > 0, answered, checked: recent.length };
+  } catch (e) {
+   if (note) note.textContent = t('trackingUnreachableLocal');
+   return { ok: false, reason: 'network' };
+  } finally {
+   ordersRefreshing = false;
+   if (button) button.disabled = false;
+  }
  }
  function renderMyOrders() {
   setText('my-orders-title','myOrders'); setText('status-device-note','statusDeviceNote'); const list = $('my-orders-list'); list.innerHTML = '';
+  const refreshBtn = $('my-orders-refresh');
+  if (refreshBtn) { refreshBtn.textContent = t('ordersRefresh'); refreshBtn.disabled = !platformConfigured() || ordersRefreshing; }
   // The sync truth, stated plainly: local-only, waiting, or synced.
   const syncNote = $('sync-note');
   if (syncNote) {
@@ -918,13 +991,17 @@ let serverMenuView = null, guestAccount = null;
   for (const o of orders) {
    const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(o.atMs);
    const li = el('li', '', when + (o.table ? ' · ' + t('table') + ' ' + o.table : '') +
-    ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent') + ' · ' + t('status.' + MenuStatus.current(o)) +
+    ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent') + ' · ' + t('status.' + kitchenStatusOf(o)) +
+    (o.platformUpdatedAtMs ? ' · ' + t('trackingLastUpdated', { time: formatWhen(o.platformUpdatedAtMs) }) : '') +
     ' · ' + t(orderIsSynced(o) ? 'orderSynced' : platformConfigured() ? 'orderSyncPending' : 'orderLocalOnly'));
    const print = el('button', 'btn', t('printTicket')); print.addEventListener('click', () => printTicket(o));
    li.appendChild(print);
    const track = el('button', 'btn', t('trackingCopy'));
    track.addEventListener('click', () => copyTracking(o));
    li.appendChild(track);
+   const watch = el('button', 'btn', t('trackingWatch'));
+   watch.addEventListener('click', () => openTrackingOrder(o));
+   li.appendChild(watch);
    const receipt = el('button', 'btn', t('receipt'));
    receipt.addEventListener('click', () => renderReceipt(o));
    li.appendChild(receipt);
@@ -1117,11 +1194,13 @@ let serverMenuView = null, guestAccount = null;
   const panel = $(which); panel.classList.add('is-open'); panel.setAttribute('aria-hidden', 'false'); $(which + '-close').focus();
  }
  function closePanel(which) {
+  $(which + '-overlay').hidden = true; const panel = $(which); panel.classList.remove('is-open');
+  panel.style.transform = '';
   if (!document.querySelector('.drawer.is-open, .sheet.is-open')) {
    document.body.classList.remove('has-panel');
    unlockScroll();
+   const tab = $('tabbar'); if (tab) { tab.style.transform = ''; tab.style.visibility = ''; }
   }
-  $(which + '-overlay').hidden = true; const panel = $(which); panel.classList.remove('is-open');
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); lastFocus = null;
   panel.setAttribute('aria-hidden', 'true');
  }
@@ -1150,7 +1229,21 @@ let serverMenuView = null, guestAccount = null;
   view = MenuDayparts.guestMenu(menu, { nowMs: Date.now(), tz: menu.restaurant.timezone });
   return view;
  }
- function photoOf(item) { return item && (item.photo || item.photoUrl || ''); }
+ // Round 14 photo variants: thumb 320 for small tiles, card 640 for cards,
+ // hero 1280 for heroes/sheet, the single photo as fallback (discovery.js).
+ function photoOf(item, kind) {
+  if (!item) return '';
+  if (MenuDiscovery && MenuDiscovery.photoFor) return MenuDiscovery.photoFor(item, kind || 'card');
+  return item.photo || item.photoUrl || '';
+ }
+ function setPhoto(img, item, kind, sizes) {
+  const src = photoOf(item, kind);
+  if (src) img.src = src;
+  const srcset = MenuDiscovery && MenuDiscovery.photoSrcset ? MenuDiscovery.photoSrcset(item) : '';
+  if (srcset) { img.srcset = srcset; if (sizes) img.sizes = sizes; }
+  img.dataset.photoVariant = kind || 'card';
+  return src;
+ }
  // A missing photo is a designed placeholder, never a broken image.
  function photoPlaceholder(item) {
   const box = el('span', 'photo-placeholder');
@@ -1220,8 +1313,8 @@ let serverMenuView = null, guestAccount = null;
   const rating = feedbackRating(); const pill = $('hero-rating');
   pill.hidden = !rating;
   if (rating) pill.textContent = '★ ' + rating.average.toFixed(1) + ' (' + rating.count + ')';
-  const dishPhoto = photoOf(item) || 'photos/hero-1.webp';
-  if (photo && !photo.src.endsWith(dishPhoto)) photo.src = dishPhoto;
+  const dishPhoto = photoOf(item, 'hero') || 'photos/hero-1.webp';
+  if (photo && !photo.src.endsWith(dishPhoto)) { if (dishPhoto === 'photos/hero-1.webp') photo.src = dishPhoto; else setPhoto(photo, item, 'hero', '100vw'); }
   if (photo) {
    photo.alt = MenuPhotos.altFor(item, lang);
    // The tall hero crop reads focalHero (falling back to focal).
@@ -1243,9 +1336,9 @@ let serverMenuView = null, guestAccount = null;
   items.forEach((item, index) => {
    const card = el('article', 'special-card reveal'); card.style.setProperty('--i', String(index));
    const media = el('div', 'special-media');
-   const photo = photoOf(item);
+   const photo = photoOf(item, 'card');
    if (photo) {
-    const img = el('img', 'special-photo'); img.src = photo; img.loading = 'eager'; img.decoding = 'async';
+    const img = el('img', 'special-photo'); setPhoto(img, item, 'card', '(max-width: 640px) 80vw, 420px'); img.loading = 'eager'; img.decoding = 'async';
     img.alt = MenuPhotos.altFor(item, lang); img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
     img.width = 800; img.height = 600; media.appendChild(img);
    } else media.appendChild(photoPlaceholder(item));
@@ -1608,7 +1701,7 @@ let serverMenuView = null, guestAccount = null;
  }
  function scrollToId(id) {
   const node = document.getElementById(id);
-  if (node) node.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  if (node) node?.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
  }
  // My orders lives on the menu page: from the discovery home, leave home
  // mode first (the section is display:none there), then show and scroll.
@@ -1617,15 +1710,26 @@ let serverMenuView = null, guestAccount = null;
   const box = $('my-orders'); box.hidden = false;
   $('my-orders-btn').setAttribute('aria-expanded', 'true');
   renderMyOrders(); renderMyBookings(); scrollToId('my-orders');
+  refreshOrderStatuses(false).catch(() => {});
+ }
+ function setActiveTab(which) {
+  document.querySelectorAll('#tabbar [data-tab]').forEach((node) => {
+   const active = node.dataset.tab === which;
+   node.classList.toggle('is-active', active);
+   if (active) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
+  });
+  const centre = $('tab-order');
+  if (centre) centre.classList.toggle('is-active', which === 'order');
  }
  function initTabbar() {
   const tab = $('tabbar'); if (!tab) return;
   tab.addEventListener('click', (event) => {
    const item = event.target.closest('[data-tab]');
    const centre = event.target.closest('#tab-order');
-   if (centre) { renderCart(); openPanel('cart'); return; }
+   if (centre) { setActiveTab('order'); renderCart(); openPanel('cart'); return; }
    if (!item) return;
    const which = item.dataset.tab;
+   setActiveTab(which);
    if (which === 'menu') { closeAnyPanel(); scrollToId('menu'); return; }
    if (which === 'specials') { scrollToId($('specials').hidden ? 'menu' : 'specials'); return; }
    if (which === 'orders') { showMyOrders(); return; }
@@ -1741,9 +1845,9 @@ let serverMenuView = null, guestAccount = null;
   node.style.boxSizing = 'border-box';
   node.setAttribute('aria-label', card.name + (card.city ? ' · ' + card.city : ''));
   const media = el('span', 'restaurant-media');
-  if (card.photo) {
+  if (photoOf(card, 'card')) {
    const img = el('img', 'restaurant-photo');
-   img.src = card.photo; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+   setPhoto(img, card, 'card', '(max-width: 640px) 100vw, 480px'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
    img.width = 640; img.height = 480;
    img.style.objectPosition = MenuPhotos.objectPosition(card.focal);
    media.appendChild(img);
@@ -1802,56 +1906,105 @@ let serverMenuView = null, guestAccount = null;
   const show = homeView === 'map' && !homeLoading && cards.length > 0;
   box.hidden = !show;
   if (!show) return;
+  // Round 14 map placeholder look: a labelled schematic (not tiles) with a
+  // legend, compass, decorative roads/blocks, named pins and a plain pin
+  // list beside it. Geography stays LTR (west left) even in RTL; every pin
+  // is a keyboard button whose label carries name, city, open state and
+  // distance. Parent CSS owns the paint; classes/data here are semantic.
+  box.className = 'restaurant-map map-figure' + (reducedMotion() ? ' is-reduced-motion' : '');
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', t('mapLabel'));
+  box.dataset.pinCount = String(cards.filter((card) => card.hasPoint).length);
   const model = MenuDiscovery.mapPins(cards, homeOrigin);
+  const figure = el('figure', 'map-canvas');
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 400 280');
+  svg.setAttribute('class', 'map-svg');
+  svg.setAttribute('dir', 'ltr');
   svg.setAttribute('role', 'group');
   svg.setAttribute('aria-label', t('mapLabel'));
-  const px = (x) => 32 + x * 336;
-  const py = (y) => 32 + y * 216;
+  svg.dataset.pins = String(model.pins.length);
+  const px = (x) => 36 + x * 328;
+  const py = (y) => 36 + y * 208;
+  const svgEl = (tag, cls, attrs) => {
+   const node = document.createElementNS(NS, tag);
+   if (cls) node.setAttribute('class', cls);
+   for (const key of Object.keys(attrs || {})) node.setAttribute(key, String(attrs[key]));
+   return node;
+  };
+  // Decorative street grid + a river/park sweep: aria-hidden, currentColor
+  // driven so light/dark both read without new colours in JS.
+  const backdrop = svgEl('g', 'map-backdrop', { 'aria-hidden': 'true' });
+  backdrop.appendChild(svgEl('rect', 'map-ground', { x: 0, y: 0, width: 400, height: 280, rx: 18 }));
+  backdrop.appendChild(svgEl('path', 'map-park', { d: 'M0 196 C90 168 150 224 238 198 C316 176 356 204 400 188 L400 280 L0 280 Z' }));
+  backdrop.appendChild(svgEl('path', 'map-river', { d: 'M-8 64 C80 44 132 96 214 78 C296 60 344 92 408 70' }));
   for (let i = 1; i < 4; i += 1) {
-   for (const vertical of [true, false]) {
-    const line = document.createElementNS(NS, 'line');
-    line.setAttribute('x1', vertical ? String(i * 100) : '0');
-    line.setAttribute('x2', vertical ? String(i * 100) : '400');
-    line.setAttribute('y1', vertical ? '0' : String(i * 70));
-    line.setAttribute('y2', vertical ? '280' : String(i * 70));
-    line.setAttribute('stroke', 'currentColor');
-    line.setAttribute('stroke-opacity', '0.12');
-    line.setAttribute('aria-hidden', 'true');
-    svg.appendChild(line);
-   }
+   backdrop.appendChild(svgEl('line', 'map-street map-street-v', { x1: i * 100, x2: i * 100, y1: 0, y2: 280 }));
+   backdrop.appendChild(svgEl('line', 'map-street map-street-h', { x1: 0, x2: 400, y1: i * 70, y2: i * 70 }));
   }
+  backdrop.appendChild(svgEl('path', 'map-road map-road-main', { d: 'M-8 238 C110 206 190 150 408 118' }));
+  backdrop.appendChild(svgEl('path', 'map-road', { d: 'M64 288 C104 196 96 96 168 -8' }));
+  svg.appendChild(backdrop);
+  // Compass + edge labels (N up; the projection is north-up by construction).
+  const compass = svgEl('g', 'map-compass', { 'aria-hidden': 'true' });
+  compass.appendChild(svgEl('circle', 'map-compass-ring', { cx: 372, cy: 28, r: 16 }));
+  const north = svgEl('text', 'map-compass-n', { x: 372, y: 24 }); north.textContent = 'N';
+  const arrow = svgEl('path', 'map-compass-arrow', { d: 'M372 30 L367 40 L372 36 L377 40 Z' });
+  compass.append(north, arrow);
+  svg.appendChild(compass);
+  if (model.bounds) {
+   const edges = svgEl('g', 'map-edges', { 'aria-hidden': 'true' });
+   const fmt = (value) => value.toFixed(2) + '°';
+   const west = svgEl('text', 'map-edge map-edge-w', { x: 8, y: 272 }); west.textContent = fmt(model.bounds.west);
+   const east = svgEl('text', 'map-edge map-edge-e', { x: 392, y: 272, 'text-anchor': 'end' }); east.textContent = fmt(model.bounds.east);
+   edges.append(west, east);
+   svg.appendChild(edges);
+  }
+  const pinLabel = (card) => {
+   const bits = [card.name, card.city,
+    card.hasSchedule ? t(card.open ? 'open' : 'closed') : '',
+    distanceText(card.distanceKm)].filter(Boolean);
+   return bits.join(' · ');
+  };
   if (model.origin) {
-   const dot = document.createElementNS(NS, 'circle');
-   dot.setAttribute('cx', String(px(model.origin.x)));
-   dot.setAttribute('cy', String(py(model.origin.y)));
-   dot.setAttribute('r', '8');
-   dot.setAttribute('fill', 'currentColor');
-   dot.setAttribute('aria-hidden', 'true');
-   svg.appendChild(dot);
+   const origin = svgEl('g', 'map-origin', { 'aria-hidden': 'true' });
+   origin.appendChild(svgEl('circle', 'map-origin-halo', { cx: px(model.origin.x), cy: py(model.origin.y), r: 16 }));
+   origin.appendChild(svgEl('circle', 'map-origin-dot', { cx: px(model.origin.x), cy: py(model.origin.y), r: 7 }));
+   const label = svgEl('text', 'map-origin-label',
+    { x: px(model.origin.x), y: py(model.origin.y) - 22, 'text-anchor': 'middle' });
+   label.textContent = t('mapYouAreHere');
+   origin.appendChild(label);
+   svg.appendChild(origin);
   }
   for (const pin of model.pins) {
    const card = pin.card;
-   const group = document.createElementNS(NS, 'g');
-   group.setAttribute('class', 'map-pin');
+   const isSaved = MenuDiscovery.isSaved(savedRestaurants, card);
+   const group = svgEl('g', 'map-pin' + (card.open ? ' is-open' : ' is-closed') + (isSaved ? ' is-saved' : ''), {
+    tabindex: '0', role: 'button', 'aria-label': pinLabel(card),
+   });
    group.setAttribute('tabindex', '0');
    group.setAttribute('role', 'button');
-   group.setAttribute('aria-label', card.name + (card.city ? ' · ' + card.city : ''));
+   group.dataset.slug = card.slug || '';
+   group.dataset.restaurantId = card.id || '';
+   group.dataset.index = String(pin.index);
    const title = document.createElementNS(NS, 'title');
-   title.textContent = card.name;
-   const circle = document.createElementNS(NS, 'circle');
-   circle.setAttribute('cx', String(px(pin.x)));
-   circle.setAttribute('cy', String(py(pin.y)));
-   circle.setAttribute('r', '18');
-   const label = document.createElementNS(NS, 'text');
-   label.setAttribute('x', String(px(pin.x)));
-   label.setAttribute('y', String(py(pin.y) + 4));
-   label.textContent = (card.name || '?').trim().charAt(0).toUpperCase();
-   group.append(title, circle, label);
+   title.textContent = pinLabel(card);
+   const desc = document.createElementNS(NS, 'desc');
+   desc.textContent = t('mapPinHint', { name: card.name });
+   const halo = svgEl('circle', 'map-pin-halo', { cx: px(pin.x), cy: py(pin.y), r: 24 });
+   const circle = svgEl('circle', 'map-pin-dot', { cx: px(pin.x), cy: py(pin.y), r: 17 });
+   const initial = svgEl('text', 'map-pin-initial',
+    { x: px(pin.x), y: py(pin.y) + 5, 'text-anchor': 'middle', 'aria-hidden': 'true' });
+   initial.textContent = (card.name || '?').trim().charAt(0).toUpperCase();
+   // The full name beside the pin (truncated, CSS halo keeps it legible);
+   // anchored away from the nearest edge so it stays on the canvas.
+   const anchor = pin.x > 0.72 ? 'end' : pin.x < 0.28 ? 'start' : 'middle';
+   const labelX = anchor === 'end' ? px(pin.x) - 22 : anchor === 'start' ? px(pin.x) + 22 : px(pin.x);
+   const label = svgEl('text', 'map-pin-label',
+    { x: labelX, y: py(pin.y) - 24, 'text-anchor': anchor, 'aria-hidden': 'true' });
+   label.textContent = (card.name || '').length > 22 ? card.name.slice(0, 21) + '…' : card.name;
+   group.append(title, desc, halo, circle, initial, label);
    const open = () => openRestaurant(card.profileId, card);
    group.addEventListener('click', open);
    group.addEventListener('keydown', (event) => {
@@ -1859,8 +2012,35 @@ let serverMenuView = null, guestAccount = null;
    });
    svg.appendChild(group);
   }
-  box.appendChild(svg);
-  if (!model.pins.length) box.appendChild(el('p', 'map-unmapped', t('mapNoPins')));
+  figure.appendChild(svg);
+  const caption = el('figcaption', 'map-legend');
+  caption.appendChild(el('span', 'map-legend-item map-legend-pins',
+   t('mapLegendPins', { n: model.pins.length })));
+  if (model.origin) caption.appendChild(el('span', 'map-legend-item map-legend-origin', t('mapYouAreHere')));
+  caption.appendChild(el('span', 'map-legend-item map-legend-note', t('mapSchematicNote')));
+  figure.appendChild(caption);
+  box.appendChild(figure);
+  if (!model.pins.length) box.appendChild(el('p', 'map-unmapped map-empty', t('mapNoPins')));
+  if (model.pins.length) {
+   // The same pins as plain buttons: reachable without reading the SVG,
+   // and the list a narrow phone can scan under the canvas.
+   const list = el('ol', 'map-pin-list');
+   list.setAttribute('aria-label', t('mapPinListLabel'));
+   for (const pin of model.pins) {
+    const item = el('li', 'map-pin-list-item');
+    const button = el('button', 'map-pin-list-btn' + (pin.card.open ? ' is-open' : ' is-closed'));
+    button.type = 'button';
+    button.dataset.slug = pin.card.slug || '';
+    button.setAttribute('aria-label', pinLabel(pin.card));
+    button.appendChild(el('span', 'map-pin-list-name', pin.card.name));
+    const meta = [pin.card.city, distanceText(pin.card.distanceKm)].filter(Boolean).join(' · ');
+    if (meta) button.appendChild(el('span', 'map-pin-list-meta', meta));
+    button.addEventListener('click', () => openRestaurant(pin.card.profileId, pin.card));
+    item.appendChild(button);
+    list.appendChild(item);
+   }
+   box.appendChild(list);
+  }
   if (model.unmapped.length) {
    box.appendChild(el('p', 'map-unmapped',
     t('mapUnmapped', { names: model.unmapped.map((card) => card.name).join(', ') })));
@@ -2161,9 +2341,9 @@ function serverItemRow(item, currency) {
  const row = el('div', 'item server-item');
  const main = el('div', 'item-main');
  const media = el('span', 'item-media');
- if (item.photo) {
+ if (photoOf(item, 'card')) {
   const img = el('img', 'item-photo');
-  img.src = item.photo; img.alt = MenuI18n.pickName(item.alt, lang) || ''; img.loading = 'lazy'; img.decoding = 'async';
+  setPhoto(img, item, 'card', '(max-width: 640px) 40vw, 320px'); img.alt = MenuI18n.pickName(item.alt, lang) || ''; img.loading = 'lazy'; img.decoding = 'async';
   img.width = 640; img.height = 480; media.appendChild(img); main.classList.add('has-photo');
  } else media.appendChild(photoPlaceholder(item));
  const body = el('div', 'item-body');
@@ -2188,9 +2368,9 @@ function renderServerMenu() {
   note.textContent = t('serverMenuReadOnly', { name: MenuI18n.pickName(snap.restaurant.name, lang) || snap.card.name });
  }
  const hero = el('section', 'server-hero');
- if (snap.card.photo) {
+ if (photoOf(snap.card, 'hero')) {
   const img = el('img', 'server-hero-photo');
-  img.src = snap.card.photo; img.alt = ''; img.decoding = 'async'; img.width = 1100; img.height = 700;
+  setPhoto(img, snap.card, 'hero', '100vw'); img.alt = ''; img.decoding = 'async'; img.width = 1280; img.height = 800;
   hero.appendChild(img);
  }
  const copy = el('div', 'server-hero-copy');
@@ -2237,8 +2417,117 @@ function closeServerMenu() {
  document.body.classList.remove('is-server-menu');
  const note = $('readonly-note'); if (note) note.hidden = true;
 }
-// The account-lite box in My orders: the code this device holds, a sync
-// button, and a field to type another device's code.
+// The account box in My orders: code, sync, link another device — and
+// round 14: sync conflicts (keep mine / keep the list), a read-only share
+// link for the saved list, opening a shared list, export and delete.
+function conflictName(conflict) {
+ if (conflict.name) return conflict.name;
+ if (conflict.field === 'favourites') {
+  const item = (menu.items || []).find((entry) => entry.id === conflict.id);
+  return item ? pick(item.name) : conflict.id;
+ }
+ const card = discoveryCards().find((entry) =>
+  entry.slug === conflict.id || entry.profileId === conflict.id || entry.id === conflict.id);
+ return card ? card.name : conflict.id;
+}
+function renderAccountConflicts() {
+ const box = $('account-conflicts');
+ if (!box) return;
+ const stored = guestAccountInstance().conflicts();
+ const conflicts = stored.conflicts || [];
+ box.hidden = !conflicts.length;
+ if (!conflicts.length) return;
+ setText('account-conflicts-title', 'accountConflictsTitle');
+ setText('account-conflicts-note', 'accountConflictsNote');
+ const list = $('account-conflicts-list');
+ list.innerHTML = '';
+ for (const conflict of conflicts) {
+  const item = el('li', 'account-conflict');
+  item.dataset.conflictId = conflict.id;
+  item.dataset.field = conflict.field;
+  item.appendChild(el('span', 'account-conflict-name',
+   t(conflict.field === 'favourites' ? 'accountConflictFavourite' : 'accountConflictSaved',
+    { name: conflictName(conflict) })));
+  const actions = el('span', 'row-actions account-conflict-actions');
+  const mine = el('button', 'btn', t('accountKeepMine')); mine.type = 'button';
+  mine.setAttribute('aria-label', t('accountKeepMine') + ' · ' + conflictName(conflict));
+  mine.addEventListener('click', () => resolveAccountConflict(conflict, 'mine'));
+  const theirs = el('button', 'btn', t('accountKeepList')); theirs.type = 'button';
+  theirs.setAttribute('aria-label', t('accountKeepList') + ' · ' + conflictName(conflict));
+  theirs.addEventListener('click', () => resolveAccountConflict(conflict, 'list'));
+  actions.append(mine, theirs);
+  item.appendChild(actions);
+  list.appendChild(item);
+ }
+}
+async function resolveAccountConflict(conflict, choice) {
+ const result = await guestAccountInstance().resolveConflict(conflict, choice);
+ const state = guestAccountInstance().state();
+ savedRestaurants = MenuDiscovery.cleanSaved(state.savedRestaurants);
+ MenuStore.save('savedRestaurants', savedRestaurants);
+ favourites = MenuFavourites.clean(state.favourites);
+ MenuStore.save('favourites', favourites);
+ renderAll();
+ announce(t(choice === 'list' ? 'accountKeptList' : 'accountKeptMine',
+  { name: conflictName(conflict) }));
+ return result;
+}
+function shareLinkFor(shareId, url) {
+ if (url && /^https?:\/\//i.test(url)) return url;
+ const base = location.href.split('#')[0].split('?')[0];
+ return base + '?shared=' + encodeURIComponent(shareId) + (lang === 'en' ? '' : '&lang=' + lang);
+}
+function renderSharedList() {
+ const box = $('shared-list-box');
+ if (!box) return;
+ const view = sharedListView;
+ box.hidden = !view;
+ if (!view) return;
+ setText('shared-list-title', 'sharedListTitle');
+ setText('shared-list-save-all', 'sharedListSaveAll');
+ setText('shared-list-dismiss', 'sharedListDismiss');
+ const note = $('shared-list-note');
+ const cards = discoveryCards();
+ const byId = new Map();
+ for (const card of cards) for (const id of [card.id, card.profileId, card.slug]) if (id) byId.set(id, card);
+ note.textContent = view.savedRestaurants.length
+  ? t('sharedListNote', { n: view.savedRestaurants.length })
+  : t('sharedListEmpty');
+ const list = $('shared-list-items');
+ list.innerHTML = '';
+ for (const id of view.savedRestaurants) {
+  const card = byId.get(id);
+  const item = el('li', 'shared-list-item');
+  item.dataset.restaurantId = id;
+  if (card && photoOf(card, 'thumb')) {
+   const img = el('img', 'shared-list-thumb');
+   setPhoto(img, card, 'thumb', '64px'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+   img.width = 64; img.height = 64;
+   item.appendChild(img);
+  }
+  const body = el('span', 'shared-list-body');
+  body.appendChild(el('span', 'shared-list-name', card ? card.name : id));
+  if (card && card.city) body.appendChild(el('span', 'shared-list-city muted small', card.city));
+  item.appendChild(body);
+  if (MenuDiscovery.isSaved(savedRestaurants, card || id)) {
+   item.appendChild(el('span', 'shared-list-saved', t('sharedListAlreadySaved')));
+  }
+  list.appendChild(item);
+ }
+ $('shared-list-save-all').disabled = !view.savedRestaurants.length;
+}
+async function openSharedList(value) {
+ const result = await guestAccountInstance().openShared(value);
+ if (!result.ok) {
+  announce(t(platformConfigured() ? 'sharedListUnavailable' : 'trackingUnreachableLocal'));
+  return result;
+ }
+ sharedListView = { shareId: result.shareId, savedRestaurants: result.savedRestaurants };
+ renderSharedList();
+ const box = $('shared-list-box');
+ if (box) box?.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+ return result;
+}
 function renderAccountBox() {
  const box = $('account-box'); if (!box) return;
  const account = guestAccountInstance();
@@ -2260,6 +2549,33 @@ function renderAccountBox() {
  setText('account-link-label', 'accountLinkLabel');
  $('account-code-input').placeholder = t('accountLinkPlaceholder');
  setText('account-link-save', 'accountLinkSave');
+ renderAccountConflicts();
+ // Share + my data (round 14). Sharing needs the platform; export always
+ // works (the device copy when the platform cannot answer); delete needs
+ // a code on the platform or it only clears this device, stated plainly.
+ setText('account-share-title', 'accountShareTitle');
+ setText('account-share-note', configured ? 'accountShareNote' : 'accountShareOffline');
+ setText('account-share-btn', 'accountShareBtn');
+ $('account-share-btn').disabled = !configured || !state.savedRestaurants.length;
+ setText('account-share-copy', 'accountShareCopy');
+ $('account-share-copy').hidden = !accountShareLink;
+ const linkLine = $('account-share-link');
+ linkLine.hidden = !accountShareLink;
+ linkLine.textContent = accountShareLink;
+ setText('account-share-open-label', 'accountShareOpenLabel');
+ $('account-share-input').placeholder = t('accountShareOpenPlaceholder');
+ setText('account-share-open-btn', 'accountShareOpenBtn');
+ $('account-share-open-btn').disabled = !configured;
+ setText('account-data-title', 'accountDataTitle');
+ setText('account-data-note', code && configured ? 'accountDataNote' : 'accountDataNoteLocal');
+ setText('account-export-download', 'accountExportDownload');
+ setText('account-export-copy', 'accountExportCopy');
+ setText('account-delete-btn', 'accountDeleteBtn');
+ setText('account-delete-title', 'accountDeleteTitle');
+ setText('account-delete-note', 'accountDeleteNote');
+ setText('account-delete-yes', 'accountDeleteYes');
+ setText('account-delete-no', 'accountDeleteNo');
+ renderSharedList();
 }
 async function syncGuestAccount(code) {
  const account = guestAccountInstance();
@@ -2271,10 +2587,58 @@ async function syncGuestAccount(code) {
   favourites = MenuFavourites.clean(state.favourites);
   MenuStore.save('favourites', favourites);
   renderAll();
-  announce(t('accountSynced', { saved: savedRestaurants.length, favourites: favourites.length }));
+  if (result.conflicts && result.conflicts.length) {
+   announce(t('accountConflictsFound', { n: result.conflicts.length }));
+  } else {
+   announce(t('accountSynced', { saved: savedRestaurants.length, favourites: favourites.length }));
+  }
  } else {
   announce(t(result && result.reason === 'unknown-code' ? 'accountCodeUnknown' : 'accountSyncFailed'));
  }
+ return result;
+}
+async function shareSavedList() {
+ const result = await guestAccountInstance().share();
+ if (!result.ok || !result.shareId) { announce(t('accountShareFailed')); return result; }
+ accountShareLink = shareLinkFor(result.shareId, result.url);
+ renderAccountBox();
+ announce(t('accountShareReady'));
+ return result;
+}
+async function exportGuestData(mode) {
+ const result = await guestAccountInstance().exportData();
+ const json = result.json || JSON.stringify(result.data || {}, null, 2);
+ if (mode === 'copy') {
+  try {
+   if (!navigator.clipboard) throw new Error('no clipboard');
+   await navigator.clipboard.writeText(json);
+   announce(t('accountExportCopied'));
+  } catch (e) { announce(json); }
+  return result;
+ }
+ const blob = new Blob([json], { type: 'application/json' });
+ const url = URL.createObjectURL(blob);
+ const anchor = document.createElement('a');
+ anchor.href = url;
+ anchor.download = 'menu-my-data.json';
+ document.body.appendChild(anchor);
+ anchor.click();
+ anchor.remove();
+ setTimeout(() => URL.revokeObjectURL(url), 1000);
+ announce(t(result.source === 'platform' ? 'accountExportDone' : 'accountExportLocal'));
+ return result;
+}
+async function deleteGuestData() {
+ const result = await guestAccountInstance().deleteData({ confirm: true });
+ $('account-delete-confirm').hidden = true;
+ if (!result.ok) { announce(t('accountDeleteFailed')); return result; }
+ savedRestaurants = [];
+ favourites = [];
+ accountShareLink = '';
+ MenuStore.save('savedRestaurants', savedRestaurants);
+ MenuStore.save('favourites', favourites);
+ renderAll();
+ announce(t('accountDeleted'));
  return result;
 }
 
@@ -2286,6 +2650,7 @@ async function syncGuestAccount(code) {
   if (serverMenuView) { renderServerMenu(); } else { renderCatNav(); renderMenu(); renderSpecials(); renderHeroSpecial(); }
   renderCart(); renderFab();
   renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery(); renderAccountBox();
+  if (trackingView && !$('tracking').hidden) renderTracking();
  }
  $('lang-select').addEventListener('change', (event) => {
   lang = event.target.value; MenuStore.save('lang', lang); renderAll();
@@ -2351,6 +2716,14 @@ async function syncGuestAccount(code) {
  $('reorder-cancel').addEventListener('click', () => {
   pendingReorder = null; $('reorder-box').hidden = true; $('reorder-lines').hidden = true;
  });
+ // Round 14: live tracking + my-orders refresh.
+ $('tracking-menu').addEventListener('click', () => {
+  closeTracking();
+  history.replaceState(null, '', location.pathname + location.search);
+  renderAll();
+ });
+ $('tracking-refresh').addEventListener('click', () => { refreshTracking().catch(() => {}); });
+ $('my-orders-refresh').addEventListener('click', () => { refreshOrderStatuses(true).catch(() => {}); });
  // Round 13: the guest account-lite box.
  $('account-sync').addEventListener('click', () => { syncGuestAccount(''); });
  $('account-copy').addEventListener('click', () => {
@@ -2370,7 +2743,46 @@ async function syncGuestAccount(code) {
  });
  $('account-code-input').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); $('account-link-save').click(); }
- }); for (const radio of document.querySelectorAll('input[name="timing"]')) {
+ });
+ // Round 14 account v2 controls.
+ $('account-share-btn').addEventListener('click', () => { shareSavedList().catch(() => {}); });
+ $('account-share-copy').addEventListener('click', () => {
+  if (!accountShareLink || !navigator.clipboard) return;
+  navigator.clipboard.writeText(accountShareLink)
+   .then(() => announce(t('accountShareCopied')), () => announce(accountShareLink));
+ });
+ $('account-share-open-btn').addEventListener('click', () => {
+  const value = $('account-share-input').value.trim();
+  if (value) openSharedList(value).catch(() => {});
+ });
+ $('account-share-input').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); $('account-share-open-btn').click(); }
+ });
+ $('shared-list-save-all').addEventListener('click', async () => {
+  if (!sharedListView) return;
+  const result = guestAccountInstance().saveShared(sharedListView.savedRestaurants);
+  savedRestaurants = MenuDiscovery.cleanSaved(result.savedRestaurants);
+  MenuStore.save('savedRestaurants', savedRestaurants);
+  renderAll();
+  announce(t('sharedListSavedAll', { n: result.added }));
+  if (platformConfigured()) syncGuestAccount('').catch(() => {});
+ });
+ $('shared-list-dismiss').addEventListener('click', () => {
+  sharedListView = null;
+  renderSharedList();
+ });
+ $('account-export-download').addEventListener('click', () => { exportGuestData('download').catch(() => {}); });
+ $('account-export-copy').addEventListener('click', () => { exportGuestData('copy').catch(() => {}); });
+ $('account-delete-btn').addEventListener('click', () => {
+  const confirmBox = $('account-delete-confirm');
+  confirmBox.hidden = false;
+  $('account-delete-no').focus();
+ });
+ $('account-delete-no').addEventListener('click', () => {
+  $('account-delete-confirm').hidden = true;
+  $('account-delete-btn').focus();
+ });
+ $('account-delete-yes').addEventListener('click', () => { deleteGuestData().catch(() => {}); }); for (const radio of document.querySelectorAll('input[name="timing"]')) {
   radio.addEventListener('change', (event) => {
    timing.mode = event.target.value; renderTiming(); refreshCheckout();
   });
@@ -2447,7 +2859,7 @@ async function syncGuestAccount(code) {
  if (openParam === 'cart') setTimeout(() => openPanel('cart'), 60);
  if (openParam === 'orders') setTimeout(() => {
   $('my-orders').hidden = false;
-  $('my-orders').scrollIntoView({ block: 'start', behavior: 'auto' });
+  $('my-orders')?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
  }, 60);
  // The skeleton is a first-paint shape, not a fake delay: it goes as soon as
  // the list has been drawn once (or immediately for reduced motion).
@@ -2473,49 +2885,167 @@ async function syncGuestAccount(code) {
  function renderTracking() {
   const snap = trackingView; if (!snap) return;
   const zone = snap.z || menu.restaurant.timezone;
-  $('tracking-title').textContent = snap.n ? snap.n + ' · ' + t('trackingTitle') : t('trackingTitle'); setText('tracking-snapshot', 'trackingSnapshot');
-  setText('tracking-note', 'trackingNote'); setText('tracking-menu', 'trackingOpenMenu');
+  const live = trackingLive.source === 'platform' && !trackingLive.unreachable;
+  $('tracking-title').textContent = snap.n ? snap.n + ' · ' + t('trackingTitle') : t('trackingTitle');
+  setText('tracking-snapshot', live ? 'trackingLive' : 'trackingSnapshot');
+  setText('tracking-menu', 'trackingOpenMenu');
+  setText('tracking-refresh', 'trackingRefresh');
+  const refreshBtn = $('tracking-refresh');
+  if (refreshBtn) refreshBtn.disabled = trackingLive.loading || !snap.i;
+  const current = MenuTracking.currentStatus(snap);
+  const currentEl = $('tracking-current');
+  if (currentEl) {
+   currentEl.textContent = t('trackingStatusNow', { status: t('status.' + current) });
+   currentEl.className = 'tracking-current is-' + current;
+   currentEl.dataset.status = current;
+  }
+  const updatedMs = MenuTracking.lastUpdatedMs(snap);
+  const updatedEl = $('tracking-updated');
+  if (updatedEl) {
+   updatedEl.textContent = updatedMs
+    ? t('trackingLastUpdated', { time: formatWhen(updatedMs) }) : '';
+   updatedEl.hidden = !updatedMs;
+  }
+  const sourceEl = $('tracking-source');
+  if (sourceEl) {
+   sourceEl.textContent = trackingLive.loading ? t('trackingChecking')
+    : live ? t('trackingLiveNote')
+    : platformConfigured() ? t('trackingUnreachableLocal') : t('trackingLocalOnly');
+   sourceEl.className = 'small ' + (trackingLive.unreachable ? 'tracking-unreachable' : 'muted');
+   sourceEl.dataset.source = live ? 'platform' : 'device';
+  }
   $('tracking-table').textContent = snap.b ? t('trackingTable') + ' ' + snap.b : '';
-  $('tracking-placed').textContent = t('trackingPlaced') + ' · ' +
+  $('tracking-placed').textContent = snap.t ? t('trackingPlaced') + ' · ' +
    new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn', timeZone: zone })
-    .format(snap.t);
+    .format(snap.t) : '';
   $('tracking-total').textContent = t('trackingTotal') + ' · ' + MenuMoney.formatMoney(snap.m, snap.c, lang);
   const list = $('tracking-timeline'); list.innerHTML = '';
+  list.setAttribute('aria-label', t('trackingTitle'));
   for (const step of MenuTracking.timeline(snap)) {
    const li = el('li', 'timeline-step' + (step.reached ? ' is-reached' : '') + (step.current ? ' is-current' : ''));
+   li.dataset.status = step.status;
+   if (step.current) li.setAttribute('aria-current', 'step');
    li.appendChild(el('span', 'timeline-dot'));
    const body = el('div', 'timeline-body');
    body.appendChild(el('strong', '', t('status.' + step.status)));
    const minutes = step.atMs ? MenuTracking.elapsedMinutes(snap, step.status, Date.now()) : null;
    const when = step.atMs
-    ? MenuHours.formatTime(zone, step.atMs, lang) + (minutes !== null ? ' · ' + t('trackingElapsed', { n: minutes }) : '')
+    ? MenuHours.formatTime(zone, step.atMs, lang) + ' · ' + formatWhen(step.atMs) +
+      (minutes !== null ? ' · ' + t('trackingElapsed', { n: minutes }) : '')
     : '—';
-   body.appendChild(el('span', 'timeline-meta', when));
+   const meta = el('span', 'timeline-meta', when);
+   if (step.atMs) {
+    const time = el('time', 'timeline-time');
+    time.dateTime = new Date(step.atMs).toISOString();
+    time.textContent = when;
+    meta.textContent = ''; meta.appendChild(time);
+   }
+   body.appendChild(meta);
+   li.appendChild(body); list.appendChild(li);
+  }
+  if (snap.cancelled || current === 'cancelled') {
+   const li = el('li', 'timeline-step is-cancelled is-current');
+   li.dataset.status = 'cancelled';
+   li.setAttribute('aria-current', 'step');
+   li.appendChild(el('span', 'timeline-dot'));
+   const body = el('div', 'timeline-body');
+   body.appendChild(el('strong', '', t('status.cancelled')));
+   if (updatedMs) body.appendChild(el('span', 'timeline-meta', formatWhen(updatedMs)));
    li.appendChild(body); list.appendChild(li);
   }
   const lines = $('tracking-lines'); lines.innerHTML = '';
   for (const [qty, name] of snap.l || []) lines.appendChild(el('li', '', qty + '× ' + name));
   if (snap.x) lines.appendChild(el('li', 'muted', t('trackingMoreLines')));
   const note = $('tracking-note');
-  note.textContent = t('trackingNote') + (snap.s === 'queued' ? ' ' + t('trackingQueued') : '');
+  note.textContent = (live ? t('trackingLiveNote') : t('trackingNote')) +
+   (snap.s === 'queued' ? ' ' + t('trackingQueued') : '');
+ }
+ // Read the platform status for the open order and fold it into the view.
+ // Any failure keeps the device snapshot on screen and says unreachable.
+ async function refreshTracking() {
+  const snap = trackingView;
+  if (!snap || !snap.i || trackingLive.loading) return { ok: false, skipped: true };
+  if (!platformConfigured() || !navigator.onLine) {
+   trackingLive = { ...trackingLive, source: 'device', unreachable: true, loading: false };
+   renderTracking();
+   return { ok: false, skipped: true, unreachable: true };
+  }
+  trackingLive = { ...trackingLive, loading: true, orderId: snap.i };
+  renderTracking();
+  let result;
+  try { result = await MenuPlatformClient.orderStatus(snap.i); }
+  catch (e) { result = { ok: false, unreachable: true }; }
+  if (result && result.ok) {
+   trackingView = MenuTracking.fromPlatform(result.payload || result.order, snap);
+   trackingLive = { source: 'platform', unreachable: false, loading: false, orderId: snap.i };
+   // Keep the device log in step, merged by id (never a duplicate row).
+   const local = MenuOrders.loadLog().orders;
+   if (local.some((order) => order.id === snap.i) && result.order) {
+    const merged = MenuPlatformClient.mergeOrders(local, [result.order]);
+    const next = merged.orders.find((order) => order.id === snap.i);
+    if (next) MenuOrders.update(snap.i, () => next);
+   }
+  } else {
+   trackingLive = { source: 'device', unreachable: true, loading: false, orderId: snap.i };
+  }
+  renderTracking();
+  return result;
+ }
+ function startTrackingPoll() {
+  if (trackingTimer) clearInterval(trackingTimer);
+  trackingTimer = null;
+  if (!platformConfigured()) return;
+  trackingTimer = setInterval(() => {
+   if (document.visibilityState === 'visible' && !$('tracking').hidden) {
+    refreshTracking().catch(() => {});
+   }
+  }, 30000);
+ }
+ function showTracking() {
+  document.body.classList.add('is-tracking');
+  $('tracking').hidden = false;
+  renderTracking();
+  refreshTracking().catch(() => {});
+  startTrackingPoll();
+ }
+ function closeTracking() {
+  document.body.classList.remove('is-tracking');
+  $('tracking').hidden = true;
+  if (trackingTimer) clearInterval(trackingTimer);
+  trackingTimer = null;
+ }
+ // Watch one of this device's orders live (My orders -> Track).
+ function openTrackingOrder(order) {
+  if (!order) return;
+  trackingView = MenuTracking.fromLocalOrder(order, menu.restaurant);
+  trackingLive = { source: 'device', unreachable: false, loading: false, orderId: order.id || '' };
+  homeMode = false;
+  showTracking();
+  scrollToId('tracking');
  }
  async function openTracking() {
   const fragment = MenuTracking.readHash(location.hash);
-  if (!fragment) return false;
-  const result = await MenuTracking.decode(fragment);
-  if (!result.ok) {
-   setText('log-notice', 'trackingInvalid'); $('log-notice').hidden = false;
-   return false;
+  const orderId = (params.get('order') || params.get('tracking') || '').trim().slice(0, 80);
+  if (!fragment && !orderId) return false;
+  if (fragment) {
+   const result = await MenuTracking.decode(fragment);
+   if (!result.ok) {
+    setText('log-notice', 'trackingInvalid'); $('log-notice').hidden = false;
+    return false;
+   }
+   trackingView = result.snapshot;
+  } else {
+   // ?order=<id>: the device log fills the page first, the platform read
+   // then replaces the status; no local row still gets an honest page.
+   const local = MenuOrders.loadLog().orders.find((order) => order.id === orderId);
+   trackingView = local ? MenuTracking.fromLocalOrder(local, menu.restaurant)
+    : { v: 1, i: orderId, t: 0, b: '', c: menu.restaurant.currency || 'MAD', m: 0,
+      s: 'sent', h: [], x: 0, l: [], n: pick(menu.restaurant.name),
+      z: menu.restaurant.timezone || '', currentStatus: 'new', source: 'device' };
   }
-  trackingView = result.snapshot;
-  document.body.classList.add('is-tracking');
-  $('tracking').hidden = false;
-  $('tracking-menu').addEventListener('click', () => {
-   document.body.classList.remove('is-tracking'); $('tracking').hidden = true;
-   history.replaceState(null, '', location.pathname + location.search);
-   renderAll();
-  });
-  renderTracking();
+  trackingLive = { source: 'device', unreachable: false, loading: false,
+   orderId: trackingView.i || orderId };
+  showTracking();
   return true;
  }
  function openSharedMenu() {
@@ -2528,7 +3058,8 @@ async function syncGuestAccount(code) {
    return true;
   });
  }
- const startView = MenuTracking.readHash(location.hash) ? openTracking() : openSharedMenu();
+ const startView = (MenuTracking.readHash(location.hash) || params.get('order') || params.get('tracking'))
+  ? openTracking() : openSharedMenu();
  applyTheme(MenuStore.load('theme', ''));
  $('theme-btn').addEventListener('click', () => {
   const next = currentTheme() === 'dark' ? 'light' : 'dark';
@@ -2536,6 +3067,8 @@ async function syncGuestAccount(code) {
  });
  applyDeepLink();
  renderAll(); $('offline-banner').hidden = navigator.onLine;
+ const sharedParam = (params.get('shared') || params.get('share') || '').trim();
+ if (sharedParam) openSharedList(sharedParam).catch(() => {});
  // Anything queued while offline/unconfigured reconciles on open, too.
  reconcileOrderSync().catch(() => {});
  Promise.resolve(startView).then(() => { renderAll(); }).catch(() => { renderAll(); });

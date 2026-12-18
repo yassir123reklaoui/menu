@@ -243,9 +243,11 @@ test('orders: a guest places one, the owner lists it, the status moves', async (
  const listed = await api.handle({ method: 'GET', path: '/api/restaurants/' + restaurant.id + '/orders', headers });
  assert.equal(listed.status, 200);
  assert.equal(listed.body.count, 1);
- const moved = await api.handle({ method: 'PATCH', path: '/api/orders/' + placed.body.order.id, headers, body: { status: 'ready' } });
+ const moved = await api.handle({ method: 'PATCH', path: '/api/orders/' + placed.body.order.id, headers, body: { status: 'preparing' } });
  assert.equal(moved.status, 200);
- assert.equal(moved.body.order.status, 'ready');
+ const ready = await api.handle({ method: 'PATCH', path: '/api/orders/' + placed.body.order.id, headers, body: { status: 'ready' } });
+ assert.equal(ready.status, 200);
+ assert.equal(ready.body.order.status, 'ready');
  const badStatus = await api.handle({ method: 'PATCH', path: '/api/orders/' + placed.body.order.id, headers, body: { status: 'flying' } });
  assert.equal(badStatus.status, 400);
  const anonList = await api.handle({ method: 'GET', path: '/api/restaurants/' + restaurant.id + '/orders' });

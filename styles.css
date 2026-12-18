@@ -2163,3 +2163,29 @@ body { min-height: 100vh; }
 .restaurant-meta { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .restaurant-meta > * { min-width: 0; }
 .restaurant-name { display: block; padding-inline-end: 40px; }
+
+/* Round 14 owner QA: hero card, drawer scroll, tabbar active/restore, map */
+.hero { padding: 0; gap: 0; margin-inline: 12px; overflow: hidden; border-radius: 30px; }
+.hero-track { margin: 0; border-radius: 30px 30px 0 0; overflow: hidden; }
+.hero-slide { inset: 0; }
+.hero-photo { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-meta { margin: 0; padding: 12px 16px 16px; background: var(--plum-deep); border-radius: 0 0 30px 30px; }
+.hero-rule { display: none !important; }
+.drawer { display: flex; flex-direction: column; height: 100dvh; max-height: 100dvh; }
+.drawer-head { flex: 0 0 auto; }
+.drawer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+.drawer-foot { flex: 0 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; position: static; }
+.sheet { display: flex; flex-direction: column; }
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+.preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40dvh; overflow-y: auto; }
+.tabbar { transition: transform 220ms ease, visibility 220ms; visibility: visible; }
+body:not(.has-panel) .tabbar { transform: none; visibility: visible; }
+.tabbar-item.is-active, .tabbar-center.is-active { color: var(--gold); }
+.tabbar-item.is-active .tabbar-label, .tabbar-item[aria-current="page"] { font-weight: 800; color: var(--gold); }
+.restaurant-map { background:
+  linear-gradient(0deg, transparent 24%, color-mix(in srgb, var(--line) 70%, transparent) 25%, transparent 26%, transparent 49%, color-mix(in srgb, var(--line) 70%, transparent) 50%, transparent 51%, transparent 74%, color-mix(in srgb, var(--line) 70%, transparent) 75%, transparent 76%),
+  linear-gradient(90deg, transparent 19%, color-mix(in srgb, var(--line) 70%, transparent) 20%, transparent 21%, transparent 44%, color-mix(in srgb, var(--line) 70%, transparent) 45%, transparent 46%, transparent 69%, color-mix(in srgb, var(--line) 70%, transparent) 70%, transparent 71%),
+  linear-gradient(160deg, var(--accent-soft), var(--card)); }
+@media (min-width: 900px) { .hero { margin-inline: 0; } }
+@media (prefers-reduced-motion: reduce) { .tabbar { transition: none; } }
+@media print { .tabbar { display: none !important; } }

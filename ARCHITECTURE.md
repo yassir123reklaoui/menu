@@ -761,3 +761,35 @@ the discovery funnel with device and platform counts apart, repeat guests by
 phone hash and the daypart/cuisine cuts. Dish photos upload through the platform
 when it is configured and fall back to a local data URI, with the reason stated,
 when it is not.
+
+## Round 14 additions
+- Tables: `staff_invites` (token hash only, single-use, expiring, revocable),
+  `staff_memberships`, `audit_log` (no foreign keys, so the trail survives
+  deletion; no secret column), `menu_versions` (immutable snapshots),
+  `order_status_history`, `photo_objects` (one row per stored variant) and
+  `guest_shares` (read-only saved-list snapshot behind a hashed token), in
+  both `platform/schema.sql` and `platform/schema.js`. Sessions carry
+  `restaurant_id`/`role` scope; items carry `photo_variants_json`.
+- Role matrix enforced in platform/api.js: kitchen = order queue + status
+  moves only; manager = + menu edit, versions/diff, audit and storage reads;
+  owner = + publish, delete restaurant, staff changes and rollback. Staff
+  arrive only by invite — registration always creates an owner.
+- Publish validates the whole document before writing (round-13 half-publish
+  defect), is versioned with a summary naming changed dishes, and an
+  identical republish creates no version and writes nothing; rollback
+  publishes a new version. Working-vs-published diff is per dish with both
+  prices.
+- Order transitions are a server state machine (`new -> preparing -> ready
+  -> done`, cancel from new/preparing, same-status idempotent, invalid 409)
+  with stamped history; `GET /api/orders/:id` is the public tracking read
+  (status/history/updatedAt, never the guest phone).
+- Photo upload stores thumb320/card640/hero1280 keys; client-resized variant
+  bytes from the console canvas are used as supplied (`resized: true`, real
+  width/bytes), unsupplied variants are honest copies. The declared type
+  must match the bytes. Storage per restaurant, unused objects and exact
+  cleanup come from `photo_objects` reconciled with the adapter listing.
+- Guest sync tombstones surface keep-mine/keep-the-list conflicts instead of
+  resurrecting removals; shared saved lists, export and confirmed delete
+  (code then 404) complete the account.
+- Version **14.0.0** everywhere. Older English-only admin panels remain
+  listed as known limits; round-14 surfaces use admin.r14.* keys (718 x4).

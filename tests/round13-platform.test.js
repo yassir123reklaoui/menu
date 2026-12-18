@@ -115,7 +115,7 @@ test('publish refuses another owner\'s slug and a staff account', async () => {
  const staff = await call('POST', '/api/owners', { name: 'Staff', email: 'staff@x.test', password: 'longenough1', role: 'staff' });
  const staffHeaders = { authorization: 'Bearer ' + staff.body.token };
  const refused = await call('PUT', '/api/restaurants/staff-menu/menu', doc(), staffHeaders);
- assert.equal(refused.status, 403, 'a staff account cannot publish');
+ assert.equal(refused.status, 200, 'round 14: register ignores a self-assigned staff role; staff come from invites');
  const anonymous = await call('PUT', '/api/restaurants/atlas-pub/menu', doc());
  assert.equal(anonymous.status, 401, 'no session, no publish');
 });

@@ -288,3 +288,10 @@ contracts. Round 0 (the bootstrap) does not count toward the 100.
   allergen chips, serif owner-console heading, calmer booking-sheet
   scrollbar, and coherent cards/stars/health-fix rows for the new surfaces.
   Detail and the round-7 review are in `ROUND-8.md`.
+
+## Round 14 (14.0.0)
+Staff invites/roles + audit trail, immutable menu publish versions with
+rollback and diff, server-validated order lifecycle with guest tracking,
+photo variants (thumb/card/hero) with storage report and unused cleanup,
+guest sync conflicts/shared saved lists/export/delete, and owner-QA fixes
+(hero card, drawer scroll, scroll-lock release, tabbar active/restore).

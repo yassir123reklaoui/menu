@@ -86,6 +86,60 @@
  }
  // One card from one menu document. Missing pieces stay missing: no photo means
  // the card falls back to the illustrated placeholder in the view.
+
+ // ---- round 14: photo variants -------------------------------------------
+ // One photo, three sizes (thumb 320 / card 640 / hero 1280). A source may
+ // carry them as photoVariants {thumb,card,hero}, variants {...} (either
+ // with thumb320/card640/hero1280 keys), direct photoThumb/photoCard/
+ // photoHero fields, or just the single photo/photoUrl every older document
+ // has. Values may be strings or {url|src|photo}. photoFor picks the size
+ // the surface needs and falls back toward the single photo, never to a
+ // bigger size than asked for unless nothing smaller exists.
+ const PHOTO_KINDS = { thumb: 'thumb', thumb320: 'thumb', small: 'thumb',
+  card: 'card', card640: 'card', medium: 'card', hero: 'hero', hero1280: 'hero', large: 'hero' };
+ function photoKind(kind) { return PHOTO_KINDS[text(kind).toLowerCase()] || 'card'; }
+ function variantUrl(value) {
+  if (typeof value === 'string') return text(value);
+  if (object(value)) return text(value.url) || text(value.src) || text(value.photo) || text(value.photoUrl);
+  return '';
+ }
+ function photoVariantsOf(source) {
+  const given = object(source) || {};
+  const bags = [given.photoVariants, given.variants, given.photo && object(given.photo) ? given.photo : null]
+   .filter((bag) => object(bag));
+  const out = { thumb: '', card: '', hero: '' };
+  for (const bag of bags) {
+   for (const key of Object.keys(bag)) {
+    const kind = PHOTO_KINDS[key.toLowerCase()];
+    if (kind && !out[kind]) out[kind] = variantUrl(bag[key]);
+   }
+  }
+  if (!out.thumb) out.thumb = variantUrl(given.photoThumb || given.thumbPhoto || given.thumb);
+  if (!out.card) out.card = variantUrl(given.photoCard || given.cardPhoto);
+  if (!out.hero) out.hero = variantUrl(given.photoHero || given.heroPhoto);
+  return out;
+ }
+ function photoFor(source, kind) {
+  const given = object(source) || {};
+  const variants = photoVariantsOf(given);
+  const single = variantUrl(given.photo) || text(given.photoUrl);
+  const wanted = photoKind(kind);
+  const chains = {
+   thumb: [variants.thumb, variants.card, single, variants.hero],
+   card: [variants.card, single, variants.thumb, variants.hero],
+   hero: [variants.hero, single, variants.card, variants.thumb],
+  };
+  return chains[wanted].find(Boolean) || '';
+ }
+ // srcset entries for the variants that exist, smallest first.
+ function photoSrcset(source) {
+  const variants = photoVariantsOf(source);
+  const parts = [];
+  if (variants.thumb) parts.push(variants.thumb + ' 320w');
+  if (variants.card) parts.push(variants.card + ' 640w');
+  if (variants.hero) parts.push(variants.hero + ' 1280w');
+  return parts.join(', ');
+ }
  function cardFrom(input) {
   const given = input || {};
   const doc = object(given.doc) || {};
@@ -122,7 +176,22 @@
    city: text(restaurant.city),
    country: text(restaurant.country),
    lat, lng, hasPoint: validPoint(lat, lng),
-   photo: text(restaurant.photo) || text(heroItem && (heroItem.photo || heroItem.photoUrl)),
+   // The card loads the 640 variant; thumb/hero ride along for the small
+   // and large surfaces. The restaurant's own photo wins over the hero
+   // dish's, exactly as the single-photo rule did.
+   photo: photoFor(restaurant, 'card') || photoFor(heroItem, 'card'),
+   photoVariants: (() => {
+    const own = photoVariantsOf(restaurant);
+    const dish = photoVariantsOf(heroItem);
+    const single = photoFor(restaurant, 'card') ? restaurant : heroItem;
+    return {
+     thumb: own.thumb || dish.thumb, card: own.card || dish.card,
+     hero: own.hero || dish.hero,
+     ...(single && !own.card && !dish.card ? {} : {}),
+    };
+   })(),
+   thumbPhoto: photoFor(restaurant, 'thumb') || photoFor(heroItem, 'thumb'),
+   heroPhoto: photoFor(restaurant, 'hero') || photoFor(heroItem, 'hero'),
    heroItemId: heroItem ? heroItem.id : '',
    heroName: heroItem ? pickName(heroItem.name, lang) : '',
    currency: text(restaurant.currency) || 'MAD',
@@ -175,7 +244,9 @@
    name: object(item.name) || {}, desc: object(item.desc) || {},
    priceMinor: Number.isInteger(item.priceMinor) ? item.priceMinor : null,
    available: item.available !== false, special: item.special === true,
-   photo: text(item.photo), focal: item.focal || null, alt: object(item.alt) || {},
+   photo: text(item.photo), photoUrl: text(item.photoUrl),
+   photoVariants: item.photoVariants || item.variants || null, variants: item.variants || item.photoVariants || null,
+   focal: item.focal || null, focalHero: item.focalHero || null, alt: object(item.alt) || {},
    allergens: list(item.allergens), options: [],
   }));
   const doc = {
@@ -187,7 +258,9 @@
     currency: text(row.currency) || 'MAD', timezone: text(row.timezone) || 'Africa/Casablanca',
     whatsapp: text(row.whatsapp), hours: object(row.hours) || {},
     cuisines: list(row.cuisines), heroItemId: text(row.heroItemId),
-    photo: text(row.photo), tables: [], offers: [],
+    photo: text(row.photo), photoUrl: text(row.photoUrl),
+    photoVariants: row.photoVariants || row.variants || null, variants: row.variants || row.photoVariants || null,
+    tables: [], offers: [],
    },
    categories: list(menu && menu.categories),
    items,
@@ -258,6 +331,11 @@
      distanceKm: local.distanceKm === null || local.distanceKm === undefined
       ? (Number.isFinite(server.distanceKm) ? server.distanceKm : null) : local.distanceKm,
      cuisines: cleanCuisines(list(local.cuisines).concat(list(server.cuisines))),
+     photo: local.photo || server.photo || '',
+     photoVariants: (local.photoVariants && (local.photoVariants.card || local.photoVariants.hero))
+      ? local.photoVariants : (server.photoVariants || local.photoVariants || null),
+     thumbPhoto: local.thumbPhoto || server.thumbPhoto || '',
+     heroPhoto: local.heroPhoto || server.heroPhoto || '',
     };
     continue;
    }
@@ -376,7 +454,12 @@
    x: bounds.maxLng === bounds.minLng ? 0.5 : (lng - bounds.minLng) / (bounds.maxLng - bounds.minLng),
    y: bounds.maxLat === bounds.minLat ? 0.5 : 1 - (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat),
   });
-  const pins = mapped.map((card) => ({ id: card.id, ...project(card.lat, card.lng), card }));
+  const pins = mapped.map((card, index) => ({
+   id: card.id, slug: card.slug || '', index, label: card.name || '',
+   city: card.city || '', open: card.open === true,
+   distanceKm: Number.isFinite(card.distanceKm) ? card.distanceKm : null,
+   ...project(card.lat, card.lng), card,
+  }));
   return {
    pins, unmapped, bounds,
    origin: hasOrigin ? { lat: origin.lat, lng: origin.lng, ...project(origin.lat, origin.lng) } : null,
@@ -451,6 +534,7 @@
   EARTH_KM, MAX_CARDS, CUISINES, SAVED_CAP, haversineKm, validPoint, fold, pickName, priceFrom, ratingOf,
   cardFrom, restaurants, cities, cuisines, cleanCuisines, matches, filter, sort, nearMe, view,
   mapPins, cleanSaved, toggleSaved, isSaved, serverCard, mergeCards,
+  photoKind, photoVariantsOf, photoFor, photoSrcset,
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuDiscovery = api;

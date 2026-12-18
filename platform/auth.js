@@ -66,11 +66,32 @@
  }
  // The shape a session carries to the client: a bearer token plus the owner's
  // public fields. The hash and salt never leave the store.
+ const STAFF_ROLES = ['manager', 'kitchen'];
+ const SESSION_ROLES = ['owner', 'manager', 'kitchen', 'staff'];
+ // Capability table (round 14), enforced by the API per restaurant:
+ // kitchen reads the queue and moves order status only; a manager also
+ // edits the menu; publish / delete / staff stay owner-only.
+ const CAPABILITIES = {
+  owner: ['read-orders', 'order-status', 'menu-edit', 'publish', 'delete-restaurant',
+   'staff', 'audit', 'versions', 'rollback', 'storage', 'analytics', 'bookings', 'service', 'feedback'],
+  manager: ['read-orders', 'order-status', 'menu-edit', 'audit', 'versions',
+   'storage', 'analytics', 'bookings', 'service', 'feedback'],
+  kitchen: ['read-orders', 'order-status'],
+  staff: [],
+ };
+ function can(role, capability) {
+  return (CAPABILITIES[role] || []).indexOf(capability) !== -1;
+ }
  function sessionRecord(ownerId, opts) {
   const given = opts || {};
   const nowMs = Number.isFinite(given.nowMs) ? given.nowMs : Date.now();
   const ttl = Number.isFinite(given.ttlMs) && given.ttlMs > 0 ? given.ttlMs : TTL_MS;
-  return { id: given.id || 'ses_' + randomHex(8), ownerId, token: randomHex(TOKEN_BYTES), createdAt: nowMs, expiresAt: nowMs + ttl };
+  const record = { id: given.id || 'ses_' + randomHex(8), ownerId, token: randomHex(TOKEN_BYTES), createdAt: nowMs, expiresAt: nowMs + ttl };
+  // A staff session is scoped: one restaurant, one role (both or neither).
+  if (given.restaurantId && SESSION_ROLES.indexOf(given.role) !== -1) {
+   record.restaurantId = given.restaurantId; record.role = given.role;
+  }
+  return record;
  }
  function equalHex(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
@@ -144,18 +165,23 @@
  // Accept either the camelCase session record or a snake_case store row.
  function sessionFromRow(row) {
   if (!row) return null;
-  return {
+  const out = {
    id: row.id, ownerId: row.ownerId !== undefined ? row.ownerId : row.owner_id,
    token: row.token,
    createdAt: row.createdAt !== undefined ? row.createdAt : row.created_at,
    expiresAt: row.expiresAt !== undefined ? row.expiresAt : row.expires_at,
   };
+  const restaurantId = row.restaurantId !== undefined ? row.restaurantId : row.restaurant_id;
+  if (restaurantId) { out.restaurantId = restaurantId; out.role = row.role || null; }
+  return out;
  }
  function sessionRow(session) {
-  return {
+  const row = {
    id: session.id, owner_id: session.ownerId, token: session.token,
    created_at: session.createdAt, expires_at: session.expiresAt,
   };
+  if (session.restaurantId) { row.restaurant_id = session.restaurantId; row.role = session.role || null; }
+  return row;
  }
  function sessionExpired(session, nowMs) {
   const normalized = sessionFromRow(session);
@@ -187,7 +213,8 @@
   return { id: owner.id, name: owner.name, email: owner.email, role: owner.role };
  }
  const api = {
-  DEFAULT_ITERATIONS, TTL_MS, RESET_TTL_MS, derive, createPassword, verifyPassword,
+  DEFAULT_ITERATIONS, TTL_MS, RESET_TTL_MS, STAFF_ROLES, SESSION_ROLES, CAPABILITIES, can,
+  derive, createPassword, verifyPassword,
   sessionRecord, sessionFromRow, sessionRow, sessionExpired, refreshSession,
   hashToken, createResetToken, resetTokenRow, resetRecordFromRow, resetProblem,
   verifyResetToken, markResetUsed, equalHex,
