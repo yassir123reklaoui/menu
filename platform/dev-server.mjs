@@ -17,7 +17,9 @@ const HOST = '127.0.0.1';
 
 const store = createMemoryStore();
 await seedDemo(store);
-const api = createApi({ store, seeded: true });
+// local:true — password-reset tokens are returned in the response here,
+// because no email is sent; the Worker never enables this.
+const api = createApi({ store, seeded: true, local: true });
 
 const server = http.createServer(async (req, res) => {
  let raw = '';

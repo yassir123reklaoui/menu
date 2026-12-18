@@ -10,10 +10,19 @@
 <body class="admin">
   <div class="admin-bar no-print">
     <div>
-      <h1>Owner console</h1>
+      <h1 id="console-title">Owner console</h1>
       <p class="muted small" id="admin-subtitle"></p>
     </div>
     <div class="row-actions">
+      <label class="field-inline" style="display:inline-grid">
+        <span id="console-lang-label">Language</span>
+        <select id="console-lang" aria-label="Language">
+          <option value="en">English</option>
+          <option value="ar">العربية</option>
+          <option value="fr">Français</option>
+          <option value="es">Español</option>
+        </select>
+      </label>
       <button class="btn role-switch" id="role-switch" type="button">Staff view</button>
       <a class="btn" id="view-menu" href="index.html">View menu</a>
       <button class="btn primary" id="save-button" type="button">Save changes</button>
@@ -23,6 +32,8 @@
   <p class="status-line no-print" id="status" role="status" aria-live="polite"></p>
 
   <section id="profile-bar" class="profile-bar no-print" aria-label="Menu profiles"></section>
+
+  <section id="onboarding" class="onboarding no-print" aria-label="Restaurant setup" hidden></section>
 
   <section id="backup-reminder" class="backup-reminder no-print" aria-label="Backup reminder" hidden></section>
   <section id="lock-screen" class="lock-screen no-print" aria-label="Owner console locked" hidden></section>
@@ -125,6 +136,7 @@
   <script src="js/digest.js"></script>
   <script src="js/illustrations.js"></script>
   <script src="js/inbox.js"></script>
+  <script src="js/platform-client.js"></script>
   <script src="js/analytics.js"></script>
   <script src="js/today.js"></script>
   <script src="js/print.js"></script>

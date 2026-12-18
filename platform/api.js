@@ -6,7 +6,10 @@
 // Routes
 //   GET    /api/health
 //   POST   /api/sessions                       {email, password} -> {token, owner}
+//   POST   /api/sessions/refresh               owner -> rotated token, later expiry
 //   DELETE /api/sessions                       owner
+//   POST   /api/password-reset/request         {email} (token only in local/dev)
+//   POST   /api/password-reset/confirm         {token, password} single-use
 //   GET    /api/restaurants?city&q&lat&lng&maxKm&sort
 //   GET    /api/restaurants/:slug              public menu (categories + items)
 //   POST   /api/restaurants                    owner
@@ -30,7 +33,7 @@
  const geo = isNode ? require('./geo.js') : root.MenuPlatformGeo;
  const auth = isNode ? require('./auth.js') : root.MenuPlatformAuth;
 
- const VERSION = '11.0.0';
+ const VERSION = '12.0.0';
  const ORDER_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
  const BOOKING_STATUSES = ['pending', 'confirmed', 'declined'];
  const SERVICE_STATUSES = ['waiting', 'acknowledged', 'done'];
@@ -58,6 +61,19 @@
   return text(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
  }
+ function cuisineList(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of value) {
+   const name = text(entry);
+   if (!name || name.length > 40 || seen.has(name.toLowerCase())) continue;
+   seen.add(name.toLowerCase());
+   out.push(name);
+   if (out.length >= 12) break;
+  }
+  return out;
+ }
  function parseQuery(search) {
   const out = {};
   const raw = typeof search === 'string' ? search : '';
@@ -82,6 +98,13 @@
   if (!store) throw new Error('createApi needs a store');
   const clock = typeof given.now === 'function' ? given.now : () => Date.now();
   const seeded = given.seeded === true;
+  // A reset token is returned in the response ONLY in a local/dev shape:
+  // there is no email sender yet, so production must never echo the secret
+  // to whoever asked. createApi({env:'local'|'dev'}) or {local:true}.
+  const envName = String(given.env || given.environment || '').toLowerCase();
+  const exposeResetToken = given.local === true || given.dev === true ||
+   given.exposeResetToken === true || envName === 'local' || envName === 'dev' ||
+   envName === 'development';
 
   async function sessionOf(request) {
    const headers = (request && request.headers) || {};
@@ -112,7 +135,7 @@
     id: row.id, slug: row.slug, name, city: row.city, country: row.country,
     lat: row.lat, lng: row.lng, currency: row.currency, timezone: row.timezone,
     whatsapp: row.whatsapp, hours: row.hours_json || {}, heroItemId: row.hero_item_id || '',
-    photo: row.photo || '', published: row.published === 1 || row.published === true,
+    photo: row.photo || '', cuisines: Array.isArray(row.cuisines_json) ? row.cuisines_json : [], published: row.published === 1 || row.published === true,
     distanceKm: distanceKm === null ? null : Math.round(distanceKm * 10) / 10,
     updatedAt: row.updated_at,
    };
@@ -187,6 +210,94 @@
    await store.remove('sessions', session.session.id);
    return ok({ signedOut: true });
   }
+  async function refreshSession(request) {
+   const session = await sessionOf(request);
+   if (!session) return fail(401, 'unauthenticated', 'Sign in first.');
+   const body = request.body || {};
+   // Rotate by default: the old bearer token stops working immediately.
+   // {rotate:false} only slides the expiry.
+   const refreshed = auth.refreshSession(session.session, {
+    nowMs: clock(), rotate: body.rotate !== false,
+   });
+   if (!refreshed.ok) return fail(401, 'unauthenticated', 'That session has expired. Sign in again.');
+   const result = await store.update('sessions', session.session.id, {
+    token: refreshed.session.token, expires_at: refreshed.session.expiresAt,
+   });
+   if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '), { fields: result.errors });
+   return ok({
+    token: refreshed.session.token, expiresAt: refreshed.session.expiresAt,
+    rotated: refreshed.rotated, owner: auth.publicOwner(session.owner),
+   });
+  }
+  async function requestPasswordReset(request) {
+   const body = request.body || {};
+   const email = text(body.email).toLowerCase();
+   if (!email) return fail(400, 'invalid-body', 'email is required');
+   // One generic answer whether or not the email exists: no account oracle.
+   const answer = {
+    ok: true, delivery: 'none',
+    message: 'If that email has an account, a password reset can be completed with a reset token.',
+    note: 'No email is sent by this platform yet.',
+   };
+   const owner = await store.first('owners', { email });
+   if (!owner) return ok(answer);
+   // A new request supersedes every still-unused token for this owner.
+   const prior = await store.all('password_resets', { owner_id: owner.id });
+   for (const row of prior) {
+    if (row.used_at === null || row.used_at === undefined) {
+     await store.update('password_resets', row.id, { used_at: clock() });
+    }
+   }
+   const created = await auth.createResetToken(owner.id, { nowMs: clock() });
+   const inserted = await insertRow('password_resets', auth.resetTokenRow(created.record));
+   if (inserted.error) return inserted.error;
+   if (exposeResetToken) {
+    // Local/dev shape only: hand the token back so the flow can be tested
+    // end to end without a mailbox. Production never sees this branch.
+    return ok({ ...answer, resetToken: created.token, expiresAt: created.record.expiresAt,
+     note: 'Local/dev only: no email is sent, so the reset token is returned here.' });
+   }
+   return ok(answer);
+  }
+  async function confirmPasswordReset(request) {
+   const body = request.body || {};
+   const token = typeof body.token === 'string' ? body.token.trim() : '';
+   const password = typeof body.password === 'string' ? body.password
+    : (typeof body.newPassword === 'string' ? body.newPassword : '');
+   if (!token) return fail(400, 'invalid-body', 'token is required');
+   // Validate the new password first so a short one does not burn the token.
+   const hashed = await auth.createPassword(password);
+   if (!hashed.ok) return fail(400, 'invalid-body', 'password: at least 8 characters');
+   const row = await store.first('password_resets', { token_hash: await auth.hashToken(token) });
+   const record = auth.resetRecordFromRow(row);
+   const verified = await auth.verifyResetToken(token, record, clock());
+   if (!verified.ok) {
+    return fail(400, 'invalid-reset-token', 'That reset token is invalid, expired or already used.');
+   }
+   // Claim the token before changing anything: single-use even if a later
+   // write fails. (No transaction in the store interface; two simultaneous
+   // confirms of one token are a known, documented race.)
+   const claimed = await store.update('password_resets', record.id,
+    { used_at: auth.markResetUsed(record, clock()).usedAt });
+   if (!claimed.ok) return fail(400, 'invalid-reset-token', 'That reset token is invalid, expired or already used.');
+   const owner = await store.get('owners', record.ownerId);
+   if (!owner) return fail(400, 'invalid-reset-token', 'That reset token is invalid, expired or already used.');
+   const updated = await store.update('owners', owner.id, {
+    password_hash: hashed.record.passwordHash, salt: hashed.record.salt,
+    iterations: hashed.record.iterations,
+   });
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '), { fields: updated.errors });
+   // Every session and every other pending reset for this owner dies here.
+   for (const session of await store.all('sessions', { owner_id: owner.id })) {
+    await store.remove('sessions', session.id);
+   }
+   for (const other of await store.all('password_resets', { owner_id: owner.id })) {
+    if (other.used_at === null || other.used_at === undefined) {
+     await store.update('password_resets', other.id, { used_at: clock() });
+    }
+   }
+   return ok({ ok: true, reset: true, owner: auth.publicOwner(owner) });
+  }
   async function listRestaurants(request) {
    const query = request.query || {};
    const origin = { lat: numberOrNull(query.lat), lng: numberOrNull(query.lng) };
@@ -239,6 +350,7 @@
     lat: numberOrNull(body.lat), lng: numberOrNull(body.lng),
     currency: (text(body.currency) || 'MAD').toUpperCase(), timezone: text(body.timezone) || 'Africa/Casablanca',
     whatsapp: text(body.whatsapp).replace(/[^0-9]/g, ''), hours_json: body.hours && typeof body.hours === 'object' ? body.hours : {},
+    cuisines_json: cuisineList(body.cuisines),
     hero_item_id: text(body.heroItemId) || null, photo: text(body.photo),
     published: body.published === false ? 0 : 1, created_at: nowMs, updated_at: nowMs,
    });
@@ -272,6 +384,10 @@
     const lng = body.lng === undefined ? owned.restaurant.lng : numberOrNull(body.lng);
     if (!geo.validCoord({ lat, lng })) return fail(400, 'invalid-body', 'lat/lng: a point on the map is required');
     patch.lat = lat; patch.lng = lng;
+   }
+   if (body.cuisines !== undefined) {
+    if (!Array.isArray(body.cuisines)) return fail(400, 'invalid-body', 'cuisines: must be an array of names');
+    patch.cuisines_json = cuisineList(body.cuisines);
    }
    if (body.heroItemId !== undefined) patch.hero_item_id = text(body.heroItemId) || null;
    if (body.published !== undefined) patch.published = body.published ? 1 : 0;
@@ -367,6 +483,23 @@
    const restaurant = await store.get('restaurants', restaurantId);
    if (!restaurant) return fail(404, 'not-found', 'No such restaurant.');
    const body = request.body || {};
+   // Idempotent create (round 12): a client order id names the order, so a
+   // retried push returns the existing row instead of a second one. The id
+   // is checked before line validation — a replay is answered from the
+   // stored order even if the retried body drifted.
+   const clientOrderId = text(body.id || body.clientOrderId || body.client_order_id);
+   if (clientOrderId) {
+    if (clientOrderId.length > 80 || !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(clientOrderId)) {
+     return fail(400, 'invalid-body', 'id: a client order id is 1-80 characters of letters, digits, . _ : -');
+    }
+    const existing = await store.get('orders', clientOrderId);
+    if (existing) {
+     if (existing.restaurant_id !== restaurantId) {
+      return fail(409, 'id-conflict', 'That order id already belongs to another restaurant.');
+     }
+     return ok({ order: await orderView(existing), duplicate: true, idempotent: true });
+    }
+   }
    const lines = Array.isArray(body.lines) ? body.lines : [];
    if (!lines.length) return fail(400, 'invalid-body', 'lines: an order needs at least one line');
    const clean = [];
@@ -395,7 +528,7 @@
    const mode = ['dine-in', 'pickup', 'delivery'].indexOf(body.mode) !== -1 ? body.mode : 'dine-in';
    if (mode === 'dine-in' && !text(body.table)) return fail(400, 'invalid-body', 'table: a dine-in order needs a table');
    const nowMs = clock();
-   const orderId = store.nextId('ord');
+   const orderId = clientOrderId || store.nextId('ord');
    const inserted = await insertRow('orders', {
     id: orderId, restaurant_id: restaurantId, table_label: text(body.table),
     guest_name: text(body.guest && body.guest.name), guest_phone: text(body.guest && body.guest.phone),
@@ -404,10 +537,23 @@
     total_minor: total, currency: text(body.currency) || restaurant.currency,
     note: text(body.note), created_at: nowMs, updated_at: nowMs,
    });
-   if (inserted.error) return inserted.error;
+   if (inserted.error) {
+    // Lost a race against a simultaneous push of the same client id: the
+    // other write is the order, answer with it.
+    if (clientOrderId) {
+     const raced = await store.get('orders', clientOrderId);
+     if (raced && raced.restaurant_id === restaurantId) {
+      return ok({ order: await orderView(raced), duplicate: true, idempotent: true });
+     }
+    }
+    return inserted.error;
+   }
+   let lineIndex = 0;
    for (const line of clean) {
+    lineIndex += 1;
     const lineRow = await insertRow('order_lines', {
-     id: store.nextId('lin'), order_id: orderId, item_id: line.itemId, name: line.name,
+     id: clientOrderId ? orderId + ':' + lineIndex : store.nextId('lin'),
+     order_id: orderId, item_id: line.itemId, name: line.name,
      qty: line.qty, unit_minor: line.unitMinor, line_minor: line.lineMinor,
     });
     if (lineRow.error) return lineRow.error;
@@ -419,10 +565,10 @@
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const query = request.query || {};
    const since = numberOrNull(query.sinceMs);
-   const rows = await store.all('orders', { restaurant_id: restaurantId })
+   const rows = (await store.all('orders', { restaurant_id: restaurantId }))
     .filter((row) => (since === null ? true : row.created_at >= since))
     .sort((a, b) => b.created_at - a.created_at);
-   return ok({ count: rows.length, orders: rows.map(orderView) });
+   return ok({ count: rows.length, orders: await Promise.all(rows.map(orderView)) });
   }
   async function patchOrder(request, id) {
    const order = await store.get('orders', id);
@@ -549,8 +695,17 @@
    const normalized = { method, query, body: req.body || {}, headers: req.headers || {} };
    if (parts[0] !== 'api') return fail(404, 'not-found', 'Not an API route.');
    if (parts[1] === 'health' && method === 'GET') return await health();
-   if (parts[1] === 'sessions' && method === 'POST') return signIn(normalized);
-   if (parts[1] === 'sessions' && method === 'DELETE') return await signOut(normalized);
+   if (parts[1] === 'sessions' && parts.length === 2 && method === 'POST') return signIn(normalized);
+   if (parts[1] === 'sessions' && parts.length === 3 && parts[2] === 'refresh' && method === 'POST') {
+    return await refreshSession(normalized);
+   }
+   if (parts[1] === 'password-reset' && parts.length === 3 && parts[2] === 'request' && method === 'POST') {
+    return await requestPasswordReset(normalized);
+   }
+   if (parts[1] === 'password-reset' && parts.length === 3 && parts[2] === 'confirm' && method === 'POST') {
+    return await confirmPasswordReset(normalized);
+   }
+   if (parts[1] === 'sessions' && parts.length === 2 && method === 'DELETE') return await signOut(normalized);
    if (parts[1] === 'restaurants') {
     if (parts.length === 2 && method === 'GET') return await listRestaurants(normalized);
     if (parts.length === 2 && method === 'POST') return await createRestaurant(normalized);

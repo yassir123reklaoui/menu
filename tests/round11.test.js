@@ -178,7 +178,7 @@ test('applying a photo validates its pieces', () => {
  const item = { id: 'tagine', name: { en: 'Tagine' } };
  const good = photos.applyPhoto(item, { src: 'photos/dish-tagine.webp', focal: { x: 0.4, y: 0.6 }, alt: { en: 'A tagine' } });
  assert.equal(good.ok, true);
- assert.equal(good.item.photo, 'photos/dish-tagine.webp');
+ assert.equal(good.item.photoUrl, 'photos/dish-tagine.webp'); assert.equal(good.item.photo, undefined);
  assert.deepEqual(good.item.focal, { x: 0.4, y: 0.6 });
  assert.equal(good.item.alt.en, 'A tagine');
  assert.equal(photos.applyPhoto(item, { focal: { x: 2, y: 0 } }).ok, false);
@@ -349,8 +349,8 @@ test('the console carries the inbox and the photo studio', () => {
  assert.match(admin, /function renderLocation\(\)/);
  assert.match(admin, /MenuPhotos\.BUNDLED/);
  assert.match(admin, /function renderPhoto\(item\)/);
- assert.match(admin, /Make hero special/);
- assert.match(admin, /Use my location/);
+ assert.match(admin, /admin\.photo\.hero/);
+ assert.match(admin, /admin\.location\.useMine/);
 });
 
 // --------------------------------------------- the round-10 review regressions

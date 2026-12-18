@@ -37,6 +37,25 @@
    checks: [{ name: 'session_window', sql: 'expires_at > created_at',
     test: (row) => row.expires_at > row.created_at }],
   },
+  password_resets: {
+   columns: {
+    id: { type: 'text', required: true },
+    owner_id: { type: 'text', required: true },
+    token_hash: { type: 'text', required: true },
+    created_at: { type: 'int', required: true },
+    expires_at: { type: 'int', required: true },
+    used_at: { type: 'int', required: false },
+   },
+   primary: 'id',
+   unique: [['token_hash']],
+   foreign: [{ column: 'owner_id', table: 'owners' }],
+   checks: [
+    { name: 'reset_window', sql: 'expires_at > created_at',
+     test: (row) => row.expires_at > row.created_at },
+    { name: 'reset_used_window', sql: 'used_at IS NULL OR used_at >= created_at',
+     test: (row) => row.used_at === null || row.used_at === undefined || row.used_at >= row.created_at },
+   ],
+  },
   restaurants: {
    columns: {
     id: { type: 'text', required: true },
@@ -51,6 +70,7 @@
     timezone: { type: 'text', required: true, default: 'Africa/Casablanca' },
     whatsapp: { type: 'text', required: true, default: '' },
     hours_json: { type: 'json', required: true, default: {} },
+    cuisines_json: { type: 'json', required: true, default: [] },
     hero_item_id: { type: 'text', required: false },
     photo: { type: 'text', required: true, default: '' },
     published: { type: 'bool', required: true, default: 1 },
@@ -184,7 +204,7 @@
  const TABLES_LIST = Object.keys(TABLES);
  // Insertion order matters for cascades: children go before parents.
  const DELETE_ORDER = ['order_lines', 'orders', 'items', 'categories', 'bookings',
-  'service_requests', 'feedback', 'sessions', 'restaurants', 'owners'];
+  'service_requests', 'feedback', 'sessions', 'password_resets', 'restaurants', 'owners'];
 
  function isJsonColumn(spec) { return spec.type === 'json'; }
  function typeProblem(spec, value) {

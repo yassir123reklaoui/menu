@@ -5,7 +5,7 @@ the table, sees the menu in their language, builds an order, and sends it
 ready-made to the restaurant's WhatsApp. No app install, no delivery-platform
 commission. The restaurant owner pays a small monthly subscription.
 
-Static web app, deployable on GitHub Pages (v10.0.0). No paid APIs yet — the
+Static web app, deployable on GitHub Pages (v12.0.0). No paid APIs yet — the
 multi-restaurant platform direction (Cloudflare Workers/D1/R2) is in
 PLATFORM-BRIEF.md and the visual target in DESIGN-BRIEF.md;
 data lives in the browser (localStorage) with import/export, and the design

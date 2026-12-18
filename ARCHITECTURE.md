@@ -638,3 +638,36 @@ panel. Items gain the photo studio (bundled set with prompts, upload, focal
 point, alt text per language, hero picker); Restaurant gains **Location &
 discovery** (city, country, coordinates, "use my location"). The platform
 layer lives beside the app and runs with `npm run platform`.
+
+## Round 12 modules
+
+- Platform: `platform/uploads.js` (memory + R2 adapters, allowlist + byte cap),
+  `platform/order-sync.js` (pure reconcile/queue), reset tokens + session
+  refresh in `platform/auth.js`/`api.js`, `password_resets` table,
+  `restaurants.cuisines_json`. Client seam: `js/platform-client.js` (config
+  `menu.v1.platformUrl` / `window.MENU_PLATFORM_URL`; unconfigured or
+  `file://` is a no-op queue).
+- Discovery: `restaurant.cuisines[]` (fixed vocabulary), `restaurant.slug`,
+  saved restaurants `menu.v1.savedRestaurants` (cap 50), view choice
+  `menu.v1.discoveryView`, SVG map pins from card bounds, `?r=<slug>` links.
+- Inbox meta sidecar `menu.v1.inboxMeta` (assignee/note/snooze, cap 300),
+  staff roster `menu.v1.staffNames`; owner-only notes withheld from staff in
+  `inbox.build`. Poll: 30s visible-tab, merge by id, local-only kept.
+- Photos: `item.focal` (card) + `item.focalHero`/`restaurant.focalHero`
+  (hero), prompt export JSON/CSV, bundled picks land in `photoUrl`, https
+  image URLs allowed for R2 photos.
+- Console: onboarding wizard state `menu.v1.onboarded` per profile; console
+  language shares guest `menu.v1.lang` + `?lang=`, RTL via `dir`.
+  Strings: 525 keys ×4 (350 → 525).
+- Version 12.0.0 everywhere; sw precaches platform-client + order-sync.
+
+### Console strings still hardcoded English (intentionally owner-only for now)
+
+Profile bar and prompts; today strip + health warnings; Settings identity/
+hours/delivery/closures (Location card translated); Categories; Items
+fields/options/stock; Tables & QR; Orders board/CSV/close (platform note
+translated); Bookings; Service; Costs; Stock/receiving; Dayparts; Feedback;
+Offers; Analytics; Digest; Share; Print; Revisions; Backup/restore; Lock
+screen + Lock & staff; Import/export + spreadsheet; day labels; commit/status
+messages. Tabs, inbox, photo studio, location, wizard and header are
+translated (137 `admin.*` keys).

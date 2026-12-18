@@ -19,6 +19,14 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
  const PROFILES_KEY = 'profiles';
  const ALLERGENS = tags.ALLERGENS;
  const DIETARY = tags.DIETARY;
+ // Round 12: the cuisine vocabulary, duplicated from discovery.js on purpose.
+ // discovery.js loads after menu.js in the browser (and menu must validate a
+ // document before discovery exists), so reading MenuDiscovery here would be
+ // undefined at load time; requiring it in Node only would make the two
+ // environments disagree. A round-12 test asserts the lists stay identical.
+ const CUISINES = Object.freeze(['moroccan', 'italian', 'french', 'spanish', 'lebanese', 'turkish',
+  'indian', 'chinese', 'japanese', 'mexican', 'american', 'cafe', 'bakery', 'seafood', 'grill', 'vegetarian']);
+ const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; const PHOTO_MAX_BYTES = 120 * 1024, REV_KEY = 'revisions', REV_MAX = 20;
  let state = null; let stateProfile = null; const listeners = []; function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -84,8 +92,21 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
   if (typeof v !== 'string') return -1; const m = /^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(v);
   if (!m) return -1; const b = m[2], pad = b.endsWith('==') ? 2 : b.endsWith('=') ? 1 : 0; return Math.floor(b.length * 3 / 4) - pad;
  }
+ // An https image URL is a photo reference (the platform's object storage),
+ // not an upload: it belongs in photoUrl, but a document that carries one in
+ // photo is read, not refused. http and script addresses are never photos.
+ function isHttpsImageUrl(v) {
+  if (typeof v !== 'string') return false;
+  try {
+   const url = new URL(v);
+   return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password &&
+    /\.(webp|jpe?g|png|avif)$/i.test(url.pathname);
+  } catch (e) { return false; }
+ }
  function photoProblem(v) {
-  if (v === undefined || v === null || v === '') return null; const n = photoBytes(v); if (n < 0) return 'must be a JPEG/WebP data URL';
+  if (v === undefined || v === null || v === '') return null;
+  if (isHttpsImageUrl(v)) return null;
+  const n = photoBytes(v); if (n < 0) return 'must be a JPEG/WebP data URL or an https image URL';
   if (n > PHOTO_MAX_BYTES) return 'is ' + Math.ceil(n / 1024) + ' KB, over the 120 KB cap'; return null;
  }
  function validateItem(item, index, categoryIds, errors) {
@@ -114,11 +135,14 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
   const pp = photoProblem(item.photo); if (pp) E(at + '.photo: ' + pp);
   // Round 9: a bundled demo photo is a RELATIVE path in the repository, so it
   // loads from file:// and never reaches the network. The owner's own photo
-  // (the data URL in .photo) always wins over it.
+  // (the data URL in .photo) always wins over it. Round 12: an https image
+  // URL (object storage) is the other honest reference.
   if (item.photoUrl !== undefined && item.photoUrl !== null && item.photoUrl !== '') {
-   if (typeof item.photoUrl !== 'string' || !/^[A-Za-z0-9_./-]+\.(webp|jpe?g|png|avif)$/i.test(item.photoUrl) ||
-    item.photoUrl.indexOf('..') !== -1 || item.photoUrl.charAt(0) === '/' || /^[a-z]+:/i.test(item.photoUrl)) {
-    E(at + '.photoUrl: must be a relative image path such as photos/dish.webp');
+   const relative = typeof item.photoUrl === 'string' &&
+    /^[A-Za-z0-9_./-]+\.(webp|jpe?g|png|avif)$/i.test(item.photoUrl) &&
+    item.photoUrl.indexOf('..') === -1 && item.photoUrl.charAt(0) !== '/' && !/^[a-z]+:/i.test(item.photoUrl);
+   if (!relative && !isHttpsImageUrl(item.photoUrl)) {
+    E(at + '.photoUrl: must be a relative image path such as photos/dish.webp or an https image URL');
    }
   }
   if (item.special !== undefined && typeof item.special !== 'boolean') E(at + '.special: must be true or false');
@@ -198,6 +222,26 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
    if (restaurant.heroItemId !== undefined && restaurant.heroItemId !== null &&
     typeof restaurant.heroItemId !== 'string') {
     E('restaurant.heroItemId: must be a dish id');
+   }
+   // Round 12: discovery identity. Cuisines are a subset of the fixed
+   // vocabulary (discovery.js CUISINES); the slug is the URL word for this
+   // restaurant, lowercase words joined by single hyphens. Both optional:
+   // absent means unlisted-by-cuisine / addressed by profile id.
+   if (restaurant.cuisines !== undefined && restaurant.cuisines !== null) {
+    if (!Array.isArray(restaurant.cuisines)) E('restaurant.cuisines: must be an array of cuisine words');
+    else {
+     const seenCuisines = new Set();
+     restaurant.cuisines.forEach((cuisine) => {
+      if (CUISINES.indexOf(cuisine) === -1) E('restaurant.cuisines: unknown cuisine "' + cuisine + '"');
+      else if (seenCuisines.has(cuisine)) E('restaurant.cuisines: duplicate cuisine "' + cuisine + '"');
+      else seenCuisines.add(cuisine);
+     });
+    }
+   }
+   if (restaurant.slug !== undefined && restaurant.slug !== null && restaurant.slug !== '') {
+    if (typeof restaurant.slug !== 'string' || restaurant.slug.length > 64 || !SLUG_PATTERN.test(restaurant.slug)) {
+     E('restaurant.slug: must be lowercase words joined by hyphens, such as cafe-atlas');
+    }
    }
    if (restaurant.locales !== undefined) {
     if (!Array.isArray(restaurant.locales) || !restaurant.locales.length) {
@@ -316,6 +360,22 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
   if (!Number.isInteger(next.restaurant.deliveryFeeMinor) || next.restaurant.deliveryFeeMinor < 0) next.restaurant.deliveryFeeMinor = 0;
   if (!Number.isInteger(next.restaurant.deliveryFreeOverMinor) || next.restaurant.deliveryFreeOverMinor < 0) next.restaurant.deliveryFreeOverMinor = 0;
   if (!Number.isInteger(next.restaurant.lowStockThreshold) || next.restaurant.lowStockThreshold < 0) next.restaurant.lowStockThreshold = stock.DEFAULT_LOW;
+  // A hero naming a dish that is gone (deleted, or an import from another
+  // menu) is cleared, not left to poison the whole document: the menu is
+  // still the owner's menu without its hero special.
+  if (next.restaurant.heroItemId !== undefined &&
+   (typeof next.restaurant.heroItemId !== 'string' ||
+    (next.restaurant.heroItemId &&
+     !next.items.some((item) => item && item.id === next.restaurant.heroItemId)))) {
+   next.restaurant.heroItemId = '';
+  }
+  // Cuisines: absent stays absent (no document churn for menus that predate
+  // the field); present-but-invalid is sanitized to the valid subset.
+  if (next.restaurant.cuisines !== undefined && next.restaurant.cuisines !== null) {
+   next.restaurant.cuisines = Array.isArray(next.restaurant.cuisines)
+    ? [...new Set(next.restaurant.cuisines.filter((cuisine) => CUISINES.indexOf(cuisine) !== -1))]
+    : [];
+  }
   next.restaurant.offers.forEach((offer) => {
    if (!offer || typeof offer !== 'object') return;
    // An offer without a name used to crash the console's offer editor.
@@ -532,8 +592,8 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
   return { ok: result.ok, errors: result.errors };
  }
  const api = {
-  STORAGE_KEY, SCHEMA_VERSION, ALLERGENS, DIETARY, DAYS, getMenu, setMenu, subscribe, resetToSeed, validateMenu, exportJSON, importJSON,
-  itemsById, categoriesSorted, allergensInMenu, PHOTO_MAX_BYTES, photoBytes, photoProblem, offers, closures, tags,
+  STORAGE_KEY, SCHEMA_VERSION, ALLERGENS, DIETARY, CUISINES, DAYS, getMenu, setMenu, subscribe, resetToSeed, validateMenu, exportJSON, importJSON,
+  itemsById, categoriesSorted, allergensInMenu, PHOTO_MAX_BYTES, photoBytes, photoProblem, isHttpsImageUrl, offers, closures, tags,
   summarize, listRevisions, restoreRevision, REV_MAX, migrate, costs, health,
   PROFILES_KEY, profiles, activeProfile, profileDocKey, profileRevisionsKey, switchProfile,
   createProfile, duplicateProfile, renameProfile, deleteProfile, prep,

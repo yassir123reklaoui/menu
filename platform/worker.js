@@ -26,7 +26,8 @@ export default {
   const headers = {};
   for (const [key, value] of request.headers.entries()) headers[key.toLowerCase()] = value;
   const store = createD1Store(env.DB);
-  const api = createApi({ store });
+  // Production by default: reset tokens are never echoed in a response.
+  const api = createApi({ store, env: (env && env.ENVIRONMENT) || 'production' });
   const result = await api.handle({
    method: request.method,
    path: url.pathname + url.search,

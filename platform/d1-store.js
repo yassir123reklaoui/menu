@@ -3,9 +3,9 @@
 // come from the schema module, never from a request — so the API code above it
 // is identical in production and in tests.
 //
-// Not exercised by `node --test` (there is no D1 there); the schema parity test
-// keeps the column list honest, and the API tests run the same queries through
-// the memory store.
+// Exercised by `node --test` through a fake D1 driver in
+// tests/platform-round12.test.js that interprets exactly the SQL shapes this
+// file emits, running the same contract assertions as the memory store.
 (function (root) {
  const isNode = typeof require === 'function' && typeof module !== 'undefined' && module.exports;
  const schema = isNode ? require('./schema.js') : root.MenuPlatformSchema;
@@ -50,7 +50,10 @@
    try {
     await db.prepare('INSERT INTO ' + table + ' (' + names.join(', ') + ') VALUES (' + placeholders + ')')
      .bind(...values).run();
-    return { ok: true, row: fromDb(table, toDb(table, row)) };
+    // Read back so SQL defaults (e.g. cuisines_json '[]') are in the row,
+    // matching the memory store, which fills defaults before returning.
+    const stored = await get(table, row[primary(table)]);
+    return { ok: true, row: stored || fromDb(table, toDb(table, row)) };
    } catch (error) {
     return { ok: false, errors: [table + ': ' + (error && error.message ? error.message : String(error))] };
    }
@@ -64,7 +67,12 @@
    const sql = 'SELECT * FROM ' + table + (names.length ? ' WHERE ' + names.map((name) => name + ' = ?').join(' AND ') : '');
    const statement = names.length ? db.prepare(sql).bind(...names.map((name) => where[name])) : db.prepare(sql);
    const result = await statement.all();
-   return (result.results || []).map((row) => fromDb(table, row));
+   let rows = (result.results || []).map((row) => fromDb(table, row));
+   // Function predicates cannot go in SQL; apply them here instead of
+   // silently dropping them (round 12; the memory store always applied them).
+   const predicates = where ? Object.keys(where).filter((name) => typeof where[name] === 'function') : [];
+   for (const name of predicates) rows = rows.filter((row) => where[name](row[name], row));
+   return rows;
   }
   async function first(table, where) {
    const rows = await all(table, where);
@@ -73,11 +81,20 @@
   async function update(table, id, patch) {
    const data = toDb(table, patch);
    const names = Object.keys(data).filter((name) => name !== primary(table));
-   if (!names.length) return { ok: true, row: await get(table, id) };
+   if (!names.length) {
+    const existing = await get(table, id);
+    return existing ? { ok: true, row: existing } : { ok: false, errors: [table + ': not found'] };
+   }
    try {
-    await db.prepare('UPDATE ' + table + ' SET ' + names.map((name) => name + ' = ?').join(', ') +
+    const result = await db.prepare('UPDATE ' + table + ' SET ' + names.map((name) => name + ' = ?').join(', ') +
      ' WHERE ' + primary(table) + ' = ?').bind(...names.map((name) => data[name]), id).run();
-    return { ok: true, row: await get(table, id) };
+    // An UPDATE that touched no row is a not-found, not a success with a
+    // null row (round 12; the memory store always refused it).
+    if (result && result.meta && result.meta.changes === 0) {
+     return { ok: false, errors: [table + ': not found'] };
+    }
+    const row = await get(table, id);
+    return row ? { ok: true, row } : { ok: false, errors: [table + ': not found'] };
    } catch (error) {
     return { ok: false, errors: [table + ': ' + (error && error.message ? error.message : String(error))] };
    }
