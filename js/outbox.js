@@ -129,7 +129,11 @@
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
   return !Number.isFinite(entry.nextRetryMs) || entry.nextRetryMs <= now;
  }
- function pendingCount(entries) {
+ // The outcome of a WhatsApp hand-off: an order is 'sent' only when the
+// window actually opened. A blocked popup or an offline send stays 'queued'
+// so the outbox can retry it, and the guest is told the truth.
+function handoffStatus(opened) { return opened === true ? 'sent' : 'queued'; }
+function pendingCount(entries) {
   return (Array.isArray(entries) ? entries : [])
    .filter((entry) => validEntry(entry) && entry.state !== 'sent').length;
  }
@@ -245,7 +249,7 @@
  const api = {
   STATES, ACTIONS, BACKOFF_MS, ERROR_MAX, STALE_SENDING_MS,
   backoff, cleanError, create, makeEntry: create, fromOrder: create, validEntry,
-  transition, enqueue, isDue, pendingCount, sendAllPlan, runSendAll,
+  transition, enqueue, isDue, pendingCount, handoffStatus, sendAllPlan, runSendAll,
   recoverStale, pruneOutbox,
  };
  if (isNode) module.exports = api; root.MenuOutbox = api;

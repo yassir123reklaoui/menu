@@ -81,7 +81,7 @@ test('i18n parity at 282 keys and design evolution layer present', () => {
   const keys = Object.keys(i18n.STRINGS.en);
   // 213 after round 6; round 7 added 44 keys in all four languages (tracking,
   // prep, empty states, the missing booking title, the weekly digest).
-  assert.equal(keys.length, 282);
+  assert.equal(keys.length, 321);
   for (const lang of i18n.LOCALES) {
     assert.deepEqual(keys.filter((k) => !i18n.STRINGS[lang][k]), [], lang + ' complete');
   }

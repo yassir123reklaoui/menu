@@ -187,6 +187,12 @@
  // acknowledged, then done, oldest first inside each state — the table that
  // has waited longest is the one to walk to. opts { profileId, nowMs, tz |
  // timezone, dayKey } — dayKey overrides which local day is shown.
+ // The owner strip's number: waiting requests on the SAME local day and
+ // profile the board shows. A rolling 24-hour window counted last night's
+ // requests while the board showed none (round-8 defect).
+ function waitingToday(log, opts) {
+  return board(log, opts).counts.waiting;
+ }
  function board(log, opts) {
   const given = opts || {};
   const nowMs = Number.isFinite(given.nowMs) ? given.nowMs : Date.now();
@@ -288,7 +294,7 @@
   KEY, MARKER, CAP_KEY, DEFAULT_CAP, MAX_BYTES, KINDS, STATES, ACTIONS,
   TABLE_MAX, DUPLICATE_WINDOW_MS,
   cleanTable, dayKey, validate, create, makeRequest: create, validRequest,
-  isDuplicate, transition, prune, waitingCount, board,
+  isDuplicate, transition, prune, waitingCount, waitingToday, board,
   cap, setCap, loadLog, save, append, transitionById, clear, ackNotice,
  };
  if (isNode) module.exports = api; root.MenuService = api;

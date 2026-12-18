@@ -3,7 +3,8 @@
  const { MenuMenu, MenuCart, MenuOptions, MenuOrder, MenuI18n, MenuHours, MenuMoney, MenuStore, MenuOrders,
   MenuOffers, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuFavourites,
   MenuClosures, MenuGuest, MenuStock, MenuFilters, MenuStatus, MenuBookings,
-  MenuPrep, MenuTracking, MenuIllustrations, MenuService, MenuFeedback, MenuOutbox } = window;
+  MenuPrep, MenuTracking, MenuIllustrations, MenuService, MenuFeedback, MenuOutbox,
+  MenuDayparts, MenuSplit } = window;
  const LANG_LABELS = { en:'English', ar:'العربية', fr:'Français', es:'Español' }; const $ = (id) => document.getElementById(id);
  const params = new URLSearchParams(location.search); const rawTable = params.get('table');
  const table = rawTable ? String(rawTable).trim().slice(0, 12) : '';
@@ -13,17 +14,22 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '8.0.1';
+ let slots = [], lastFocus = null; const VERSION = '9.0.0';
+ // Round 9: the guest document for this moment (daypart pricing and hiding),
+ // the price each cart line was added at, and the hero slide in view.
+ let view = { daypart: null, categories: menu.categories, items: menu.items, priced: 0, hiddenItems: [], hiddenCategories: [] };
+ let priceSnapshots = MenuStore.load('cartPrices', {});
+ let heroIndex = 0, heroTimer = null, heroPaused = false;
  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
  function setText(id, key, vars) { $(id).textContent = t(key, vars); }
  function announce(msg) { $('live').textContent = ''; setTimeout(() => { $('live').textContent = msg; }, 30); }
  function t(key, vars) { return MenuI18n.t(lang, key, vars); }
  function pick(value) { return MenuI18n.pickName(value, lang); }
  function money(minor) { return MenuMoney.formatMoney(minor, menu.restaurant.currency, lang); }
- function itemsById() { const map = {}; for (const item of menu.items) map[item.id] = item; return map; }
- function categories() { return menu.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)); }
+ function itemsById() { const map = {}; for (const item of view.items) map[item.id] = item; return map; }
+ function categories() { return view.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)); }
  function allergensList() {
-  const seen = new Set(); for (const item of menu.items) for (const allergen of item.allergens || []) seen.add(allergen);
+  const seen = new Set(); for (const item of view.items) for (const allergen of item.allergens || []) seen.add(allergen);
   return MenuMenu.ALLERGENS.filter((allergen) => seen.has(allergen));
  }
  function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
@@ -124,7 +130,15 @@
  function renderHeader() {
   document.documentElement.lang = lang; document.documentElement.dir = MenuI18n.dirFor(lang);
   const name = pick(menu.restaurant.name); $('restaurant-name').textContent = name;
-  setText('hero-kicker', 'menu');
+  setText('hero-kicker', 'heroKicker'); setText('hero-sub', 'heroSub'); setText('hero-cta', 'heroCta');
+  $('brand-name').textContent = name;
+  setText('hero-kicker-2', 'specialsTitle'); $('hero-title-2').textContent = t('specialsTitle'); setText('hero-sub-2', 'specialsHint');
+  setText('hero-kicker-3', 'tabOrder'); $('hero-title-3').textContent = t('heroTitle3'); setText('hero-sub-3', 'heroSub3');
+  setText('filter-btn-label', 'filterLabel'); setText('filter-title', 'filterTitle'); setText('filter-done', 'done');
+  setText('filter-empty', 'filterEmpty'); setText('tab-menu-label', 'tabMenu'); setText('tab-specials-label', 'tabSpecials');
+  setText('tab-order-label', 'tabOrder'); setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabInfo');
+  $('tabbar').setAttribute('aria-label', t('sections'));
+  $('hero-track').setAttribute('aria-label', t('menu'));
   document.title = name; const label = $('table-label'); label.hidden = !table;
   label.textContent = table ? t('table') + ' ' + table : ''; $('lang-select').setAttribute('aria-label', t('lang'));
   setText('admin-link','ownerConsole'); setText('my-orders-btn','myOrders'); setText('book-btn','bookTable');
@@ -203,20 +217,44 @@
   setText('search-clear', 'searchClear');
  }
  function clearSearch() { query = ''; $('search-input').value = ''; renderSearch(); renderMenu(); }
+ // The category rail: round icon tiles, the active one raised and tinted, and
+ // one glow that travels between tiles instead of a glow on every tile.
+ const RAIL_ICONS = [
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h18a9 9 0 0 1-18 0Z"/><path d="M8 8c0-2 1.5-3 4-3s4 1 4 3"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 8h14l-1.2 12H6.2L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 16c2-6 5-9 8-9s6 3 8 9"/><path d="M4 16h16"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 20V9l6-5 6 5v11"/><path d="M10 20v-6h4v6"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3c3 4 6 6 6 10a6 6 0 0 1-12 0c0-4 3-6 6-10Z"/></svg>',
+ ];
+ const STAR_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="m12 3 2.6 5.8 6.4.6-4.8 4.2 1.4 6.2L12 16.6 6.4 19.8l1.4-6.2L3 9.4l6.4-.6Z"/></svg>';
  function renderCatNav() {
   const nav = $('cat-nav'); nav.innerHTML = ''; nav.setAttribute('aria-label', t('menu'));
-  const entries = [{ id: '', name: t('allSections') }, { id: '__fav', name: '★ ' + t('favourites') }]
-   .concat(categories().map((c) => ({ id: c.id, name: pick(c.name) })));
-  for (const entry of entries) {
-   const chip = el('button', 'chip', entry.name); chip.type = 'button';
-   chip.setAttribute('aria-pressed', String(activeCat === entry.id));
-   chip.addEventListener('click', () => {
+  const entries = [{ id: '', name: t('allSections') }, { id: '__fav', name: t('favourites') }]
+   .concat(categories().map((category) => ({ id: category.id, name: pick(category.name) })));
+  const glow = el('span', 'rail-glow'); glow.setAttribute('aria-hidden', 'true'); nav.appendChild(glow);
+  entries.forEach((entry, index) => {
+   const tile = el('button', 'rail-tile'); tile.type = 'button';
+   tile.setAttribute('aria-pressed', String(activeCat === entry.id));
+   const icon = el('span', 'rail-icon'); icon.setAttribute('aria-hidden', 'true');
+   icon.innerHTML = entry.id === '__fav' ? STAR_ICON : RAIL_ICONS[index % RAIL_ICONS.length];
+   tile.append(icon, el('span', 'rail-label', entry.name));
+   tile.addEventListener('click', () => {
     activeCat = entry.id; renderCatNav(); renderMenu();
     const section = activeCat && activeCat !== '__fav' ? document.getElementById('cat-' + activeCat) : null;
     if (section) section.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
    });
-   nav.appendChild(chip);
-  }
+   nav.appendChild(tile);
+  });
+  requestAnimationFrame(positionRailGlow);
+ }
+ function positionRailGlow() {
+  const nav = $('cat-nav'); if (!nav) return;
+  const glow = nav.querySelector('.rail-glow');
+  const active = nav.querySelector('.rail-tile[aria-pressed="true"]');
+  if (!glow || !active) return;
+  glow.style.width = active.offsetWidth + 'px';
+  glow.style.transform = 'translateX(' + active.offsetLeft + 'px)';
  }
  // Search, allergen filter and category chip compose: an item shows only when it
  // passes all three, and the hidden count is the number that failed any of them.
@@ -224,7 +262,7 @@
   const container = $('menu'); container.innerHTML = '';
   // Search, allergens, dietary tags, favourites and the category chip compose
   // in one pure selector, so the hidden count is the same number the tests see.
-  const selection = MenuFilters.select(menu, {
+  const selection = MenuFilters.select({ ...menu, items: view.items, categories: view.categories }, {
    query, lang, allergens: filters, diet: dietFilters, favourites, category: activeCat,
   });
   const favOnly = activeCat === '__fav';
@@ -237,7 +275,7 @@
    heading.textContent = pick(category.name); section.appendChild(heading); for (const item of visible) {
     const state = itemStatus(item);
     const card = el('div', 'item' + (state.available ? '' : ' unavailable'));
-    card.dataset.itemId = item.id;
+    card.dataset.itemId = item.id; card.classList.add('reveal');
     const main = el('button', 'item-main');
     main.disabled = !state.available; main.setAttribute('aria-label', pick(item.name));
     const body = el('div', 'item-body');
@@ -255,9 +293,12 @@
     body.append(title, desc, meta);
     if (!state.available) body.appendChild(el('span', 'item-reason', reasonText(state)));
     const hint = el('span', 'add-hint'); hint.textContent = state.available ? t('add') : reasonText(state);
-    if (item.photo) {
-     const img = el('img', 'item-photo'); img.src = item.photo; img.alt = ''; img.width = 160; img.height = 120; img.loading = 'lazy';
-     main.appendChild(img);
+    const photo = photoOf(item);
+    if (photo) {
+     const img = el('img', 'item-photo'); img.src = photo; img.alt = ''; img.width = 160; img.height = 120; img.loading = 'lazy'; img.decoding = 'async';
+     main.classList.add('has-photo'); main.appendChild(img);
+    } else {
+     main.appendChild(photoPlaceholder(item));
     }
     main.append(body, hint); main.addEventListener('click', () => openSheet(item));
     const star = el('button', 'fav-btn', MenuFavourites.has(favourites, item.id) ? '★' : '☆');
@@ -269,6 +310,7 @@
    }
    container.appendChild(section);
   }
+  observeReveals();
   const empty = $('menu-empty'); empty.hidden = shownCount > 0;
   if (shownCount === 0) {
    const art = $('menu-empty-art');
@@ -335,7 +377,7 @@
  function addFromSheet() {
   if (!sheet || !itemStatus(sheet.item).available) return;
   cart = MenuCart.addLine(cart, sheet.item.id, sheet.qty, { choices: sheet.choices, note: sheet.note });
-  saveCart(); const name = pick(sheet.item.name); const itemId = sheet.item.id;
+  snapshotPrices(); saveCart(); const name = pick(sheet.item.name); const itemId = sheet.item.id;
   closeSheet(); renderCart(); renderFab(); flashAdded(itemId); announce(t('added', { name }));
  }
  function lineOptionsLabel(item, line) {
@@ -435,6 +477,13 @@
  function renderCart() {
   const byId = itemsById(); const count = MenuCart.cartCount(cart); setText('cart-title','cart'); setText('total-label','total');
   $('cart-empty').hidden = count > 0;
+  const priceCheck = cartDaypart();
+  const daypartNote = $('daypart-note');
+  if (priceCheck.problems.length) {
+   daypartNote.hidden = false; daypartNote.textContent = t('daypartChanged', { n: priceCheck.problems.length });
+  } else if (priceCheck.daypart) {
+   daypartNote.hidden = false; daypartNote.textContent = t('daypartBadge', { name: MenuDayparts.nameOf(priceCheck.daypart, lang) });
+  } else { daypartNote.hidden = true; daypartNote.textContent = ''; }
   if (!count) {
    $('cart-empty-art').innerHTML = MenuIllustrations.get('cart');
    $('cart-empty-text').textContent = t('empty') + '. ' + t('emptyHint');
@@ -529,6 +578,16 @@
   const overStock = MenuStock.cartProblems(cart.lines, itemsById()).length > 0;
   const details = guestCheck();
   const canOrder = count > 0 && !!url && state.open && !blocked && !overStock && details.ok;
+  const priceCheck = cartDaypart();
+  if (priceCheck.problems.length) {
+   // The guest saw a price that this menu time no longer charges: show the new
+   // prices, make them acknowledge, and never send a total they did not see.
+   button.disabled = false; button.textContent = t('updatePrices');
+   note.textContent = t('daypartChanged', { n: priceCheck.problems.length });
+   $('preview').hidden = true;
+   button.onclick = () => { snapshotPrices(); announce(t('pricesUpdated')); renderCart(); };
+   return;
+  }
   button.disabled = !canOrder;
   note.textContent = blocked ? t('checkoutUnavailable')
    : overStock ? t('checkoutUnavailable')
@@ -559,7 +618,7 @@
     pricesIncludeTax: priced.pricesIncludeTax, deliveryMinor: priced.deliveryMinor,
     mode: deliveryEnabled() ? guest.mode : 'pickup', guestName: guest.name, guestPhone: guest.phone,
     address: deliveryEnabled() && guest.mode === 'delivery' ? guest.address : '',
-    currency: menu.restaurant.currency, lines: orderLines(), timing: timingValue(), message, status: offline ? 'queued' : 'sent' });
+    currency: menu.restaurant.currency, lines: orderLines(), timing: timingValue(), message, status: 'queued' });
    // Stock is per device: the order that just left this device takes its
    // tracked quantities out of this device's menu, as one revision.
    // A shared menu is the owner's document visiting this device: never write
@@ -571,10 +630,15 @@
     });
     menu = MenuMenu.getMenu();
    }
+   // The hand-off decides the status: 'sent' only when the WhatsApp window
+   // actually opened. A blocked popup (or an offline send) is queued on the
+   // outbox instead of being recorded as sent and lost.
+   const opened = offline ? false : !!window.open(url, '_blank', 'noopener');
+   if (appended.order && MenuOutbox.handoffStatus(opened) === 'sent') MenuOrders.markSent(appended.order.id);
    cart = MenuCart.clearCart(); saveCart(); closePanel('cart'); renderMenu(); renderCart(); renderFab(); renderMyOrders(); renderMyBookings();
-   if (offline && appended.order) saveOutbox(MenuOutbox.enqueue(loadOutbox(), appended.order).entries);
-   announce(offline ? t('queuedNote') : t('orderSent')); if (!offline) window.open(url, '_blank', 'noopener');
-   else { $('my-orders').hidden = false; $('my-orders-btn').setAttribute('aria-expanded', 'true'); }
+   if (appended.order && !opened) saveOutbox(MenuOutbox.enqueue(loadOutbox(), appended.order).entries);
+   announce(opened ? t('orderSent') : t('queuedNote'));
+   if (!opened) { $('my-orders').hidden = false; $('my-orders-btn').setAttribute('aria-expanded', 'true'); }
   }; $('preview').hidden = count === 0; setText('preview-label','previewOrder');
   $('preview-text').textContent = count ? message : ''; setText('preview-copy','copy');
  }
@@ -631,7 +695,11 @@
   // Prune entries whose order left the log, reporting unsent drops.
   const orders = MenuOrders.loadLog().orders;
   const pruned = MenuOutbox.pruneOutbox(loadOutbox(), orders.map((o) => o.id));
-  if (pruned.droppedCount) saveOutbox(pruned.entries);
+  if (pruned.droppedCount) {
+   saveOutbox(pruned.entries);
+   // A dropped QUEUED entry is an order that will now never send; say so.
+   if (pruned.droppedUnsentCount) announce(t('outboxDropped', { n: pruned.droppedUnsentCount }));
+  }
   const entries = pruned.entries.filter((e) => e.state !== 'sent');
   box.hidden = !entries.length; if (!entries.length) return;
   setText('outbox-title', 'outbox'); setText('outbox-send-all', 'sendAll');
@@ -671,6 +739,9 @@
   const print = el('button', 'btn', t('printTicket'));
   print.addEventListener('click', () => printTicket(order));
   card.appendChild(print);
+  const splitBox = el('div', 'split-box');
+  renderSplit(splitBox, order);
+  card.appendChild(splitBox);
   // Rating: stars + one-line comment, stored with order + profile, device-only.
   const existing = loadFeedback().find((r) => r.orderId === order.id);
   card.appendChild(el('h3', '', t('rateOrder')));
@@ -720,9 +791,11 @@
    li.appendChild(again);
    if (o.status === 'queued' && o.message) {
     const btn = el('button', 'btn', t('resend')); btn.addEventListener('click', () => {
-     const url = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, o.message);
-     if (url && navigator.onLine) { MenuOrders.markSent(o.id); window.open(url, '_blank', 'noopener'); renderMyOrders(); }
-     else announce(t('offlineCheckout'));
+     const target = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, o.message);
+     const opened = !!(target && navigator.onLine && window.open(target, '_blank', 'noopener'));
+     if (MenuOutbox.handoffStatus(opened) === 'sent') MenuOrders.markSent(o.id);
+     else { saveOutbox(MenuOutbox.enqueue(loadOutbox(), o).entries); announce(t('queuedNote')); }
+     renderMyOrders();
     }); li.appendChild(btn);
    }
    list.appendChild(li);
@@ -840,12 +913,15 @@
  function renderFab() {
   const count = MenuCart.cartCount(cart); const fab = $('cart-fab');
   fab.hidden = count === 0; $('cart-fab-count').textContent = count; setText('cart-fab-label','cart');
+  updateTabCount(count);
  }
  function openPanel(which) {
+  document.body.classList.add('has-panel');
   lastFocus = document.activeElement; $(which + '-overlay').hidden = false;
   const panel = $(which); panel.classList.add('is-open'); panel.setAttribute('aria-hidden', 'false'); $(which + '-close').focus();
  }
  function closePanel(which) {
+  if (!document.querySelector('.drawer.is-open, .sheet.is-open')) document.body.classList.remove('has-panel');
   $(which + '-overlay').hidden = true; const panel = $(which); panel.classList.remove('is-open');
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); lastFocus = null;
   panel.setAttribute('aria-hidden', 'true');
@@ -867,9 +943,382 @@
  window.addEventListener('afterprint', () => {
   document.body.classList.remove('ticket-mode'); $('ticket-sheet').innerHTML = '';
  });
+
+ // ---------------------------------------------------------------- shell
+ // Round 9: the guest page is an app shell. Everything below is presentation
+ // and feedback; it reads the same modules the rest of the page reads.
+ function refreshDaypart() {
+  view = MenuDayparts.guestMenu(menu, { nowMs: Date.now(), tz: menu.restaurant.timezone });
+  return view;
+ }
+ function photoOf(item) { return item && (item.photo || item.photoUrl || ''); }
+ // A missing photo is a designed placeholder, never a broken image.
+ function photoPlaceholder(item) {
+  const box = el('span', 'photo-placeholder');
+  box.setAttribute('aria-hidden', 'true');
+  const letter = (pick(item.name) || '?').trim().charAt(0).toUpperCase();
+  box.appendChild(el('span', 'photo-letter', letter));
+  box.appendChild(el('span', 'photo-mark'));
+  return box;
+ }
+ function specialsList() {
+  const flagged = view.items.filter((item) => item.special === true);
+  const pool = flagged.length ? flagged : view.items.filter((item) => !!photoOf(item));
+  return pool.slice(0, 6);
+ }
+ function renderSpecials() {
+  const section = $('specials'); const track = $('specials-track'); if (!section || !track) return;
+  const items = specialsList();
+  section.hidden = !items.length;
+  track.innerHTML = '';
+  if (!items.length) return;
+  setText('specials-title', 'specialsTitle'); setText('specials-hint', 'specialsHint');
+  items.forEach((item, index) => {
+   const card = el('article', 'special-card reveal'); card.style.setProperty('--i', String(index));
+   const media = el('div', 'special-media');
+   const photo = photoOf(item);
+   if (photo) {
+    const img = el('img', 'special-photo'); img.src = photo; img.alt = ''; img.loading = 'eager'; img.decoding = 'async';
+    img.width = 800; img.height = 600; media.appendChild(img);
+   } else media.appendChild(photoPlaceholder(item));
+   const body = el('div', 'special-body');
+   body.appendChild(el('h3', 'special-name', pick(item.name)));
+   const meta = el('div', 'special-meta');
+   meta.appendChild(el('span', 'price', money(item.priceMinor)));
+   if (Number.isFinite(item.rating)) meta.appendChild(el('span', 'rating', '★ ' + item.rating.toFixed(1)));
+   body.appendChild(meta);
+   const add = el('button', 'special-add', t('add')); add.type = 'button';
+   add.setAttribute('aria-label', t('add') + ' · ' + pick(item.name));
+   add.addEventListener('click', (event) => { ripple(event, add); quickAdd(item); });
+   body.appendChild(add);
+   card.append(media, body);
+   card.addEventListener('click', (event) => { if (event.target.closest('button')) return; openSheet(item); });
+   track.appendChild(card);
+  });
+  observeReveals();
+ }
+ function quickAdd(item) {
+  const state = itemStatus(item);
+  if (!state.available) { announce(reasonText(state)); return; }
+  const groups = MenuOptions.groupsFor(item);
+  const choices = MenuOptions.defaultChoices(item);
+  if (MenuOptions.missingGroups(item, choices).length) { openSheet(item); return; }
+  cart = MenuCart.addLine(cart, item.id, 1, { choices });
+  snapshotPrices(); saveCart(); renderCart(); renderFab(); flashAdded(item.id); popBadge();
+  announce(t('added', { name: pick(item.name) }));
+ }
+ function ripple(event, node) {
+  if (reducedMotion()) return;
+  const rect = node.getBoundingClientRect();
+  const span = el('span', 'ripple');
+  span.style.left = ((event && event.clientX ? event.clientX : rect.left + rect.width / 2) - rect.left) + 'px';
+  span.style.top = ((event && event.clientY ? event.clientY : rect.top + rect.height / 2) - rect.top) + 'px';
+  node.appendChild(span);
+  setTimeout(() => span.remove(), 620);
+ }
+ function popBadge() {
+  if (reducedMotion()) return;
+  for (const node of [$('cart-fab-count'), $('tab-order-count')]) {
+   if (!node) continue;
+   node.classList.remove('is-pop');
+   void node.offsetWidth;
+   node.classList.add('is-pop');
+   setTimeout(() => node.classList.remove('is-pop'), 520);
+  }
+ }
+ function updateTabCount(count) {
+  const badge = $('tab-order-count'); if (!badge) return;
+  const n = Number.isInteger(count) ? count : MenuCart.cartCount(cart);
+  badge.hidden = !n; badge.textContent = String(n);
+ }
+ function renderTabbar() {
+  updateTabCount();
+  const tab = $('tabbar'); if (!tab) return;
+  tab.setAttribute('aria-label', t('sections'));
+ }
+ // Reveal on scroll, once per element, and nothing at all for reduced motion.
+ let revealObserver = null;
+ function observeReveals() {
+  const nodes = document.querySelectorAll('.reveal:not(.is-in)');
+  if (!nodes.length) return;
+  if (reducedMotion() || typeof IntersectionObserver !== 'function') {
+   nodes.forEach((node) => node.classList.add('is-in'));
+   return;
+  }
+  if (!revealObserver) {
+   revealObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+     if (!entry.isIntersecting) continue;
+     entry.target.classList.add('is-in');
+     revealObserver.unobserve(entry.target);
+    }
+   }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+  }
+  nodes.forEach((node) => revealObserver.observe(node));
+ }
+ // The hero: three slides, dots, auto-advance that pauses the moment the guest
+ // touches it, and no motion at all when reduced motion is on.
+ function renderHeroDots() {
+  const dots = $('hero-dots'); if (!dots) return;
+  const count = document.querySelectorAll('.hero-slide').length;
+  dots.innerHTML = '';
+  for (let i = 0; i < count; i += 1) {
+   const dot = el('button', 'hero-dot'); dot.type = 'button';
+   dot.setAttribute('role', 'tab');
+   dot.setAttribute('aria-selected', String(i === heroIndex));
+   dot.setAttribute('aria-label', t('heroSlide', { n: i + 1 }));
+   dot.addEventListener('click', () => { heroPaused = true; showSlide(i); });
+   dots.appendChild(dot);
+  }
+ }
+ function showSlide(index) {
+  const slides = [...document.querySelectorAll('.hero-slide')];
+  if (!slides.length) return;
+  heroIndex = (index + slides.length) % slides.length;
+  slides.forEach((slide, i) => {
+   slide.classList.toggle('is-active', i === heroIndex);
+   slide.setAttribute('aria-hidden', String(i !== heroIndex));
+  });
+  const dots = $('hero-dots');
+  if (dots) [...dots.children].forEach((dot, i) => dot.setAttribute('aria-selected', String(i === heroIndex)));
+  if (heroPaused) { heroPaused = false; startHeroTimer(); }
+ }
+ function startHeroTimer() {
+  if (heroTimer) clearInterval(heroTimer);
+  heroTimer = null;
+  if (reducedMotion()) return;
+  heroTimer = setInterval(() => { if (!heroPaused) showSlide(heroIndex + 1); }, 7000);
+ }
+ function initHero() {
+  renderHeroDots();
+  startHeroTimer();
+  const hero = $('hero'); if (!hero) return;
+  const pause = () => { heroPaused = true; };
+  const resume = () => { heroPaused = false; };
+  hero.addEventListener('pointerdown', pause);
+  hero.addEventListener('pointerup', resume);
+  hero.addEventListener('mouseenter', pause);
+  hero.addEventListener('mouseleave', resume);
+  hero.addEventListener('focusin', pause);
+  hero.addEventListener('focusout', resume);
+  let startX = null;
+  hero.addEventListener('pointerdown', (event) => { startX = event.clientX; });
+  hero.addEventListener('pointerup', (event) => {
+   if (startX === null) return;
+   const dx = event.clientX - startX; startX = null;
+   if (Math.abs(dx) > 40) showSlide(heroIndex + (dx < 0 ? 1 : -1));
+  });
+  // Parallax: the photo drifts slower than the page, by a few pixels only.
+  if (!reducedMotion()) {
+   let ticking = false;
+   window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+     ticking = false;
+     const shift = Math.min(window.scrollY * 0.12, 64);
+     const photo = document.querySelector('.hero-slide.is-active .hero-photo');
+     if (photo) photo.style.transform = 'translate3d(0,' + shift.toFixed(1) + 'px,0) scale(1.04)';
+    });
+   }, { passive: true });
+  }
+ }
+ // A sheet follows the finger with resistance and settles back or closes.
+ function initSheetDrag() {
+  if (reducedMotion()) return;
+  for (const panel of document.querySelectorAll('.sheet')) {
+   const head = panel.querySelector('.sheet-head'); if (!head) continue;
+   let startY = null, dy = 0;
+   head.addEventListener('pointerdown', (event) => {
+    startY = event.clientY; dy = 0; panel.classList.add('is-dragging');
+    head.setPointerCapture(event.pointerId);
+   });
+   head.addEventListener('pointermove', (event) => {
+    if (startY === null) return;
+    dy = Math.max(0, event.clientY - startY);
+    // Resistance: past 80px the sheet moves at a third of the finger.
+    const offset = dy <= 80 ? dy : 80 + (dy - 80) / 3;
+    panel.style.transform = 'translateY(' + offset.toFixed(1) + 'px)';
+   });
+   const end = () => {
+    if (startY === null) return;
+    startY = null; panel.classList.remove('is-dragging');
+    panel.style.transform = '';
+    if (dy > 140) { const close = $((panel.id === 'filter' ? 'filter' : panel.id) + '-close'); if (close) close.click(); }
+    dy = 0;
+   };
+   head.addEventListener('pointerup', end);
+   head.addEventListener('pointercancel', end);
+  }
+ }
+ function renderInfo() {
+  const body = $('info-body'); if (!body) return;
+  setText('info-title', 'infoTitle');
+  body.innerHTML = '';
+  const hours = menu.restaurant.hours || {};
+  const card = el('div', 'info-block');
+  card.appendChild(el('h3', '', t('infoHours')));
+  const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  const list = el('ul', 'info-hours');
+  for (const day of days) {
+   const ranges = Array.isArray(hours[day]) ? hours[day] : [];
+   const text = ranges.length ? ranges.map((range) => range[0] + '–' + range[1]).join(', ') : '—';
+   const li = el('li', '', t('day.' + day) + ' · ' + text);
+   list.appendChild(li);
+  }
+  card.appendChild(list);
+  body.appendChild(card);
+  const contact = el('div', 'info-block');
+  contact.appendChild(el('h3', '', t('infoContact')));
+  const number = String(menu.restaurant.whatsapp || '').replace(/[^0-9]/g, '');
+  if (number) contact.appendChild(el('p', '', '+' + number));
+  if (menu.restaurant.address) contact.appendChild(el('p', '', String(menu.restaurant.address)));
+  body.appendChild(contact);
+  const allergies = el('div', 'info-block');
+  allergies.appendChild(el('h3', '', t('infoAllergens')));
+  allergies.appendChild(el('p', 'small muted', t('infoAllergensNote')));
+  body.appendChild(allergies);
+  const about = el('div', 'info-block');
+  const admin = el('a', 'btn', t('ownerConsole')); admin.href = 'admin.html' + (lang === 'en' ? '' : '?lang=' + lang);
+  about.append(admin, el('p', 'small muted', t('infoVersion') + ' ' + VERSION));
+  body.appendChild(about);
+ }
+ function openFilter() {
+  renderAllergens(); renderDiet();
+  const empty = $('filter-empty');
+  const hasAny = !$('allergen-bar').hidden || !$('diet-bar').hidden;
+  empty.hidden = hasAny;
+  $('filter-btn').setAttribute('aria-expanded', 'true');
+  openPanel('filter');
+ }
+ function closeFilter() {
+  $('filter-btn').setAttribute('aria-expanded', 'false');
+  closePanel('filter');
+ }
+ function snapshotPrices() {
+  const byId = itemsById(); const next = {};
+  for (const line of cart.lines) {
+   const item = byId[line.itemId]; if (!item) continue;
+   next[line.key] = MenuOptions.unitPriceMinor(item, line.choices);
+  }
+  priceSnapshots = next;
+  MenuStore.save('cartPrices', next);
+ }
+ function cartDaypart() {
+  return MenuDayparts.revalidate(cart.lines, menu, { nowMs: Date.now(), tz: menu.restaurant.timezone }, priceSnapshots);
+ }
+ // Split the bill, inside the receipt: equal or by lines, never a payment.
+ function renderSplit(box, order) {
+  box.innerHTML = '';
+  box.appendChild(el('h3', '', t('splitTitle')));
+  box.appendChild(el('p', 'small muted', t('splitNote')));
+  let people = 3, mode = 'equal';
+  const assign = {};
+  const controls = el('div', 'split-controls');
+  const out = el('div', 'split-out');
+  const format = (minor) => MenuMoney.formatMoney(minor, order.currency || menu.restaurant.currency, lang);
+  const draw = () => {
+   controls.innerHTML = '';
+   for (const value of ['equal', 'lines']) {
+    const button = el('button', 'chip', t(value === 'equal' ? 'splitEqual' : 'splitLines'));
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(mode === value));
+    button.addEventListener('click', () => { mode = value; draw(); });
+    controls.appendChild(button);
+   }
+   const input = el('input', 'split-people'); input.type = 'number'; input.min = '2'; input.max = '12'; input.value = String(people);
+   input.setAttribute('aria-label', t('splitPeople'));
+   input.addEventListener('change', () => {
+    const next = Number(input.value);
+    people = Number.isFinite(next) ? Math.max(2, Math.min(12, Math.round(next))) : 2;
+    input.value = String(people); draw();
+   });
+   controls.appendChild(input);
+   out.innerHTML = '';
+   if (mode === 'lines') {
+    const parts = MenuSplit.orderParts(order);
+    parts.lines.forEach((line, index) => {
+     const row = el('label', 'split-line');
+     row.appendChild(el('span', 'split-line-name', line.qty + ' × ' + line.name));
+     const select = el('select');
+     for (let person = 1; person <= people; person += 1) {
+      const option = el('option', null, t('splitPerson', { n: person })); option.value = String(person); select.appendChild(option);
+     }
+     select.value = String(assign[index] || 1);
+     select.addEventListener('change', () => { assign[index] = Number(select.value); draw(); });
+     row.appendChild(select); out.appendChild(row);
+    });
+   }
+   const result = mode === 'equal'
+    ? MenuSplit.equalShares(order.totalMinor, people)
+    : MenuSplit.lineShares(order, { assignments: assign, people });
+   if (!result.ok) { out.appendChild(el('p', 'small offer-warn', t('splitProblem'))); return; }
+   const list = el('ul', 'split-list');
+   for (const share of result.shares) {
+    list.appendChild(el('li', '', t('splitPerson', { n: share.person }) + ' · ' + format(share.minor)));
+   }
+   out.appendChild(list);
+   const copy = el('button', 'btn', t('splitCopy')); copy.type = 'button';
+   copy.addEventListener('click', () => {
+    const text = MenuSplit.summary(result, {
+     labels: { title: t('splitTitle'), person: t('splitPerson', { n: '{n}' }), total: t('total'),
+      lines: t('splitLinesList'), note: t('splitDevice') },
+     format,
+    });
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => announce(t('copied')), () => announce(text));
+    else announce(text);
+   });
+   out.append(copy, el('p', 'small muted', t('splitDevice')));
+  };
+  draw();
+  box.append(controls, out);
+ }
+ function scrollToId(id) {
+  const node = document.getElementById(id);
+  if (node) node.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+ }
+ function initTabbar() {
+  const tab = $('tabbar'); if (!tab) return;
+  tab.addEventListener('click', (event) => {
+   const item = event.target.closest('[data-tab]');
+   const centre = event.target.closest('#tab-order');
+   if (centre) { renderCart(); openPanel('cart'); return; }
+   if (!item) return;
+   const which = item.dataset.tab;
+   if (which === 'menu') { closeAnyPanel(); scrollToId('menu'); return; }
+   if (which === 'specials') { scrollToId($('specials').hidden ? 'menu' : 'specials'); return; }
+   if (which === 'orders') {
+    const box = $('my-orders'); box.hidden = false;
+    $('my-orders-btn').setAttribute('aria-expanded', 'true');
+    renderMyOrders(); renderMyBookings(); scrollToId('my-orders'); return;
+   }
+   if (which === 'info') { renderInfo(); openPanel('info'); }
+  });
+  $('filter-btn').addEventListener('click', openFilter);
+  $('filter-close').addEventListener('click', closeFilter);
+  $('filter-overlay').addEventListener('click', closeFilter);
+  $('filter-done').addEventListener('click', () => { closeFilter(); renderMenu(); });
+  $('info-close').addEventListener('click', () => closePanel('info'));
+  $('info-overlay').addEventListener('click', () => closePanel('info'));
+  $('hero-cta').addEventListener('click', () => scrollToId('menu'));
+  document.querySelectorAll('.hero-slide').forEach((slide, index) => {
+   slide.addEventListener('click', (event) => { if (!event.target.closest('button')) return; showSlide(index); });
+  });
+  initHero();
+  initSheetDrag();
+ }
+ function closeAnyPanel() {
+  for (const which of ['cart', 'sheet', 'filter', 'info', 'booking']) {
+   const panel = $(which);
+   if (panel && panel.classList.contains('is-open')) closePanel(which);
+  }
+ }
+
  function renderAll() {
+  refreshDaypart();
   renderHeader(); renderLangSelect(); renderStatus(); renderClosure(); renderAllergens(); renderDiet();
-  renderSearch(); renderCatNav(); renderMenu(); renderCart(); renderFab(); renderMyOrders(); renderMyBookings();
+  renderSearch(); renderCatNav(); renderMenu(); renderSpecials(); renderCart(); renderFab();
+  renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots();
  }
  $('lang-select').addEventListener('change', (event) => {
   lang = event.target.value; MenuStore.save('lang', lang); renderAll();
@@ -993,6 +1442,7 @@
    if (v && v.version && v.version !== VERSION) $('update-banner').hidden = false;
   }).catch(() => {});
  }
+ initTabbar();
  const logCheck = MenuOrders.loadLog(); if (logCheck.notice) {
   setText('log-notice','logDiscarded'); $('log-notice').hidden = false; MenuOrders.ackNotice();
  }

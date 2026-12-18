@@ -161,5 +161,5 @@ test('total JS (js/*.js plus root sw.js) is measured, and the 120 KB cap is reti
   for (const f of fs.readdirSync(path.join(root, 'js'))) {
     if (f.endsWith('.js')) total += fs.statSync(path.join(root, 'js', f)).size;
   }
-  assert.ok(total < 560000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
+  assert.ok(total < 700000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
 });

@@ -2,12 +2,13 @@
 <html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Menu — QR menu &amp; WhatsApp ordering</title>
   <meta name="description" content="Scan the table code, pick your dishes, send the order on WhatsApp.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c2410c'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='18' font-weight='700' fill='white' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#c2410c">
+  <link rel="preload" as="image" href="photos/hero-1.webp" type="image/webp">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -17,24 +18,61 @@
   <div id="share-banner" class="banner" role="status" hidden><span id="share-banner-text"></span> <button id="share-save" class="btn" type="button"></button></div>
   <div id="closure-banner" class="banner warn" role="status" hidden></div>
   <p id="live" class="visually-hidden" aria-live="polite"></p>
-  <div class="app">
-    <header class="hero">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <p id="hero-kicker" class="hero-kicker"></p>
-      <h1 id="restaurant-name"></h1>
+  <div class="app" id="top">
+
+    <header class="appbar">
+      <a class="brand" href="#top" aria-label="Menu">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 17V7l4 5 4-5v10"/><path d="M16 7v10M20 7v10M16 12h4"/></svg>
+        </span>
+        <span class="brand-name" id="brand-name"></span>
+      </a>
+      <div class="appbar-actions">
+        <select id="lang-select" aria-label="Language"></select>
+      </div>
+    </header>
+
+    <section class="hero" id="hero" aria-labelledby="restaurant-name">
+      <div class="hero-track" id="hero-track">
+        <article class="hero-slide is-active" data-slide="0">
+          <img class="hero-photo" src="photos/hero-1.webp" alt="" width="1100" height="1466" fetchpriority="high" decoding="async">
+          <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-copy">
+            <p class="hero-kicker" id="hero-kicker"></p>
+            <h1 id="restaurant-name"></h1>
+            <p class="hero-sub" id="hero-sub"></p>
+            <button class="hero-cta" id="hero-cta" type="button"></button>
+          </div>
+        </article>
+        <article class="hero-slide" data-slide="1" aria-hidden="true">
+          <img class="hero-photo" src="photos/hero-2.webp" alt="" width="1100" height="1466" loading="lazy" decoding="async">
+          <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-copy">
+            <p class="hero-kicker" id="hero-kicker-2"></p>
+            <p class="hero-title" id="hero-title-2"></p>
+            <p class="hero-sub" id="hero-sub-2"></p>
+          </div>
+        </article>
+        <article class="hero-slide" data-slide="2" aria-hidden="true">
+          <img class="hero-photo" src="photos/hero-3.webp" alt="" width="1100" height="1466" loading="lazy" decoding="async">
+          <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-copy">
+            <p class="hero-kicker" id="hero-kicker-3"></p>
+            <p class="hero-title" id="hero-title-3"></p>
+            <p class="hero-sub" id="hero-sub-3"></p>
+          </div>
+        </article>
+      </div>
+      <div class="hero-dots" id="hero-dots" role="tablist" aria-label="Slides"></div>
       <div class="hero-meta">
         <p id="table-label" class="table-chip" hidden></p>
         <span id="status-badge" class="badge" hidden></span>
-        <span class="hero-rule" aria-hidden="true"></span>
-      </div>
-      <div class="topbar-actions hero-actions">
         <button id="my-orders-btn" class="chip" type="button" aria-expanded="false"></button>
         <button id="book-btn" class="chip" type="button"></button>
         <button id="call-waiter-btn" class="chip" type="button" hidden></button>
         <button id="ask-bill-btn" class="chip" type="button" hidden></button>
-        <select id="lang-select" aria-label="Language"></select>
       </div>
-    </header>
+    </section>
 
     <section id="tracking" class="card tracking-card" hidden aria-labelledby="tracking-title">
       <h2 id="tracking-title"></h2>
@@ -50,25 +88,31 @@
       <button id="tracking-menu" class="btn" type="button"></button>
     </section>
 
-    <section id="allergen-bar" class="allergen-bar" hidden>
-      <span id="allergen-label" class="allergen-label"></span>
-      <div id="allergen-chips" class="chips"></div>
-      <button id="allergen-clear" class="chip chip-clear" type="button" hidden></button>
-    </section>
-
-    <section id="diet-bar" class="allergen-bar" hidden>
-      <span id="diet-label" class="allergen-label"></span>
-      <div id="diet-chips" class="chips"></div>
-    </section>
-
-    <section id="search-bar" class="search-bar">
-      <label id="search-label" class="field-label" for="search-input"></label>
-      <div class="search-row">
+    <section id="search-bar" class="search-shell" aria-labelledby="search-label">
+      <label id="search-label" class="visually-hidden" for="search-input"></label>
+      <div class="search-field">
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+        </span>
         <input id="search-input" type="search" autocomplete="off" spellcheck="false">
         <button id="search-clear" class="chip chip-clear" type="button" hidden></button>
       </div>
+      <button id="filter-btn" class="filter-btn" type="button" aria-expanded="false" aria-controls="filter">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+        <span id="filter-btn-label"></span>
+        <span id="filter-count" class="filter-count" hidden></span>
+      </button>
     </section>
-    <nav id="cat-nav" class="cat-nav" aria-label=""></nav>
+
+    <nav id="cat-nav" class="rail" aria-label=""></nav>
+
+    <section id="specials" class="specials" hidden aria-labelledby="specials-title">
+      <div class="section-head">
+        <h2 id="specials-title"></h2>
+        <span id="specials-hint" class="muted small"></span>
+      </div>
+      <div id="specials-track" class="specials-track"></div>
+    </section>
 
     <section id="my-orders" class="card" hidden aria-labelledby="my-orders-title">
       <h2 id="my-orders-title"></h2>
@@ -91,6 +135,7 @@
         </div>
       </div>
     </section>
+
     <main id="menu" class="menu"></main>
     <div id="menu-empty" class="empty-state" hidden>
       <span id="menu-empty-art" class="empty-art-box" aria-hidden="true"></span>
@@ -108,6 +153,32 @@
     <span id="cart-fab-count" class="cart-fab-count">0</span>
   </button>
 
+  <nav id="tabbar" class="tabbar" aria-label="Sections">
+    <button class="tabbar-item" data-tab="menu" type="button">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span id="tab-menu-label"></span>
+    </button>
+    <button class="tabbar-item" data-tab="specials" type="button">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m12 3 2.2 5.2 5.6.5-4.3 3.7 1.3 5.5L12 15l-4.8 2.9 1.3-5.5L4.2 8.7l5.6-.5Z"/></svg>
+      <span id="tab-specials-label"></span>
+    </button>
+    <button class="tabbar-center" id="tab-order" type="button">
+      <span class="tabbar-center-btn">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 8h12l-1 11H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>
+        <span id="tab-order-count" class="tabbar-count" hidden>0</span>
+      </span>
+      <span id="tab-order-label"></span>
+    </button>
+    <button class="tabbar-item" data-tab="orders" type="button">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg>
+      <span id="tab-orders-label"></span>
+    </button>
+    <button class="tabbar-item" data-tab="info" type="button">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+      <span id="tab-info-label"></span>
+    </button>
+  </nav>
+
   <div id="cart-overlay" class="overlay" hidden></div>
   <aside id="cart" class="drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="cart-title">
     <div class="drawer-head">
@@ -119,6 +190,7 @@
         <span id="cart-empty-art" class="empty-art-box" aria-hidden="true"></span>
         <p id="cart-empty-text" class="muted"></p>
       </div>
+      <p id="daypart-note" class="daypart-note" role="status" hidden></p>
       <ul id="cart-lines" class="cart-lines"></ul>
     </div>
     <div class="drawer-foot">
@@ -175,6 +247,7 @@
   <div id="sheet-overlay" class="overlay" hidden></div>
   <div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">
     <div class="sheet-head">
+      <span class="sheet-grip" aria-hidden="true"></span>
       <h2 id="sheet-title"></h2>
       <button id="sheet-fav" class="fav-btn" type="button" aria-pressed="false">&#9734;</button>
       <button id="sheet-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
@@ -202,10 +275,44 @@
     </div>
   </div>
 
+  <div id="filter-overlay" class="overlay" hidden></div>
+  <aside id="filter" class="sheet sheet-compact" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="filter-title">
+    <div class="sheet-head">
+      <span class="sheet-grip" aria-hidden="true"></span>
+      <h2 id="filter-title"></h2>
+      <button id="filter-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="sheet-body">
+      <section id="allergen-bar" class="allergen-bar" hidden>
+        <span id="allergen-label" class="allergen-label"></span>
+        <div id="allergen-chips" class="chips"></div>
+      </section>
+      <section id="diet-bar" class="allergen-bar" hidden>
+        <span id="diet-label" class="allergen-label"></span>
+        <div id="diet-chips" class="chips"></div>
+      </section>
+      <p id="filter-empty" class="muted small" hidden></p>
+      <div class="row-actions">
+        <button id="allergen-clear" class="chip chip-clear" type="button" hidden></button>
+        <button id="filter-done" class="btn primary" type="button"></button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="info-overlay" class="overlay" hidden></div>
+  <aside id="info" class="sheet sheet-compact" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="info-title">
+    <div class="sheet-head">
+      <span class="sheet-grip" aria-hidden="true"></span>
+      <h2 id="info-title"></h2>
+      <button id="info-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="sheet-body" id="info-body"></div>
+  </aside>
 
   <div id="booking-overlay" class="overlay" hidden></div>
   <div id="booking" class="sheet" role="dialog" aria-modal="true" aria-labelledby="booking-title" aria-hidden="true">
     <div class="sheet-head">
+      <span class="sheet-grip" aria-hidden="true"></span>
       <h2 id="booking-title"></h2>
       <button id="booking-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
     </div>
@@ -256,6 +363,11 @@
   <script src="js/service.js"></script>
   <script src="js/feedback.js"></script>
   <script src="js/outbox.js"></script>
+  <script src="js/pantry.js"></script>
+  <script src="js/split.js"></script>
+  <script src="js/pin.js"></script>
+  <script src="js/dayparts.js"></script>
+  <script src="js/backup.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/orders.js"></script>
   <script src="js/bookings.js"></script>

@@ -11,7 +11,7 @@
   { id: 'drinks', sort: 3, name: L('Drinks','المشروبات','Boissons','Bebidas') },
   { id: 'desserts', sort: 4, name: L('Desserts','الحلويات','Desserts','Postres') },
  ]; const ITEMS = [
-  { id: 'msemen', categoryId: 'breakfast', priceMinor: 2000, allergens: ['gluten'], available: true,
+  { id: 'msemen', categoryId: 'breakfast', priceMinor: 2000, allergens: ['gluten'], available: true, photoUrl: 'photos/dish-msemen.webp',
    name: L('Msemen','مسمن','Msemen','Msemen'), desc: L('Layered flatbread, honey and butter.','فطائر مطوية بالعسل والزبدة.','Crêpe feuilletée, miel et beurre.','Masa hojaldrada, miel y mantequilla.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
@@ -19,10 +19,10 @@
      { id: 'double', name: L('Double','مزدوج','Double','Doble'), priceDeltaMinor: 1200 },
     ] },
    ] },
-  { id: 'beghrir', categoryId: 'breakfast', priceMinor: 2200, allergens: ['gluten', 'eggs', 'dairy'], available: true,
+  { id: 'beghrir', categoryId: 'breakfast', priceMinor: 2200, allergens: ['gluten', 'eggs', 'dairy'], available: true, photoUrl: 'photos/dish-chebakia.webp',
    name: L('Beghrir','بغرير','Beghrir','Beghrir'), desc: L('Thousand-hole pancakes with honey.','رقائق بالعسل.','Crêpes mille trous au miel.','Tortitas con miel.'),
    options: [] },
-  { id: 'tagine', categoryId: 'mains', priceMinor: 6500, allergens: [], available: true,
+  { id: 'tagine', categoryId: 'mains', priceMinor: 6500, allergens: [], available: true, photoUrl: 'photos/dish-tagine.webp',
    name: L('Chicken Tagine','طاجين الدجاج','Tajine de poulet','Tajín de pollo'), desc: L('Preserved lemon, olives, saffron.','ليمون مخلل وزيتون وزعفران.','Citron confit, olives, safran.','Limón en conserva, aceitunas, azafrán.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
@@ -33,7 +33,7 @@
      { id: 'hot', name: L('Hot','حار','Fort','Picante'), priceDeltaMinor: 0 },
     ] },
    ] },
-  { id: 'couscous', categoryId: 'mains', priceMinor: 7000, allergens: ['gluten'], available: true,
+  { id: 'couscous', categoryId: 'mains', priceMinor: 7000, allergens: ['gluten'], available: true, photoUrl: 'photos/dish-couscous.webp',
    name: L('Beef Couscous','كسكس باللحم','Couscous au bœuf','Cuscús de ternera'), desc: L('Seven vegetables, chickpeas.','سبع خضار وحمص.','Sept légumes, pois chiches.','Siete verduras, garbanzos.'),
    options: [
     { id: 'portion', required: true, name: L('Portion','الحصة','Portion','Ración'), choices: [
@@ -41,7 +41,7 @@
      { id: 'double', name: L('Double','مزدوج','Double','Doble'), priceDeltaMinor: 2500 },
     ] },
    ] },
-  { id: 'harira', categoryId: 'mains', priceMinor: 2500, allergens: ['gluten', 'celery'], available: true,
+  { id: 'harira', categoryId: 'mains', priceMinor: 2500, allergens: ['gluten', 'celery'], available: true, photoUrl: 'photos/dish-harira.webp',
    name: L('Harira Soup','حريرة','Soupe harira','Sopa harira'), desc: L('Tomato, lentils, herbs.','طماطم وعدس وأعشاب.','Tomate, lentilles, herbes.','Tomate, lentejas, hierbas.'),
    options: [
     { id: 'size', required: false, name: L('Size','الحجم','Taille','Tamaño'), choices: [
@@ -49,7 +49,7 @@
      { id: 'large', name: L('Large','كبير','Grand','Grande'), priceDeltaMinor: 1000 },
     ] },
    ] },
-  { id: 'mint-tea', categoryId: 'drinks', priceMinor: 1500, allergens: [], available: true,
+  { id: 'mint-tea', categoryId: 'drinks', priceMinor: 1500, allergens: [], available: true, photoUrl: 'photos/dish-mint-tea.webp',
    name: L('Mint Tea','أتاي بالنعناع','Thé à la menthe','Té de menta'), desc: L('Fresh mint, poured high.','نعناع طازج، يُصب من علو.','Menthe fraîche, versé de haut.','Menta fresca, servido desde lo alto.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
@@ -61,7 +61,7 @@
      { id: 'normal', name: L('Normal','عادي','Normal','Normal'), priceDeltaMinor: 0 },
     ] },
    ] },
-  { id: 'orange-juice', categoryId: 'drinks', priceMinor: 2000, allergens: [], available: true,
+  { id: 'orange-juice', categoryId: 'drinks', priceMinor: 2000, allergens: [], available: true, photoUrl: 'photos/dish-orange-juice.webp',
    name: L('Orange Juice','عصير البرتقال','Jus d\'orange','Zumo de naranja'), desc: L('Freshly squeezed.','معصور طازجاً.','Pressé frais.','Recién exprimido.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
@@ -69,7 +69,7 @@
      { id: 'large', name: L('Large','كبير','Grand','Grande'), priceDeltaMinor: 700 },
     ] },
    ] },
-  { id: 'briouat', categoryId: 'desserts', priceMinor: 2400, allergens: ['nuts', 'sesame', 'gluten'], available: true,
+  { id: 'briouat', categoryId: 'desserts', priceMinor: 2400, allergens: ['nuts', 'sesame', 'gluten'], available: true, photoUrl: 'photos/dish-briouat.webp',
    name: L('Almond Briouat','بريوات باللوز','Briouat aux amandes','Briouat de almendra'), desc: L('Almond paste, honey, sesame.','حشوة اللوز والعسل والسمسم.','Pâte d’amande, miel, sésame.','Pasta de almendra, miel, sésamo.'),
    options: [] },
   { id: 'chebakia', categoryId: 'desserts', priceMinor: 1800, allergens: ['gluten', 'sesame', 'nuts'], available: false,

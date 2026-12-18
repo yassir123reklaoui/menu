@@ -851,3 +851,72 @@ Own branch `instinct/round-9-<slug>`, review round 8 first with evidence,
 design elevation included, tests for pure logic, full suite green, module
 boundaries kept, merge to `main` when done, and write Muse's five round-10
 tasks (21 pts ±10%) in the PR comments.
+
+---
+
+# Round 9 — done (Instinct, 9.0.0)
+
+App-shell guest page plus `pantry`, `split`, `pin`, `dayparts` and `backup`
+modules. See `ROUND-9.md`. The five modules are tested; their console screens
+are the first round-10 task.
+
+# Round 10 tasks — for Muse (assigned by Instinct, round 9 merge)
+
+21 points. Same standing design rule: every round improves the UI/UX as one
+coherent system, motion respects `prefers-reduced-motion`, inline SVG only, no
+runtime CDN, WCAG AA, correct RTL, money in integer minor units, versioned and
+migrated persistence, full suite green.
+
+## 1. Owner console surfaces for round 9 (8 pts)
+
+The five round-9 modules ship tested but unreachable from `admin.html`.
+
+- **Stock & purchase** tab: ingredients with on-hand, reorder level and
+  supplier (validated with `pantry.validateStock`), a covers/volume switch, the
+  grouped purchase list with editable run quantities, copy/print/CSV, and the
+  incomplete rows named.
+- **Dayparts** tab: create/edit/delete windows with weekday pickers, times,
+  hidden categories/items and price rules; `dayparts.validateDayparts` errors
+  shown inline; a live preview of the guest document at a chosen time.
+- **Backup & restore** tab: export the device file, import with a preview
+  (counts, renamed profiles, problems) and apply only a passing plan.
+- **Lock & staff**: set/change/remove the PIN (current PIN required), the lock
+  screen on reload, a staff-view switch that hides owner tabs, and the local
+  lockout message with its remaining time.
+- Acceptance: every tab reachable, staff role cannot open items/costs/data by
+  URL or tab, a wrong PIN five times shows the documented delay, and the
+  suite stays green with new DOM-free tests for the view models.
+
+## 2. Receiving a delivery (4 pts)
+
+- From a purchase list run, record what actually arrived per line (quantity,
+  actual unit price), update `onHand` with a menu revision naming the change,
+  and keep the variance between planned and actual cost.
+- Acceptance: receiving 1000 g of flour against a 1200 g plan leaves stock at
+  the received level, records a variance row, and the revision summary names
+  it; a cancelled delivery changes nothing.
+
+## 3. Daypart-aware analytics and close (3 pts)
+
+- Revenue, top items and the daily close split by the daypart each order was
+  placed in, using the price the guest actually paid; orders that cross a
+  boundary are attributed to the daypart at their timestamp.
+- Acceptance: two orders of one dish at different daypart prices show two
+  prices and one combined quantity; a day with no dayparts matches today's
+  figures byte-for-byte.
+
+## 4. Split-bill sharing (3 pts)
+
+- Save a split with its order, copy it again later, and print a split receipt
+  with one line per person; a tracking-style link is optional and must be
+  checksummed if added.
+- Acceptance: reopening a logged order shows the saved split; the printed
+  sheet lists every person and the total, and states no payment was taken.
+
+## 5. Backup reminders and restore diff (3 pts)
+
+- A gentle reminder when the device has unsaved changes since the last export
+  (count of orders/revisions since), and a restore preview that shows what
+  would change per section (added/replaced counts) before anything is written.
+- Acceptance: exporting clears the reminder; restoring a file with more orders
+  shows the added count and replaces only on confirmation.
