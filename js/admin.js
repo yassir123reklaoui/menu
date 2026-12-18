@@ -4744,19 +4744,25 @@ function downloadText(filename, text, type) {
 // and what the guest was told. Everything here is a read of the API plus the
 // four writes the round-15 routes own (draft, schedule, approve, run), and it
 // degrades to an honest note when no platform is connected.
-const publishingState = { schedules: [], notifications: [], sla: null, error: '', busy: false };
+const publishingState = { schedules: [], notifications: [], sla: null, rollouts: [], deliveryLog: [], kitchen: null, error: '', busy: false };
 async function loadPublishing() {
  if (!platformReadable()) return;
- const [schedules, notifications, sla] = await Promise.all([
+ const [schedules, notifications, sla, rollouts, deliveryLog, kitchen] = await Promise.all([
   r14Api(r14Path('/menu/schedules')),
   r14Api(r14Path('/notifications?limit=8')),
   r14Api(r14Path('/sla')),
+  r14Api(r14Path('/menu/rollouts')),
+  r14Api(r14Path('/notifications/delivery-log?limit=8')),
+  r14Api(r14Path('/kitchen')),
  ]);
  publishingState.error = '';
  if (schedules.ok) publishingState.schedules = schedules.payload.schedules || [];
  else publishingState.error = r14FailText(schedules);
  if (notifications.ok) publishingState.notifications = notifications.payload.notifications || [];
  if (sla.ok) publishingState.sla = sla.payload;
+ if (rollouts.ok) publishingState.rollouts = rollouts.payload.rollouts || [];
+ if (deliveryLog.ok) publishingState.deliveryLog = deliveryLog.payload.log || [];
+ if (kitchen.ok) publishingState.kitchen = kitchen.payload;
 }
 function publishingAction(label, kind, onClick, extra) {
  return el('button', { class: 'btn' + (kind ? ' ' + kind : ''), text: label,
@@ -4883,7 +4889,123 @@ function renderPublishing() {
    ' · ' + MenuHours.formatDayTime(tz, note.createdAt, consoleLang) }));
  }
  panel.appendChild(notes);
+ panel.appendChild(renderRolloutsCard());
+ panel.appendChild(renderDeliveryCard());
+ panel.appendChild(renderCapacityCard());
  if (publishingState.error) panel.appendChild(el('p', { class: 'small', text: publishingState.error }));
+}
+// Round 16: staged rollout card — propose from a fresh draft, two approvals,
+// comment thread, start/promote/rollback, exposure count.
+function renderRolloutsCard() {
+ const card = el('div', { class: 'card rollout-card' }, [
+  el('h2', { text: TX('admin.r16.rolloutTitle', 'Staged rollout') }),
+  el('p', { class: 'small muted', text: TX('admin.r16.rolloutHint',
+   'Publish a draft to a share of guests first. Two approvals, a comment thread, and an automatic rollback if orders or errors spike.') }),
+ ]);
+ const percent = el('input', { type: 'number', min: '1', max: '100', value: '10', class: 'field rollout-percent',
+  'aria-label': TX('admin.r16.percent', 'Guests first (%)') });
+ card.appendChild(el('div', { class: 'field-inline' }, [
+  el('span', { text: TX('admin.r16.percent', 'Guests first (%)') }), percent ]));
+ card.appendChild(el('div', { class: 'row-actions' }, [
+  publishingAction(TX('admin.r16.proposeRollout', 'Propose rollout'), 'primary', async () => {
+   const draft = await r14Api(r14Path('/menu/versions'), { method: 'POST', body: {
+    restaurant: doc.restaurant, categories: doc.categories, items: doc.items } });
+   if (!draft.ok) { setStatus(r14FailText(draft), 'error'); return; }
+   const created = await r14Api(r14Path('/menu/rollouts'), { method: 'POST', body: {
+    versionId: draft.payload.version.id, percent: Number(percent.value) || 10 } });
+   if (!created.ok) { setStatus(r14FailText(created), 'error'); return; }
+   await loadPublishing(); renderPublishing();
+  }),
+ ]));
+ if (!publishingState.rollouts.length) {
+  card.appendChild(el('p', { class: 'muted small', text: TX('admin.r16.noRollouts', 'No staged rollouts yet.') }));
+ }
+ for (const rollout of publishingState.rollouts) {
+  const actions = el('div', { class: 'row-actions' });
+  const act = (label, action, kind) => publishingAction(label, kind || '', async () => {
+   const result = await r14Api(r14Path('/menu/rollouts/' + encodeURIComponent(rollout.id) + '/' + action),
+    { method: 'POST', body: {} });
+   if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+   await loadPublishing(); renderPublishing();
+  });
+  if (rollout.status === 'proposed') actions.appendChild(act(TX('admin.r16.approveStep', 'Approve (step {n})', { n: 1 }), 'approve', 'primary'));
+  if (rollout.status === 'step1-approved') actions.appendChild(act(TX('admin.r16.approveStep', 'Approve (step {n})', { n: 2 }), 'approve', 'primary'));
+  if (rollout.status === 'approved') actions.appendChild(act(TX('admin.r16.startRollout', 'Start rollout'), 'start', 'primary'));
+  if (rollout.status === 'rolling-out') {
+   actions.appendChild(act(TX('admin.r16.promote', 'Publish to everyone'), 'promote', 'primary'));
+   actions.appendChild(act(TX('admin.r16.rollback', 'Roll back now'), 'rollback', 'danger'));
+  }
+  const commentInput = el('input', { type: 'text', class: 'field',
+   placeholder: TX('admin.r16.commentPlaceholder', 'Why this change, what to watch…'),
+   'aria-label': TX('admin.r16.comment', 'Add a comment') });
+  actions.appendChild(commentInput);
+  actions.appendChild(publishingAction(TX('admin.r16.comment', 'Add a comment'), '', async () => {
+   if (!commentInput.value.trim()) return;
+   const result = await r14Api(r14Path('/menu/rollouts/' + encodeURIComponent(rollout.id) + '/comment'),
+    { method: 'POST', body: { comment: commentInput.value.trim() } });
+   if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+   await loadPublishing(); renderPublishing();
+  }));
+  const comments = (rollout.comments || []).map((entry) =>
+   el('p', { class: 'small muted rollout-comment', text: (entry.role || '') + ': ' + entry.text }));
+  card.appendChild(el('div', { class: 'order-row rollout-row' }, [
+   el('p', { class: 'small', text: rollout.status + ' · ' + rollout.percent + '% · '
+    + TX('admin.r16.exposures', '{n} guests saw this version', { n: rollout.candidateExposures || 0 }) }),
+   ...(rollout.rollbackReason
+    ? [el('p', { class: 'small', text: TX('admin.r16.rolledBack', 'Rolled back: {reason}', { reason: rollout.rollbackReason }) })] : []),
+   ...comments, actions,
+  ]));
+ }
+ return card;
+}
+function renderDeliveryCard() {
+ const card = el('div', { class: 'card delivery-card' }, [
+  el('h2', { text: TX('admin.r16.deliveryTitle', 'Notification delivery') }),
+ ]);
+ card.appendChild(el('div', { class: 'row-actions' }, [
+  publishingAction(TX('admin.r16.retryDue', 'Retry due notifications'), '', async () => {
+   const result = await r14Api(r14Path('/notifications/retry-due'), { method: 'POST', body: {} });
+   if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+   await loadPublishing(); renderPublishing();
+  }),
+ ]));
+ for (const entry of publishingState.deliveryLog) {
+  card.appendChild(el('p', { class: 'small delivery-row', text: (entry.kind || '') + ' · '
+   + entry.status + ' · ' + TX('admin.r16.attempts', '{n} attempts', { n: entry.attempt })
+   + (entry.error ? ' · ' + entry.error : '') }));
+ }
+ return card;
+}
+function renderCapacityCard() {
+ const kitchen = publishingState.kitchen;
+ const card = el('div', { class: 'card capacity-card' }, [
+  el('h2', { text: TX('admin.r16.capacityTitle', 'Kitchen capacity') }),
+  el('p', { class: 'small muted', text: TX('admin.r16.capacityHint',
+   'At the limit, new orders pause with the expected reopen time.') }),
+ ]);
+ const current = (doc.restaurant.kitchenCapacity || {}).maxActiveOrders || '';
+ const input = el('input', { type: 'number', min: '1', value: String(current), class: 'field',
+  'aria-label': TX('admin.r16.maxActive', 'Max active orders') });
+ card.appendChild(el('div', { class: 'field-inline' }, [
+  el('span', { text: TX('admin.r16.maxActive', 'Max active orders') }), input ]));
+ card.appendChild(el('div', { class: 'row-actions' }, [
+  publishingAction(TX('common.save', 'Save'), 'primary', async () => {
+   const value = input.value === '' ? null : Number(input.value);
+   const patched = await r14Api(r14Path(''), { method: 'PATCH',
+    body: { kitchenCapacity: { maxActiveOrders: value } } });
+   if (!patched.ok) { setStatus(r14FailText(patched), 'error'); return; }
+   doc.restaurant.kitchenCapacity = { maxActiveOrders: value };
+   await loadPublishing(); renderPublishing();
+  }),
+ ]));
+ if (kitchen && kitchen.stations) {
+  for (const station of kitchen.stations) {
+   card.appendChild(el('p', { class: 'small station-row',
+    text: TX('admin.r16.station' + station.station.charAt(0).toUpperCase() + station.station.slice(1), station.station)
+     + ' · ' + station.tickets.length + ' · ' + station.minutes + ' min' }));
+  }
+ }
+ return card;
 }
 
  function renderAll() {

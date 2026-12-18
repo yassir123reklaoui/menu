@@ -2224,3 +2224,39 @@ body:not(.has-panel) .tabbar { transform: none; visibility: visible; }
 .sheet-head { position: relative; z-index: 3; }
 .sheet-head .icon-btn { position: relative; z-index: 4; pointer-events: auto; min-width: 44px; min-height: 44px; }
 .hero-actions { padding-block: 10px 12px; }
+
+/* Round 16 UI elevation: consent switches, rollout/delivery/capacity cards.
+   Same plum/gold system, logical properties (RTL mirrors), AA on both
+   themes via the existing tokens, reduced-motion respected, print clean. */
+.account-consent {
+  margin-block-start: 14px; padding: 14px; border-radius: 16px;
+  background: var(--surface-2, var(--card));
+  border: 1px solid var(--line);
+}
+.account-consent h3 { margin: 0 0 8px; font-size: 0.98rem; }
+.consent-row {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px; padding-block: 4px; cursor: pointer;
+}
+.consent-row input[type="checkbox"] {
+  width: 22px; height: 22px; accent-color: var(--accent); flex: 0 0 auto;
+}
+.consent-row input:disabled + span { color: var(--muted); }
+.account-import-label { display: inline-flex; align-items: center; cursor: pointer; }
+#account-audit-summary { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rollout-card, .delivery-card, .capacity-card { margin-block-start: 14px; }
+.rollout-row { flex-direction: column; align-items: stretch; }
+.rollout-comment { padding-inline-start: 10px; border-inline-start: 3px solid var(--accent-soft); }
+.rollout-percent { max-width: 110px; font-variant-numeric: tabular-nums; }
+.delivery-row, .station-row { font-variant-numeric: tabular-nums; padding-block: 3px; }
+.station-row { font-weight: 650; }
+.card h2 { letter-spacing: -0.01em; }
+.btn { transition: transform 120ms ease, background-color 120ms ease; }
+.btn:active { transform: translateY(1px); }
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+  .btn:active { transform: none; }
+}
+@media print {
+  .account-consent, .rollout-card, .delivery-card, .capacity-card { display: none !important; }
+}

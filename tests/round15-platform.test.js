@@ -575,7 +575,7 @@ test('review fix: rolling back to the version already live is a no-op', async ()
 
 test('round-15 version and module boundaries', () => {
  const api = require('../platform/api.js');
- assert.equal(api.VERSION, '15.0.0');
+ assert.equal(api.VERSION, '16.0.0');
  // The seams are separate modules with no storage and no clock of their own.
  for (const module of [image, uploads, mail, throttle, notify, sla]) assert.equal(typeof module, 'object');
  assert.equal(typeof image.resizeTo, 'function');
@@ -599,7 +599,7 @@ test('migrations: a pre-round-15 session row is hashed in place and keeps workin
  // exactly why the pass reads raw rows.
  const legacy = [{ id: 'ses_2', owner_id: 'own_1', token: 'legacy-token', created_at: 1, expires_at: 2 }];
  const result = await migrations.run(store, { rawSessions: async () => legacy });
- assert.equal(result.count, 1);
+ assert.equal(result.count, 2, 'round 16 added migration v3');
  assert.equal(result.results[0].migrated, 1);
  const rows = store.all('sessions');
  assert.equal(rows.length, 2, 'the legacy row is replaced, not duplicated');
@@ -610,6 +610,6 @@ test('migrations: a pre-round-15 session row is hashed in place and keeps workin
  const found = await store.first('sessions', { token_hash: await auth.hashToken('legacy-token') });
  assert.ok(found, 'the migrated session still resolves');
  const plan = await migrations.plan(store);
- assert.equal(plan.to, 2);
- assert.equal(plan.count, 1);
+ assert.equal(plan.to, 3);
+ assert.equal(plan.count, 2);
 });

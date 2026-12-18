@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '15.0.0';
+ let slots = [], lastFocus = null; const VERSION = '16.0.0';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let priceSnapshots = MenuStore.load('cartPrices', {});
@@ -2558,6 +2558,76 @@ async function openSharedList(value) {
  if (box) box?.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
  return result;
 }
+// Round 16 guest v4: consent switches, portable file, audit summary. The
+// switches write through to the platform when configured and always reflect
+// the stored state, so what the guest sees is what the platform enforces.
+let accountConsentState = null;
+async function renderAccountConsent(code, configured) {
+ const box = $('account-consent'); if (!box) return;
+ setText('account-consent-title', 'guest.r16.consentTitle');
+ setText('consent-analytics-label', 'guest.r16.consentAnalytics');
+ setText('consent-ready-label', 'guest.r16.consentReady');
+ setText('consent-late-label', 'guest.r16.consentLate');
+ setText('consent-cancelled-label', 'guest.r16.consentCancelled');
+ setText('account-export-file', 'guest.r16.exportFile');
+ setText('account-import-label', 'guest.r16.importFile');
+ setText('account-audit-title', 'guest.r16.auditTitle');
+ setText('account-audit-note', 'guest.r16.auditHint');
+ const retention = $('account-retention-note');
+ if (retention) retention.textContent = t('guest.r16.retention', { n: 365 });
+ const disabled = !code || !configured;
+ for (const id of ['consent-analytics', 'consent-ready', 'consent-late', 'consent-cancelled']) {
+  const input = $(id); if (input) input.disabled = disabled;
+ }
+ const exportBtn = $('account-export-file');
+ if (exportBtn) exportBtn.disabled = disabled;
+ if (disabled || !MenuPlatformClient.guestConsent) return;
+ if (!accountConsentState || accountConsentState.code !== code) {
+  const result = await MenuPlatformClient.guestConsent(code);
+  if (result && result.ok && result.payload) {
+   accountConsentState = { code, consent: result.payload.consent || {},
+    prefs: result.payload.notificationPrefs || null,
+    retention: result.payload.retention || null };
+  }
+ }
+ const state = accountConsentState;
+ if (!state) return;
+ const prefs = state.prefs || {};
+ const set = (id, value) => { const input = $(id); if (input) input.checked = value; };
+ set('consent-analytics', !!(state.consent && state.consent.analytics));
+ set('consent-ready', prefs.ready !== false);
+ set('consent-late', prefs.late !== false);
+ set('consent-cancelled', prefs.cancelled !== false);
+ if (retention && state.retention && state.retention.retentionDays) {
+  retention.textContent = t('guest.r16.retention', { n: state.retention.retentionDays });
+ }
+ const summary = $('account-audit-summary');
+ if (summary && MenuPlatformClient.guestAudit) {
+  const audit = await MenuPlatformClient.guestAudit(code);
+  const view = audit && audit.payload && (audit.payload.audit || audit.payload);
+  if (view && view.counts) {
+   summary.textContent = Object.entries(view.counts)
+    .map(([key, value]) => key + ': ' + value).join(' · ');
+  }
+ }
+}
+async function saveAccountConsent() {
+ const code = guestAccountInstance().code();
+ if (!code || !MenuPlatformClient.guestConsent) return;
+ const patch = {
+  analytics: $('consent-analytics').checked,
+  notificationPrefs: {
+   ready: $('consent-ready').checked,
+   late: $('consent-late').checked,
+   cancelled: $('consent-cancelled').checked,
+  },
+ };
+ const result = await MenuPlatformClient.guestConsent(code, patch);
+ if (result && result.ok) {
+  accountConsentState = { code, consent: result.payload.consent || {},
+   prefs: result.payload.notificationPrefs || patch.notificationPrefs, retention: null };
+ }
+}
 function renderAccountBox() {
  const box = $('account-box'); if (!box) return;
  const account = guestAccountInstance();
@@ -2609,6 +2679,7 @@ function renderAccountBox() {
  $('account-share-input').placeholder = t('accountShareOpenPlaceholder');
  setText('account-share-open-btn', 'accountShareOpenBtn');
  $('account-share-open-btn').disabled = !configured;
+ renderAccountConsent(code, configured);
  setText('account-data-title', 'accountDataTitle');
  setText('account-data-note', code && configured ? 'accountDataNote' : 'accountDataNoteLocal');
  setText('account-export-download', 'accountExportDownload');
@@ -2815,6 +2886,39 @@ async function deleteGuestData() {
   renderSharedList();
  });
  $('account-export-download').addEventListener('click', () => { exportGuestData('download').catch(() => {}); });
+ for (const id of ['consent-analytics', 'consent-ready', 'consent-late', 'consent-cancelled']) {
+  const input = $(id);
+  if (input) input.addEventListener('change', () => { saveAccountConsent().catch(() => {}); });
+ }
+ const exportFileBtn = $('account-export-file');
+ if (exportFileBtn) exportFileBtn.addEventListener('click', async () => {
+  const code = guestAccountInstance().code();
+  if (!code || !MenuPlatformClient.guestExportFile) return;
+  const result = await MenuPlatformClient.guestExportFile(code);
+  const file = result && result.payload && result.payload.file;
+  if (!file) { announce(t('accountSyncFailed')); return; }
+  const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = result.payload.filename || 'menu-guest-export.json';
+  document.body.appendChild(anchor); anchor.click(); anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+ });
+ const importInput = $('account-import-file');
+ if (importInput) importInput.addEventListener('change', async () => {
+  const code = guestAccountInstance().code();
+  const chosen = importInput.files && importInput.files[0];
+  if (!code || !chosen || !MenuPlatformClient.guestImport) return;
+  try {
+   const file = JSON.parse(await chosen.text());
+   const result = await MenuPlatformClient.guestImport(code, file);
+   if (!result || !result.ok) { announce(t('accountSyncFailed')); return; }
+   announce(t('guest.r16.imported'));
+   await syncGuestAccount('');
+  } catch (e) { announce(t('accountSyncFailed')); }
+  importInput.value = '';
+ });
  $('account-export-copy').addEventListener('click', () => { exportGuestData('copy').catch(() => {}); });
  $('account-delete-btn').addEventListener('click', () => {
   const confirmBox = $('account-delete-confirm');

@@ -18,7 +18,7 @@
  const isNode = typeof module !== 'undefined' && module.exports;
  const auth = isNode ? require('./auth.js') : root.MenuPlatformAuth;
 
- const VERSION = 2;
+ const VERSION = 3;
  const MIGRATIONS = [{
   version: 2,
   name: 'round-15-session-token-hash',
@@ -48,6 +48,21 @@
     migrated += 1;
    }
    return { version: 2, migrated, skipped, total: rows.length };
+  },
+ }, {
+  version: 3,
+  name: 'round-16-guest-retention-backfill',
+  description: 'Backfill guest last_active_at from updated_at so retention counts from last real use.',
+  async apply(store) {
+   const rows = await store.all('guest_profiles');
+   let migrated = 0; let skipped = 0;
+   for (const row of rows) {
+    if (Number.isFinite(row.last_active_at)) { skipped += 1; continue; }
+    const result = await store.update('guest_profiles', row.id,
+     { last_active_at: row.updated_at || row.created_at || 0 });
+    if (result.ok) migrated += 1; else skipped += 1;
+   }
+   return { version: 3, migrated, skipped, total: rows.length };
   },
  }];
 

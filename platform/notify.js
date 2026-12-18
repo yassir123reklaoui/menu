@@ -76,10 +76,13 @@
   };
   const kind = KINDS.indexOf(given.kind) !== -1 ? given.kind : 'order-ready';
   const tablePart = table ? fill(copy.table, vars) : '';
-  let title = copy.readyTitle, body = fill(copy.readyBody, vars);
+  // Round 16 review fix: readyBody's {table} is the whole " for table N"
+  // phrase, not the bare label — filling it with the label produced
+  // "Your order at Café Atlas is ready1."
+  let title = copy.readyTitle, body = fill(copy.readyBody, { ...vars, table: tablePart });
   if (kind === 'order-late') { title = copy.lateTitle; body = fill(copy.lateBody, vars); }
   if (kind === 'order-cancelled') { title = copy.cancelledTitle; body = fill(copy.cancelledBody, vars); }
-  if (kind === 'order-ready' && !table) body = fill(copy.readyBody, { ...vars, table: '' }).replace(/\s+\.$/, '.');
+  if (kind === 'order-ready' && !table) body = body.replace(/\s+\.$/, '.');
   const guest = kind === 'order-ready' || kind === 'order-cancelled';
   const to = guest ? text(order.guestPhone || order.guest_phone) : text(restaurant.whatsapp);
   const link = guest ? waLink(to, title + ' — ' + body) : '';

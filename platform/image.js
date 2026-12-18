@@ -1,5 +1,5 @@
 // Image decoding, resizing and re-encoding — pure JavaScript, no native
-// library, no network, no canvas. Round 15.
+// library, no network, no canvas. Rounds 15-16.
 //
 // The platform needs real variant bytes: one upload in, three genuinely
 // smaller images out, each with the width the URL promises. A Worker has no
@@ -13,18 +13,23 @@
 //   resizeTo(bytes, width, {format, quality}) -> {bytes, width, height, contentType}
 //   describe(bytes)      -> {contentType, width, height} without decoding pixels
 //
-// Supported input: PNG (bit depth 8, colour types 0/2/4/6, no interlace) and
-// baseline JPEG (8-bit, Huffman, 4:4:4 / 4:2:2 / 4:2:0, restart markers).
-// Anything else (WebP, progressive JPEG, 16-bit PNG, palette PNG) returns
-// {error: 'unsupported-format'} and the caller keeps its old behaviour, so a
-// format this module cannot decode is never silently served as a "resized"
-// variant.
+// Supported input: PNG (bit depth 8, colour types 0/2/4/6, no interlace),
+// JPEG (8-bit Huffman, baseline and progressive — spectral selection and
+// successive approximation, any sampling, restart markers), and WebP via
+// platform/webp.js (VP8 lossy, VP8L lossless, VP8X/ALPH, animated first
+// frame). Anything else (16-bit or palette PNG, arithmetic-coded JPEG)
+// returns {error: 'unsupported-format'} and the caller keeps its old
+// behaviour, so a format this module cannot decode is never silently
+// served as a "resized" variant. Variants are re-encoded as JPEG, or PNG
+// when the source carries alpha (a WebP photo therefore becomes JPEG
+// variants; the verified dimensions and content type still match).
 //
 // zlib work goes through CompressionStream/DecompressionStream (Workers and
 // Node 18+ both have them) with a node:zlib fallback, so the same code runs in
 // the Worker and under `node --test` with no flags.
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports;
+ const webpModule = isNode ? require('./webp.js') : root.MenuPlatformWebP;
  const MAX_PIXELS = 40 * 1000 * 1000;
 
  // ---------------------------------------------------------------- zlib
@@ -246,10 +251,21 @@
   }
   return { codes, sizes };
  }
- // Fast path: a 9-bit lookup of (length, symbol) pairs, then bit-by-bit.
+ // Canonical Huffman decoder: min/max code and first-symbol index per length,
+ // so a symbol costs one comparison per bit instead of a table scan.
  function huffmanDecoder(counts, symbols) {
-  const { codes, sizes } = buildHuffman(counts, symbols);
-  return { codes, sizes };
+  const minCode = new Int32Array(17), maxCode = new Int32Array(17);
+  const valPtr = new Int32Array(17);
+  let code = 0, index = 0;
+  for (let length = 1; length <= 16; length += 1) {
+   valPtr[length] = index;
+   minCode[length] = code;
+   index += counts[length - 1];
+   code += counts[length - 1];
+   maxCode[length] = counts[length - 1] ? code - 1 : -1;
+   code <<= 1;
+  }
+  return { counts, symbols, minCode, maxCode, valPtr };
  }
  function createBitReader(bytes, at) {
   return { bytes, at, bit: 0 };
@@ -275,11 +291,12 @@
   return value;
  }
  function decodeHuffman(reader, table) {
+  if (!table) return -1;
   let code = 0;
   for (let length = 1; length <= 16; length += 1) {
    code = (code << 1) | readBit(reader);
-   for (let symbol = 0; symbol < 256; symbol += 1) {
-    if (table.sizes[symbol] === length && table.codes[symbol] === code) return symbol;
+   if (table.maxCode[length] >= 0 && code <= table.maxCode[length]) {
+    return table.symbols[table.valPtr[length] + code - table.minCode[length]];
    }
   }
   return -1;
@@ -336,32 +353,261 @@
   const bottom = p[y1 * component.width + x0] * (1 - tx) + p[y1 * component.width + x1] * tx;
   return top * (1 - ty) + bottom * ty;
  }
+ // JPEG decode: baseline (SOF0/SOF1) and progressive (SOF2, spectral
+ // selection and successive approximation), 8-bit Huffman, any sampling
+ // factors, restart markers, tables redefined between scans. Coefficients
+ // accumulate per component across scans; the IDCT runs once at the end.
+ // Arithmetic-coded (SOF9+) and lossless (SOF3) files are refused by name.
  function decodeJpeg(bytes) {
-  const header = jpegHeader(bytes);
-  if (!header) return { error: 'bad-jpeg' };
-  if (header.progressive) return { error: 'unsupported-format', reason: 'jpeg-progressive' };
-  if (header.precision !== 8) return { error: 'unsupported-format', reason: 'jpeg-precision-' + header.precision };
-  const { width, height } = header;
-  if (!width || !height || width * height > MAX_PIXELS) return { error: 'too-big' };
   const quant = {};
   const huffman = { dc: {}, ac: {} };
-  const components = [];
-  let restartInterval = 0;
-  let frameWidth = width, frameHeight = height;
+  let components = [];
+  let frameWidth = 0, frameHeight = 0, progressive = false, precision = 8;
+  let restartInterval = 0, adobeTransform = -1, scans = 0;
+  let hMax = 1, vMax = 1, mcusX = 0, mcusY = 0;
+  const block = new Float64Array(64);
+  const pixels = new Float64Array(64);
+
+  function allocateComponents() {
+   hMax = Math.max(...components.map((c) => c.h));
+   vMax = Math.max(...components.map((c) => c.v));
+   mcusX = Math.ceil(frameWidth / (8 * hMax));
+   mcusY = Math.ceil(frameHeight / (8 * vMax));
+   for (const component of components) {
+    component.blocksX = mcusX * component.h;
+    component.blocksY = mcusY * component.v;
+    component.width = component.blocksX * 8;
+    component.height = component.blocksY * 8;
+    component.coeffs = new Int32Array(component.blocksX * component.blocksY * 64);
+    component.dcPred = 0;
+    component.quant = quant[component.tq] || quant[0];
+   }
+  }
+  // After a scan's last block, the entropy data ends at a byte boundary and
+  // the next marker follows. Stuffed FF00 pairs are not markers.
+  function nextMarker(reader) {
+   let pos = reader.at + (reader.bit ? 1 : 0);
+   while (pos + 1 < bytes.length) {
+    if (bytes[pos] === 0xff && bytes[pos + 1] !== 0x00 && bytes[pos + 1] !== 0xff) {
+     return pos;
+    }
+    pos += 1;
+   }
+   return bytes.length;
+  }
+  function consumeRestart(reader) {
+   const pos = nextMarker(reader);
+   if (pos + 1 >= bytes.length || bytes[pos + 1] < 0xd0 || bytes[pos + 1] > 0xd7) {
+    return false;
+   }
+   reader.at = pos + 2;
+   reader.bit = 0;
+   for (const component of components) component.dcPred = 0;
+   return true;
+  }
+  // One baseline block (DC difference + AC run/size) into the coeff array.
+  function decodeBaselineBlock(reader, component, coeffs, base) {
+   const dcLength = decodeHuffman(reader, component.dcTable);
+   if (dcLength < 0 || dcLength > 15) return false;
+   const diff = dcLength ? extend(readBits(reader, dcLength), dcLength) : 0;
+   component.dcPred += diff;
+   coeffs[base] = component.dcPred;
+   for (let k = 1; k < 64; k += 1) {
+    const symbol = decodeHuffman(reader, component.acTable);
+    if (symbol < 0) return false;
+    if (symbol === 0) break;
+    const run = symbol >> 4, size = symbol & 15;
+    if (size === 0) {
+     if (run === 15) { k += 15; continue; }
+     break;
+    }
+    k += run;
+    if (k > 63) break;
+    coeffs[base + ZIGZAG[k]] = extend(readBits(reader, size), size);
+   }
+   return true;
+  }
+  // Progressive DC scan: first (differential, shifted by Al) or refinement
+  // (one bit per block).
+  function decodeDcBlock(reader, component, coeffs, base, ah, al) {
+   if (ah === 0) {
+    const dcLength = decodeHuffman(reader, component.dcTable);
+    if (dcLength < 0 || dcLength > 15) return false;
+    const diff = dcLength ? extend(readBits(reader, dcLength), dcLength) : 0;
+    component.dcPred += diff;
+    coeffs[base] = component.dcPred << al;
+   } else if (readBit(reader)) {
+    coeffs[base] |= (1 << al);
+   }
+   return true;
+  }
+  // Progressive AC first scan for one block; state.eobrun carries the
+  // end-of-block run across blocks (and resets at restart markers).
+  function decodeAcFirstBlock(reader, component, coeffs, base, ss, se, al, state) {
+   if (state.eobrun > 0) { state.eobrun -= 1; return true; }
+   for (let k = ss; k <= se; k += 1) {
+    const symbol = decodeHuffman(reader, component.acTable);
+    if (symbol < 0) return false;
+    const run = symbol >> 4, size = symbol & 15;
+    if (size === 0) {
+     if (run < 15) {
+      state.eobrun = (1 << run) + (run ? readBits(reader, run) : 0);
+      state.eobrun -= 1;
+      return true;
+     }
+     k += 15;
+     continue;
+    }
+    // The first scan carries the coefficient shifted down by Al, with the
+    // usual run/size categories; refinement scans add the lower bits.
+    const value = extend(readBits(reader, size), size) << al;
+    k += run;
+    if (k > se) return false;
+    coeffs[base + ZIGZAG[k]] = value;
+   }
+   return true;
+  }
+  // Progressive AC refinement scan for one block (T.81 F.13): nonzero
+  // coefficients gain their next magnitude bit, new coefficients appear
+  // after runs of still-zero positions.
+  function decodeAcRefineBlock(reader, component, coeffs, base, ss, se, al, state) {
+   const p1 = 1 << al, m1 = -p1;
+   const refine = (index) => {
+    if (readBit(reader) && (coeffs[index] & p1) === 0) {
+     coeffs[index] += coeffs[index] > 0 ? p1 : m1;
+    }
+   };
+   if (state.eobrun > 0) {
+    for (let k = ss; k <= se; k += 1) {
+     const index = base + ZIGZAG[k];
+     if (coeffs[index] !== 0) refine(index);
+    }
+    state.eobrun -= 1;
+    return true;
+   }
+   let k = ss;
+   while (k <= se) {
+    const symbol = decodeHuffman(reader, component.acTable);
+    if (symbol < 0) return false;
+    let run = symbol >> 4;
+    const size = symbol & 15;
+    let newValue = 0;
+    if (size === 0) {
+     if (run < 15) {
+      state.eobrun = (1 << run) + (run ? readBits(reader, run) : 0);
+      for (; k <= se; k += 1) {
+       const index = base + ZIGZAG[k];
+       if (coeffs[index] !== 0) refine(index);
+      }
+      state.eobrun -= 1;
+      return true;
+     }
+     // run === 15 is ZRL: sixteen still-zero positions, refining the
+     // nonzero coefficients passed on the way.
+    } else if (size === 1) {
+     newValue = readBit(reader) ? p1 : m1;
+    } else {
+     return false;
+    }
+    // Advance over `run` still-zero coefficients (the break position is
+    // where a new coefficient lands, or the sixteenth zero of a ZRL).
+    while (k <= se) {
+     const index = base + ZIGZAG[k];
+     if (coeffs[index] !== 0) {
+      refine(index);
+     } else if (run === 0) {
+      break;
+     } else {
+      run -= 1;
+     }
+     k += 1;
+    }
+    if (k > se) return size === 0;
+    if (size === 1) coeffs[base + ZIGZAG[k]] = newValue;
+    k += 1;
+   }
+   return true;
+  }
+  // Decode one SOS scan. Returns the offset of the next marker, or an
+  // {error} object.
+  function decodeScan(start, scanComponents, ss, se, ah, al) {
+   const reader = createBitReader(bytes, start);
+   const state = { eobrun: 0 };
+   for (const component of components) component.dcPred = 0;
+   const decodeBlockFor = (component, blockX, blockY) => {
+    const base = (blockY * component.blocksX + blockX) * 64;
+    if (!progressive) return decodeBaselineBlock(reader, component, component.coeffs, base);
+    if (ss === 0) return decodeDcBlock(reader, component, component.coeffs, base, ah, al);
+    if (ah === 0) {
+     return decodeAcFirstBlock(reader, component, component.coeffs, base, ss, se, al, state);
+    }
+    return decodeAcRefineBlock(reader, component, component.coeffs, base, ss, se, al, state);
+   };
+   let mcuIndex = 0;
+   const restartDue = (total) => restartInterval && mcuIndex > 0 &&
+    mcuIndex % restartInterval === 0 && mcuIndex < total;
+   if (scanComponents.length === 1) {
+    const component = scanComponents[0];
+    const scanBlocksX = Math.ceil(Math.ceil((frameWidth * component.h) / hMax) / 8);
+    const scanBlocksY = Math.ceil(Math.ceil((frameHeight * component.v) / vMax) / 8);
+    const total = scanBlocksX * scanBlocksY;
+    for (let by = 0; by < scanBlocksY; by += 1) {
+     for (let bx = 0; bx < scanBlocksX; bx += 1) {
+      if (restartDue(total)) {
+       if (!consumeRestart(reader)) return { error: 'bad-jpeg', reason: 'restart-marker' };
+       state.eobrun = 0;
+      }
+      mcuIndex += 1;
+      if (!decodeBlockFor(component, bx, by)) {
+       return { error: 'bad-jpeg', reason: 'truncated-scan' };
+      }
+     }
+    }
+   } else {
+    const total = mcusX * mcusY;
+    for (let my = 0; my < mcusY; my += 1) {
+     for (let mx = 0; mx < mcusX; mx += 1) {
+      if (restartDue(total)) {
+       if (!consumeRestart(reader)) return { error: 'bad-jpeg', reason: 'restart-marker' };
+       state.eobrun = 0;
+      }
+      mcuIndex += 1;
+      for (const component of scanComponents) {
+       for (let by = 0; by < component.v; by += 1) {
+        for (let bx = 0; bx < component.h; bx += 1) {
+         if (!decodeBlockFor(component, mx * component.h + bx, my * component.v + by)) {
+          return { error: 'bad-jpeg', reason: 'truncated-scan' };
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+   return nextMarker(reader);
+  }
+
   let at = 2;
-  let scanStart = -1;
-  let scanComponents = null;
-  while (at + 4 <= bytes.length) {
+  while (at + 1 < bytes.length) {
    if (bytes[at] !== 0xff) { at += 1; continue; }
    let marker = bytes[at + 1];
-   while (marker === 0xff) { at += 1; marker = bytes[at + 1]; }
-   if (marker === 0xd8 || marker === 0x01) { at += 2; continue; }
+   while (marker === 0xff && at + 2 < bytes.length) { at += 1; marker = bytes[at + 1]; }
    if (marker === 0xd9) break;
+   if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+    at += 2;
+    continue;
+   }
+   if (at + 4 > bytes.length) return { error: 'bad-jpeg', reason: 'truncated-marker' };
    const length = (bytes[at + 2] << 8) | bytes[at + 3];
+   if (length < 2 || at + 2 + length > bytes.length + 2) {
+    // A segment may run to the exact end of file; anything beyond is broken.
+    if (at + 2 + length > bytes.length) return { error: 'bad-jpeg', reason: 'truncated-segment' };
+   }
    const start = at + 4;
+   const end = Math.min(bytes.length, at + 2 + length);
    if (marker === 0xdb) {
     let p = start;
-    while (p < start + length - 2) {
+    while (p < end) {
      const pq = bytes[p] >> 4, tq = bytes[p] & 15;
      p += 1;
      const table = new Float64Array(64);
@@ -370,145 +616,163 @@
       p += pq ? 2 : 1;
      }
      quant[tq] = table;
+     for (const component of components) {
+      if (component.tq === tq) component.quant = table;
+     }
     }
    } else if (marker === 0xc4) {
     let p = start;
-    while (p < start + length - 2) {
+    while (p < end) {
      const tc = bytes[p] >> 4, th = bytes[p] & 15;
      p += 1;
      const counts = new Array(16);
      let total = 0;
      for (let i = 0; i < 16; i += 1) { counts[i] = bytes[p + i]; total += counts[i]; }
      p += 16;
+     if (total > 256 || p + total > end) return { error: 'bad-jpeg', reason: 'huffman-table' };
      const symbols = new Array(total);
      for (let i = 0; i < total; i += 1) symbols[i] = bytes[p + i];
      p += total;
-     const key = (tc === 0 ? 'dc' : 'ac');
-     huffman[key][th] = huffmanDecoder(counts, symbols);
+     huffman[tc === 0 ? 'dc' : 'ac'][th] = huffmanDecoder(counts, symbols);
     }
    } else if (marker === 0xdd) {
     restartInterval = (bytes[start] << 8) | bytes[start + 1];
-   } else if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+   } else if (marker === 0xee && length >= 14 &&
+    ascii(bytes, start, 5) === 'Adobe') {
+    adobeTransform = bytes[start + 11];
+   } else if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 &&
+    marker !== 0xc8 && marker !== 0xcc) {
+    if (marker !== 0xc0 && marker !== 0xc1 && marker !== 0xc2) {
+     return { error: 'unsupported-format', reason: 'jpeg-sof-' + marker.toString(16) };
+    }
+    progressive = marker === 0xc2;
+    precision = bytes[start];
     frameHeight = (bytes[start + 1] << 8) | bytes[start + 2];
     frameWidth = (bytes[start + 3] << 8) | bytes[start + 4];
     const count = bytes[start + 5];
+    if (precision !== 8) {
+     return { error: 'unsupported-format', reason: 'jpeg-precision-' + precision };
+    }
+    if (!frameWidth || !frameHeight || frameWidth * frameHeight > MAX_PIXELS) {
+     return { error: 'too-big' };
+    }
+    if (count < 1 || count > 4) {
+     return { error: 'unsupported-format', reason: 'jpeg-components-' + count };
+    }
+    components = [];
     for (let i = 0; i < count; i += 1) {
      const base = start + 6 + i * 3;
-     components.push({ id: bytes[base], h: bytes[base + 1] >> 4, v: bytes[base + 1] & 15, tq: bytes[base + 2],
-      dc: 0, blocks: null, width: 0, height: 0 });
+     components.push({ id: bytes[base], h: bytes[base + 1] >> 4,
+      v: bytes[base + 1] & 15, tq: bytes[base + 2] });
     }
+    allocateComponents();
    } else if (marker === 0xda) {
+    if (!components.length) return { error: 'bad-jpeg', reason: 'scan-before-frame' };
     const count = bytes[start];
-    scanComponents = [];
+    const scanComponents = [];
     for (let i = 0; i < count; i += 1) {
      const base = start + 1 + i * 2;
-     const id = bytes[base];
-     const tables = bytes[base + 1];
-     const component = components.find((entry) => entry.id === id);
-     if (!component) return { error: 'bad-jpeg' };
-     component.dcTable = huffman.dc[tables >> 4];
-     component.acTable = huffman.ac[tables & 15];
+     const component = components.find((entry) => entry.id === bytes[base]);
+     if (!component) return { error: 'bad-jpeg', reason: 'scan-component' };
+     component.dcTable = huffman.dc[bytes[base + 1] >> 4];
+     component.acTable = huffman.ac[bytes[base + 1] & 15];
+     if ((progressive && bytes[start + 1 + count * 2] === 0 && !component.dcTable) ||
+      (!progressive && (!component.dcTable || !component.acTable))) {
+      return { error: 'bad-jpeg', reason: 'scan-tables' };
+     }
      scanComponents.push(component);
     }
-    scanStart = at + 2 + length;
-    break;
+    const spectral = start + 1 + count * 2;
+    const ss = bytes[spectral], se = bytes[spectral + 1];
+    const ah = bytes[spectral + 2] >> 4, al = bytes[spectral + 2] & 15;
+    if (progressive && ss > 0 && scanComponents.length !== 1) {
+     return { error: 'bad-jpeg', reason: 'ac-scan-components' };
+    }
+    if (progressive && (ss > se || se > 63 || ah > 13 || al > 13)) {
+     return { error: 'bad-jpeg', reason: 'scan-spectral' };
+    }
+    const next = decodeScan(at + 2 + length, scanComponents, ss, se, ah, al);
+    if (typeof next !== 'number') return next;
+    scans += 1;
+    at = next;
+    continue;
    }
    at += 2 + length;
   }
-  if (!scanComponents || scanStart < 0) return { error: 'bad-jpeg' };
-  const hMax = Math.max(...components.map((c) => c.h));
-  const vMax = Math.max(...components.map((c) => c.v));
-  const mcuWidth = 8 * hMax, mcuHeight = 8 * vMax;
-  const mcusX = Math.ceil(frameWidth / mcuWidth), mcusY = Math.ceil(frameHeight / mcuHeight);
+  if (!components.length || !scans) return { error: 'bad-jpeg', reason: 'no-scan' };
+  // Dequantise + IDCT each component into its sample plane.
   for (const component of components) {
-   component.width = mcusX * component.h * 8;
-   component.height = mcusY * component.v * 8;
+   const table = component.quant || quant[0];
+   if (!table) return { error: 'bad-jpeg', reason: 'no-quant-table' };
    component.blocks = new Float64Array(component.width * component.height);
-   component.quant = quant[component.tq] || quant[0];
-  }
-  const reader = createBitReader(bytes, scanStart);
-  const block = new Float64Array(64);
-  const pixels = new Float64Array(64);
-  let predicted = components.map(() => 0);
-  let mcuIndex = 0;
-  const decodeBlock = (component, index) => {
-   const dcTable = component.dcTable, acTable = component.acTable;
-   block.fill(0);
-   const dcLength = decodeHuffman(reader, dcTable);
-   if (dcLength < 0) return false;
-   const dcValue = dcLength ? extend(readBits(reader, dcLength), dcLength) : 0;
-   predicted[index] += dcValue;
-   block[0] = predicted[index] * component.quant[0];
-   for (let k = 1; k < 64; k += 1) {
-    const symbol = decodeHuffman(reader, acTable);
-    if (symbol < 0) return false;
-    if (symbol === 0) break;
-    const run = symbol >> 4, size = symbol & 15;
-    if (size === 0) { if (run === 15) { k += 15; continue; } break; }
-    k += run;
-    if (k > 63) break;
-    block[ZIGZAG[k]] = extend(readBits(reader, size), size) * component.quant[ZIGZAG[k]];
-   }
-   idctBlock(block, pixels);
-   return true;
-  };
-  // MCU walk: every component's h*v blocks per MCU, in scan order.
-  for (let my = 0; my < mcusY; my += 1) {
-   for (let mx = 0; mx < mcusX; mx += 1) {
-    if (restartInterval && mcuIndex && mcuIndex % restartInterval === 0) {
-     reader.bit = 0;
-     while (reader.at < bytes.length && !(bytes[reader.at] === 0xff && bytes[reader.at + 1] >= 0xd0 && bytes[reader.at + 1] <= 0xd7)) reader.at += 1;
-     reader.at += 2;
-     predicted = components.map(() => 0);
-    }
-    mcuIndex += 1;
-    for (let ci = 0; ci < scanComponents.length; ci += 1) {
-     const component = scanComponents[ci];
-     for (let by = 0; by < component.v; by += 1) {
-      for (let bx = 0; bx < component.h; bx += 1) {
-       if (!decodeBlock(component, ci)) return { error: 'bad-jpeg', reason: 'truncated-scan',
-        debug: { mcu: mcuIndex, ci, at: reader.at, bit: reader.bit, blocks: (component.blocks || []).length } };
-       const blockX = (mx * component.h + bx) * 8;
-       const blockY = (my * component.v + by) * 8;
-       for (let y = 0; y < 8; y += 1) {
-        const rowBase = (blockY + y) * component.width + blockX;
-        for (let x = 0; x < 8; x += 1) {
-         component.blocks[rowBase + x] = pixels[y * 8 + x] + 128;
-        }
-       }
+   for (let by = 0; by < component.blocksY; by += 1) {
+    for (let bx = 0; bx < component.blocksX; bx += 1) {
+     const base = (by * component.blocksX + bx) * 64;
+     for (let i = 0; i < 64; i += 1) {
+      block[i] = component.coeffs[base + i] * table[i];
+     }
+     idctBlock(block, pixels);
+     for (let y = 0; y < 8; y += 1) {
+      const rowBase = (by * 8 + y) * component.width + bx * 8;
+      for (let x = 0; x < 8; x += 1) {
+       component.blocks[rowBase + x] = pixels[y * 8 + x] + 128;
       }
      }
     }
    }
   }
-  // Upsample each component to the frame size and convert to RGBA.
   const out = new Uint8Array(frameWidth * frameHeight * 4);
   const planes = components.map((component) => ({
    component,
-   scaleX: (component.h * 8) / mcuWidth,
-   scaleY: (component.v * 8) / mcuHeight,
+   scaleX: (component.h * 8) / (8 * hMax),
+   scaleY: (component.v * 8) / (8 * vMax),
   }));
+  const isRgb = components.length === 3 && components[0].id === 82 &&
+   components[1].id === 71 && components[2].id === 66;
+  const clampByte = (value) => Math.max(0, Math.min(255, Math.round(value)));
   for (let y = 0; y < frameHeight; y += 1) {
    for (let x = 0; x < frameWidth; x += 1) {
-    const values = [];
-    for (const plane of planes) {
-     const component = plane.component;
-     values.push(samplePlane(component, (x + 0.5) * plane.scaleX - 0.5, (y + 0.5) * plane.scaleY - 0.5));
-    }
+    const values = planes.map((plane) => samplePlane(plane.component,
+     (x + 0.5) * plane.scaleX - 0.5, (y + 0.5) * plane.scaleY - 0.5));
     const dst = (y * frameWidth + x) * 4;
     if (values.length === 1) {
-     const grey = Math.max(0, Math.min(255, Math.round(values[0])));
-     out[dst] = out[dst + 1] = out[dst + 2] = grey; out[dst + 3] = 255;
+     const grey = clampByte(values[0]);
+     out[dst] = out[dst + 1] = out[dst + 2] = grey;
+     out[dst + 3] = 255;
+    } else if (values.length === 2) {
+     const grey = clampByte(values[0]);
+     out[dst] = out[dst + 1] = out[dst + 2] = grey;
+     out[dst + 3] = clampByte(values[1]);
+    } else if (isRgb) {
+     out[dst] = clampByte(values[0]);
+     out[dst + 1] = clampByte(values[1]);
+     out[dst + 2] = clampByte(values[2]);
+     out[dst + 3] = 255;
     } else {
      const Y = values[0], Cb = values[1] - 128, Cr = values[2] - 128;
-     out[dst] = Math.max(0, Math.min(255, Math.round(Y + 1.402 * Cr)));
-     out[dst + 1] = Math.max(0, Math.min(255, Math.round(Y - 0.344136 * Cb - 0.714136 * Cr)));
-     out[dst + 2] = Math.max(0, Math.min(255, Math.round(Y + 1.772 * Cb)));
+     let r = Y + 1.402 * Cr;
+     let g = Y - 0.344136 * Cb - 0.714136 * Cr;
+     let b = Y + 1.772 * Cb;
+     if (values.length === 4) {
+      // Adobe YCCK (transform 2) stores inverted K; plain CMYK JPEGs store
+      // inverted samples. Either way the fourth sample scales the result.
+      if (adobeTransform === 2) {
+       const k = values[3] / 255;
+       r *= k; g *= k; b *= k;
+      } else {
+       const k = values[3] / 255;
+       r = values[0] * k; g = values[1] * k; b = values[2] * k;
+      }
+     }
+     out[dst] = clampByte(r);
+     out[dst + 1] = clampByte(g);
+     out[dst + 2] = clampByte(b);
      out[dst + 3] = 255;
     }
    }
   }
-  return { format: 'jpeg', width: frameWidth, height: frameHeight, data: out };
+  return { format: 'jpeg', width: frameWidth, height: frameHeight, data: out,
+   progressive };
  }
 
  // ---------------------------------------------------------------- JPEG encode
@@ -771,6 +1035,7 @@
   if (!bytes || !bytes.length) return { error: 'empty' };
   if (isPng(bytes)) return await decodePng(bytes);
   if (isJpeg(bytes)) return decodeJpeg(bytes);
+  if (webpModule && webpModule.isWebP(bytes)) return webpModule.decode(bytes);
   return { error: 'unsupported-format', reason: 'unknown-container' };
  }
  // describe(bytes) -> {contentType, width, height, format} or null. Header
@@ -788,6 +1053,12 @@
    if (!header) return null;
    return { format: 'jpeg', contentType: 'image/jpeg', width: header.width, height: header.height };
   }
+  if (webpModule && webpModule.isWebP(bytes)) {
+   const described = webpModule.describe(bytes);
+   if (!described) return null;
+   return { format: 'webp', contentType: 'image/webp',
+    width: described.width, height: described.height };
+  }
   return null;
  }
  function outputTypeFor(image, wanted) {
@@ -795,15 +1066,19 @@
   // Keep the container the owner supplied: a photo (JPEG) stays JPEG so a
   // 1280px variant is tens of kilobytes, and a PNG stays PNG so a logo's
   // sharp edges and alpha survive. A PNG that is really a photo is the
-  // owner's choice to keep lossless.
-  return image.format === 'png' ? 'image/png' : 'image/jpeg';
+  // owner's choice to keep lossless. WebP has no encoder here, so a WebP
+  // photo becomes JPEG variants and a WebP with alpha becomes PNG, which
+  // is the only way to keep the transparency.
+  if (image.format === 'png') return 'image/png';
+  if (image.format === 'webp' && hasAlpha(image)) return 'image/png';
+  return 'image/jpeg';
  }
  // resizeTo(bytes, width, {format, quality}) -> {ok, bytes, contentType,
  // width, height, source:{width, height, format}} | {error}
- async function resizeTo(bytes, targetWidth, opts) {
+ // resizeDecoded(source, width, opts): resizeTo for an already-decoded
+ // image, so producing three variants decodes the upload once, not 4 times.
+ async function resizeDecoded(source, targetWidth, opts) {
   const given = opts || {};
-  const source = await decode(bytes);
-  if (source.error) return { error: source.error, reason: source.reason };
   const wanted = Math.max(16, Math.round(targetWidth));
   const outHeight = Math.max(1, Math.round((source.height * wanted) / source.width));
   const contentType = outputTypeFor(source, given.contentType || given.format);
@@ -818,11 +1093,17 @@
    ok: true, bytes: encoded, contentType, width: resized.width, height: resized.height,
    source: { width: source.width, height: source.height, format: source.format },
   };
-}
+ }
+ async function resizeTo(bytes, targetWidth, opts) {
+  const source = await decode(bytes);
+  if (source.error) return { error: source.error, reason: source.reason };
+  return resizeDecoded(source, targetWidth, opts);
+ }
 
  const api = {
-  decode, describe, resize, resizeTo, encodePng, encodeJpeg, hasAlpha,
-  isPng, isJpeg, pngHeader, jpegHeader, MAX_PIXELS,
+  decode, describe, resize, resizeTo, resizeDecoded, encodePng, encodeJpeg, hasAlpha,
+  isPng, isJpeg, isWebP: webpModule ? webpModule.isWebP : () => false,
+  pngHeader, jpegHeader, MAX_PIXELS,
  };
  if (isNode) module.exports = api;
  root.MenuPlatformImage = api;

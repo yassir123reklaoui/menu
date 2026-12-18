@@ -84,6 +84,10 @@
     published: { type: 'bool', required: true, default: 1 },
     // Round 15: the kitchen's promise, in minutes, from order placed to ready.
     prep_sla_minutes: { type: 'int', required: true, default: 15, range: [1, 240] },
+    // Round 16: notification preferences + quiet hours, kitchen capacity.
+    notification_prefs_json: { type: 'json', required: true, default: {} },
+    quiet_hours_json: { type: 'json', required: true, default: {} },
+    kitchen_capacity_json: { type: 'json', required: true, default: {} },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },
@@ -121,6 +125,9 @@
     focal_y: { type: 'real', required: false, range: [0, 1] },
     alt_json: { type: 'json', required: true, default: {} },
     allergens_json: { type: 'json', required: true, default: [] },
+    // Round 16: per-dish prep time (0 = restaurant promise) + station.
+    prep_minutes: { type: 'int', required: true, default: 0, range: [0, 240] },
+    station: { type: 'text', required: true, default: '', maxLength: 24 },
     sort: { type: 'int', required: true, default: 0 },
    },
    primary: 'id',
@@ -163,6 +170,10 @@
     id: { type: 'text', required: true },
     code_hash: { type: 'text', required: true, minLength: 32, maxLength: 64 },
     data_json: { type: 'json', required: true, default: {} },
+    // Round 16 guest v4: granular consent + enforced retention.
+    consent_json: { type: 'json', required: true, default: {} },
+    last_active_at: { type: 'int', required: false },
+    retention_days: { type: 'int', required: true, default: 365, range: [1, 3650] },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },
@@ -193,6 +204,14 @@
     ready_at: { type: 'int', required: false },
     sla_minutes: { type: 'int', required: false, range: [1, 240] },
     late_flagged_at: { type: 'int', required: false },
+    // Round 16: which menu version this guest saw, the prep quote they were
+    // given, and the per-station tickets the kitchen works from.
+    guest_key_hash: { type: 'text', required: false, maxLength: 64 },
+    guest_profile_id: { type: 'text', required: false },
+    menu_version_id: { type: 'text', required: false },
+    prep_estimate_minutes: { type: 'int', required: false, range: [0, 1440] },
+    estimated_ready_at: { type: 'int', required: false },
+    station_tickets_json: { type: 'json', required: true, default: {} },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },
@@ -450,11 +469,19 @@
     order_id: { type: 'text', required: true },
     kind: { type: 'text', required: true, oneOf: ['order-ready', 'order-late', 'order-cancelled'] },
     channel: { type: 'text', required: true, oneOf: ['whatsapp', 'push', 'none'], default: 'push' },
-    status: { type: 'text', required: true, oneOf: ['queued', 'sent', 'skipped', 'failed'], default: 'queued' },
+    status: { type: 'text', required: true,
+     oneOf: ['queued', 'sent', 'skipped', 'failed', 'suppressed', 'dead'], default: 'queued' },
     dedupe_key: { type: 'text', required: true },
     to_label: { type: 'text', required: true, default: '' },
     payload_json: { type: 'json', required: true, default: {} },
+    // Round 16 delivery: retry queue state + why a send was suppressed.
+    attempts: { type: 'int', required: true, default: 0, min: 0 },
+    next_attempt_at: { type: 'int', required: false },
+    last_error: { type: 'text', required: true, default: '' },
+    delivered_at: { type: 'int', required: false },
+    suppressed_reason: { type: 'text', required: true, default: '' },
     created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: false },
    },
    primary: 'id',
    unique: [['dedupe_key']],
@@ -483,11 +510,109 @@
    unique: [],
    foreign: [{ column: 'profile_id', table: 'guest_profiles' }],
   },
+  push_subscriptions: {
+   // Round 16: a browser push subscription. The endpoint is the address the
+   // push service gave this device; keys are the RFC 8291 client keys. The
+   // endpoint hash is the dedupe key so re-subscribing updates, not dupes.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: false },
+    guest_profile_id: { type: 'text', required: false },
+    endpoint: { type: 'text', required: true, minLength: 8, maxLength: 1024 },
+    endpoint_hash: { type: 'text', required: true, minLength: 16, maxLength: 64 },
+    keys_json: { type: 'json', required: true, default: {} },
+    prefs_json: { type: 'json', required: true, default: {} },
+    created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: true },
+    last_seen_at: { type: 'int', required: false },
+   },
+   primary: 'id',
+   unique: [['endpoint_hash']],
+   foreign: [
+    { column: 'restaurant_id', table: 'restaurants' },
+    { column: 'guest_profile_id', table: 'guest_profiles' },
+   ],
+  },
+  notification_attempts: {
+   // Round 16: the delivery log — one row per attempt, so the owner can read
+   // exactly what happened to a notification, retries included.
+   columns: {
+    id: { type: 'text', required: true },
+    notification_id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    attempt: { type: 'int', required: true, min: 1 },
+    status: { type: 'text', required: true,
+     oneOf: ['sent', 'failed', 'suppressed', 'queued', 'dead'], default: 'queued' },
+    channel: { type: 'text', required: true, default: 'push' },
+    error: { type: 'text', required: true, default: '' },
+    next_attempt_at: { type: 'int', required: false },
+    at_ms: { type: 'int', required: true },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [
+    { column: 'notification_id', table: 'notifications' },
+    { column: 'restaurant_id', table: 'restaurants' },
+   ],
+  },
+  menu_rollouts: {
+   // Round 16: a staged publish. Two approvals (manager proposes, owner is
+   // step two — or owner proposes and a second approver confirms), a comment
+   // thread, a percentage/named-list audience, and an automatic rollback
+   // window watched for order/error spikes.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    version_id: { type: 'text', required: true },
+    previous_version_id: { type: 'text', required: false },
+    percent: { type: 'int', required: true, default: 10, range: [0, 100] },
+    guest_list_json: { type: 'json', required: true, default: [] },
+    status: { type: 'text', required: true,
+     oneOf: ['draft', 'proposed', 'step1-approved', 'approved', 'rolling-out',
+      'promoted', 'rolled-back', 'cancelled', 'rejected'], default: 'proposed' },
+    approvals_json: { type: 'json', required: true, default: [] },
+    comments_json: { type: 'json', required: true, default: [] },
+    window_minutes: { type: 'int', required: true, default: 120, range: [5, 10080] },
+    spike_json: { type: 'json', required: true, default: {} },
+    started_at: { type: 'int', required: false },
+    ends_at: { type: 'int', required: false },
+    rolled_back_at: { type: 'int', required: false },
+    rollback_reason: { type: 'text', required: true, default: '' },
+    created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [
+    { column: 'restaurant_id', table: 'restaurants' },
+    { column: 'version_id', table: 'menu_versions' },
+   ],
+  },
+  menu_exposures: {
+   // Round 16: who saw which menu version — the record that answers "which
+   // version did this guest see" for any order. Guest keys are hashed.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    version_id: { type: 'text', required: false },
+    rollout_id: { type: 'text', required: false },
+    guest_key_hash: { type: 'text', required: true, minLength: 16, maxLength: 64 },
+    order_id: { type: 'text', required: false },
+    source: { type: 'text', required: true, oneOf: ['menu', 'order'], default: 'menu' },
+    seen_at: { type: 'int', required: true },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
+  },
  };
 
  const TABLES_LIST = Object.keys(TABLES);
  // Insertion order matters for cascades: children go before parents.
- const DELETE_ORDER = ['guest_conflicts', 'guest_shares', 'guest_profiles', 'photo_objects',
+ const DELETE_ORDER = ['menu_exposures', 'menu_rollouts', 'notification_attempts',
+  'push_subscriptions', 'guest_conflicts', 'guest_shares', 'guest_profiles', 'photo_objects',
   'notifications', 'menu_schedules', 'menu_versions',
   'staff_invites', 'staff_memberships', 'order_status_history', 'events', 'order_lines', 'orders',
   'items', 'categories', 'bookings', 'service_requests', 'feedback', 'sessions',

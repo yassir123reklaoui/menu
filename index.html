@@ -233,6 +233,22 @@
             <button id="account-share-open-btn" class="btn" type="button"></button>
           </div>
         </div>
+        <div class="account-consent" id="account-consent">
+          <h3 id="account-consent-title"></h3>
+          <label class="consent-row"><input type="checkbox" id="consent-analytics"> <span id="consent-analytics-label"></span></label>
+          <label class="consent-row"><input type="checkbox" id="consent-ready"> <span id="consent-ready-label"></span></label>
+          <label class="consent-row"><input type="checkbox" id="consent-late"> <span id="consent-late-label"></span></label>
+          <label class="consent-row"><input type="checkbox" id="consent-cancelled"> <span id="consent-cancelled-label"></span></label>
+          <p id="account-retention-note" class="muted small"></p>
+          <div class="row-actions">
+            <button id="account-export-file" class="btn" type="button"></button>
+            <label class="btn account-import-label" for="account-import-file" id="account-import-label"></label>
+            <input id="account-import-file" type="file" accept="application/json,.json" hidden>
+          </div>
+          <h3 id="account-audit-title"></h3>
+          <p id="account-audit-note" class="muted small"></p>
+          <p id="account-audit-summary" class="small"></p>
+        </div>
         <div class="account-data">
           <h3 id="account-data-title"></h3>
           <p id="account-data-note" class="muted small"></p>

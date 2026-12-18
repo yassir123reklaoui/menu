@@ -26,6 +26,9 @@
  const RULES = {
   'sign-in': { limit: 5, windowMs: 15 * 60 * 1000, counts: 'failures' },
   'sign-in-ip': { limit: 30, windowMs: 15 * 60 * 1000, counts: 'failures' },
+  // Round 16: per-email ceiling, so rotating/spoofing the address header
+  // cannot buy unlimited guesses against one account.
+  'sign-in-email': { limit: 20, windowMs: 15 * 60 * 1000, counts: 'failures' },
   invite: { limit: 20, windowMs: 60 * 60 * 1000, counts: 'attempts' },
   reset: { limit: 5, windowMs: 60 * 60 * 1000, counts: 'attempts' },
   'invite-accept': { limit: 10, windowMs: 60 * 60 * 1000, counts: 'attempts' },
