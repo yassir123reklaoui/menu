@@ -73,7 +73,7 @@ test('a queued order moves through the kitchen like any other (round 15, owner)'
   assert.deepEqual(status.canMove(ready, 'served'), { ok: true });
   assert.deepEqual(status.canMove(ready, 'preparing', { undo: true }), { ok: true });
   assert.deepEqual(status.canMove(ready, 'preparing'), { ok: false, reason: 'backwards' });
-  assert.deepEqual(status.canMove(ready, 'new'), { ok: false, reason: 'skip' });
+  assert.deepEqual(status.canMove(ready, 'new'), { ok: false, reason: 'backwards' });
 });
 
 test('old records without history are new; malformed history entries are ignored', () => {

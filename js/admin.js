@@ -2240,7 +2240,7 @@
      actionRow.appendChild(el('button', {
       class: 'btn' + (action.emphasis === 'primary' ? ' primary' : '') +
        (action.emphasis === 'danger' ? ' danger' : ''),
-      text: action.label,
+      text: action.kind === 'copy' ? TX('admin.r14.copyTracking', 'Copy tracking link') : action.label,
       disabled: !action.enabled,
       'aria-disabled': action.enabled ? 'false' : 'true',
       title: action.enabled ? '' : action.reason,
