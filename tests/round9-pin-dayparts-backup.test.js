@@ -246,7 +246,7 @@ const device = () => ({
 });
 
 test('backup acceptance: export a device, restore it on an empty one, same data comes back', () => {
- const file = backup.build(device(), { nowMs: 1000, appVersion: '10.0.1' });
+ const file = backup.build(device(), { nowMs: 1000, appVersion: '10.1.0' });
  const checked = backup.inspect(file);
  assert.equal(checked.ok, true);
  assert.equal(checked.counts.orders, 1);
