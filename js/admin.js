@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -100,7 +100,8 @@
   stripBox.append(
    chip('Now', strip.hasSchedule
     ? (strip.open ? 'Open' + (strip.closesAtMs ? ' · closes ' + MenuHours.formatTime(tz, strip.closesAtMs, 'en') : '')
-      : 'Closed' + (strip.nextOpenMs ? ' · opens ' + MenuHours.formatDayTime(tz, strip.nextOpenMs, 'en') : ''))
+      : (strip.closedReason ? 'Closed for ' + MenuI18n.pickName(strip.closedReason, 'en') : 'Closed') +
+       (strip.nextOpenMs ? ' · opens ' + MenuHours.formatDayTime(tz, strip.nextOpenMs, 'en') : ''))
     : 'Open (no hours set)', 'settings', strip.open ? 'is-open' : 'is-closed'),
    chip('Today', strip.todayCount + ' orders · ' + fmt(strip.todayRevenueMinor), 'orders'),
    chip('Top today', strip.topItem ? strip.topItem.name + ' ×' + strip.topItem.qty : '—', 'analytics'),
@@ -123,6 +124,12 @@
    }
    if (warning.id === 'no-categories-with-items') {
     return ['No category has any items: the guest menu is empty.', 'categories'];
+   }
+   if (warning.id === 'low-stock') {
+    const item = doc.items.find((entry) => entry.id === warning.itemId);
+    return [warning.count + ' item(s) at or below ' + warning.threshold + ' left' +
+     (item ? ' (lowest: ' + (item.name.en || item.id) + ', ' + warning.remaining + ' left)' : '') +
+     '. Restock in Items; stock is per device.', 'items'];
    }
    const item = doc.items.find((entry) => entry.id === warning.itemId);
    const group = item && (item.options || []).find((entry) => entry.id === warning.groupId);
@@ -167,6 +174,11 @@
      if (!Number.isInteger(parsed)) { setStatus('Tax must be a whole percent 0–100', 'error'); return; }
      restaurant.taxPercent = parsed; commit('Tax saved');
     }, { inputmode: 'numeric' })),
+    field('Low stock warning at (left)', textInput(String(Number.isInteger(restaurant.lowStockThreshold) ? restaurant.lowStockThreshold : MenuStock.DEFAULT_LOW), (value) => {
+     const parsed = Number(String(value).trim());
+     if (!Number.isInteger(parsed) || parsed < 0) { setStatus('Low stock must be a whole count 0 or more', 'error'); return; }
+     restaurant.lowStockThreshold = parsed; commit('Low stock threshold saved');
+    }, { inputmode: 'numeric' })),
     field('Service charge % (0–100)', textInput(String(Number.isInteger(restaurant.servicePercent) ? restaurant.servicePercent : 0), (value) => {
      const parsed = Number(String(value).trim());
      if (!Number.isInteger(parsed)) { setStatus('Service must be a whole percent 0–100', 'error'); return; }
@@ -189,6 +201,108 @@
    hoursCard.appendChild(renderDay(day));
   }
   panel.appendChild(hoursCard);
+  panel.appendChild(renderDelivery());
+  panel.appendChild(renderClosures());
+ }
+ function renderDelivery() {
+  const restaurant = doc.restaurant;
+  const enabled = el('input', { type: 'checkbox', checked: restaurant.deliveryEnabled === true });
+  enabled.addEventListener('change', () => {
+   restaurant.deliveryEnabled = enabled.checked; commit('Delivery setting saved'); renderSettings();
+  });
+  const fee = moneyInput(Number.isInteger(restaurant.deliveryFeeMinor) ? restaurant.deliveryFeeMinor : 0, (minor) => {
+   restaurant.deliveryFeeMinor = minor; commit('Delivery fee saved');
+  });
+  const freeOver = moneyInput(Number.isInteger(restaurant.deliveryFreeOverMinor) ? restaurant.deliveryFreeOverMinor : 0, (minor) => {
+   restaurant.deliveryFreeOverMinor = minor; commit('Free-delivery threshold saved');
+  });
+  return el('div', { class: 'card' }, [
+   el('h2', { text: 'Delivery' }),
+   el('p', { class: 'small muted', text: 'Pickup is always offered. With delivery on, the guest can ask for delivery and ' +
+    'type an address. The fee is added after tax and service and is not taxed or serviced; it is waived when the ' +
+    'discounted subtotal reaches the free-over amount (0 = never free).' }),
+   el('div', { class: 'grid' }, [
+    el('label', { class: 'field-inline' }, [el('span', { text: 'Offer delivery' }), enabled]),
+    field('Delivery fee (' + restaurant.currency + ')', fee),
+    field('Free delivery over (' + restaurant.currency + ', 0 = never)', freeOver),
+   ]),
+  ]);
+ }
+ function renderClosures() {
+  const restaurant = doc.restaurant;
+  if (!Array.isArray(restaurant.closures)) restaurant.closures = [];
+  if (!restaurant.specialHours || typeof restaurant.specialHours !== 'object' || Array.isArray(restaurant.specialHours)) {
+   restaurant.specialHours = {};
+  }
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: 'Holiday closures and special hours' }),
+   el('p', { class: 'small muted', text: 'Closures are inclusive date ranges in ' + restaurant.timezone + '; the guest sees ' +
+    'the reason and the reopening day, order slots skip those days, and checkout is blocked. Special hours replace ' +
+    'the weekly hours for one date (an empty list closes that day).' }),
+  ]);
+  if (!restaurant.closures.length) card.appendChild(el('p', { class: 'muted', text: 'No closures yet.' }));
+  restaurant.closures.forEach((closure, index) => {
+   const from = el('input', { type: 'date', value: closure.from || '' });
+   from.addEventListener('change', () => { closure.from = from.value; commit('Closure saved'); renderToday(); });
+   const to = el('input', { type: 'date', value: closure.to || '' });
+   to.addEventListener('change', () => { closure.to = to.value; commit('Closure saved'); renderToday(); });
+   card.appendChild(el('div', { class: 'closure-row' }, [
+    el('div', { class: 'grid' }, [field('Closed from', from), field('Closed to', to)]),
+    localizedInputs(closure.reason || (closure.reason = {}), () => commit('Closure reason saved')),
+    el('div', { class: 'row-actions' }, [
+     el('button', { class: 'btn danger', text: 'Delete closure', onclick: () => {
+      restaurant.closures.splice(index, 1); commit('Closure removed'); renderSettings();
+     } }),
+    ]),
+   ]));
+  });
+  card.appendChild(el('button', { class: 'btn primary', text: '+ Add closure', onclick: () => {
+   const today = MenuClosures.dayKey(Date.now(), restaurant.timezone);
+   restaurant.closures.push({ id: 'closure-' + (restaurant.closures.length + 1), from: today, to: today,
+    reason: { en: 'Holiday', ar: 'عطلة', fr: 'Jour férié', es: 'Festivo' } });
+   commit('Closure added'); renderSettings();
+  } }));
+  card.appendChild(el('h3', { class: 'small muted', style: 'margin:16px 0 4px', text: 'Special hours for one date' }));
+  const dates = Object.keys(restaurant.specialHours).sort();
+  if (!dates.length) card.appendChild(el('p', { class: 'muted', text: 'No special hours yet.' }));
+  for (const date of dates) {
+   const ranges = restaurant.specialHours[date];
+   const dateInput = el('input', { type: 'date', value: date });
+   dateInput.addEventListener('change', () => {
+    const next = dateInput.value; if (!next || next === date) return;
+    if (restaurant.specialHours[next]) { setStatus('That date already has special hours', 'error'); return; }
+    restaurant.specialHours[next] = restaurant.specialHours[date];
+    delete restaurant.specialHours[date];
+    commit('Special hours saved'); renderSettings();
+   });
+   const list = el('div', { class: 'hours-ranges' });
+   ranges.forEach((range, ri) => {
+    const start = el('input', { type: 'time', value: range[0] });
+    const end = el('input', { type: 'time', value: range[1] });
+    start.addEventListener('change', () => { ranges[ri][0] = start.value; commit('Special hours saved'); });
+    end.addEventListener('change', () => { ranges[ri][1] = end.value; commit('Special hours saved'); });
+    list.append(start, el('span', { text: '–' }), end, el('button', {
+     class: 'btn danger', text: '×', onclick: () => { ranges.splice(ri, 1); commit('Special hours saved'); renderSettings(); },
+    }));
+   });
+   list.appendChild(el('button', { class: 'btn', text: '+ Range', onclick: () => {
+    ranges.push(['10:00', '14:00']); commit('Special hours saved'); renderSettings();
+   } }));
+   card.appendChild(el('div', { class: 'closure-row' }, [
+    el('div', { class: 'grid' }, [field('Date', dateInput)]), list,
+    el('div', { class: 'row-actions' }, [
+     el('button', { class: 'btn danger', text: 'Delete special hours', onclick: () => {
+      delete restaurant.specialHours[date]; commit('Special hours removed'); renderSettings();
+     } }),
+    ]),
+   ]));
+  }
+  card.appendChild(el('button', { class: 'btn primary', text: '+ Add special hours', onclick: () => {
+   const today = MenuClosures.dayKey(Date.now(), restaurant.timezone);
+   restaurant.specialHours[today] = [['10:00', '14:00']];
+   commit('Special hours added'); renderSettings();
+  } }));
+  return card;
  }
  function renderDay(day) {
   const ranges = Array.isArray(doc.restaurant.hours[day]) ? doc.restaurant.hours[day] : [];
@@ -259,6 +373,28 @@
     }),
    ]));
   }
+  const tracked = doc.items.filter((item) => MenuStock.tracked(item));
+  if (tracked.length) {
+   const stockCard = el('div', { class: 'card' }, [
+    el('h2', { text: 'Stock left' }),
+    el('p', { class: 'small muted', text: 'Without a backend, stock counts are per device: this device decrements them when ' +
+     'it logs an order. An item at zero is sold out for guests here until you restock it.' }),
+   ]);
+   for (const item of tracked) {
+    const left = MenuStock.remaining(item);
+    const input = el('input', { type: 'number', min: '0', step: '1', value: String(left), style: 'width:90px' });
+    input.addEventListener('change', () => {
+     const parsed = Number(String(input.value).trim());
+     if (!Number.isInteger(parsed) || parsed < 0) { setStatus('Stock must be a whole count, 0 or more', 'error'); return; }
+     item.stockQty = parsed; commit('Stock set: ' + (item.name.en || item.id) + ' → ' + parsed); renderItems();
+    });
+    stockCard.appendChild(el('div', { class: 'soldout-row' }, [
+     el('span', { text: (item.name.en || item.id) + (left === 0 ? ' — sold out' : MenuStock.isLow(item, MenuStock.threshold(doc.restaurant)) ? ' — low' : '') }),
+     input,
+    ]));
+   }
+   panel.appendChild(stockCard);
+  }
   panel.appendChild(quick);
   const categoryOptions = () => doc.categories.map((c) => ({ value: c.id, label: c.name.en || c.id })); doc.items.forEach((item, index) => {
    const summary = el('summary', {}, [
@@ -283,6 +419,14 @@
      const set = new Set(item.allergens || []); if (box.checked) set.add(allergen); else set.delete(allergen);
      item.allergens = ALLERGENS.filter((a) => set.has(a)); commit();
     }); return el('label', { class: 'radio' }, [box, el('span', { text: MenuI18n.t('en', 'allergen.' + allergen) })]);
+   })); const dietBoxes = el('div', { class: 'grid' }, MenuMenu.DIETARY.map((tag) => {
+    const box = el('input', { type: 'checkbox', checked: (item.diet || []).indexOf(tag) !== -1 });
+    box.addEventListener('change', () => {
+     const set = new Set(item.diet || []); if (box.checked) set.add(tag); else set.delete(tag);
+     item.diet = MenuMenu.DIETARY.filter((entry) => set.has(entry));
+     if (!item.diet.length) delete item.diet;
+     commit('Dietary tags saved'); renderToday();
+    }); return el('label', { class: 'radio' }, [box, el('span', { text: MenuI18n.t('en', 'diet.' + tag) })]);
    })); const body = el('div', {}, [
     el('div', { class: 'grid' }, [idField, priceField,
      el('label', { class: 'field-inline' }, [el('span', { text: 'Category' }), categorySelect]),
@@ -308,10 +452,25 @@
       box.addEventListener('change', () => toggleSoldOut(item));
       return el('label', { class: 'field-inline' }, [el('span', { text: 'Sold out today' }), box]);
      })(),
+     (() => {
+      const input = el('input', {
+       type: 'number', min: '0', step: '1', style: 'width:110px',
+       value: Number.isInteger(item.stockQty) ? String(item.stockQty) : '', placeholder: 'untracked',
+      });
+      input.addEventListener('change', () => {
+       const raw = String(input.value).trim();
+       if (!raw) { delete item.stockQty; commit('Stock untracked: ' + (item.name.en || item.id)); renderItems(); return; }
+       const parsed = Number(raw);
+       if (!Number.isInteger(parsed) || parsed < 0) { setStatus('Stock must be a whole count, 0 or more', 'error'); return; }
+       item.stockQty = parsed; commit('Stock set: ' + (item.name.en || item.id) + ' → ' + parsed); renderItems();
+      });
+      return el('label', { class: 'field-inline' }, [el('span', { text: 'Stock left (empty = untracked)' }), input]);
+     })(),
     ]),
     el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Name, per language' }), localizedInputs(item.name, () => commit())]),
     el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Description, per language' }), localizedInputs(item.desc || (item.desc = {}), () => commit())]),
     el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Allergens' }), allergenBoxes]),
+    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Dietary tags' }), dietBoxes]),
     renderPhoto(item), el('h3', { class: 'small muted', style: 'margin:14px 0 4px', text: 'Options' }),
     renderOptions(item), el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn danger', text: 'Delete item', onclick: () => {
@@ -494,7 +653,10 @@
      ' · ' + fmt(o.totalMinor) + ' · ' + o.status +
      (o.discountMinor ? ' · −' + fmt(o.discountMinor) + (o.code ? ' (' + o.code + ')' : '') : '') +
      (o.taxMinor ? ' · tax ' + (o.pricesIncludeTax ? 'incl. ' : '+') + fmt(o.taxMinor) : '') +
-     (o.serviceMinor ? ' · service +' + fmt(o.serviceMinor) : '') }),
+     (o.serviceMinor ? ' · service +' + fmt(o.serviceMinor) : '') +
+     (o.deliveryMinor ? ' · delivery +' + fmt(o.deliveryMinor) : '') +
+     (o.guestName || o.guestPhone ? ' · ' + [o.guestName, o.guestPhone].filter(Boolean).join(' / ') : '') +
+     (o.mode === 'delivery' ? ' · delivery to ' + (o.address || '—') : '') }),
     el('button', { class: 'btn', text: 'Print ticket', onclick: () => printTicket(o) }),
    ]));
   }
@@ -759,20 +921,27 @@
   }
   panel.appendChild(card);
  }
+ function workingJSON() {
+  // The export must be what the owner is looking at: the working copy, not the
+  // last saved document. A commit the browser refused leaves them different.
+  return JSON.stringify({
+   schemaVersion: MenuMenu.SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items,
+  }, null, 2);
+ }
  function renderData() {
-  const panel = $('panel-data'); panel.innerHTML = ''; const json = MenuMenu.exportJSON();
+  const panel = $('panel-data'); panel.innerHTML = ''; const json = workingJSON();
   const exportArea = el('textarea', { rows: '10', readonly: 'readonly', style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
   exportArea.value = json; panel.appendChild(el('div', { class: 'card' }, [
    el('h2', { text: 'Export' }),
    el('p', { class: 'small muted', text: 'Restaurant, categories, items and photos as one JSON document.' }),
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: 'Download JSON', onclick: () => {
-     const blob = new Blob([MenuMenu.exportJSON()], { type: 'application/json' });
+     const blob = new Blob([workingJSON()], { type: 'application/json' });
      const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
      link.download = 'menu-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(link); link.click();
      setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0); setStatus('Exported ' + link.download, 'ok');
     } }), el('button', { class: 'btn', text: 'Copy to clipboard', onclick: () => {
-     navigator.clipboard.writeText(MenuMenu.exportJSON()).then(
+     navigator.clipboard.writeText(workingJSON()).then(
       () => setStatus('Copied', 'ok'), () => setStatus('Copy failed — select the text instead', 'error')
      );
     } }),
@@ -795,6 +964,61 @@
     } }),
    ]),
   ]));
+  panel.appendChild(renderSheetImport());
+ }
+ let pendingSheet = null;
+ function renderSheetImport() {
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: 'Import from a spreadsheet' }),
+   el('p', { class: 'small muted', text: 'Paste rows from Excel, Numbers or Google Sheets (tab or comma separated). ' +
+    'The first row may be a header: category, name, description, price, allergens, diet. Add name_ar / name_fr / name_es ' +
+    '(and desc_ar and so on) for per-language text. Prices follow the currency rules (' + doc.restaurant.currency + '). ' +
+    'Nothing is written until you confirm; confirming is one revision.' }),
+  ]);
+  const area = el('textarea', {
+   rows: '8', placeholder: 'category,name,description,price,allergens',
+   style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem',
+  });
+  area.value = pendingSheet ? pendingSheet.text : '';
+  const out = el('div', {});
+  const replace = el('input', { type: 'checkbox' });
+  const draw = (result) => {
+   out.innerHTML = '';
+   if (!result) return;
+   out.appendChild(el('p', { class: 'small', text: result.adds + ' new, ' + result.changes + ' changed, ' +
+    result.same + ' unchanged, ' + result.refused + ' refused' +
+    (result.categories.length ? ' · ' + result.categories.length + ' new category(ies)' : '') }));
+   for (const row of result.rows.slice(0, 20)) {
+    const label = row.status === 'refused'
+     ? 'row ' + row.row + ': refused — ' + row.reason + (row.value ? ' ("' + row.value + '")' : '')
+     : 'row ' + row.row + ': ' + row.status + (row.fields ? ' (' + row.fields.join(', ') + ')' : '') + (row.id ? ' — ' + row.id : '');
+    out.appendChild(el('p', { class: 'small ' + (row.status === 'refused' ? 'status-line error' : 'muted'), text: label }));
+   }
+   if (result.rows.length > 20) out.appendChild(el('p', { class: 'small muted', text: '…and ' + (result.rows.length - 20) + ' more rows' }));
+   const importButton = el('button', { class: 'btn primary', text: 'Import ' + result.accepted + ' row(s)', disabled: !result.accepted });
+   importButton.addEventListener('click', () => {
+    const next = MenuSpreadsheet.apply(doc, result, { replace: replace.checked });
+    if (JSON.stringify(next) === JSON.stringify(doc)) { setStatus('Nothing to import', 'ok'); return; }
+    doc = next;
+    if (!commit('Imported ' + result.accepted + ' row(s)')) return;
+    pendingSheet = null; renderAll();
+   });
+   out.appendChild(el('div', { class: 'row-actions' }, [
+    importButton,
+    el('label', { class: 'field-inline' }, [el('span', { text: 'Replace: drop dishes not in the paste' }), replace]),
+   ]));
+  };
+  draw(pendingSheet ? pendingSheet.result : null);
+  area.addEventListener('input', () => { pendingSheet = null; });
+  card.append(area, el('div', { class: 'row-actions' }, [
+   el('button', { class: 'btn', text: 'Preview', onclick: () => {
+    const result = MenuSpreadsheet.preview(area.value, { menu: doc, currency: doc.restaurant.currency });
+    pendingSheet = { text: area.value, result };
+    draw(result);
+   } }),
+   el('button', { class: 'btn', text: 'Clear paste', onclick: () => { area.value = ''; pendingSheet = null; draw(null); } }),
+  ]), out);
+  return card;
  }
  function renderAll() {
   updateSubtitle(); $('view-menu').href = 'index.html';

@@ -71,7 +71,7 @@ test('each warning fires exactly once, in fixed priority order', () => {
   doc.restaurant.whatsapp = '';
   doc.categories = [{ id: 'empty', sort: 1, name: { en: 'Empty' } }];
   doc.items = [{
-    id: 'x', categoryId: 'other', available: true, priceMinor: 100,
+    id: 'x', categoryId: 'other', available: true, priceMinor: 100, stockQty: 1,
     name: { en: 'X' }, allergens: [],
     options: [
       { id: 'a', required: true, name: { en: 'A' }, choices: [{ id: '1' }, { id: '2' }] },
@@ -82,11 +82,12 @@ test('each warning fires exactly once, in fixed priority order', () => {
     menu: doc, orders: [], revisions: [], nowMs: NOW,
     storageBytes: today.STORAGE_LIMIT_BYTES, shareLength: 9000,
   });
-  assert.deepEqual(warnings.map((w) => w.id), today.WARNING_ORDER);
+  assert.deepEqual(warnings.map((w) => w.id), today.WARNING_ORDER, 'every warning fires, once each, in order');
   const storage = warnings[0];
   assert.equal(storage.bytes, today.STORAGE_LIMIT_BYTES);
   assert.equal(warnings[1].length, 9000);
-  assert.equal(warnings[4].count, 2, 'two groups, one aggregated warning');
+  const noDefault = warnings.find((w) => w.id === 'required-option-no-default');
+  assert.equal(noDefault.count, 2, 'two groups, one aggregated warning');
 });
 
 test('storage warning carries the measured size and respects the threshold', () => {

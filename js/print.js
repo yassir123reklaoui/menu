@@ -21,6 +21,7 @@
      desc: i18n.pickName(item.desc, lang),
      priceMinor: Number.isInteger(item.priceMinor) ? item.priceMinor : 0,
      allergens: Array.isArray(item.allergens) ? item.allergens.slice() : [],
+     diet: Array.isArray(item.diet) ? item.diet.slice() : [],
     }));
    if (items.length) sections.push({ id: category.id, name: i18n.pickName(category.name, lang), items });
   }
@@ -76,10 +77,13 @@
     const main = el(d, 'div', 'print-item-main');
     main.appendChild(el(d, 'span', 'print-item-name', item.name));
     if (item.desc) main.appendChild(el(d, 'span', 'print-item-desc', item.desc));
-    if (item.allergens.length) {
+    if (item.allergens.length || (item.diet && item.diet.length)) {
      const tags = el(d, 'span', 'print-tags');
      for (const allergen of item.allergens) {
       tags.appendChild(el(d, 'span', 'allergen-tag', t('allergen.' + allergen)));
+     }
+     for (const tag of item.diet || []) {
+      tags.appendChild(el(d, 'span', 'allergen-tag diet-tag', t('diet.' + tag)));
      }
      main.appendChild(tags);
     }

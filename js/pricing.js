@@ -2,7 +2,8 @@
 // minor units everywhere; each percentage is rounded half-up to the minor
 // unit, once per order (never per line).
 //
-// Order of the figures: subtotal -> discount -> tax -> service -> total.
+// Order of the figures: subtotal -> discount -> tax -> service -> delivery fee
+// -> total. The delivery fee is added last and is neither taxed nor serviced.
 // Both percentages are taken on the discounted subtotal (the amount after
 // the discount, before tax), so the service charge is not itself taxed and
 // the tax is not charged on the service.
@@ -34,6 +35,7 @@
   const servicePercent = Number.isInteger(given.servicePercent)
    ? Math.max(0, Math.min(given.servicePercent, 100)) : 0;
   const pricesIncludeTax = given.pricesIncludeTax === true;
+  const deliveryMinor = Number.isInteger(given.deliveryMinor) && given.deliveryMinor > 0 ? given.deliveryMinor : 0;
   const discountedMinor = subtotalMinor - discountMinor;
   let taxMinor;
   if (!taxPercent) taxMinor = 0;
@@ -44,9 +46,9 @@
    taxMinor = discountedMinor - netMinor;
   } else taxMinor = percentOf(discountedMinor, taxPercent);
   const serviceMinor = percentOf(discountedMinor, servicePercent);
-  const totalMinor = discountedMinor + (pricesIncludeTax ? 0 : taxMinor) + serviceMinor;
+  const totalMinor = discountedMinor + (pricesIncludeTax ? 0 : taxMinor) + serviceMinor + deliveryMinor;
   return {
-   subtotalMinor, discountMinor, discountedMinor, taxMinor, serviceMinor, totalMinor,
+   subtotalMinor, discountMinor, discountedMinor, taxMinor, serviceMinor, deliveryMinor, totalMinor,
    taxPercent, servicePercent, pricesIncludeTax,
   };
  }

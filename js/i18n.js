@@ -220,7 +220,62 @@
    reorderOptions:'{n} opción(es) retirada(s)',reorderPrices:'{n} precio(s) cambiado(s)',reorderClamped:'cantidades limitadas',
    reorderNone:'Nada de ese pedido se puede restaurar.',scanToOrder:'Escanea para pedir',
   },
- }; for (const code of Object.keys(R4)) Object.assign(STRINGS[code], R4[code]); const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
+ }; for (const code of Object.keys(R4)) Object.assign(STRINGS[code], R4[code]);
+ const R5 = {
+  en: {
+   guestDetails:'Your details',guestName:'Name (optional)',guestPhone:'Phone (optional)',
+   guestNamePlaceholder:'Your name',guestPhonePlaceholder:'+212 600 000000',
+   fulfilment:'How?',pickup:'Pickup',delivery:'Delivery',address:'Delivery address',
+   addressPlaceholder:'Street, building, floor',deliveryFee:'Delivery fee',deliveryFree:'Free delivery over {amount}',
+   phoneInvalid:'Enter a phone with 6 to 15 digits, or leave it empty.',addressRequired:'Add a delivery address.',
+   deliveryOff:'This restaurant does not deliver.',
+   'order.guest':'Guest','order.phone':'Phone','order.modeDelivery':'Delivery to','order.modePickup':'Pickup',
+   'order.deliveryFee':'Delivery fee',
+   onlyLeft:'Only {n} left',stockShort:'Only {n} left — reduce the quantity.',soldOutStock:'Sold out',
+   closedHoliday:'Closed for {reason}',reopensOn:'Reopens {day}',holidayClosure:'a holiday',
+   filterDiet:'Filter diet',
+   'diet.vegetarian':'Vegetarian','diet.vegan':'Vegan','diet.spicy':'Spicy','diet.halal':'Halal',
+  }, ar: {
+   guestDetails:'بياناتك',guestName:'الاسم (اختياري)',guestPhone:'الهاتف (اختياري)',
+   guestNamePlaceholder:'اسمك',guestPhonePlaceholder:'+212 600 000000',
+   fulfilment:'كيف؟',pickup:'استلام',delivery:'توصيل',address:'عنوان التوصيل',
+   addressPlaceholder:'الشارع، العمارة، الطابق',deliveryFee:'رسوم التوصيل',deliveryFree:'التوصيل مجاني فوق {amount}',
+   phoneInvalid:'أدخل رقم هاتف من 6 إلى 15 رقماً، أو اتركه فارغاً.',addressRequired:'أضف عنوان التوصيل.',
+   deliveryOff:'هذا المطعم لا يوصل الطلبات.',
+   'order.guest':'الاسم','order.phone':'الهاتف','order.modeDelivery':'توصيل إلى','order.modePickup':'استلام من المطعم',
+   'order.deliveryFee':'رسوم التوصيل',
+   onlyLeft:'بقي {n} فقط',stockShort:'بقي {n} فقط — قلّل الكمية.',soldOutStock:'نفد المخزون',
+   closedHoliday:'مغلق بسبب {reason}',reopensOn:'يعود {day}',holidayClosure:'عطلة',
+   filterDiet:'تصفية حسب النظام الغذائي',
+   'diet.vegetarian':'نباتي (بدون لحم)','diet.vegan':'نباتي صرف','diet.spicy':'حار','diet.halal':'حلال',
+  }, fr: {
+   guestDetails:'Vos coordonnées',guestName:'Nom (facultatif)',guestPhone:'Téléphone (facultatif)',
+   guestNamePlaceholder:'Votre nom',guestPhonePlaceholder:'+212 600 000000',
+   fulfilment:'Comment ?',pickup:'Retrait',delivery:'Livraison',address:'Adresse de livraison',
+   addressPlaceholder:'Rue, immeuble, étage',deliveryFee:'Frais de livraison',deliveryFree:'Livraison offerte dès {amount}',
+   phoneInvalid:'Entrez un téléphone de 6 à 15 chiffres, ou laissez vide.',addressRequired:'Ajoutez une adresse de livraison.',
+   deliveryOff:'Ce restaurant ne livre pas.',
+   'order.guest':'Client','order.phone':'Téléphone','order.modeDelivery':'Livraison à','order.modePickup':'Retrait sur place',
+   'order.deliveryFee':'Frais de livraison',
+   onlyLeft:'Plus que {n}',stockShort:'Plus que {n} — réduisez la quantité.',soldOutStock:'Épuisé',
+   closedHoliday:'Fermé pour {reason}',reopensOn:'Réouverture {day}',holidayClosure:'un jour férié',
+   filterDiet:'Filtrer le régime',
+   'diet.vegetarian':'Végétarien','diet.vegan':'Végan','diet.spicy':'Épicé','diet.halal':'Halal',
+  }, es: {
+   guestDetails:'Tus datos',guestName:'Nombre (opcional)',guestPhone:'Teléfono (opcional)',
+   guestNamePlaceholder:'Tu nombre',guestPhonePlaceholder:'+212 600 000000',
+   fulfilment:'¿Cómo?',pickup:'Recogida',delivery:'Entrega',address:'Dirección de entrega',
+   addressPlaceholder:'Calle, edificio, piso',deliveryFee:'Gastos de envío',deliveryFree:'Envío gratis desde {amount}',
+   phoneInvalid:'Introduce un teléfono de 6 a 15 dígitos, o déjalo vacío.',addressRequired:'Añade una dirección de entrega.',
+   deliveryOff:'Este restaurante no hace entregas.',
+   'order.guest':'Cliente','order.phone':'Teléfono','order.modeDelivery':'Entrega en','order.modePickup':'Recogida en el local',
+   'order.deliveryFee':'Gastos de envío',
+   onlyLeft:'Quedan {n}',stockShort:'Quedan {n} — reduce la cantidad.',soldOutStock:'Agotado',
+   closedHoliday:'Cerrado por {reason}',reopensOn:'Reabre {day}',holidayClosure:'festivo',
+   filterDiet:'Filtrar dieta',
+   'diet.vegetarian':'Vegetariano','diet.vegan':'Vegano','diet.spicy':'Picante','diet.halal':'Halal',
+  },
+ }; for (const code of Object.keys(R5)) Object.assign(STRINGS[code], R5[code]); const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
   const table = STRINGS[lang] || STRINGS.en; let text = table[key];
   if (text === undefined || text === '') text = STRINGS.en[key]; if (text === undefined) text = key; if (vars) {
    text = text.replace(/\{(\w+)\}/g, (match, name) =>

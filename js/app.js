@@ -1,7 +1,8 @@
 // App: guest menu, item sheet, cart drawer, checkout. Reads the live menu from
 (function () {
  const { MenuMenu, MenuCart, MenuOptions, MenuOrder, MenuI18n, MenuHours, MenuMoney, MenuStore, MenuOrders,
-  MenuSearch, MenuOffers, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuFavourites } = window;
+  MenuOffers, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuFavourites,
+  MenuClosures, MenuGuest, MenuStock, MenuFilters } = window;
  const LANG_LABELS = { en:'English', ar:'العربية', fr:'Français', es:'Español' }; const $ = (id) => document.getElementById(id);
  const params = new URLSearchParams(location.search); const rawTable = params.get('table');
  const table = rawTable ? String(rawTable).trim().slice(0, 12) : '';
@@ -9,8 +10,9 @@
  let filters = new Set(); let timing = { mode: 'asap', atMs: null }; let sheet = null; // { item, choices, note, qty }
  let query = '', activeCat = '', offerCode = MenuStore.load('offerCode', ''), shared = null;
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
+ let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '4.0.0';
+ let slots = [], lastFocus = null; const VERSION = '5.0.0';
  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
  function setText(id, key, vars) { $(id).textContent = t(key, vars); }
  function announce(msg) { $('live').textContent = ''; setTimeout(() => { $('live').textContent = msg; }, 30); }
@@ -29,6 +31,24 @@
   if (fromUrl && MenuI18n.isLocale(fromUrl) && locales.indexOf(fromUrl) !== -1) return fromUrl; const saved = MenuStore.load('lang', 'en');
   if (typeof saved === 'string' && MenuI18n.isLocale(saved) && locales.indexOf(saved) !== -1) return saved; return locales[0] || 'en';
  }
+ function loadGuest() {
+  const stored = MenuStore.load('guest', null) || {};
+  return {
+   name: MenuGuest.cleanName(stored.name),
+   phone: MenuGuest.cleanPhone(stored.phone),
+   mode: stored.mode === 'delivery' ? 'delivery' : 'pickup',
+   address: typeof stored.address === 'string' ? stored.address.slice(0, 160) : '',
+  };
+ }
+ function saveGuest() { MenuStore.save('guest', guest); }
+ function deliveryEnabled() { return MenuGuest.settings(menu.restaurant).enabled; }
+ function guestCheck() {
+  return MenuGuest.check({
+   name: guest.name, phone: guest.phone,
+   mode: deliveryEnabled() ? guest.mode : 'pickup',
+   address: guest.address,
+  }, menu.restaurant);
+ }
  function loadCart() {
   const stored = MenuStore.load('cart', null); let next = MenuCart.createCart();
   if (!stored || !Array.isArray(stored.lines)) return next; const byId = itemsById(); for (const line of stored.lines) {
@@ -40,14 +60,14 @@
  }
  function saveCart() { MenuStore.save('cart', cart); }
  function status() {
-  return MenuHours.status(menu.restaurant.hours, Date.now(), menu.restaurant.timezone);
+  return MenuClosures.status(menu.restaurant, Date.now(), menu.restaurant.timezone);
  }
  function itemStatus(item) {
   return MenuAvailability.status(item, Date.now(), menu.restaurant.timezone);
  }
  function reasonText(state) {
   if (!state || state.available) return '';
-  if (state.reason === 'sold-out') return t('soldOut');
+  if (state.reason === 'sold-out') return state.stock === 0 ? t('soldOutStock') : t('soldOut');
   if (state.reason === 'outside-window' && state.window) {
    const fmt = (minutes) => minutes === null ? '' : MenuHours.formatMinutes(minutes);
    return t('availableWindow', { from: fmt(state.window.from), to: fmt(state.window.to) });
@@ -78,6 +98,16 @@
    option.textContent = LANG_LABELS[code] || code; if (code === lang) option.selected = true; select.appendChild(option);
   }
  }
+ function renderClosure() {
+  const state = status(); const banner = $('closure-banner');
+  if (state.open || !state.closure) { banner.hidden = true; banner.textContent = ''; return; }
+  const reason = pick(state.closure.reason) || t('holidayClosure');
+  banner.textContent = t('closedHoliday', { reason }) +
+   (state.reopensDayKey && state.nextOpenMs
+    ? ' · ' + t('reopensOn', { day: MenuHours.formatDayTime(menu.restaurant.timezone, state.nextOpenMs, lang).split(' ')[0] })
+    : '');
+  banner.hidden = false;
+ }
  function renderStatus() {
   const badge = $('status-badge'); const state = status(); badge.hidden = false;
   badge.classList.toggle('is-open', state.open); badge.classList.toggle('is-closed', !state.open); if (!state.hasSchedule) {
@@ -87,6 +117,8 @@
    badge.textContent = state.closesAtMs
     ? t('open') + ' · ' + t('closesAt', { time: MenuHours.formatTime(menu.restaurant.timezone, state.closesAtMs, lang) })
     : t('open');
+  } else if (state.closure) {
+   badge.textContent = t('closedHoliday', { reason: pick(state.closure.reason) || t('holidayClosure') });
   } else {
    badge.textContent = state.nextOpenMs
     ? t('closed') + ' · ' + t('opensDay', {
@@ -108,8 +140,21 @@
   }
   const clear = $('allergen-clear'); clear.hidden = filters.size === 0; clear.textContent = t('clear');
  }
- function hiddenByFilter(item) {
-  if (!filters.size) return false; return (item.allergens || []).some((a) => filters.has(a));
+ function renderDiet() {
+  const bar = $('diet-bar'); const chips = $('diet-chips');
+  const available = MenuMenu.DIETARY.filter((tag) => menu.items.some((item) => (item.diet || []).indexOf(tag) !== -1));
+  if (!available.length) { bar.hidden = true; return; }
+  bar.hidden = false; setText('diet-label', 'filterDiet');
+  chips.innerHTML = '';
+  for (const tag of available) {
+   const chip = el('button', 'chip', t('diet.' + tag)); chip.type = 'button';
+   chip.setAttribute('aria-pressed', dietFilters.has(tag) ? 'true' : 'false');
+   chip.addEventListener('click', () => {
+    if (dietFilters.has(tag)) dietFilters.delete(tag); else dietFilters.add(tag);
+    renderDiet(); renderMenu();
+   });
+   chips.appendChild(chip);
+  }
  }
  function renderSearch() {
   setText('search-label', 'searchPlaceholder'); const input = $('search-input');
@@ -136,18 +181,17 @@
  // passes all three, and the hidden count is the number that failed any of them.
  function renderMenu() {
   const container = $('menu'); container.innerHTML = '';
-  const matched = new Set(MenuSearch.filterItems(menu.items, query, lang).map((item) => item.id));
+  // Search, allergens, dietary tags, favourites and the category chip compose
+  // in one pure selector, so the hidden count is the same number the tests see.
+  const selection = MenuFilters.select(menu, {
+   query, lang, allergens: filters, diet: dietFilters, favourites, category: activeCat,
+  });
   const favOnly = activeCat === '__fav';
-  const inScope = (item) => favOnly ? MenuFavourites.has(favourites, item.id)
-   : !activeCat || item.categoryId === activeCat;
-  const scope = menu.items.filter(inScope);
-  const hiddenCount = scope.filter((item) => hiddenByFilter(item) || !matched.has(item.id)).length;
+  const hiddenCount = selection.hiddenCount;
   let shownCount = 0;
-  for (const category of categories()) {
-   if (activeCat && !favOnly && category.id !== activeCat) continue;
-   const items = menu.items.filter((i) => i.categoryId === category.id && inScope(i));
-   const visible = items.filter((item) => !hiddenByFilter(item) && matched.has(item.id));
-   if (!visible.length) continue; shownCount += visible.length;
+  for (const entry of selection.sections) {
+   const category = entry.category; const visible = entry.items;
+   shownCount += visible.length;
    const section = el('section'); section.id = 'cat-' + category.id; const heading = el('h2');
    heading.textContent = pick(category.name); section.appendChild(heading); for (const item of visible) {
     const state = itemStatus(item);
@@ -159,6 +203,12 @@
     const price = el('span', 'price');
     price.textContent = money(item.priceMinor); meta.appendChild(price); for (const allergen of item.allergens || []) {
      const tag = el('span', 'allergen-tag'); tag.textContent = t('allergen.' + allergen); meta.appendChild(tag);
+    }
+    for (const tag of item.diet || []) {
+     const pill = el('span', 'allergen-tag diet-tag'); pill.textContent = t('diet.' + tag); meta.appendChild(pill);
+    }
+    if (state.stock !== null && state.stock > 0 && state.stock <= MenuStock.threshold(menu.restaurant)) {
+     const left = el('span', 'allergen-tag stock-tag'); left.textContent = t('onlyLeft', { n: state.stock }); meta.appendChild(left);
     }
     body.append(title, desc, meta);
     if (!state.available) body.appendChild(el('span', 'item-reason', reasonText(state)));
@@ -180,7 +230,7 @@
   const empty = $('menu-empty'); empty.hidden = shownCount > 0;
   empty.textContent = shownCount > 0 ? ''
    : (query ? t('searchEmpty', { q: query }) : favOnly ? t('favouritesEmpty') : t('emptyHint'));
-  const clear = $('allergen-clear'); clear.hidden = filters.size === 0 && !query && !activeCat;
+  const clear = $('allergen-clear'); clear.hidden = filters.size === 0 && !query && !activeCat && dietFilters.size === 0;
   clear.textContent = t('clear') + (hiddenCount ? ' · ' + t('hiddenCount', { n: hiddenCount }) : '');
   return shownCount;
  }
@@ -244,11 +294,18 @@
   const offered = MenuOffers.evaluate(menu.restaurant.offers, {
    subtotalMinor, code: offerCode, day: MenuOffers.dayKey(Date.now(), menu.restaurant.timezone),
   });
+  // The fee is judged on the discounted subtotal, then added after tax and
+  // service (pricing.price), so the money order stays subtotal -> discount ->
+  // tax -> service -> delivery -> total.
+  const fee = MenuGuest.feeFor(menu.restaurant, {
+   mode: deliveryEnabled() ? guest.mode : 'pickup',
+   discountedMinor: subtotalMinor - offered.discountMinor,
+  });
   const priced = MenuPricing.price({
-   subtotalMinor, discountMinor: offered.discountMinor,
+   subtotalMinor, discountMinor: offered.discountMinor, deliveryMinor: fee.feeMinor,
    ...MenuPricing.settings(menu.restaurant),
   });
-  return { ...priced, offer: offered.offer, codeOffer: offered.codeOffer, codeStatus: offered.codeStatus };
+  return { ...priced, offer: offered.offer, codeOffer: offered.codeOffer, codeStatus: offered.codeStatus, fee };
  }
  function offerCodeKey(status) {
   if (status === 'expired') return 'codeExpired';
@@ -259,7 +316,7 @@
  function renderOffer(subtotalMinor, priced) {
   setText('subtotal-label','subtotal'); setText('discount-label','discount');
   setText('offer-code-label','offerCode'); setText('offer-apply','apply'); setText('offer-clear','clear');
-  const shown = priced.discountMinor > 0 || priced.taxMinor > 0 || priced.serviceMinor > 0;
+  const shown = priced.discountMinor > 0 || priced.taxMinor > 0 || priced.serviceMinor > 0 || priced.deliveryMinor > 0;
   $('subtotal-row').hidden = !shown; $('discount-row').hidden = priced.discountMinor <= 0;
   $('cart-subtotal').textContent = money(subtotalMinor);
   $('cart-discount').textContent = '−' + money(priced.discountMinor);
@@ -269,6 +326,10 @@
   $('service-row').hidden = priced.serviceMinor <= 0;
   setText('service-label', 'order.service', { percent: priced.servicePercent });
   $('cart-service').textContent = '+' + money(priced.serviceMinor);
+  const feeRow = $('delivery-row'); const feeShown = priced.deliveryMinor > 0;
+  feeRow.hidden = !feeShown;
+  setText('delivery-fee-label', 'deliveryFee');
+  $('cart-delivery').textContent = '+' + money(priced.deliveryMinor);
   const taxNote = $('tax-note');
   taxNote.hidden = priced.taxPercent <= 0;
   taxNote.textContent = priced.taxPercent > 0
@@ -284,6 +345,35 @@
   else note.textContent = '';
   note.className = 'small ' + (priced.codeStatus && priced.codeStatus !== 'ok' ? 'offer-warn' : 'muted');
  }
+ function guestProblemText(problem) {
+  if (!problem) return '';
+  if (problem.field === 'phone') return t('phoneInvalid');
+  if (problem.field === 'address') return t('addressRequired');
+  if (problem.field === 'mode') return t('deliveryOff');
+  return '';
+ }
+ function renderGuest(priced) {
+  setText('guest-label', 'guestDetails'); setText('guest-name-label', 'guestName');
+  setText('guest-phone-label', 'guestPhone'); setText('fulfilment-label', 'fulfilment');
+  setText('pickup-label', 'pickup'); setText('delivery-label', 'delivery'); setText('address-label', 'address');
+  const nameInput = $('guest-name'), phoneInput = $('guest-phone'), address = $('address');
+  if (document.activeElement !== nameInput) nameInput.value = guest.name;
+  if (document.activeElement !== phoneInput) phoneInput.value = guest.phone;
+  if (document.activeElement !== address) address.value = guest.address;
+  nameInput.placeholder = t('guestNamePlaceholder'); phoneInput.placeholder = t('guestPhonePlaceholder');
+  address.placeholder = t('addressPlaceholder');
+  const enabled = deliveryEnabled();
+  $('fulfilment-box').hidden = !enabled;
+  if (!enabled) guest.mode = 'pickup';
+  for (const radio of document.querySelectorAll('input[name="mode"]')) radio.checked = radio.value === guest.mode;
+  $('address-box').hidden = !(enabled && guest.mode === 'delivery');
+  const check = guestCheck();
+  const note = $('guest-note');
+  if (!check.ok) note.textContent = guestProblemText(check.problems[0]);
+  else if (enabled && guest.mode === 'delivery' && priced && priced.fee && priced.fee.freeOverMinor > 0 && !priced.fee.waived) {
+   note.textContent = t('deliveryFree', { amount: money(priced.fee.freeOverMinor) });
+  } else note.textContent = '';
+ }
  function refreshCheckout() {
   const subtotal = MenuCart.cartTotalMinor(cart, itemsById()), priced = priceCart(subtotal);
   renderOffer(subtotal, priced); $('cart-total').textContent = money(priced.totalMinor); renderCheckout(priced);
@@ -294,6 +384,7 @@
   $('cart-empty').textContent = count ? '' : t('empty') + '. ' + t('emptyHint'); $('cart-empty').hidden = count > 0;
   const list = $('cart-lines'); list.innerHTML = '';
   const problems = new Map(cartProblems().map((p) => [p.key, p]));
+  const stockProblems = new Map(MenuStock.cartProblems(cart.lines, byId).map((p) => [p.key, p]));
   for (const line of cart.lines) {
    const item = byId[line.itemId]; if (!item) continue;
    const problem = problems.get(line.key);
@@ -303,6 +394,8 @@
    if (problem) {
     left.appendChild(el('div', 'line-reason',
      t('cartUnavailable') + ' · ' + reasonText(itemStatus(item))));
+   } else if (stockProblems.has(line.key)) {
+    left.appendChild(el('div', 'line-reason', t('stockShort', { n: stockProblems.get(line.key).remaining })));
    }
    const optionsLabel = lineOptionsLabel(item, line); if (optionsLabel) {
     const opts = el('div', 'line-options'); opts.textContent = optionsLabel; left.appendChild(opts);
@@ -328,7 +421,7 @@
  function renderTiming() {
   setText('timing-label','when'); setText('asap-label','asap');
   setText('at-label','chooseTime'); const select = $('slot-select'); const tz = menu.restaurant.timezone;
-  slots = MenuHours.slots(menu.restaurant.hours, Date.now(), tz, { stepMinutes: 15, days: 7, leadMinutes: 30, limit: 60 });
+  slots = MenuClosures.slots(menu.restaurant, Date.now(), tz, { stepMinutes: 15, days: 7, leadMinutes: 30, limit: 60 });
   select.innerHTML = ''; select.disabled = timing.mode !== 'at' || !slots.length; for (const slot of slots) {
    const option = el('option'); option.value = String(slot.atMs); option.textContent = MenuHours.formatDayTime(tz, slot.atMs, lang);
    if (timing.atMs === slot.atMs) option.selected = true; select.appendChild(option);
@@ -359,30 +452,62 @@
    taxMinor: priced.taxMinor, taxPercent: priced.taxPercent,
    serviceMinor: priced.serviceMinor, servicePercent: priced.servicePercent,
    pricesIncludeTax: priced.pricesIncludeTax,
+   guest: { name: guest.name, phone: guest.phone },
+   fulfilment: {
+    mode: deliveryEnabled() ? guest.mode : 'pickup', address: guest.address,
+    feeMinor: priced.deliveryMinor, deliveryEnabled: deliveryEnabled(),
+   },
   });
  }
  function renderCheckout(priced) {
   const button = $('checkout'), note = $('checkout-note'); button.textContent = t('checkout');
+  renderGuest(priced);
   const state = status(), count = MenuCart.cartCount(cart);
   const subtotal = MenuCart.cartTotalMinor(cart, itemsById()); const message = buildMessage(subtotal, priced);
   const url = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, message);
   const offline = !navigator.onLine;
   const blocked = cartProblems().length > 0;
-  const canOrder = count > 0 && !!url && state.open && !blocked;
-  button.disabled = !canOrder; note.textContent = blocked ? t('checkoutUnavailable')
+  const overStock = MenuStock.cartProblems(cart.lines, itemsById()).length > 0;
+  const details = guestCheck();
+  const canOrder = count > 0 && !!url && state.open && !blocked && !overStock && details.ok;
+  button.disabled = !canOrder;
+  note.textContent = blocked ? t('checkoutUnavailable')
+   : overStock ? t('checkoutUnavailable')
+   : !details.ok ? guestProblemText(details.problems[0])
    : !menu.restaurant.whatsapp ? t('setNumber')
-   : !state.open ? t('closedNotice', { when: state.nextOpenMs ? MenuHours.formatDayTime(menu.restaurant.timezone, state.nextOpenMs, lang) : '' })
+   : !state.open ? (state.closure
+    ? t('closedHoliday', { reason: pick(state.closure.reason) || t('holidayClosure') })
+    : t('closedNotice', { when: state.nextOpenMs ? MenuHours.formatDayTime(menu.restaurant.timezone, state.nextOpenMs, lang) : '' }))
    : offline ? t('offlineCheckout') : '';
   button.onclick = () => {
-   // Re-validate at click time: a line that became unavailable since the
-   // drawer rendered is flagged, never silently sent.
-   if (!canOrder || cartProblems().length) { renderCart(); return; }
+   // Re-validate at click time: a line that became unavailable, ran out of
+   // stock, or a pickup time that has passed is flagged, never silently sent.
+   if (!canOrder || cartProblems().length || MenuStock.cartProblems(cart.lines, itemsById()).length || !guestCheck().ok) {
+    renderCart(); return;
+   }
+   if (timing.mode === 'at' && timing.atMs && timing.atMs < Date.now()) {
+    timing.mode = 'asap'; timing.atMs = null; renderTiming(); refreshCheckout();
+    announce(t('asap')); return;
+   }
    MenuOrders.append({ table, totalMinor: priced.totalMinor, subtotalMinor: subtotal,
     discountMinor: priced.discountMinor, code: priced.offer && priced.offer.code ? priced.offer.code : '',
     taxMinor: priced.taxMinor, taxPercent: priced.taxPercent,
     serviceMinor: priced.serviceMinor, servicePercent: priced.servicePercent,
-    pricesIncludeTax: priced.pricesIncludeTax,
+    pricesIncludeTax: priced.pricesIncludeTax, deliveryMinor: priced.deliveryMinor,
+    mode: deliveryEnabled() ? guest.mode : 'pickup', guestName: guest.name, guestPhone: guest.phone,
+    address: deliveryEnabled() && guest.mode === 'delivery' ? guest.address : '',
     currency: menu.restaurant.currency, lines: orderLines(), timing: timingValue(), message, status: offline ? 'queued' : 'sent' });
+   // Stock is per device: the order that just left this device takes its
+   // tracked quantities out of this device's menu, as one revision.
+   // A shared menu is the owner's document visiting this device: never write
+   // stock changes into it.
+   const after = MenuStock.decrement(menu.items, cart.lines);
+   if (after.changed.length && !shared) {
+    MenuMenu.setMenu({ ...menu, items: after.items }, {
+     summary: 'Stock after order: ' + after.changed.map((c) => c.id + ' ' + c.from + '→' + c.to).join(', '),
+    });
+    menu = MenuMenu.getMenu();
+   }
    cart = MenuCart.clearCart(); saveCart(); closePanel('cart'); renderCart(); renderFab(); renderMyOrders();
    announce(offline ? t('queuedNote') : t('orderSent')); if (!offline) window.open(url, '_blank', 'noopener');
    else { $('my-orders').hidden = false; $('my-orders-btn').setAttribute('aria-expanded', 'true'); }
@@ -466,8 +591,8 @@
   document.body.classList.remove('ticket-mode'); $('ticket-sheet').innerHTML = '';
  });
  function renderAll() {
-  renderHeader(); renderLangSelect(); renderStatus(); renderAllergens(); renderSearch(); renderCatNav();
-  renderMenu(); renderCart(); renderFab(); renderMyOrders();
+  renderHeader(); renderLangSelect(); renderStatus(); renderClosure(); renderAllergens(); renderDiet();
+  renderSearch(); renderCatNav(); renderMenu(); renderCart(); renderFab(); renderMyOrders();
  }
  $('lang-select').addEventListener('change', (event) => {
   lang = event.target.value; MenuStore.save('lang', lang); renderAll();
@@ -486,12 +611,23 @@
   offerCode = ''; $('offer-code').value = ''; MenuStore.save('offerCode', offerCode); refreshCheckout();
  }); $('offer-code').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); $('offer-apply').click(); }
- }); $('share-save').addEventListener('click', () => {
+ }); $('guest-name').addEventListener('input', (event) => {
+  guest.name = MenuGuest.cleanName(event.target.value); saveGuest(); refreshCheckout();
+ }); $('guest-phone').addEventListener('input', (event) => {
+  guest.phone = MenuGuest.cleanPhone(event.target.value); saveGuest(); refreshCheckout();
+ }); $('address').addEventListener('input', (event) => {
+  guest.address = event.target.value.slice(0, 160); saveGuest(); refreshCheckout();
+ }); for (const radio of document.querySelectorAll('input[name="mode"]')) {
+  radio.addEventListener('change', (event) => {
+   guest.mode = event.target.value === 'delivery' ? 'delivery' : 'pickup'; saveGuest(); renderCart();
+  });
+ }
+ $('share-save').addEventListener('click', () => {
   if (!shared) return; const result = MenuMenu.setMenu(shared);
   if (!result.ok) { setText('log-notice', 'shareInvalid'); $('log-notice').hidden = false; return; }
   shared = null; menu = MenuMenu.getMenu(); $('share-banner').hidden = true;
   announce(t('menuSaved')); renderAll();
- }); $('cart-fab').addEventListener('click', () => openPanel('cart')); $('my-orders-btn').addEventListener('click', () => {
+ }); $('cart-fab').addEventListener('click', () => { renderCart(); openPanel('cart'); }); $('my-orders-btn').addEventListener('click', () => {
   const box = $('my-orders'); box.hidden = !box.hidden;
   $('my-orders-btn').setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) renderMyOrders();
  }); $('cart-close').addEventListener('click', () => closePanel('cart'));
@@ -532,16 +668,20 @@
   if (event.key && event.key.indexOf('menu.v1.menu') === 0) location.reload();
  }); let availabilitySignature = '';
  function currentSignature() {
-  return menu.items.map((item) => (itemStatus(item).available ? '1' : '0')).join('');
+  return menu.items.map((item) => (itemStatus(item).available ? '1' : '0')).join('') + '|' + (status().open ? '1' : '0');
  }
  availabilitySignature = currentSignature();
  setInterval(() => {
-  renderStatus();
+  renderStatus(); renderClosure();
   const signature = currentSignature();
   if (signature !== availabilitySignature) {
    availabilitySignature = signature;
    renderMenu(); renderCart();
-  } else refreshCheckout();
+  } else {
+   // The slot list is time-dependent: refresh it, so a pickup time that has
+   // passed cannot stay selected in an open drawer.
+   renderTiming(); refreshCheckout();
+  }
  }, 60000); function updateOnline() {
   $('offline-banner').hidden = navigator.onLine; refreshCheckout();
  }

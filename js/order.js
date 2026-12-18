@@ -8,11 +8,23 @@
   const { restaurant, lines, table, totalMinor, lang, timing } = input;
   const { subtotalMinor, discountMinor, code } = input;
   const { taxMinor, taxPercent, serviceMinor, servicePercent, pricesIncludeTax } = input;
+  const guest = input.guest || null;
+  const fulfilment = input.fulfilment || null;
+  const deliveryMinor = fulfilment && Number.isInteger(fulfilment.feeMinor) && fulfilment.feeMinor > 0
+   ? fulfilment.feeMinor : 0;
   const locale = lang || 'en'; const currency = restaurant.currency;
   const t = (key, vars) => i18n.t(locale, key, vars); const out = [];
   const fmt = (minor) => money.formatMoney(minor, currency, locale);
   out.push('🍽️ ' + i18n.pickName(restaurant.name, locale));
-  if (table) out.push(t('order.table') + ': ' + table); if (timing) {
+  if (table) out.push(t('order.table') + ': ' + table);
+  if (guest && guest.name) out.push(t('order.guest') + ': ' + guest.name);
+  if (guest && guest.phone) out.push(t('order.phone') + ': ' + guest.phone);
+  if (fulfilment && fulfilment.mode === 'delivery') {
+   out.push(t('order.modeDelivery') + (fulfilment.address ? ': ' + fulfilment.address : ''));
+  } else if (fulfilment && fulfilment.mode === 'pickup' && fulfilment.deliveryEnabled) {
+   out.push(t('order.modePickup'));
+  }
+  if (timing) {
    const label = timing.asap ? i18n.t(locale, 'asap') : (timing.label || ''); if (label) out.push(t('order.time') + ': ' + label);
   }
   out.push('—'); for (const l of lines) {
@@ -24,7 +36,8 @@
   const hasDiscount = Number.isInteger(discountMinor) && discountMinor > 0;
   const hasTax = Number.isInteger(taxMinor) && taxMinor > 0;
   const hasService = Number.isInteger(serviceMinor) && serviceMinor > 0;
-  if ((hasDiscount || hasTax || hasService) && Number.isInteger(subtotalMinor)) {
+  const hasDelivery = deliveryMinor > 0;
+  if ((hasDiscount || hasTax || hasService || hasDelivery) && Number.isInteger(subtotalMinor)) {
    out.push(t('subtotal') + ': ' + fmt(subtotalMinor));
    if (hasDiscount) {
     // An automatic offer has no code; never print "Discount ()".
@@ -40,6 +53,7 @@
    if (hasService) {
     out.push(t('order.service', { percent: servicePercent || 0 }) + ': +' + fmt(serviceMinor));
    }
+   if (hasDelivery) out.push(t('order.deliveryFee') + ': +' + fmt(deliveryMinor));
   }
   out.push(t('order.total') + ': ' + fmt(totalMinor)); return out.join('\n');
  }

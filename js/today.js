@@ -6,6 +6,8 @@
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports;
  const hours = isNode ? require('./hours.js') : root.MenuHours;
+ const closures = isNode ? require('./closures.js') : root.MenuClosures;
+ const stock = isNode ? require('./stock.js') : root.MenuStock;
  const offers = isNode ? require('./offers.js') : root.MenuOffers;
  const ordersModule = isNode ? require('./orders.js') : root.MenuOrders;
  const share = isNode ? require('./share.js') : root.MenuShare;
@@ -14,7 +16,7 @@
  // Fixed priority order; each warning fires at most once.
  const WARNING_ORDER = [
   'storage-nearly-full', 'share-too-long', 'no-whatsapp',
-  'no-categories-with-items', 'required-option-no-default',
+  'no-categories-with-items', 'low-stock', 'required-option-no-default',
  ];
  function topItemToday(orders, nowMs, tz) {
   const today = ordersModule.dayKey(nowMs, tz);
@@ -64,12 +66,18 @@
   const orders = Array.isArray(given.orders) ? given.orders : [];
   const revisions = Array.isArray(given.revisions) ? given.revisions : [];
   const summary = ordersModule.summarize(orders, nowMs, tz);
-  const state = hours.status(restaurant.hours, nowMs, tz);
+  // The same resolver the guest badge uses, closures included, so the strip
+  // and the guest page cannot disagree about whether the restaurant is open.
+  const state = closures.status(restaurant, nowMs, tz);
   const strip = {
    open: state.open,
    hasSchedule: state.hasSchedule,
    closesAtMs: state.closesAtMs,
    nextOpenMs: state.nextOpenMs,
+   closedReason: state.closedReason || null,
+   closure: state.closure || null,
+   reopensDayKey: state.reopensDayKey || null,
+   special: state.special === true,
    todayCount: summary.today.count,
    todayRevenueMinor: summary.today.revenueMinor,
    topItem: topItemToday(orders, nowMs, tz),
@@ -98,6 +106,13 @@
   const items = Array.isArray(menu.items) ? menu.items : [];
   if (!categories.some((category) => items.some((item) => item.categoryId === category.id))) {
    warnings.push({ id: 'no-categories-with-items' });
+  }
+  const low = stock.lowItems(items, restaurant);
+  if (low.length) {
+   warnings.push({
+    id: 'low-stock', count: low.length, itemId: low[0].id, remaining: low[0].stockQty,
+    threshold: stock.threshold(restaurant),
+   });
   }
   const missingDefaults = requiredWithoutDefault(menu);
   if (missingDefaults.length) {

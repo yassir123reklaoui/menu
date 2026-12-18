@@ -4,14 +4,29 @@
  const seed = isNode ? require('./data.js') : root.MenuData; const offers = isNode ? require('./offers.js') : root.MenuOffers;
  const availability = isNode ? require('./availability.js') : root.MenuAvailability;
  const pricing = isNode ? require('./pricing.js') : root.MenuPricing;
+ const tags = isNode ? require('./tags.js') : root.MenuTags;
+ const closures = isNode ? require('./closures.js') : root.MenuClosures;
+ const guest = isNode ? require('./guest.js') : root.MenuGuest;
+ const stock = isNode ? require('./stock.js') : root.MenuStock;
  const STORAGE_KEY = 'menu'; const SCHEMA_VERSION = 1;
- const ALLERGENS = ['gluten', 'nuts', 'sesame', 'dairy', 'eggs', 'fish', 'shellfish', 'soy', 'celery', 'mustard'];
+ const ALLERGENS = tags.ALLERGENS;
+ const DIETARY = tags.DIETARY;
  const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; const PHOTO_MAX_BYTES = 120 * 1024, REV_KEY = 'revisions', REV_MAX = 20;
  let state = null; const listeners = []; function clone(value) {
   return JSON.parse(JSON.stringify(value));
  }
  function seedMenu() {
   const restaurant = clone(seed.RESTAURANT); if (!Array.isArray(restaurant.offers)) restaurant.offers = [];
+  // The seed is written in the current shape, so a reset and an import of the
+  // same document behave identically.
+  if (!Array.isArray(restaurant.closures)) restaurant.closures = [];
+  if (!restaurant.specialHours || typeof restaurant.specialHours !== 'object' || Array.isArray(restaurant.specialHours)) {
+   restaurant.specialHours = {};
+  }
+  if (typeof restaurant.deliveryEnabled !== 'boolean') restaurant.deliveryEnabled = false;
+  if (!Number.isInteger(restaurant.deliveryFeeMinor)) restaurant.deliveryFeeMinor = 0;
+  if (!Number.isInteger(restaurant.deliveryFreeOverMinor)) restaurant.deliveryFreeOverMinor = 0;
+  if (!Number.isInteger(restaurant.lowStockThreshold)) restaurant.lowStockThreshold = stock.DEFAULT_LOW;
   return {
    schemaVersion: SCHEMA_VERSION, restaurant, categories: clone(seed.CATEGORIES), items: clone(seed.ITEMS),
   };
@@ -70,6 +85,15 @@
   else if (item.priceMinor < 0) E(at + '.priceMinor: must not be negative');
   if (item.available !== undefined && typeof item.available !== 'boolean') E(at + '.available: must be true or false');
   for (const problem of availability.problems(item, at)) E(problem);
+  for (const problem of stock.problems(item, at)) E(problem);
+  if (item.diet !== undefined) {
+   if (!Array.isArray(item.diet)) E(at + '.diet: must be an array of dietary tags');
+   else {
+    item.diet.forEach((tag) => {
+     if (DIETARY.indexOf(tag) === -1) E(at + '.diet: unknown dietary tag "' + tag + '"');
+    });
+   }
+  }
   const pp = photoProblem(item.photo); if (pp) E(at + '.photo: ' + pp); if (item.allergens !== undefined) {
    if (!Array.isArray(item.allergens)) E(at + '.allergens: must be an array');
    else {
@@ -140,6 +164,9 @@
    }
    validateHours(restaurant.hours, errors); for (const problem of offers.validate(restaurant.offers)) E(problem);
    for (const problem of pricing.problems(restaurant)) E(problem);
+   for (const problem of closures.problems(restaurant)) E(problem);
+   for (const problem of guest.problems(restaurant)) E(problem);
+   for (const problem of stock.restaurantProblems(restaurant)) E(problem);
    if (Array.isArray(restaurant.offers)) {
     restaurant.offers.forEach((offer, i) => {
      if (offer && offer.name !== undefined) {
@@ -205,6 +232,13 @@
   if (!Array.isArray(next.restaurant.tables)) next.restaurant.tables = [];
   if (!isPlainObject(next.restaurant.hours)) next.restaurant.hours = {};
   if (!Array.isArray(next.restaurant.offers)) next.restaurant.offers = [];
+  if (!Array.isArray(next.restaurant.closures)) next.restaurant.closures = [];
+  next.restaurant.closures = next.restaurant.closures.filter((closure) => closure && typeof closure === 'object');
+  if (!isPlainObject(next.restaurant.specialHours)) next.restaurant.specialHours = {};
+  if (typeof next.restaurant.deliveryEnabled !== 'boolean') next.restaurant.deliveryEnabled = false;
+  if (!Number.isInteger(next.restaurant.deliveryFeeMinor)) next.restaurant.deliveryFeeMinor = 0;
+  if (!Number.isInteger(next.restaurant.deliveryFreeOverMinor)) next.restaurant.deliveryFreeOverMinor = 0;
+  if (!Number.isInteger(next.restaurant.lowStockThreshold)) next.restaurant.lowStockThreshold = stock.DEFAULT_LOW;
   next.restaurant.offers.forEach((offer) => {
    if (!offer || typeof offer !== 'object') return;
    // An offer without a name used to crash the console's offer editor.
@@ -241,6 +275,11 @@
   const ca = byId(prev.categories), cb = byId(next.categories);
   for (const id of Object.keys(cb)) if (!ca[id]) parts.push('Added category ' + nameOf(cb[id]));
   for (const id of Object.keys(ca)) if (!cb[id]) parts.push('Removed category ' + nameOf(ca[id]));
+  if (JSON.stringify(prev.restaurant.closures || []) !== JSON.stringify(next.restaurant.closures || [])) {
+   parts.push('Closures changed');
+  } else if (JSON.stringify(prev.restaurant.specialHours || {}) !== JSON.stringify(next.restaurant.specialHours || {})) {
+   parts.push('Special hours changed');
+  }
   if (JSON.stringify(prev.restaurant) !== JSON.stringify(next.restaurant)) parts.push('Restaurant changed');
   return (parts.join('; ') || 'Menu updated').slice(0, 240);
  }
@@ -306,8 +345,8 @@
   return { ok: result.ok, errors: result.errors };
  }
  const api = {
-  STORAGE_KEY, SCHEMA_VERSION, ALLERGENS, DAYS, getMenu, setMenu, subscribe, resetToSeed, validateMenu, exportJSON, importJSON,
-  itemsById, categoriesSorted, allergensInMenu, PHOTO_MAX_BYTES, photoBytes, photoProblem, offers,
+  STORAGE_KEY, SCHEMA_VERSION, ALLERGENS, DIETARY, DAYS, getMenu, setMenu, subscribe, resetToSeed, validateMenu, exportJSON, importJSON,
+  itemsById, categoriesSorted, allergensInMenu, PHOTO_MAX_BYTES, photoBytes, photoProblem, offers, closures, tags,
   summarize, listRevisions, restoreRevision, REV_MAX, migrate,
  }; if (isNode) module.exports = api; root.MenuMenu = api;
 })(typeof window !== 'undefined' ? window : globalThis);

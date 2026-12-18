@@ -295,6 +295,6 @@
   return toSvg(encode(text, opts), opts);
  }
  const api = {
-  encode, toSvg, toSvgText, dataCapacityBytes, chooseVersion, utf8Bytes, MAX_VERSION, BLOCKS,
+  encode, toSvg, toSvgText, dataCapacityBytes, chooseVersion, utf8Bytes, MAX_VERSION, BLOCKS, ALIGNMENT,
  }; if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuQr = api;
 })(typeof window !== 'undefined' ? window : globalThis);

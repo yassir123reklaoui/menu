@@ -1,0 +1,78 @@
+// Guest details and fulfilment: who the order is for, and whether it is picked
+// up or delivered. Pure: no storage, no DOM.
+//
+// Money: the delivery fee joins the order after tax and service and is not
+// taxed or serviced itself (a delivery is not food). It is waived when the
+// discounted subtotal reaches the owner's free-over threshold.
+(function (root) {
+ const NAME_MAX = 40, PHONE_DIGITS_MIN = 6, PHONE_DIGITS_MAX = 15;
+ const MODES = ['pickup', 'delivery'];
+ function cleanName(text) {
+  return String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+ }
+ function digitsOf(text) { return String(text === undefined || text === null ? '' : text).replace(/\D/g, ''); }
+ // Loose on purpose: a leading +, digits, spaces, dashes, dots and brackets.
+ // An empty phone is valid — a name-only order must never be blocked.
+ function phoneProblem(text) {
+  const raw = String(text === undefined || text === null ? '' : text).trim();
+  if (!raw) return null;
+  if (!/^\+?[0-9 ().-]+$/.test(raw)) return 'phone-format';
+  const digits = digitsOf(raw);
+  if (digits.length < PHONE_DIGITS_MIN || digits.length > PHONE_DIGITS_MAX) return 'phone-digits';
+  return null;
+ }
+ function cleanPhone(text) {
+  return String(text === undefined || text === null ? '' : text).trim();
+ }
+ function settings(restaurant) {
+  const r = restaurant || {};
+  const fee = Number.isInteger(r.deliveryFeeMinor) && r.deliveryFeeMinor > 0 ? r.deliveryFeeMinor : 0;
+  const freeOver = Number.isInteger(r.deliveryFreeOverMinor) && r.deliveryFreeOverMinor > 0
+   ? r.deliveryFreeOverMinor : 0;
+  return { enabled: r.deliveryEnabled === true, feeMinor: fee, freeOverMinor: freeOver };
+ }
+ // The fee for one order: zero for pickup, zero when the discounted subtotal
+ // reaches the threshold, the owner's fee otherwise.
+ function feeFor(restaurant, input) {
+  const given = input || {};
+  const config = settings(restaurant);
+  const discountedMinor = Number.isInteger(given.discountedMinor) ? Math.max(0, given.discountedMinor) : 0;
+  if (given.mode !== 'delivery' || !config.enabled) {
+   return { mode: given.mode === 'delivery' ? 'delivery' : 'pickup', feeMinor: 0, waived: false, freeOverMinor: config.freeOverMinor };
+  }
+  const waived = config.freeOverMinor > 0 && discountedMinor >= config.freeOverMinor;
+  return { mode: 'delivery', feeMinor: waived ? 0 : config.feeMinor, waived, freeOverMinor: config.freeOverMinor };
+ }
+ // {ok, problems: [{field, code}]} — the caller localizes the code.
+ function check(input, restaurant) {
+  const given = input || {};
+  const config = settings(restaurant);
+  const problems = [];
+  const phone = phoneProblem(given.phone);
+  if (phone) problems.push({ field: 'phone', code: phone });
+  const mode = given.mode === 'delivery' ? 'delivery' : 'pickup';
+  if (mode === 'delivery') {
+   if (!config.enabled) problems.push({ field: 'mode', code: 'delivery-off' });
+   if (!String(given.address === undefined || given.address === null ? '' : given.address).trim()) {
+    problems.push({ field: 'address', code: 'address-required' });
+   }
+  }
+  return { ok: problems.length === 0, problems, name: cleanName(given.name), phone: String(given.phone || '').trim(), mode };
+ }
+ function problems(restaurant) {
+  const E = [];
+  if (!restaurant || typeof restaurant !== 'object') return E;
+  if (restaurant.deliveryEnabled !== undefined && typeof restaurant.deliveryEnabled !== 'boolean') {
+   E.push('restaurant.deliveryEnabled: must be true or false');
+  }
+  for (const key of ['deliveryFeeMinor', 'deliveryFreeOverMinor']) {
+   const value = restaurant[key];
+   if (value !== undefined && value !== null && (!Number.isInteger(value) || value < 0)) {
+    E.push('restaurant.' + key + ': must be an integer in minor units, 0 or more');
+   }
+  }
+  return E;
+}
+const api = { NAME_MAX, PHONE_DIGITS_MIN, PHONE_DIGITS_MAX, MODES, cleanName, cleanPhone, digitsOf, phoneProblem, settings, feeFor, check, problems };
+if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuGuest = api;
+})(typeof window !== 'undefined' ? window : globalThis);
