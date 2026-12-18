@@ -2810,6 +2810,27 @@ a.admin-link, #admin-link { display: inline-flex; align-items: center; min-heigh
   .action-grid .btn { width: 100%; }
 }
 
+/* ---- Round 21: the guest side on the same system ---- */
+
+/* A sheet field row that fits a phone. The name and phone inputs sat in two
+   columns at 390px, which clipped the phone placeholder to "+212 600 00000(". */
+.guest-grid { grid-template-columns: minmax(0, 1fr); }
+.guest-grid > .field { min-width: 0; }
+@media (min-width: 520px) { .guest-grid { grid-template-columns: 1fr 1fr; } }
+
+/* The offer code was the one guest input with no field styling at all: no
+   border, no height, nothing to say it could be typed into. */
+#offer-code { min-height: var(--control-h); padding: var(--s2) var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+  font-size: var(--t-base); }
+
+/* The tracking card is landed on, not scrolled to by hand: without this its
+   title sits under the sticky app bar. */
+#tracking { scroll-margin-block-start: 76px; }
+
+/* Prices and quantities never wobble as digits change. */
+.item .price, .order-row strong, .sheet-total { font-variant-numeric: tabular-nums; }
+
 /* Native date/time fields were the last raw browser inputs in the console. */
 input[type="datetime-local"], input[type="date"], input[type="time"], input[type="tel"] {
   padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
