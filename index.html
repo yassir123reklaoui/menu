@@ -3,40 +3,108 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Menu — QR menu & WhatsApp ordering</title>
+  <title>Menu — QR menu &amp; WhatsApp ordering</title>
+  <meta name="description" content="Scan the table code, pick your dishes, send the order on WhatsApp.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c2410c'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='18' font-weight='700' fill='white' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header>
-    <div>
-      <h1 id="restaurant-name">Menu</h1>
-      <p id="table-label"></p>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1 id="restaurant-name"></h1>
+        <p id="table-label" class="table-chip" hidden></p>
+      </div>
+      <div class="topbar-actions">
+        <span id="status-badge" class="badge" hidden></span>
+        <select id="lang-select" aria-label="Language"></select>
+      </div>
+    </header>
+
+    <section id="allergen-bar" class="allergen-bar" hidden>
+      <span id="allergen-label" class="allergen-label"></span>
+      <div id="allergen-chips" class="chips"></div>
+      <button id="allergen-clear" class="chip chip-clear" type="button" hidden></button>
+    </section>
+
+    <main id="menu" class="menu"></main>
+    <p id="menu-empty" class="muted center" hidden></p>
+
+    <footer class="footer">
+      <a id="admin-link" href="admin.html"></a>
+    </footer>
+  </div>
+
+  <button id="cart-fab" class="cart-fab" type="button" hidden>
+    <span id="cart-fab-label"></span>
+    <span id="cart-fab-count" class="cart-fab-count">0</span>
+  </button>
+
+  <div id="cart-overlay" class="overlay" hidden></div>
+  <aside id="cart" class="drawer" aria-hidden="true" aria-labelledby="cart-title">
+    <div class="drawer-head">
+      <h2 id="cart-title"></h2>
+      <button id="cart-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
     </div>
-    <select id="lang-select" aria-label="Language">
-      <option value="en">English</option>
-      <option value="ar">العربية</option>
-      <option value="fr">Français</option>
-      <option value="es">Español</option>
-    </select>
-  </header>
-
-  <main id="menu"></main>
-
-  <aside id="cart">
-    <h2 id="cart-title">Your order</h2>
-    <p id="cart-empty"></p>
-    <ul id="cart-lines"></ul>
-    <p id="cart-total"></p>
-    <button id="checkout" disabled>Send order on WhatsApp</button>
-    <p id="checkout-note"></p>
+    <div class="drawer-body">
+      <p id="cart-empty" class="muted"></p>
+      <ul id="cart-lines" class="cart-lines"></ul>
+    </div>
+    <div class="drawer-foot">
+      <div class="total-row"><span id="total-label"></span><strong id="cart-total"></strong></div>
+      <div class="timing">
+        <span id="timing-label" class="field-label"></span>
+        <label class="radio"><input type="radio" name="timing" value="asap" checked><span id="asap-label"></span></label>
+        <label class="radio"><input type="radio" name="timing" value="at"><span id="at-label"></span></label>
+        <select id="slot-select" disabled></select>
+      </div>
+      <button id="checkout" class="primary" type="button" disabled></button>
+      <p id="checkout-note" class="muted small"></p>
+      <details id="preview" class="preview">
+        <summary id="preview-label"></summary>
+        <pre id="preview-text" dir="auto"></pre>
+        <button id="preview-copy" class="btn" type="button"></button>
+      </details>
+    </div>
   </aside>
 
+  <div id="sheet-overlay" class="overlay" hidden></div>
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">
+    <div class="sheet-head">
+      <h2 id="sheet-title"></h2>
+      <button id="sheet-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="sheet-body">
+      <p id="sheet-desc" class="muted"></p>
+      <div id="sheet-options"></div>
+      <label class="field">
+        <span id="sheet-note-label" class="field-label"></span>
+        <textarea id="sheet-note" rows="2"></textarea>
+      </label>
+    </div>
+    <div class="sheet-foot">
+      <div class="stepper">
+        <button id="sheet-minus" type="button" aria-label="Less">&minus;</button>
+        <b id="sheet-qty">1</b>
+        <button id="sheet-plus" type="button" aria-label="More">+</button>
+      </div>
+      <button id="sheet-add" class="primary" type="button">
+        <span id="sheet-add-label"></span>
+        <span id="sheet-price"></span>
+      </button>
+    </div>
+  </div>
+
   <script src="js/money.js"></script>
-  <script src="js/cart.js"></script>
-  <script src="js/order.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/store.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/options.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/order.js"></script>
+  <script src="js/hours.js"></script>
+  <script src="js/menu.js"></script>
+  <script src="js/qr.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,25 +1,34 @@
 // Order: build the plain-text WhatsApp message. Pure functions.
 (function (root) {
-  const money = typeof module !== 'undefined' && module.exports
-    ? require('./money.js')
-    : root.MenuMoney;
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const money = isNode ? require('./money.js') : root.MenuMoney;
+  const i18n = isNode ? require('./i18n.js') : root.MenuI18n;
 
-  // lines: [{ name, qty, priceMinor }], table: string|null
-  function buildOrderMessage({ restaurant, lines, table, totalMinor, lang }) {
+  // lines: [{ name, qty, priceMinor, optionsLabel?, note? }]
+  // priceMinor is the unit price, option deltas already included.
+  // timing: { asap: true } | { atMs, label } | null
+  function buildOrderMessage({ restaurant, lines, table, totalMinor, lang, timing }) {
     const locale = lang || 'en';
+    const currency = restaurant.currency;
+    const t = (key) => i18n.t(locale, key);
     const out = [];
-    out.push('🍽️ ' + restaurant.name);
-    if (table) out.push('Table: ' + table);
+    out.push('🍽️ ' + i18n.pickName(restaurant.name, locale));
+    if (table) out.push(t('order.table') + ': ' + table);
+    if (timing) {
+      const label = timing.asap ? i18n.t(locale, 'asap') : (timing.label || '');
+      if (label) out.push(t('order.time') + ': ' + label);
+    }
     out.push('—');
     for (const l of lines) {
+      const name = l.optionsLabel ? l.name + ' (' + l.optionsLabel + ')' : l.name;
       out.push(
-        l.qty + ' × ' + l.name + ' — ' +
-        money.formatMoney(l.priceMinor * l.qty, restaurant.currency, locale)
+        l.qty + ' × ' + name + ' — ' +
+        money.formatMoney(l.priceMinor * l.qty, currency, locale)
       );
       if (l.note) out.push('   ↳ ' + l.note);
     }
     out.push('—');
-    out.push('Total: ' + money.formatMoney(totalMinor, restaurant.currency, locale));
+    out.push(t('order.total') + ': ' + money.formatMoney(totalMinor, currency, locale));
     return out.join('\n');
   }
 
@@ -30,6 +39,6 @@
   }
 
   const api = { buildOrderMessage, whatsappUrl };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (isNode) module.exports = api;
   root.MenuOrder = api;
 })(typeof window !== 'undefined' ? window : globalThis);
