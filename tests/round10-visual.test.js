@@ -166,3 +166,10 @@ test('photo-first cards, glowing category tiles, print and motion guards', () =>
     assert.doesNotMatch(clean, bad, 'no physical properties: ' + bad);
   }
 });
+
+test('hotfix 10.0.1: guest renders before async start view, SW precache is resilient', () => {
+  const app = read('js/app.js'); const sw = read('sw.js');
+  assert.match(app, /renderAll\(\); \$\('offline-banner'\)/);
+  assert.match(app, /\.catch\(\(\) => \{ renderAll\(\); \}\)/);
+  assert.match(sw, /Promise\.allSettled\(SHELL\.map/);
+});
