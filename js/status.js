@@ -33,20 +33,19 @@
  }
  // One step forward, or one step back only when the caller says so
  // explicitly ({ undo: true }) — a stray tap must not walk an order
- // backwards. A queued order (WhatsApp message not sent yet) may be
- // prepared but never marked ready or served: the guest has not actually
- // ordered until the message goes out. Undoing back out of ready/served
- // is always allowed, queued or not.
+ // backwards.
+ //
+ // Round 15 (owner): cooking and delivery are two different axes. Whether the
+ // WhatsApp message went out says nothing about whether the food is ready, so
+ // an unsent ("queued") order moves forward like any other. The board shows
+ // that the message is still unsent as its own badge with its own Send action;
+ // it no longer blocks Ready behind a control that looked enabled and did
+ // nothing.
  function canMove(order, to, opts) {
   if (!order || typeof order !== 'object' || !isStatus(to)) return { ok: false, reason: 'unknown' };
   const from = STATUSES.indexOf(current(order)), target = STATUSES.indexOf(to);
   if (target === from) return { ok: false, reason: 'same' };
-  if (target === from + 1) {
-   if (order.status === 'queued' && target >= STATUSES.indexOf('ready')) {
-    return { ok: false, reason: 'queued-not-sent' };
-   }
-   return { ok: true };
-  }
+  if (target === from + 1) return { ok: true };
   if (target === from - 1) {
    return opts && opts.undo ? { ok: true } : { ok: false, reason: 'backwards' };
   }

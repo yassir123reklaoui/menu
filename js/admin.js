@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos, MenuPlatformClient } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuKitchen, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos, MenuPlatformClient } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -554,6 +554,9 @@
    el('span', { class: 'small muted profile-note', text: 'Each profile is a full menu with its own revisions. Orders, bookings and closes are tagged with the profile that took them.' }),
   );
  }
+ // Round 15: the last failure per order on the kitchen board, so a refused
+ // action is explained on the card that owns it (and survives a re-render).
+ let boardErrorsState = {};
  const ALL_PANELS = ['inbox', 'platform', 'settings', 'categories', 'items', 'tables', 'orders', 'bookings',
   'service', 'costs', 'stock', 'dayparts', 'feedback', 'offers', 'analytics', 'digest',
   'share', 'print', 'revisions', 'backup', 'lock', 'data'];
@@ -2088,6 +2091,35 @@
   }
   panel.appendChild(list);
 
+  // Round 15: a failed action's reason, per order, shown on its card.
+  const boardErrors = boardErrorsState || (boardErrorsState = {});
+  // Send now: open WhatsApp with the message this device stored for the order
+  // and mark the outbox entry sent. It is a delivery action, entirely separate
+  // from the kitchen's own progress, which is the point of the round-15 fix.
+  const sendQueued = (order) => {
+   const entry = (MenuStore.load('outbox', []) || []).find((row) => row && row.orderId === order.id);
+   const message = entry && (entry.message || entry.text);
+   const number = (doc.restaurant && doc.restaurant.whatsapp || '').replace(/[^0-9]/g, '');
+   if (!message || !number) {
+    boardErrors[order.id] = TX('admin.r15.sendUnavailable',
+     'No message or WhatsApp number is stored for this order, so it cannot be sent from here.');
+    renderOrders();
+    return;
+   }
+   const url = 'https://wa.me/' + number + '?text=' + encodeURIComponent(message);
+   const opened = window.open(url, '_blank');
+   if (opened) {
+    const entries = (MenuStore.load('outbox', []) || []).map((row) =>
+     (row && row.orderId === order.id ? MenuOutbox.transition(row, 'sent', { nowMs: Date.now() }).entry : row));
+    MenuStore.save('outbox', entries);
+    MenuOrders.markSent(order.id);
+    setStatus(TX('admin.r15.sentNow', 'Opened WhatsApp with the order message.'), 'ok');
+   } else {
+    boardErrors[order.id] = TX('admin.r15.sendBlocked',
+     'The browser blocked the WhatsApp window. Allow pop-ups for this page, or send it from the order list.');
+   }
+   renderOrders();
+  };
   // Kitchen board (round 14): platform orders polled and merged by id with
   // the device log — no duplicates, local-only rows never dropped — and only
   // valid transitions offered (new → preparing → ready → done, cancel from
@@ -2100,7 +2132,7 @@
     ? TX('admin.r14.kitchenPlatform',
       'Oldest first. Platform and device orders are merged by id and refresh every 30 seconds; a move is checked by the platform.')
     : TX('admin.r14.kitchenLocal',
-      'Oldest first. No platform is connected, so this board is this device only and moves are saved here. A queued (unsent) order cannot be marked Ready.') }),
+      'Oldest first. No platform is connected, so this board is this device only and moves are saved here. A queued (unsent) order can still be cooked and marked Ready; its card keeps a Send now action for the message.') }),
   ]);
   const statusLabel = (status) => (status === 'done' ? T('status.served')
    : status === 'cancelled' ? TX('admin.r14.statusCancelled', 'Cancelled')
@@ -2146,61 +2178,95 @@
    }
    renderOrders(); renderToday();
   };
-  const boardEl = el('div', { class: 'board' });
-  for (const status of R14_STATUSES) {
-   const column = mergedOrders.filter((order) => order.kitchenStatus === status);
-   const col = el('div', { class: 'board-col' }, [
-    el('h3', { text: statusLabel(status) + ' (' + column.length + ')' }),
-   ]);
-   if (!column.length) col.appendChild(el('p', { class: 'muted small', text: '—' }));
-   for (const o of column) {
-    const actions = [];
-    for (const to of r14ValidTransitions(status)) {
-     const queuedBlock = !o.remote && o.status === 'queued' &&
-      (to === 'ready' || to === 'done');
-     actions.push(el('button', {
-      class: 'btn' + (to === 'cancelled' ? ' danger' : ' primary'),
-      text: (to === 'cancelled' ? '' : '→ ') + statusLabel(to),
-      disabled: queuedBlock,
-      title: queuedBlock ? TX('admin.r14.queuedFirst', 'Queued order: send it before marking Ready') : '',
-      onclick: () => moveKitchen(o, to),
-     }));
-     if (queuedBlock) {
-      actions.push(el('span', { class: 'small muted',
-       text: TX('admin.r14.queuedNote', 'Queued — send first') }));
+  // Round 15 (owner QA): the board is rendered from MenuKitchen.boardView, a
+  // pure view model that decides every action's enabled state, label and
+  // reason. Cooking no longer waits on delivery: an unsent order can be
+  // prepared and readied, and its card shows the unsent message as its own
+  // badge with its own Send now action. A control that cannot do anything is
+  // rendered disabled with the reason beside it, and a failed action writes
+  // its reason onto the card instead of failing silently.
+  const outboxEntries = MenuStore.load('outbox', []) || [];
+  const view = MenuKitchen.boardView({ orders: mergedOrders, platformReadable: platformReadable(),
+   outbox: outboxEntries, nowMs: Date.now(), errors: boardErrors });
+  const runAction = async (order, action) => {
+   if (!action || !action.enabled) return;
+   boardErrors[order.id] = '';
+   try {
+    if (action.kind === 'transition') {
+     await moveKitchen(order, action.to);
+     return;
+    }
+    if (action.kind === 'undo') {
+     const local = log.orders.find((entry) => entry.id === order.id);
+     const moved = local ? MenuStatus.move(local, action.to, { undo: true, atMs: Date.now() }) : null;
+     if (!moved) {
+      boardErrors[order.id] = TX('admin.r15.undoFailed',
+       'Undo is not possible for this order: it is already at its first step.');
+      renderOrders();
+      return;
      }
+     MenuOrders.update(order.id, { ...moved, kitchenStatus: action.to === 'served' ? 'done' : action.to });
+     setStatus(TX('admin.r15.undone', 'Order moved back to {status}.',
+      { status: statusLabel(action.to) }), 'ok');
+     renderOrders();
+     return;
     }
-    // Undo stays a device-only courtesy; the platform chain never goes back.
-    if (!o.remote && status !== 'cancelled') {
-     const local = log.orders.find((entry) => entry.id === o.id);
-     const undo = local ? MenuStatus.undoTarget(local) : null;
-     if (undo) actions.push(el('button', {
-      class: 'btn', text: TX('admin.r14.undo', 'Undo'),
-      onclick: () => {
-       const moved = MenuStatus.move(local, undo, { undo: true, atMs: Date.now() });
-       if (moved) {
-        MenuOrders.update(o.id, { ...moved,
-         kitchenStatus: undo === 'served' ? 'done' : undo });
-       }
-       renderOrders();
-      },
+    if (action.kind === 'send') { sendQueued(order); return; }
+    if (action.kind === 'copy') {
+     const copied = await copyTracking(order);
+     if (copied === false) {
+      boardErrors[order.id] = TX('admin.r15.copyFailed',
+       'Could not copy the link. Open the order tracking page instead.');
+      renderOrders();
+     }
+     return;
+    }
+   } catch (error) {
+    boardErrors[order.id] = String(error && error.message || error);
+    renderOrders();
+   }
+  };
+  const boardEl = el('div', { class: 'board' });
+  for (const column of view.columns) {
+   const col = el('div', { class: 'board-col' }, [
+    el('h3', { text: column.label + ' (' + column.orders.length + ')' }),
+   ]);
+   if (!column.orders.length) col.appendChild(el('p', { class: 'muted small', text: '—' }));
+   for (const card of column.orders) {
+    const order = mergedOrders.find((entry) => entry.id === card.id) || card;
+    const actionRow = el('div', { class: 'row-actions' });
+    for (const action of card.actions) {
+     if (action.kind === 'error' || action.kind === 'note') continue;
+     actionRow.appendChild(el('button', {
+      class: 'btn' + (action.emphasis === 'primary' ? ' primary' : '') +
+       (action.emphasis === 'danger' ? ' danger' : ''),
+      text: action.label,
+      disabled: !action.enabled,
+      'aria-disabled': action.enabled ? 'false' : 'true',
+      title: action.enabled ? '' : action.reason,
+      onclick: () => runAction(order, action),
      }));
     }
-    const ageMinutes = Math.max(0, Math.floor((Date.now() - o.atMs) / 60000));
+    const notes = [];
+    for (const action of card.actions) {
+     if (action.kind === 'note') notes.push(action.reason);
+     if (action.kind !== 'error' && !action.enabled && action.reason) notes.push(action.label + ': ' + action.reason);
+    }
     col.appendChild(el('div', { class: 'board-card' }, [
-     el('p', {}, [el('span', { class: 'status-pill', text: statusLabel(status) }),
-      ' ' + (o.table ? T('table') + ' ' + o.table + ' · ' : '') + fmt(o.totalMinor) +
-      (o.remote ? ' · ' + TX('admin.r14.sourcePlatform', 'platform')
-       : ' · ' + TX('admin.r14.sourceDevice', 'this device'))]),
-     el('p', { text: (o.lines || []).map((l) => l.qty + '× ' + l.name).join(', ') }),
-     el('p', { class: 'board-age', text: TX('admin.r14.ageMinutes', '{n} min ago', { n: ageMinutes }) +
-      ' · ' + MenuHours.formatDayTime(tz, o.atMs, consoleLang) +
-      (o.status === 'queued' ? ' · ' + TX('admin.r14.queuedUnsent', 'queued unsent') : '') +
-      (boardEstimateText(o) ? ' · ' + boardEstimateText(o) : '') }),
-     el('div', { class: 'row-actions' }, actions.concat([
-      el('button', { class: 'btn', text: TX('admin.r14.copyTracking', 'Copy tracking link'),
-       onclick: () => copyTracking(o) }),
-     ])),
+     el('p', {}, [el('span', { class: 'status-pill', text: card.statusLabel }),
+      ' ' + (card.table ? T('table') + ' ' + card.table + ' · ' : '') +
+      (Number.isInteger(card.totalMinor) ? fmt(card.totalMinor) : '') +
+      (card.remote ? ' · ' + TX('admin.r14.sourcePlatform', 'platform')
+       : ' · ' + TX('admin.r14.sourceDevice', 'this device')),
+      card.unsent ? el('span', { class: 'unsent-badge',
+       text: TX('admin.r15.unsentBadge', 'message not sent yet') }) : '']),
+     el('p', { text: (card.lines || []).map((line) => line.qty + '× ' + line.name).join(', ') }),
+     el('p', { class: 'board-age', text: TX('admin.r14.ageMinutes', '{n} min ago', { n: card.ageMinutes }) +
+      ' · ' + MenuHours.formatDayTime(tz, card.atMs, consoleLang) +
+      (boardEstimateText(order) ? ' · ' + boardEstimateText(order) : '') }),
+     actionRow,
+     card.error ? el('span', { class: 'action-error', text: card.error }) : '',
+     notes.length ? el('span', { class: 'action-note', text: notes.join(' ') }) : '',
     ]));
    }
    boardEl.appendChild(col);
@@ -2233,7 +2299,8 @@
    if (!navigator.clipboard) throw new Error('no clipboard');
    await navigator.clipboard.writeText(link);
    setStatus('Tracking link copied (' + link.length + ' characters)', 'ok');
-  } catch (e) { setStatus('Copy failed — select this link: ' + link, 'error'); }
+   return true;
+  } catch (e) { setStatus('Copy failed — select this link: ' + link, 'error'); return false; }
  }
  function printDigest(digest) {
   const model = MenuPrint.buildDigest(digest, { restaurant: doc.restaurant, lang: 'en' });

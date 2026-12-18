@@ -25,7 +25,9 @@
  const DEFAULT_MINUTES = 15;
  const MIN_MINUTES = 1;
  const MAX_MINUTES = 240;
- const FINISHED = ['done', 'cancelled', 'served'];
+ // A ready order is out of the kitchen: it can no longer be late, even if it
+ // was readied past the promise (that fact stays on `lateAtReady`).
+ const FINISHED = ['ready', 'done', 'cancelled', 'served'];
  function clampMinutes(value) {
   if (!Number.isFinite(value)) return DEFAULT_MINUTES;
   return Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, Math.round(value)));
@@ -54,13 +56,18 @@
   const elapsedMinutes = Math.floor(elapsedMs / 60000);
   const remainingMs = dueAtMs - nowMs;
   const remainingMinutes = Math.ceil(remainingMs / 60000);
-  const lateByMinutes = remainingMs < 0 ? Math.floor(-remainingMs / 60000) + 1 : 0;
+  // Minutes past the deadline: a 10-minute promise at 12 minutes is 2 late.
+  const lateByMinutes = remainingMs < 0 ? Math.ceil(-remainingMs / 60000) : 0;
   const late = !finished && nowMs > dueAtMs;
   const warn = !finished && !late && remainingMs <= minutes * 60000 * 0.25;
   const state = finished ? (status === 'cancelled' ? 'cancelled' : 'done')
    : late ? 'late' : (status === 'preparing' ? 'cooking' : 'waiting');
+  const readyAtMs = Number.isFinite(order.ready_at) ? order.ready_at : null;
   return { startedAtMs: start, dueAtMs, elapsedMinutes, remainingMinutes, late, lateByMinutes,
-   state, warn, minutes, status, readyAtMs: Number.isFinite(order.ready_at) ? order.ready_at : null };
+   state, warn, minutes, status, readyAtMs,
+   lateAtReady: readyAtMs !== null && readyAtMs > dueAtMs,
+   readyLateByMinutes: readyAtMs !== null && readyAtMs > dueAtMs
+    ? Math.ceil((readyAtMs - dueAtMs) / 60000) : 0 };
  }
  // summary(orders, {nowMs, minutes}) -> counts for the board header and the
  // audit escalation: how many are late, how many are close, and the worst.

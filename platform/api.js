@@ -1909,10 +1909,12 @@
    if (when === null) return fail(400, 'invalid-body', 'scheduledFor: an instant (ms) or an ISO date is required');
    if (when <= clock()) return fail(400, 'invalid-body', 'scheduledFor: must be in the future');
    const live = await latestVersion(owned.restaurant.id);
-   if (live && live.id === target.id) {
+   const liveSnapshot = await snapshotFromDb(owned.restaurant);
+   // "Already live" is a fact about the live menu, not about version numbers: a
+   // draft always has the highest number and is not live at all.
+   if ((await fingerprint(target.snapshot_json || {})) === (await fingerprint(liveSnapshot))) {
     return fail(409, 'already-live', 'That version is already the live menu.');
    }
-   const liveSnapshot = await snapshotFromDb(owned.restaurant);
    const diff = diffMenus(liveSnapshot, target.snapshot_json || {});
    const nowMs = clock();
    const actor = actorOf(owned);
@@ -3043,7 +3045,9 @@
      return await guestShareSaveAll(normalized, parts[3]);
     }
     if (parts.length === 3 && parts[2] === 'rotate' && method === 'POST') return await guestRotate(normalized, null);
-    if (parts.length === 4 && parts[3] === 'rotate' && method === 'POST') return await guestRotate(normalized, parts[2]);
+    if (parts.length === 4 && parts[3] === 'rotate' && method === 'POST') {
+     return await guestRotate(normalized, parts[2] === 'code' ? null : parts[2]);
+    }
     if (parts.length === 3 && parts[2] === 'conflicts' && method === 'POST') return await guestConflicts(normalized, null);
     if (parts.length === 4 && parts[3] === 'conflicts' && method === 'GET') return await guestConflicts(normalized, parts[2]);
     if (parts.length === 3 && parts[2] === 'export' && method === 'POST') return await guestExport(normalized, null);
@@ -3088,7 +3092,8 @@
     if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'schedules' && method === 'POST') {
      return await createSchedule(normalized, id);
     }
-    if (parts.length === 5 && parts[3] === 'menu' && (parts[4] === 'schedules/run' || parts[4] === 'run-schedules') && method === 'POST') {
+    if (parts.length === 6 && parts[3] === 'menu' && parts[4] === 'schedules' &&
+     (parts[5] === 'run' || parts[5] === 'run-due') && method === 'POST') {
      return await runSchedules(normalized, id);
     }
     if (parts.length === 6 && parts[3] === 'menu' && parts[4] === 'schedules' && method === 'GET') {
