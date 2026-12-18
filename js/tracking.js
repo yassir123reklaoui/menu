@@ -200,7 +200,10 @@ function elapsedMinutes(snap, status, nowMs) {
  // The platform wins on status/history/total when it states them; the
  // fallback (the link snapshot or the device log row) fills the rest, so a
  // sparse status answer never blanks the guest's lines or restaurant name.
- function fromPlatform(payload, fallback) {
+ // `lang` is the page's language: the restaurant's own name is written in it
+// (Arabic reads the Arabic name, not the English one), defaulting to English
+// for callers that only need the shape.
+function fromPlatform(payload, fallback, lang) {
   const given = isObject(payload) ? payload : {};
   const order = isObject(given.order) ? given.order : given;
   const base = isObject(fallback) ? fallback : {};
@@ -229,7 +232,8 @@ function elapsedMinutes(snap, status, nowMs) {
     : list(base.h),
    x: base.x || 0,
    l: lines.length ? lines.slice(0, MAX_LINES) : list(base.l),
-   n: text(pickName(order.restaurantName || (isObject(order.restaurant) ? order.restaurant.name : ''), 'en') || base.n, 60),
+   n: text(pickName(order.restaurantName || (isObject(order.restaurant) ? order.restaurant.name : ''),
+     lang || 'en') || base.n, 60),
    z: text(order.timezone || (isObject(order.restaurant) ? order.restaurant.timezone : '') || base.z || '', 60),
    currentStatus: current,
    cancelled: current === 'cancelled',

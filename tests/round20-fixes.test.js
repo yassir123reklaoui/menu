@@ -197,3 +197,17 @@ test('review-10: the queue route carries the order mode the card branches on', a
   assert.equal(one.body.mode, 'dine-in');
   assert.equal(two.body.mode, 'pickup');
 });
+
+test('review-11: the tracking header uses the restaurant name in the page language', async () => {
+  const tracking = require('../js/tracking.js');
+  const payload = { order: { id: 't1', status: 'ready', table: '7',
+    restaurantName: { en: 'Café Atlas', ar: 'مقهى الأطلس', fr: 'Café Atlas' } } };
+  const ar = tracking.fromPlatform(payload, { n: '', z: 'Africa/Casablanca' }, 'ar');
+  assert.equal(ar.n, 'مقهى الأطلس');
+  const en = tracking.fromPlatform(payload, { n: '' }, 'en');
+  assert.equal(en.n, 'Café Atlas');
+  // A caller that passes no language keeps the old English default.
+  assert.equal(tracking.fromPlatform(payload, { n: '' }).n, 'Café Atlas');
+  // And the page hands its language over.
+  assert.match(read('js/app.js'), /MenuTracking\.fromPlatform\(result\.payload \|\| result\.order, snap, lang\)/);
+});

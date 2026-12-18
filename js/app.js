@@ -3624,7 +3624,7 @@ async function deleteGuestData() {
   try { result = await MenuPlatformClient.orderStatus(snap.i); }
   catch (e) { result = { ok: false, unreachable: true }; }
   if (result && result.ok) {
-   trackingView = MenuTracking.fromPlatform(result.payload || result.order, snap);
+   trackingView = MenuTracking.fromPlatform(result.payload || result.order, snap, lang);
    trackingLive = { ...trackingLive, source: 'platform', unreachable: false,
     loading: false, orderId: snap.i };
    // Keep the device log in step, merged by id (never a duplicate row).
