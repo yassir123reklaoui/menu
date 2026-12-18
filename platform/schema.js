@@ -94,6 +94,9 @@
     // Round 19: the owner's own targets, e.g. the weekly late-rate ceiling the
     // console raises an alert against. Empty means "no target set".
     analytics_targets_json: { type: 'json', required: true, default: {} },
+    // Round 20: the owner's per-hour station roster and weekly digest delivery.
+    staffing_roster_json: { type: 'json', required: true, default: {} },
+    digest_delivery_json: { type: 'json', required: true, default: {} },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },
@@ -642,7 +645,7 @@
     item_id: { type: 'text', required: true },
     scheduled_for: { type: 'int', required: true },
     status: { type: 'text', required: true,
-     oneOf: ['scheduled', 'done', 'failed', 'cancelled'], default: 'scheduled' },
+     oneOf: ['scheduled', 'held', 'done', 'failed', 'cancelled'], default: 'scheduled' },
     note: { type: 'text', required: true, default: '' },
     created_by: { type: 'text', required: true, default: '' },
     version_no: { type: 'int', required: true, default: 0 },
@@ -650,6 +653,10 @@
     result_version_id: { type: 'text', required: false },
     result_version_no: { type: 'int', required: false },
     error: { type: 'text', required: true, default: '' },
+    // Round 20: why a due change was held, and who approved it anyway.
+    safety_json: { type: 'json', required: true, default: {} },
+    approved_by: { type: 'text', required: true, default: '' },
+    approved_at: { type: 'int', required: false },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },

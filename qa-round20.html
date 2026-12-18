@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>QA harness — round 20 queue card</title>
+<link rel="stylesheet" href="styles.css"></head>
+<body>
+<main class="wrap">
+ <h1>QA harness — round 20</h1>
+ <p class="small muted">Points the guest app at the local platform
+  (<code>npm run platform</code> on :8787), sets the language, then opens the
+  tracking card for a real order via the push deep link shape
+  (<code>?order=</code>). Seed orders first; see ROUND-20.md.</p>
+ <p><a class="btn primary" href="index.html" id="go">Open tracking</a></p>
+</main>
+<script>
+(function () {
+ const params = new URLSearchParams(location.search);
+ const lang = params.get('lang') || 'en';
+ const order = params.get('order') || 'r20-queue-2';
+ try {
+  localStorage.setItem('menu.v1.platformUrl',
+   JSON.stringify({ schemaVersion: 1, value: 'http://127.0.0.1:8787' }));
+  localStorage.setItem('menu.v1.lang',
+   JSON.stringify({ schemaVersion: 1, value: lang }));
+ } catch (e) { /* storage blocked */ }
+ document.getElementById('go').href =
+  'index.html?lang=' + lang + '&order=' + encodeURIComponent(order);
+ if (params.get('go') !== '0') {
+  location.replace('index.html?lang=' + lang + '&order=' + encodeURIComponent(order));
+ }
+})();
+</script>
+</body></html>

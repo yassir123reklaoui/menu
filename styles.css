@@ -2626,3 +2626,32 @@ a:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
 .queue-bar::after { content: ""; display: block; block-size: 100%; inline-size: var(--done);
   background: var(--accent); border-radius: 999px; transition: inline-size 0.4s ease; }
 @media (prefers-reduced-motion: reduce) { .queue-bar::after { transition: none; } }
+/* Round 20 UI/UX elevation: the ready hand-off, digest delivery and roster
+   read as one calm system — soft surfaces, tabular numbers, verdict colour
+   that never carries the meaning alone (the words say it too). */
+.queue-card.is-ready { background: var(--ok-soft); border-color: var(--ok);
+  box-shadow: 0 10px 28px rgb(20 113 58 / 0.16); }
+.queue-card.is-ready .queue-head { color: var(--ok); font-size: 1.14rem;
+  letter-spacing: -0.01em; }
+.queue-card.is-ready .queue-bar::after { background: var(--ok); }
+.digest-delivery, .station-roster { margin-block-start: 16px; padding-block-start: 12px;
+  border-block-start: 1px solid var(--line); }
+.digest-delivery-grid, .roster-add { display: flex; flex-wrap: wrap; gap: 8px 14px;
+  align-items: end; margin-block: 8px; }
+.digest-delivery .field, .station-roster .field { inline-size: auto; }
+.digest-hour, .roster-hour, .roster-hands { inline-size: 5rem; max-inline-size: 5rem; }
+.digest-email { inline-size: min(16rem, 100%); }
+.roster-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  justify-content: space-between; padding: 8px 10px; margin-block: 6px;
+  border-radius: 10px; border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums; }
+.roster-row p { margin: 0; font-weight: 600; }
+.roster-row.is-understaffed { background: var(--warn-soft); }
+.roster-row.is-overstaffed { background: var(--accent-soft); }
+.roster-row.is-ok { background: var(--ok-soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .queue-card.is-ready { animation: queue-ready-in 0.35s ease-out; }
+  @keyframes queue-ready-in { from { transform: translateY(4px); opacity: 0.6; }
+    to { transform: none; opacity: 1; } }
+}
+@media print { .digest-delivery, .station-roster { display: none; } }

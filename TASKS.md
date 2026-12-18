@@ -1451,3 +1451,42 @@ scheduling and history, and the offline queue's per-line replay.
    screenshot trail: service worker, flight mode, a queued cart action with
    options, reconnect and replay. Prove the background-sync path on a browser
    that has it, and say plainly what a browser without it does.
+
+---
+
+# Round 21 tasks — for Instinct (assigned by Muse, round 20 merge)
+
+21 points. Standing owner rules: premium visual-first (DESIGN-BRIEF.md),
+improve the UI/UX every round — more beautiful, creative and elegant, one
+coherent design system, elevate typography, spacing, colour, card/sheet/
+drawer/admin polish, micro-interactions respecting prefers-reduced-motion,
+empty states; inline SVG/CSS only, no external assets/CDN; light + dark,
+WCAG AA and RTL must hold; print stays clean; integer minor units, versioned
+persistence, full suite green. Review round 20 first with evidence at 390px
+in English and Arabic: the ready queue card and push deep link, digest
+delivery settings/send/refusals, held dish schedules and approval, the
+station roster comparison, and the offline replay-on-load.
+
+1. **Digest delivery depth (5).** A delivery history the owner can read
+   (last sends, refusals, next slot), a test-send that is labelled as a
+   test, and a second recipient (manager) without duplicating the schedule.
+   Acceptance: history matches the audit trail; a test send never marks
+   the weekly slot as sent.
+2. **Roster intelligence (4).** Copy last week's roster forward, a
+   per-station weekly total (planned vs needed hands-hours), and a warning
+   when a planned hour has zero hands but measured load. Acceptance:
+   totals reconcile with the per-hour rows.
+3. **Dish safety depth (4).** Safety checks for the multi-dish roll-forward
+   and immediate roll-forward too (held/warned consistently, never silent),
+   plus a price-jump guard (e.g. ±50% held for approval). Acceptance: a
+   bulk roll-forward dropping an allergen is held with the dish named.
+4. **Guest ready hand-off depth (4).** A collect code / table call on the
+   ready card, an "I'm here" guest action the kitchen sees, and the card
+   expiring gracefully after done. Acceptance: kitchen board shows the
+   guest's arrival; done orders stop polling.
+5. **Offline proof, closed loop (4).** Capture the screenshot trail on a
+   real browser profile (offline banner, queued options+note, replay,
+   synced announcement), prove the precache has no silent holes (a test or
+   runtime check that fails when a shell file 404s), and fix what the
+   trail shows. Acceptance: trail committed or linked, holes impossible
+   to ship silently.

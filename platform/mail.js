@@ -104,6 +104,7 @@
     const result = await transport({
      to: message.to, subject: message.subject, text: message.text,
      from: text(given.from), kind: message.kind,
+     attachments: Array.isArray(message.attachments) ? message.attachments : [],
     });
     const id = result && (result.id || result.messageId) ? String(result.id || result.messageId) : null;
     sent.push({ ...record, delivery: 'sent', id });
@@ -134,7 +135,8 @@
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
     body: JSON.stringify({ from: message.from || text(config.MAIL_FROM), to: message.to,
-     subject: message.subject, text: message.text }),
+     subject: message.subject, text: message.text,
+     attachments: Array.isArray(message.attachments) ? message.attachments : [] }),
    });
    if (!answer.ok) throw new Error('mail provider answered ' + answer.status);
    let id = null;
@@ -149,7 +151,18 @@
    from: text(given.from) || text(env && env.MAIL_FROM) });
  }
 
- const api = { inviteEmail, resetEmail, describe, createMailer, createMailerFromEnv, providerFromEnv };
+ function digestEmail(input) {
+  const given = input || {};
+  const subject = text(given.subject) || 'Weekly kitchen digest';
+  const lines = [subject, ''];
+  if (text(given.summary)) lines.push(text(given.summary), '');
+  lines.push('The full digest is attached as kitchen-digest.csv.');
+  return { kind: 'kitchen-digest', to: text(given.email), subject,
+   text: lines.join('\n'),
+   attachments: given.csv ? [{ filename: 'kitchen-digest.csv',
+    contentType: 'text/csv', content: String(given.csv) }] : [] };
+ }
+ const api = { inviteEmail, resetEmail, digestEmail, describe, createMailer, createMailerFromEnv, providerFromEnv };
  if (isNode) module.exports = api;
  root.MenuPlatformMail = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
