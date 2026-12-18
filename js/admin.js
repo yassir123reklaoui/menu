@@ -509,7 +509,7 @@
   const node = $('status'); node.className = 'status-line no-print error';
   node.textContent = 'Not saved: ' + errors.length + ' problem' + (errors.length === 1 ? '' : 's');
   const list = el('ul', { class: 'error-list' }); for (const message of errors.slice(0, 8)) list.appendChild(el('li', { text: message }));
-  if (errors.length > 8) list.appendChild(el('li', { text: '…and ' + (errors.length - 8) + ' more' })); node.appendChild(list);
+  if (errors.length > 8) list.appendChild(el('li', { text: TT('…and ') + (errors.length - 8) + ' more' })); node.appendChild(list);
  }
  function commit(message) {
   const result = MenuMenu.setMenu(doc, message ? { summary: message } : undefined); if (!result.ok) { showErrors(result.errors); return false; }
@@ -544,7 +544,7 @@
  // committed immediately, but a refused write leaves doc ahead of storage.
  function confirmDiscard(action) {
   if (docIsSaved()) return true;
-  return window.confirm('There are unsaved changes in this profile. ' + action + ' anyway?');
+  return window.confirm(TT('There are unsaved changes in this profile. ') + action + ' anyway?');
  }
  function renderProfiles() {
   const box = $('profile-bar'); if (!box) return;
@@ -557,9 +557,9 @@
   select.addEventListener('change', () => {
    if (!confirmDiscard('Switch profile')) { select.value = registry.activeId; return; }
    const result = MenuMenu.switchProfile(select.value);
-   if (!result.ok) { setStatus('Could not switch profile: ' + result.reason, 'error'); return; }
+   if (!result.ok) { setStatus(TT('Could not switch profile: ') + result.reason, 'error'); return; }
    doc = clone(MenuMenu.getMenu());
-   setStatus('Switched to ' + result.profile.name, 'ok');
+   setStatus(TT('Switched to ') + result.profile.name, 'ok');
    renderAll();
   });
   const askName = (current) => {
@@ -569,31 +569,31 @@
   box.append(
    el('span', { class: 'profile-label', text: TX('admin.r21.profileLabel', 'Menu profile') }),
    select,
-   el('button', { class: 'btn', text: TX('admin.r21.profileNew', '+ New'), title: 'A new profile starts as a copy of this one', onclick: () => {
+   el('button', { class: 'btn', text: TX('admin.r21.profileNew', '+ New'), title: TT('A new profile starts as a copy of this one'), onclick: () => {
     if (!confirmDiscard('Create a profile')) return;
     const name = askName(''); if (name === null) return;
     const result = MenuMenu.createProfile(name);
-    if (!result.ok) { setStatus('Could not create a profile: ' + result.reason, 'error'); return; }
-    doc = clone(MenuMenu.getMenu()); setStatus('Profile created: ' + result.profile.name, 'ok'); renderAll();
+    if (!result.ok) { setStatus(TT('Could not create a profile: ') + result.reason, 'error'); return; }
+    doc = clone(MenuMenu.getMenu()); setStatus(TT('Profile created: ') + result.profile.name, 'ok'); renderAll();
    } }),
    el('button', { class: 'btn', text: TX('admin.r21.profileRename', 'Rename'), onclick: () => {
     const name = askName(MenuMenu.activeProfile().name); if (name === null) return;
     const result = MenuMenu.renameProfile(activeId(), name);
-    if (!result.ok) { setStatus('Could not rename: ' + result.reason, 'error'); return; }
-    setStatus('Renamed', 'ok'); renderProfiles(); updateSubtitle();
+    if (!result.ok) { setStatus(TT('Could not rename: ') + result.reason, 'error'); return; }
+    setStatus(TT('Renamed'), 'ok'); renderProfiles(); updateSubtitle();
    } }),
    el('button', { class: 'btn', text: TX('admin.r21.profileDuplicate', 'Duplicate'), onclick: () => {
     if (!confirmDiscard('Duplicate this profile')) return;
     const result = MenuMenu.duplicateProfile(activeId());
-    if (!result.ok) { setStatus('Could not duplicate: ' + result.reason, 'error'); return; }
-    doc = clone(MenuMenu.getMenu()); setStatus('Duplicated as ' + result.profile.name, 'ok'); renderAll();
+    if (!result.ok) { setStatus(TT('Could not duplicate: ') + result.reason, 'error'); return; }
+    doc = clone(MenuMenu.getMenu()); setStatus(TT('Duplicated as ') + result.profile.name, 'ok'); renderAll();
    } }),
    el('button', { class: 'btn danger', text: TX('admin.r21.profileDelete', 'Delete'), onclick: () => {
     const current = MenuMenu.activeProfile();
-    if (!window.confirm('Delete "' + current.name + '" and its revisions? Orders and bookings already logged stay on the device.')) return;
+    if (!window.confirm(TT('Delete "') + current.name + '" and its revisions? Orders and bookings already logged stay on the device.')) return;
     const result = MenuMenu.deleteProfile(current.id);
-    if (!result.ok) { setStatus('Cannot delete: ' + result.reason, 'error'); return; }
-    doc = clone(MenuMenu.getMenu()); setStatus('Profile deleted', 'ok'); renderAll();
+    if (!result.ok) { setStatus(TT('Cannot delete: ') + result.reason, 'error'); return; }
+    doc = clone(MenuMenu.getMenu()); setStatus(TT('Profile deleted'), 'ok'); renderAll();
    } }),
    el('span', { class: 'small muted profile-note', text: TX('admin.r21.profileNote', 'Each profile is a full menu with its own revisions. Orders, bookings and closes are tagged with the profile that took them.') }),
   );
@@ -616,7 +616,7 @@
   if (consoleLocked) return false;
   let target = ALL_PANELS.indexOf(panel) !== -1 ? panel : (role === 'staff' ? 'orders' : 'settings');
   if (!MenuPin.canAccess(role, target)) {
-   setStatus('Staff view cannot open "' + target + '" — Orders, Service and Bookings only.', 'error');
+   setStatus(TT('Staff view cannot open "') + target + '" — Orders, Service and Bookings only.', 'error');
    target = 'orders';
   }
   for (const tab of document.querySelectorAll('.tab')) {
@@ -809,7 +809,7 @@
   saveInboxSeen(seen);
   const target = item.kind === 'order' ? 'orders' : item.kind === 'booking' ? 'bookings' : 'service';
   if (MenuPin.canAccess(role, target)) activateTab(target);
-  else setStatus('This view cannot open that item.', 'error');
+  else setStatus(TT('This view cannot open that item.'), 'error');
   renderInbox(); renderToday();
  }
  // The per-item actions: assign, internal note (+ owner-only), snooze. Every
@@ -1255,13 +1255,13 @@
   for (const d of health.deductions) {
    warnBox.appendChild(el('button', { class: 'health-warning', onclick: () => activateTab(d.tab) },
     [el('span', { text: TT('Health −') + d.points + ' (' + d.key + ', ' + d.count + (d.total ? '/' + d.total : '') + ')' }),
-     el('span', { text: 'Fix →' })]));
+     el('span', { text: TT('Fix →') })]));
   }
   for (const warning of result.warnings) {
    const [text, panel] = warningText(warning);
    warnBox.appendChild(el('button', {
     class: 'health-warning', onclick: () => activateTab(panel),
-   }, [el('span', { text: '⚠ ' + text }), el('span', { text: 'Fix →' })]));
+   }, [el('span', { text: '⚠ ' + text }), el('span', { text: TT('Fix →') })]));
   }
  }
  function updateSubtitle() {
@@ -1277,31 +1277,31 @@
    el('h2', { text: TT('Restaurant') }),
    el('div', { class: 'field-inline' }, [el('span', { text: TT('Name, per language') }), localizedInputs(restaurant.name, () => commit())]),
    el('div', { class: 'grid', style: 'margin-top:10px' }, [
-    field('WhatsApp (digits, international)', textInput(restaurant.whatsapp, (value) => {
+    field(TT('WhatsApp (digits, international)'), textInput(restaurant.whatsapp, (value) => {
      restaurant.whatsapp = value.replace(/[^0-9]/g, ''); commit();
-    }, { inputmode: 'tel', placeholder: '212600000000' })), field('Currency (ISO code)', textInput(restaurant.currency, (value) => {
+    }, { inputmode: 'tel', placeholder: '212600000000' })), field(TT('Currency (ISO code)'), textInput(restaurant.currency, (value) => {
      restaurant.currency = value.toUpperCase().slice(0, 3); commit(); renderSettings();
-    })), field('Timezone (IANA)', textInput(restaurant.timezone, (value) => {
+    })), field(TT('Timezone (IANA)'), textInput(restaurant.timezone, (value) => {
      restaurant.timezone = value.trim(); commit();
-    }, { placeholder: 'Africa/Casablanca' })), field('Public base URL (QR codes)', textInput(restaurant.baseUrl || '', (value) => {
+    }, { placeholder: 'Africa/Casablanca' })), field(TT('Public base URL (QR codes)'), textInput(restaurant.baseUrl || '', (value) => {
      restaurant.baseUrl = value.trim(); commit(); renderTables();
     }, { placeholder: 'https://owner.github.io/menu/' })),
-    field('Tables (comma-separated)', textInput((restaurant.tables || []).join(', '), (value) => {
+    field(TT('Tables (comma-separated)'), textInput((restaurant.tables || []).join(', '), (value) => {
      restaurant.tables = value.split(',').map((part) => part.trim()).filter(Boolean); commit(); renderTables();
     })),
-    field('Tax % (0–100)', textInput(String(Number.isInteger(restaurant.taxPercent) ? restaurant.taxPercent : 0), (value) => {
+    field(TT('Tax % (0–100)'), textInput(String(Number.isInteger(restaurant.taxPercent) ? restaurant.taxPercent : 0), (value) => {
      const parsed = Number(String(value).trim());
-     if (!Number.isInteger(parsed)) { setStatus('Tax must be a whole percent 0–100', 'error'); return; }
+     if (!Number.isInteger(parsed)) { setStatus(TT('Tax must be a whole percent 0–100'), 'error'); return; }
      restaurant.taxPercent = parsed; commit('Tax saved');
     }, { inputmode: 'numeric' })),
-    field('Low stock warning at (left)', textInput(String(Number.isInteger(restaurant.lowStockThreshold) ? restaurant.lowStockThreshold : MenuStock.DEFAULT_LOW), (value) => {
+    field(TT('Low stock warning at (left)'), textInput(String(Number.isInteger(restaurant.lowStockThreshold) ? restaurant.lowStockThreshold : MenuStock.DEFAULT_LOW), (value) => {
      const parsed = Number(String(value).trim());
-     if (!Number.isInteger(parsed) || parsed < 0) { setStatus('Low stock must be a whole count 0 or more', 'error'); return; }
+     if (!Number.isInteger(parsed) || parsed < 0) { setStatus(TT('Low stock must be a whole count 0 or more'), 'error'); return; }
      restaurant.lowStockThreshold = parsed; commit('Low stock threshold saved');
     }, { inputmode: 'numeric' })),
-    field('Service charge % (0–100)', textInput(String(Number.isInteger(restaurant.servicePercent) ? restaurant.servicePercent : 0), (value) => {
+    field(TT('Service charge % (0–100)'), textInput(String(Number.isInteger(restaurant.servicePercent) ? restaurant.servicePercent : 0), (value) => {
      const parsed = Number(String(value).trim());
-     if (!Number.isInteger(parsed)) { setStatus('Service must be a whole percent 0–100', 'error'); return; }
+     if (!Number.isInteger(parsed)) { setStatus(TT('Service must be a whole percent 0–100'), 'error'); return; }
      restaurant.servicePercent = parsed; commit('Service saved');
     }, { inputmode: 'numeric' })),
     (() => {
@@ -1421,8 +1421,8 @@
    el('p', { class: 'small muted', text: TT('Pickup is always offered. With delivery on, the guest can ask for delivery and type an address. The fee is added after tax and service and is not taxed or serviced; it is waived when the discounted subtotal reaches the free-over amount (0 = never free).') }),
    el('div', { class: 'grid' }, [
     el('label', { class: 'field-inline' }, [el('span', { text: TT('Offer delivery') }), enabled]),
-    field('Delivery fee (' + restaurant.currency + ')', fee),
-    field('Free delivery over (' + restaurant.currency + ', 0 = never)', freeOver),
+    field(TT('Delivery fee (') + restaurant.currency + ')', fee),
+    field(TT('Free delivery over (') + restaurant.currency + ', 0 = never)', freeOver),
    ]),
   ]);
  }
@@ -1445,7 +1445,7 @@
    const to = el('input', { type: 'date', value: closure.to || '' });
    to.addEventListener('change', () => { closure.to = to.value; commit('Closure saved'); renderToday(); });
    card.appendChild(el('div', { class: 'closure-row' }, [
-    el('div', { class: 'grid' }, [field('Closed from', from), field('Closed to', to)]),
+    el('div', { class: 'grid' }, [field(TT('Closed from'), from), field(TT('Closed to'), to)]),
     localizedInputs(closure.reason || (closure.reason = {}), () => commit('Closure reason saved')),
     el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn danger', text: TT('Delete closure'), onclick: () => {
@@ -1470,7 +1470,7 @@
    const dateInput = el('input', { type: 'date', value: date });
    dateInput.addEventListener('change', () => {
     const next = dateInput.value; if (!next || next === date) return;
-    if (restaurant.specialHours[next]) { setStatus('That date already has special hours', 'error'); return; }
+    if (restaurant.specialHours[next]) { setStatus(TT('That date already has special hours'), 'error'); return; }
     restaurant.specialHours[next] = restaurant.specialHours[date];
     delete restaurant.specialHours[date];
     commit('Special hours saved'); renderSettings();
@@ -1489,7 +1489,7 @@
     ranges.push(['10:00', '14:00']); commit('Special hours saved'); renderSettings();
    } }));
    card.appendChild(el('div', { class: 'closure-row' }, [
-    el('div', { class: 'grid' }, [field('Date', dateInput)]), list,
+    el('div', { class: 'grid' }, [field(TT('Date'), dateInput)]), list,
     el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn danger', text: TT('Delete special hours'), onclick: () => {
       delete restaurant.specialHours[date]; commit('Special hours removed'); renderSettings();
@@ -1499,7 +1499,7 @@
   }
   card.appendChild(el('button', { class: 'btn primary', text: TT('+ Add special hours'), onclick: () => {
    const today = MenuClosures.dayKey(Date.now(), restaurant.timezone);
-   if (restaurant.specialHours[today]) { setStatus('Today already has special hours — edit them above', 'error'); return; }
+   if (restaurant.specialHours[today]) { setStatus(TT('Today already has special hours — edit them above'), 'error'); return; }
    restaurant.specialHours[today] = [['10:00', '14:00']];
    commit('Special hours added'); renderSettings();
   } }));
@@ -1603,7 +1603,7 @@
      field('Id', textInput(category.id, (value) => {
       const next = value.trim(); if (!next) return; const old = category.id; category.id = next;
       for (const item of doc.items) if (item.categoryId === old) item.categoryId = next; commit(); renderCategories(); renderItems();
-     })), field('Sort', textInput(String(category.sort === undefined ? index + 1 : category.sort), (value) => {
+     })), field(TT('Sort'), textInput(String(category.sort === undefined ? index + 1 : category.sort), (value) => {
       const parsed = Number(value); if (!Number.isFinite(parsed)) return; category.sort = parsed; commit();
      }, { inputmode: 'numeric' })),
     ]), localizedInputs(category.name, () => commit()),
@@ -1643,18 +1643,18 @@
        if (!raw) { delete category.prepMinutes; commit('Prep time cleared'); renderCategories(); return; }
        const parsed = Number(raw);
        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 240) {
-        setStatus('Prep minutes must be a whole number 1–240', 'error'); return;
+        setStatus(TT('Prep minutes must be a whole number 1–240'), 'error'); return;
        }
        category.prepMinutes = parsed; commit('Prep time saved'); renderCategories();
       });
-      return field('Prep minutes (empty = not set)', input);
+      return field(TT('Prep minutes (empty = not set)'), input);
      })(),
     ]), el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn danger', text: TT('Delete category'), onclick: () => {
-      if (doc.categories.length === 1) { setStatus('Keep one category', 'error'); return; }
+      if (doc.categories.length === 1) { setStatus(TT('Keep one category'), 'error'); return; }
       const items = doc.items.filter((item) => item.categoryId === category.id);
-      if (items.length && !window.confirm('Delete "' + (category.name.en || category.id) + '" and its ' + items.length + ' item(s)?')) return;
-      if (items.length >= doc.items.length) { setStatus('Keep one item in the menu', 'error'); return; }
+      if (items.length && !window.confirm(TT('Delete "') + (category.name.en || category.id) + '" and its ' + items.length + ' item(s)?')) return;
+      if (items.length >= doc.items.length) { setStatus(TT('Keep one item in the menu'), 'error'); return; }
       doc.items = doc.items.filter((item) => item.categoryId !== category.id);
       doc.categories.splice(index, 1); commit('Category deleted'); renderCategories(); renderItems();
      } }),
@@ -1703,7 +1703,7 @@
     const input = el('input', { type: 'number', min: '0', step: '1', value: String(left), style: 'width:90px' });
     input.addEventListener('change', () => {
      const parsed = Number(String(input.value).trim());
-     if (!Number.isInteger(parsed) || parsed < 0) { setStatus('Stock must be a whole count, 0 or more', 'error'); return; }
+     if (!Number.isInteger(parsed) || parsed < 0) { setStatus(TT('Stock must be a whole count, 0 or more'), 'error'); return; }
      item.stockQty = parsed; commit('Stock set: ' + (item.name.en || item.id) + ' → ' + parsed); renderItems();
     });
     stockCard.appendChild(el('div', { class: 'soldout-row' }, [
@@ -1723,7 +1723,7 @@
     el('span', { class: 'price', text: MenuMoney.formatMoney(item.priceMinor || 0, doc.restaurant.currency, 'en') }),
    ]); const details = el('details', { class: 'item-card' }, [summary]); const idField = field('Id', textInput(item.id, (value) => {
     const next = value.trim(); if (!next) return; item.id = next; commit();
-   })); const priceField = field('Price (' + doc.restaurant.currency + ')', moneyInput(item.priceMinor, (minor) => {
+   })); const priceField = field(TT('Price (') + doc.restaurant.currency + ')', moneyInput(item.priceMinor, (minor) => {
     item.priceMinor = minor; commit(); renderItems();
    })); const categorySelect = el('select', {}, categoryOptions().map((option) =>
     el('option', { value: option.value, selected: option.value === item.categoryId, text: option.label })
@@ -1779,7 +1779,7 @@
        const raw = String(input.value).trim();
        if (!raw) { delete item.stockQty; commit('Stock untracked: ' + (item.name.en || item.id)); renderItems(); return; }
        const parsed = Number(raw);
-       if (!Number.isInteger(parsed) || parsed < 0) { setStatus('Stock must be a whole count, 0 or more', 'error'); return; }
+       if (!Number.isInteger(parsed) || parsed < 0) { setStatus(TT('Stock must be a whole count, 0 or more'), 'error'); return; }
        item.stockQty = parsed; commit('Stock set: ' + (item.name.en || item.id) + ' → ' + parsed); renderItems();
       });
       return el('label', { class: 'field-inline' }, [el('span', { text: TT('Stock left (empty = untracked)') }), input]);
@@ -1805,8 +1805,8 @@
     renderPhoto(item), el('h3', { class: 'small muted', style: 'margin:14px 0 4px', text: TT('Options') }),
     renderOptions(item), el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn danger', text: TT('Delete item'), onclick: () => {
-      if (doc.items.length === 1) { setStatus('Keep one item in the menu', 'error'); return; }
-      if (!window.confirm('Delete "' + (item.name.en || item.id) + '"?')) return;
+      if (doc.items.length === 1) { setStatus(TT('Keep one item in the menu'), 'error'); return; }
+      if (!window.confirm(TT('Delete "') + (item.name.en || item.id) + '"?')) return;
       doc.items.splice(index, 1); commit('Item deleted'); renderItems();
      } }),
     ]),
@@ -2103,7 +2103,7 @@
   const wrap = el('div', {}); if (!Array.isArray(item.options)) item.options = []; item.options.forEach((group, gi) => {
    const box = el('div', { class: 'option-editor' }, [
     el('div', { class: 'grid' }, [
-     field('Group id', textInput(group.id, (value) => {
+     field(TT('Group id'), textInput(group.id, (value) => {
       if (!value.trim()) return; group.id = value.trim(); commit();
      })), el('label', { class: 'field-inline' }, [
       el('span', { text: TT('Required') }), (() => {
@@ -2122,7 +2122,7 @@
       const input = el('input', { type: 'text', value: MenuMoney.moneyInputValue(choice.priceDeltaMinor || 0, doc.restaurant.currency), placeholder: '+0.00' });
       input.addEventListener('change', () => {
        const parsed = MenuMoney.parseMoneyInput(input.value || '0', doc.restaurant.currency);
-       if (!parsed.ok) { setStatus('Choice price: ' + parsed.error, 'error'); return; }
+       if (!parsed.ok) { setStatus(TT('Choice price: ') + parsed.error, 'error'); return; }
        choice.priceDeltaMinor = parsed.minor; commit();
       }); return input;
      })(), (() => {
@@ -2469,9 +2469,9 @@
   try {
    if (!navigator.clipboard) throw new Error('no clipboard');
    await navigator.clipboard.writeText(link);
-   setStatus('Tracking link copied (' + link.length + ' characters)', 'ok');
+   setStatus(TT('Tracking link copied (') + link.length + ' characters)', 'ok');
    return true;
-  } catch (e) { setStatus('Copy failed — select this link: ' + link, 'error'); return false; }
+  } catch (e) { setStatus(TT('Copy failed — select this link: ') + link, 'error'); return false; }
  }
  function printDigest(digest) {
   const model = MenuPrint.buildDigest(digest, { restaurant: doc.restaurant, lang: 'en' });
@@ -2505,17 +2505,17 @@
     el('button', { class: 'btn primary', text: TT('Print Z-report'), onclick: () => printClose(active) }),
     el('button', { class: 'btn', text: TT('Reopen today'), onclick: () => {
      const result = MenuClose.reopen(closes, today, Date.now());
-     if (!result.ok) { setStatus('Cannot reopen: ' + result.reason, 'error'); return; }
-     saveScopedCloses(result.closes); setStatus('Day reopened (recorded)', 'ok'); renderOrders();
+     if (!result.ok) { setStatus(TT('Cannot reopen: ') + result.reason, 'error'); return; }
+     saveScopedCloses(result.closes); setStatus(TT('Day reopened (recorded)'), 'ok'); renderOrders();
     } }),
    ]));
   } else {
    card.appendChild(el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: TT('Close the day'), onclick: () => {
      const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur, profileId: activeId(), dayparts: doc.dayparts || [] });
-     if (!result.ok) { setStatus('Already closed today — reopen first', 'error'); return; }
+     if (!result.ok) { setStatus(TT('Already closed today — reopen first'), 'error'); return; }
      saveScopedCloses(result.closes);
-     setStatus('Day closed: ' + result.close.count + ' orders · ' + fmt(result.close.totalMinor), 'ok');
+     setStatus(TT('Day closed: ') + result.close.count + ' orders · ' + fmt(result.close.totalMinor), 'ok');
      renderOrders();
     } }),
    ]));
@@ -2553,7 +2553,7 @@
   if (log.notice) card.appendChild(el('p', { class: 'status-line error', text: TT('Saved bookings were corrupt or oversized and have been discarded.') }));
   const section = (title, items) => {
    card.appendChild(el('h3', { class: 'small muted', text: title }));
-   if (!items.length) card.appendChild(el('p', { class: 'muted', text: 'None.' }));
+   if (!items.length) card.appendChild(el('p', { class: 'muted', text: TT('None.') }));
    for (const b of items) {
     const actions = [];
     if (b.status !== 'confirmed') actions.push(el('button', { class: 'btn primary', text: TT('Confirm'), onclick: () => { MenuBookings.setStatus(b.id, 'confirmed'); renderBookings(); } }));
@@ -2605,7 +2605,7 @@
      ]),
     ]));
    }
-   if (report.fields.length > 8) card.appendChild(el('p', { class: 'small muted', text: '…and ' + (report.fields.length - 8) + ' more' }));
+   if (report.fields.length > 8) card.appendChild(el('p', { class: 'small muted', text: TT('…and ') + (report.fields.length - 8) + ' more' }));
   }
   return card;
  }
@@ -2647,7 +2647,7 @@
   const valueField = offer.kind === 'percent'
    ? textInput(String(Number.isInteger(offer.value) ? offer.value : 0), (value) => {
     const parsed = Number(String(value).trim());
-    if (!Number.isInteger(parsed)) { setStatus('Percent must be a whole number', 'error'); return; }
+    if (!Number.isInteger(parsed)) { setStatus(TT('Percent must be a whole number'), 'error'); return; }
     offer.value = parsed; commit('Offer changed');
    }, { inputmode: 'numeric' })
    : moneyInput(Number.isInteger(offer.value) ? offer.value : 0, (minor) => { offer.value = minor; commit('Offer changed'); });
@@ -2660,19 +2660,19 @@
   const codeInput = textInput(offer.code || '', (value) => { offer.code = value.trim().toUpperCase(); commit('Offer changed'); });
   const box = el('div', { class: 'option-editor' }, [
    el('div', { class: 'grid' }, [
-    field('Code (empty = automatic)', codeInput),
-    el('label', { class: 'field-inline' }, [el('span', { text: 'Type' }), kindSelect]),
+    field(TT('Code (empty = automatic)'), codeInput),
+    el('label', { class: 'field-inline' }, [el('span', { text: TT('Type') }), kindSelect]),
     field(offer.kind === 'percent' ? 'Percent off (1–100)' : 'Amount off (' + doc.restaurant.currency + ')', valueField),
-    field('Minimum subtotal', moneyInput(Number.isInteger(offer.minSubtotalMinor) ? offer.minSubtotalMinor : 0, (minor) => {
+    field(TT('Minimum subtotal'), moneyInput(Number.isInteger(offer.minSubtotalMinor) ? offer.minSubtotalMinor : 0, (minor) => {
      offer.minSubtotalMinor = minor; commit('Offer changed');
     })),
-    field('Valid from', fromInput), field('Valid to', toInput),
+    field(TT('Valid from'), fromInput), field(TT('Valid to'), toInput),
     el('label', { class: 'field-inline' }, [el('span', { text: TT('Active') }), activeBox]),
    ]),
    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: TT('Name, per language') }), localizedInputs(offer.name, () => commit())]),
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn danger', text: TT('Delete offer'), onclick: () => {
-     if (!window.confirm('Delete this offer?')) return;
+     if (!window.confirm(TT('Delete this offer?'))) return;
      list.splice(index, 1); commit('Offer deleted'); renderOffers();
     } }),
    ]),
@@ -3778,9 +3778,9 @@ function r14MaybeLoad() {
     el('span', { class: 'small', text: new Date(rev.atMs).toLocaleString('en-GB') + ' · ' +
      rev.items + ' items · ' + rev.categories + ' categories' + healthText + ' · ' + rev.summary }),
     el('button', { class: 'btn', text: TT('Restore'), onclick: () => {
-     if (!window.confirm('Restore this revision?')) return; const result = MenuMenu.restoreRevision(rev.id);
+     if (!window.confirm(TT('Restore this revision?'))) return; const result = MenuMenu.restoreRevision(rev.id);
      if (!result.ok) { showErrors(result.errors); return; }
-     doc = clone(MenuMenu.getMenu()); setStatus('Restored', 'ok'); renderAll();
+     doc = clone(MenuMenu.getMenu()); setStatus(TT('Restored'), 'ok'); renderAll();
     } }),
    ]));
   });
@@ -3804,10 +3804,10 @@ function r14MaybeLoad() {
      const blob = new Blob([workingJSON()], { type: 'application/json' });
      const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
      link.download = 'menu-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(link); link.click();
-     setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0); setStatus('Exported ' + link.download, 'ok');
+     setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0); setStatus(TT('Exported ') + link.download, 'ok');
     } }), el('button', { class: 'btn', text: TT('Copy to clipboard'), onclick: () => {
      navigator.clipboard.writeText(workingJSON()).then(
-      () => setStatus('Copied', 'ok'), () => setStatus('Copy failed — select the text instead', 'error')
+      () => setStatus(TT('Copied'), 'ok'), () => setStatus(TT('Copy failed — select the text instead'), 'error')
      );
     } }),
    ]), exportArea,
@@ -3822,10 +3822,10 @@ function r14MaybeLoad() {
    fileInput, importArea, el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: TT('Import and replace'), onclick: () => {
      const result = MenuMenu.importJSON(importArea.value); if (!result.ok) { showErrors(result.errors); return; }
-     doc = clone(MenuMenu.getMenu()); setStatus('Imported', 'ok'); renderAll();
+     doc = clone(MenuMenu.getMenu()); setStatus(TT('Imported'), 'ok'); renderAll();
     } }), el('button', { class: 'btn danger', text: TT('Reset to demo menu'), onclick: () => {
-     if (!window.confirm('Replace the current menu with the demo menu?')) return;
-     MenuMenu.resetToSeed(); doc = clone(MenuMenu.getMenu()); setStatus('Reset to demo', 'ok'); renderAll();
+     if (!window.confirm(TT('Replace the current menu with the demo menu?'))) return;
+     MenuMenu.resetToSeed(); doc = clone(MenuMenu.getMenu()); setStatus(TT('Reset to demo'), 'ok'); renderAll();
     } }),
    ]),
   ]));
@@ -3859,11 +3859,11 @@ function r14MaybeLoad() {
      : 'row ' + row.row + ': ' + row.status + (row.fields ? ' (' + row.fields.join(', ') + ')' : '') + (row.id ? ' — ' + row.id : '');
     out.appendChild(el('p', { class: 'small ' + (row.status === 'refused' ? 'status-line error' : 'muted'), text: label }));
    }
-   if (result.rows.length > 20) out.appendChild(el('p', { class: 'small muted', text: '…and ' + (result.rows.length - 20) + ' more rows' }));
+   if (result.rows.length > 20) out.appendChild(el('p', { class: 'small muted', text: TT('…and ') + (result.rows.length - 20) + ' more rows' }));
    const importButton = el('button', { class: 'btn primary', text: TT('Import ') + result.accepted + ' row(s)', disabled: !result.accepted });
    importButton.addEventListener('click', () => {
     const next = MenuSpreadsheet.apply(doc, result, { replace: replace.checked });
-    if (JSON.stringify(next) === JSON.stringify(doc)) { setStatus('Nothing to import', 'ok'); return; }
+    if (JSON.stringify(next) === JSON.stringify(doc)) { setStatus(TT('Nothing to import'), 'ok'); return; }
     doc = next;
     if (!commit('Imported ' + result.accepted + ' row(s)')) return;
     pendingSheet = null; renderAll();
@@ -3907,7 +3907,7 @@ function r14MaybeLoad() {
    select.addEventListener('change', () => { line.ingredientId = select.value; commit('Recipe saved'); renderItems(); });
    const qty = el('input', { type: 'number', min: '0', step: 'any', value: String(line.qty), style: 'width:90px' });
    qty.addEventListener('change', () => {
-    const v = Number(qty.value); if (!(v > 0)) { setStatus('Quantity must be above zero', 'error'); return; }
+    const v = Number(qty.value); if (!(v > 0)) { setStatus(TT('Quantity must be above zero'), 'error'); return; }
     line.qty = v; commit('Recipe saved'); renderItems();
    });
    wrap.appendChild(el('div', { class: 'row-actions' }, [select, qty,
@@ -3945,7 +3945,7 @@ function r14MaybeLoad() {
    const per = el('input', { type: 'number', min: '0', step: 'any', value: ing.perQty ? String(ing.perQty) : '', placeholder: '1', style: 'width:90px' });
    per.addEventListener('change', () => {
     const v = Number(per.value);
-    if (per.value && !(v > 0)) { setStatus('Per quantity must be above zero', 'error'); return; }
+    if (per.value && !(v > 0)) { setStatus(TT('Per quantity must be above zero'), 'error'); return; }
     if (per.value) ing.perQty = v; else delete ing.perQty;
     commit('Ingredient saved'); renderCosts();
    });
@@ -3957,10 +3957,10 @@ function r14MaybeLoad() {
     ing.unitCostMinor = priced.checked ? 0 : null; commit('Ingredient saved'); renderCosts(); renderItems();
    });
    box.append(el('div', { class: 'grid' }, [
-    field('Purchase unit (g, ml, piece…)', unit),
-    field('Cost per N units (empty = 1)', per),
+    field(TT('Purchase unit (g, ml, piece…)'), unit),
+    field(TT('Cost per N units (empty = 1)'), per),
     el('label', { class: 'field-inline' }, [el('span', { text: TT('Priced') }), priced]),
-    field('Unit cost (' + doc.restaurant.currency + ')', cost),
+    field(TT('Unit cost (') + doc.restaurant.currency + ')', cost),
    ]), el('button', { class: 'btn danger', text: TT('Delete ingredient'), onclick: () => {
     doc.ingredients.splice(index, 1); commit('Ingredient deleted'); renderCosts(); renderItems();
    } }));
@@ -3998,7 +3998,7 @@ function r14MaybeLoad() {
    const actions = [];
    if (row.state === 'waiting') actions.push(el('button', { class: 'btn primary', text: TT('Acknowledge'), onclick: () => { MenuService.transitionById(row.id, 'ack'); renderService(); renderToday(); } }));
    if (row.state === 'acknowledged') actions.push(el('button', { class: 'btn primary', text: TT('Done'), onclick: () => { MenuService.transitionById(row.id, 'done'); renderService(); renderToday(); } }));
-   if (row.state !== 'waiting') actions.push(el('button', { class: 'btn', text: 'Undo', onclick: () => { MenuService.transitionById(row.id, 'undo'); renderService(); renderToday(); } }));
+   if (row.state !== 'waiting') actions.push(el('button', { class: 'btn', text: TT('Undo'), onclick: () => { MenuService.transitionById(row.id, 'undo'); renderService(); renderToday(); } }));
    card.appendChild(el('div', { class: 'order-row' }, [
     el('p', { class: 'small', text: (row.kind === 'bill' ? 'Bill' : 'Waiter') + ' · Table ' + row.table +
      ' · ' + row.state + ' · ' + row.ageMin + ' min ago' }),
@@ -4017,7 +4017,7 @@ function r14MaybeLoad() {
    el('h2', { text: TT('Feedback') }),
    el('p', { class: 'small muted', text: TT('Ratings stay on the device that took the order; this tab shows this device.') }),
    el('div', { class: 'row-actions' }, [7, 30].map((d) => el('button', {
-    class: 'btn' + (feedbackDays === d ? ' primary' : ''), text: 'Last ' + d + ' days',
+    class: 'btn' + (feedbackDays === d ? ' primary' : ''), text: TT('Last ') + d + ' days',
     onclick: () => { feedbackDays = d; renderFeedback(); },
    }))),
   ]);
@@ -4082,7 +4082,7 @@ function downloadText(filename, text, type) {
   box.innerHTML = '';
   if (!consoleLocked) return;
   const pinInput = el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password',
-   'aria-label': TT('Owner PIN'), placeholder: 'PIN (4–8 digits)', class: 'lock-pin' });
+   'aria-label': TT('Owner PIN'), placeholder: TT('PIN (4–8 digits)'), class: 'lock-pin' });
   const message = el('p', { class: 'small lock-message', role: 'alert', text: lockMessage });
   const tick = () => {
    const remaining = pinAttempts.lockedUntilMs - Date.now();
@@ -4104,7 +4104,7 @@ function downloadText(filename, text, type) {
     consoleLocked = false; ownerUnlocked = true; role = 'owner'; lockMessage = '';
     renderAll();
     activateTab(hashPanel() || 'settings');
-    setStatus('Unlocked', 'ok');
+    setStatus(TT('Unlocked'), 'ok');
     return;
    }
    lockMessage = result.retryInMs > 0
@@ -4129,7 +4129,7 @@ function downloadText(filename, text, type) {
  function enterStaff() {
   role = 'staff'; consoleLocked = false; lockMessage = '';
   renderAll(); activateTab('inbox');
-  setStatus('Staff view: Orders, Service and Bookings only.', 'ok');
+  setStatus(TT('Staff view: Orders, Service and Bookings only.'), 'ok');
  }
  function exitStaff() {
   if (pinRecord && !ownerUnlocked) {
@@ -4143,13 +4143,13 @@ function downloadText(filename, text, type) {
   renderAll(); activateTab(hashPanel() && MenuPin.canAccess('owner', hashPanel()) ? hashPanel() : 'settings');
  }
  function lockNow() {
-  if (!pinRecord) { setStatus('Set a PIN first, then locking means something.', 'error'); return; }
+  if (!pinRecord) { setStatus(TT('Set a PIN first, then locking means something.'), 'error'); return; }
   consoleLocked = true; ownerUnlocked = false; role = 'owner'; lockMessage = '';
   renderAll();
  }
  function pinField(label, autocomplete) {
   const input = el('input', { type: 'password', inputmode: 'numeric', autocomplete,
-   placeholder: '4–8 digits', class: 'lock-pin' });
+   placeholder: TT('4–8 digits'), class: 'lock-pin' });
   return { wrap: field(label, input), input };
  }
  function renderLock() {
@@ -4176,7 +4176,7 @@ function downloadText(filename, text, type) {
       if (!created.ok) { fail('PIN must be 4–8 digits.'); return; }
       pinRecord = created.record; ownerUnlocked = true;
       MenuStore.save('pin', pinRecord);
-      setStatus('PIN set — the lock screen will show on reload.', 'ok'); renderLock();
+      setStatus(TT('PIN set — the lock screen will show on reload.'), 'ok'); renderLock();
      } }),
     ]));
   } else {
@@ -4193,7 +4193,7 @@ function downloadText(filename, text, type) {
        return;
       }
       pinRecord = changed.record; MenuStore.save('pin', pinRecord);
-      setStatus('PIN changed.', 'ok'); renderLock();
+      setStatus(TT('PIN changed.'), 'ok'); renderLock();
      } }),
      el('button', { class: 'btn danger', text: TT('Remove PIN'), onclick: () => {
       const removed = MenuPin.remove(pinRecord, current.input.value);
@@ -4201,7 +4201,7 @@ function downloadText(filename, text, type) {
       pinRecord = null; ownerUnlocked = true; consoleLocked = false;
       MenuStore.remove('pin');
       pinAttempts = MenuPin.normalizeState(null); savePinAttempts();
-      setStatus('PIN removed.', 'ok'); renderAll(); activateTab('lock');
+      setStatus(TT('PIN removed.'), 'ok'); renderAll(); activateTab('lock');
      } }),
      el('button', { class: 'btn', text: TT('Lock now'), onclick: () => lockNow() }),
     ]));
@@ -4293,13 +4293,13 @@ function downloadText(filename, text, type) {
     if (!window.confirm('Replace this device\u2019s menus, orders and logs with the backup file? ' +
      'Export a backup of this device first if you might want it back.')) return;
     const result = MenuBackup.apply(plan, { write: writeBackupSection });
-    if (!result.ok) { setStatus('Restore refused: the plan did not pass.', 'error'); return; }
+    if (!result.ok) { setStatus(TT('Restore refused: the plan did not pass.'), 'error'); return; }
     pendingBackup = null;
     // The registry may point at a renamed profile and menu.js caches the
     // active document: switching to the restored active profile reloads it.
     MenuMenu.switchProfile(MenuMenu.profiles().activeId);
     doc = clone(MenuMenu.getMenu());
-    setStatus('Backup restored: ' + result.written.join(', ') + '.', 'ok');
+    setStatus(TT('Backup restored: ') + result.written.join(', ') + '.', 'ok');
     renderAll(); activateTab('backup');
    },
   });
@@ -4383,7 +4383,7 @@ function downloadText(filename, text, type) {
      downloadText('menu-backup-' + new Date().toISOString().slice(0, 10) + '.json',
       MenuBackup.toJSON(file), 'application/json');
      MenuBackupState.recordExport(MenuStore, fresh, file.createdAtMs);
-     setStatus('Backup downloaded; the reminder is cleared until new orders or revisions land.', 'ok');
+     setStatus(TT('Backup downloaded; the reminder is cleared until new orders or revisions land.'), 'ok');
      renderBackup(); renderBackupReminder();
     } }),
    ]),
@@ -4445,7 +4445,7 @@ function downloadText(filename, text, type) {
   }
   stockErrors = MenuPantry.validateStock(candidate);
   if (stockErrors.length) {
-   setStatus('Stock not saved: ' + stockErrors[0], 'error');
+   setStatus(TT('Stock not saved: ') + stockErrors[0], 'error');
    renderStock();
    return;
   }
@@ -4488,9 +4488,9 @@ function downloadText(filename, text, type) {
    shelf.appendChild(el('div', { class: 'ingredient-row stock-row' }, [
     el('strong', { text: ingName(ing) + (ing.unit ? ' (' + ing.unit + ')' : '') }),
     el('div', { class: 'grid' }, [
-     field('On hand', qtyInput(ing.onHand, (v) => commitStockField(ing.id, 'onHand', v), 'On hand ' + ingName(ing))),
-     field('Reorder level', qtyInput(ing.reorderLevel, (v) => commitStockField(ing.id, 'reorderLevel', v), 'Reorder level ' + ingName(ing))),
-     field('Supplier', textInput(ing.supplier || '', (v) => commitStockField(ing.id, 'supplier', v),
+     field(TT('On hand'), qtyInput(ing.onHand, (v) => commitStockField(ing.id, 'onHand', v), 'On hand ' + ingName(ing))),
+     field(TT('Reorder level'), qtyInput(ing.reorderLevel, (v) => commitStockField(ing.id, 'reorderLevel', v), 'Reorder level ' + ingName(ing))),
+     field(TT('Supplier'), textInput(ing.supplier || '', (v) => commitStockField(ing.id, 'supplier', v),
       { maxlength: '40', placeholder: TT('e.g. Souk wholesale') })),
     ]),
    ]));
@@ -4505,14 +4505,14 @@ function downloadText(filename, text, type) {
     el('button', { class: 'btn' + (stockMode === 'volume' ? ' primary' : ''), text: TT('By recent volume'),
      onclick: () => { stockMode = 'volume'; renderStock(); } }),
     stockMode === 'covers'
-     ? field('Covers per dish', qtyInput(stockCovers, (v) => {
+     ? field(TT('Covers per dish'), qtyInput(stockCovers, (v) => {
       const n = Number(v);
-      if (!Number.isFinite(n) || n < 0) { setStatus('Covers must be 0 or more.', 'error'); return; }
+      if (!Number.isFinite(n) || n < 0) { setStatus(TT('Covers must be 0 or more.'), 'error'); return; }
       stockCovers = n; renderStock();
      }, 'Covers per dish'))
-     : field('Days of orders', (() => {
+     : field(TT('Days of orders'), (() => {
       const select = el('select', { 'aria-label': TT('Days of orders') },
-       [7, 14, 30].map((d) => el('option', { value: String(d), selected: stockVolumeDays === d, text: 'Last ' + d + ' days' })));
+       [7, 14, 30].map((d) => el('option', { value: String(d), selected: stockVolumeDays === d, text: TT('Last ') + d + ' days' })));
       select.addEventListener('change', () => { stockVolumeDays = Number(select.value); renderStock(); });
       return select;
      })()),
@@ -4541,9 +4541,9 @@ function downloadText(filename, text, type) {
      el('span', { text: MenuI18n.pickName(row.name, 'en') + ': need ' + row.required + ' ' + row.unit +
       ', on hand ' + (row.onHandKnown ? row.onHand : 'not counted') +
       ', reorder at ' + row.reorderLevel + ' (' + row.reason + ')' }),
-     field('Buy', qtyInput(row.buyQty, (v) => {
+     field(TT('Buy'), qtyInput(row.buyQty, (v) => {
       const n = Number(v);
-      if (!Number.isFinite(n) || n < 0) { setStatus('Buy quantity must be 0 or more.', 'error'); renderStock(); return; }
+      if (!Number.isFinite(n) || n < 0) { setStatus(TT('Buy quantity must be 0 or more.'), 'error'); renderStock(); return; }
       runOverrides[row.ingredientId] = n; renderStock();
      }, 'Buy quantity ' + MenuI18n.pickName(row.name, 'en'))),
      el('span', { class: 'small', text: row.unit + ' · ' +
@@ -4562,10 +4562,10 @@ function downloadText(filename, text, type) {
   });
   run.appendChild(el('div', { class: 'row-actions' }, [
    el('button', { class: 'btn', text: TT('Copy list'), onclick: () => {
-    if (!navigator.clipboard) { setStatus('Clipboard not available', 'error'); return; }
+    if (!navigator.clipboard) { setStatus(TT('Clipboard not available'), 'error'); return; }
     navigator.clipboard.writeText(listText()).then(
-     () => setStatus('Purchase list copied', 'ok'),
-     () => setStatus('Copy failed', 'error'));
+     () => setStatus(TT('Purchase list copied'), 'ok'),
+     () => setStatus(TT('Copy failed'), 'error'));
    } }),
    el('button', { class: 'btn', text: TT('Print list'), onclick: () => {
     const sheet = $('print-sheet'); sheet.innerHTML = '';
@@ -4575,7 +4575,7 @@ function downloadText(filename, text, type) {
    el('button', { class: 'btn', text: TT('Download CSV'), onclick: () => {
     downloadText('purchase-list-' + new Date().toISOString().slice(0, 10) + '.csv',
      MenuPantry.toCSV(rows), 'text/csv');
-    setStatus('Purchase list CSV downloaded', 'ok');
+    setStatus(TT('Purchase list CSV downloaded'), 'ok');
    } }),
    el('button', { class: 'btn', text: TT('Reset run quantities'), onclick: () => {
     runOverrides = {}; receivingInputs = {}; renderStock();
@@ -4633,8 +4633,8 @@ function downloadText(filename, text, type) {
    });
    card.appendChild(el('div', { class: 'receiving-row' }, [
     el('span', { text: MenuI18n.pickName(row.name, 'en') + ' — planned ' + row.buyQty + ' ' + row.unit }),
-    field('Received (' + row.unit + ')', qty),
-    field('Actual price per ' + row.perQty + ' ' + row.unit + ' (' + doc.restaurant.currency + ')', price),
+    field(TT('Received (') + row.unit + ')', qty),
+    field(TT('Actual price per ') + row.perQty + ' ' + row.unit + ' (' + doc.restaurant.currency + ')', price),
    ]));
   }
   card.appendChild(el('div', { class: 'row-actions' }, [
@@ -4650,7 +4650,7 @@ function downloadText(filename, text, type) {
      else {
       const parsed = MenuMoney.parseMoneyInput(priceText, doc.restaurant.currency);
       if (!parsed.ok) {
-       setStatus('Actual price for ' + MenuI18n.pickName(row.name, 'en') + ' is not a price.', 'error');
+       setStatus(TT('Actual price for ') + MenuI18n.pickName(row.name, 'en') + ' is not a price.', 'error');
        return;
       }
       actualUnitCostMinor = parsed.minor;
@@ -4659,7 +4659,7 @@ function downloadText(filename, text, type) {
     }
     const result = MenuReceiving.receive({ ingredients: doc.ingredients, rows, received: entries });
     if (!result.ok) {
-     setStatus('Delivery not recorded: ' + result.problems.map((p) => p.ingredientId + ' ' + p.code).join('; '), 'error');
+     setStatus(TT('Delivery not recorded: ') + result.problems.map((p) => p.ingredientId + ' ' + p.code).join('; '), 'error');
      return;
     }
     const before = doc.ingredients;
@@ -4694,7 +4694,7 @@ function downloadText(filename, text, type) {
   });
   daypartErrors = errors;
   if (errors.length) {
-   setStatus('Dayparts not saved: ' + errors[0], 'error');
+   setStatus(TT('Dayparts not saved: ') + errors[0], 'error');
    renderDayparts();
    return false;
   }
@@ -4717,7 +4717,7 @@ function downloadText(filename, text, type) {
     value: String(rule.value), 'aria-label': TT('Percent change') });
    input.addEventListener('change', () => {
     const n = Number(input.value);
-    if (!Number.isInteger(n)) { setStatus('Percent must be a whole number, e.g. -20 or 15.', 'error'); renderDayparts(); return; }
+    if (!Number.isInteger(n)) { setStatus(TT('Percent must be a whole number, e.g. -20 or 15.'), 'error'); renderDayparts(); return; }
     onChange(n);
    });
    return input;
@@ -4730,7 +4730,7 @@ function downloadText(filename, text, type) {
    const negative = raw.startsWith('-');
    const parsed = MenuMoney.parseMoneyInput(negative ? raw.slice(1) : raw, doc.restaurant.currency);
    if (!parsed.ok || (negative && rule.kind === 'set')) {
-    setStatus('Enter a price such as 65 or 65.50' + (rule.kind === 'fixed' ? ' (a leading - lowers it).' : '.'), 'error');
+    setStatus(TT('Enter a price such as 65 or 65.50') + (rule.kind === 'fixed' ? ' (a leading - lowers it).' : '.'), 'error');
     renderDayparts(); return;
    }
    onChange(negative ? -parsed.minor : parsed.minor);
@@ -4770,7 +4770,7 @@ function downloadText(filename, text, type) {
   }
   const scopeSelect = el('select', { 'aria-label': TT('New rule scope') }, [
    el('option', { value: 'categories', text: TT('Category') }),
-   el('option', { value: 'items', text: 'Item' }),
+   el('option', { value: 'items', text: TT('Item') }),
   ]);
   const targetSelect = el('select', { 'aria-label': TT('New rule target') });
   const fillTargets = () => {
@@ -4785,7 +4785,7 @@ function downloadText(filename, text, type) {
   wrap.appendChild(el('div', { class: 'row-actions' }, [
    scopeSelect, targetSelect,
    el('button', { class: 'btn', text: TT('+ Add price rule'), onclick: () => {
-    if (!targetSelect.value) { setStatus('Nothing to price yet.', 'error'); return; }
+    if (!targetSelect.value) { setStatus(TT('Nothing to price yet.'), 'error'); return; }
     editDaypart(index, (dp) => {
      if (!dp.price) dp.price = {};
      if (!dp.price[scopeSelect.value]) dp.price[scopeSelect.value] = {};
@@ -4844,7 +4844,7 @@ function downloadText(filename, text, type) {
    from.addEventListener('change', () => editDaypart(index, (dp) => { dp.from = from.value; }, 'Daypart saved'));
    const to = el('input', { type: 'time', value: daypart.to || '', 'aria-label': TT('Ends at') });
    to.addEventListener('change', () => editDaypart(index, (dp) => { dp.to = to.value; }, 'Daypart saved'));
-   card.appendChild(el('div', { class: 'grid console-grid' }, [field('From', from), field('To', to)]));
+   card.appendChild(el('div', { class: 'grid console-grid' }, [field(TT('From'), from), field('To', to)]));
    const days = Array.isArray(daypart.days) && daypart.days.length ? daypart.days : WEEKDAYS;
    const picker = el('div', { class: 'weekday-picker row-actions' });
    for (const day of WEEKDAYS) {
@@ -4898,7 +4898,7 @@ function downloadText(filename, text, type) {
        view.priced + ' price(s) changed, ' + view.hiddenCategories.length + ' categor(ies) and ' +
        view.hiddenItems.length + ' item(s) hidden.'
      : 'No daypart is active then: the full menu at base prices.') }),
-   el('div', { class: 'grid' }, [field('Date', dateInput), field('Time', timeInput)]),
+   el('div', { class: 'grid' }, [field(TT('Date'), dateInput), field(TT('Time'), timeInput)]),
   ]);
   const list = el('div', { class: 'preview-list' });
   for (const category of view.categories) {

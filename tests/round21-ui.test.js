@@ -211,3 +211,22 @@ test('round21: the console translates its older inline labels by their own text'
  assert.ok(admin.includes("TT('Opening hours')"), 'and the older labels go through it');
  assert.ok(admin.includes("TT('Sold out today')"), 'including the inline ones');
 });
+
+test('round21: every label the console looks up has a translation', () => {
+ // The source-text table only works if it is complete: a missing entry falls
+ // back to English, which is exactly the defect this round is fixing. So every
+ // string handed to TT() in the console must exist in all three languages.
+ const table = i18n.SOURCE_TEXT;
+ const used = new Set();
+ for (const match of admin.matchAll(/TT\('((?:[^'\\]|\\.)*)'/g)) used.add(match[1]);
+ assert.ok(used.size > 200, 'the console looks up its labels, found ' + used.size);
+ const missing = [];
+ for (const source of used) {
+  for (const lang of ['ar', 'fr', 'es']) {
+   if (!table[lang] || typeof table[lang][source] !== 'string' || !table[lang][source]) {
+    missing.push(lang + ': ' + source);
+   }
+  }
+ }
+ assert.deepEqual(missing, [], 'untranslated console labels');
+});
