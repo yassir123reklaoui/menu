@@ -110,3 +110,32 @@ test('round21: the digest panel is fully translated and its actions fit a phone'
  assert.ok(body.includes("class: 'action-grid'"), 'the digest actions use the shared action grid');
  assert.ok(system.includes('.action-grid { display: grid'), 'which is one column on a phone');
 });
+
+test('round21: no key is an English copy in another language', () => {
+ // A key whose English value is prose must be real prose in every language.
+ // The round-14 batch was added with the English text copied into all four
+ // languages, so an Arabic owner saw an Arabic console frame around English
+ // panels. This guards the whole file, not just the keys touched this round.
+ const arabic = /[\u0600-\u06FF]/;
+ const prose = Object.keys(i18n.STRINGS.en).filter((key) =>
+  i18n.STRINGS.en[key].length >= 20 && /\s/.test(i18n.STRINGS.en[key]));
+ assert.ok(prose.length > 300, 'the file has prose to check, found ' + prose.length);
+ const englishIn = { ar: [], fr: [], es: [] };
+ for (const key of prose) {
+  if (!arabic.test(i18n.STRINGS.ar[key])) englishIn.ar.push(key);
+  if (i18n.STRINGS.fr[key] === i18n.STRINGS.en[key]) englishIn.fr.push(key);
+  if (i18n.STRINGS.es[key] === i18n.STRINGS.en[key]) englishIn.es.push(key);
+ }
+ assert.deepEqual(englishIn.ar, [], 'Arabic keys without Arabic letters');
+ assert.deepEqual(englishIn.fr, [], 'French keys that are still English');
+ assert.deepEqual(englishIn.es, [], 'Spanish keys that are still English');
+});
+
+test('round21: the kitchen board, staff, versions and storage panels speak Arabic', () => {
+ // The panels the owner opens first: their whole batch, not a sample.
+ const keys = Object.keys(i18n.STRINGS.en).filter((key) => key.startsWith('admin.r14.'));
+ assert.ok(keys.length >= 70, 'the round-14 batch is present, found ' + keys.length);
+ for (const key of keys) {
+  assert.match(i18n.STRINGS.ar[key], /[\u0600-\u06FF]/, 'admin.r14 key ' + key + ' is Arabic');
+ }
+});
