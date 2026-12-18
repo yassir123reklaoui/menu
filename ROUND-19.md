@@ -157,3 +157,36 @@ alone.
 5. **Offline proof on device (4).** A real offline run (service worker, flight
    mode, queued cart with options, replay) captured as a screenshot trail, and
    the background-sync path proven on a browser that has it.
+
+## Merge-blocker pass 2 — words, not keys (head 8960cbd)
+
+Review of the tracking screen in a render found three text defects and one bar
+that contradicted its own label. All four are fixed with tests.
+
+1. **The status chip printed its own key.** `renderTracking()` called
+   `setText('tracking-snapshot', 'trackingLive')`, and no locale defined
+   `trackingLive`, so the header read "trackingLive" beside the live dot.
+   Reproduced at 390 in EN and AR; the key now exists in all four languages
+   ("Live from the kitchen", "مباشر من المطبخ").
+2. **The foot line printed a raw placeholder.** `trackingLastUpdated` and
+   `ordersRefreshedAt` declared `{when}` while every call site passed
+   `{ time }`, so the line rendered "Last updated {when}". The round-14 table
+   also carried English copies of the tracking strings in ar/fr/es, which is
+   why the Arabic line was English. Both keys now declare `{time}` and the
+   three locales are translated.
+3. **The queue bar meant the opposite of its words.** It drew
+   `(total - position + 1) / total`, a completely full bar for the guest at the
+   front. The bar now draws the share of the queue **still ahead** of the
+   guest, the same number the line above states: "#1 of 5 · you are next"
+   draws 0%, #3 of 5 draws 40%, and it empties as the guest reaches the front.
+   `aria-valuetext` states the same share ("0 of 5 still ahead of you").
+4. **Two grammar defects on the console.** A station with one ticket read
+   "1 tickets", and the staffing hint read "plan about 1 pair(s) of hands".
+   Both pick a singular string when the count is one, in all four languages.
+
+`tests/round19-i18n.test.js` (10 tests) closes the class rather than the
+instances: every literal key a screen asks for must exist in all four locales,
+every `TX` key must carry a fallback, every placeholder a call site relies on
+must be one its strings declare, and no rendered string may keep a brace or
+fall back to its own key. The i18n table is at 996 keys with parity across
+en/ar/fr/es. Suite: 902 tests, all pass.
