@@ -10,7 +10,7 @@
 // dependency, and the node tests beside this file cover the rules.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { chromeBinary, startServer, openBrowser } = require('./helpers/browser.js');
+const { chromeBinary, startServer, openBrowser, sleep } = require('./helpers/browser.js');
 const notify = require('../platform/notify.js');
 
 const NO_CHROME = !chromeBinary();
@@ -68,8 +68,11 @@ test('review-01: the push deep link lands on the card, in EN and AR', async (t) 
       page = await openBrowser();
       await configure(page, server, lang);
       await page.goto(server.origin + url, 1200);
-      const state = await page.waitFor(CARD_STATE, 9000);
-      assert.ok(state, lang + ': the ready card never appeared');
+      const appeared = await page.waitFor(CARD_STATE, 9000);
+      assert.ok(appeared, lang + ': the ready card never appeared');
+      // The landing scroll runs once the first status read has settled.
+      await sleep(800);
+      const state = await page.evaluate(CARD_STATE);
       assert.ok(state.body.indexOf('is-home') === -1, lang + ': the page is still in discovery mode (' + state.body + ')');
       assert.ok(state.height > 0, lang + ': the card has no height');
       assert.ok(state.top >= 0 && state.top < state.viewport,

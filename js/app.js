@@ -3506,14 +3506,10 @@ async function deleteGuestData() {
  // is rather than showing a stale place as if it were live.
  const TRACKING_POLL_MS = 15000;
  // Round 20 fix: a guest who arrives from a push or a tracking link is asking
- // for the card, so the card is revealed in place once the queue read fills it
- // instead of waiting a page of status above it.
- let queueCardScrolled = false;
+ // for the card, not for the discovery list, so the card is shown and the page
+ // is brought to it once the first reads have settled (see openTracking).
  function revealQueueCard(box) {
   box.hidden = false;
-  if (queueCardScrolled || !document.body.classList.contains('is-tracking')) return;
-  queueCardScrolled = true;
-  if (box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'auto' });
  }
  function renderQueueCard() {
   const box = $('tracking-queue');
@@ -3658,12 +3654,15 @@ async function deleteGuestData() {
    }
   }, TRACKING_POLL_MS);
  }
+ // Returns the first status read, so a caller can act once the page has
+ // settled instead of while the timeline and the card are still filling in.
  function showTracking() {
   document.body.classList.add('is-tracking');
   $('tracking').hidden = false;
   renderTracking();
-  refreshTracking().catch(() => {});
+  const settled = refreshTracking().catch(() => null);
   startTrackingPoll();
+  return settled;
  }
  function closeTracking() {
   document.body.classList.remove('is-tracking');
@@ -3708,9 +3707,25 @@ async function deleteGuestData() {
   // and invisible: the guest landed on "where are you eating?".
   homeMode = false;
   homeLoading = false;
-  showTracking();
   const section = $('tracking');
+  const settled = showTracking();
+  // The landing: the card when the guest's order has one, the status when it
+  // does not. Scrolled after the first read so a growing timeline cannot push
+  // the card back below the fold.
+  const land = () => {
+   const card = $('tracking-queue');
+   const target = card && !card.hidden ? card : section;
+   if (target && target.scrollIntoView) target.scrollIntoView({ block: 'start', behavior: 'auto' });
+  };
+  // The ready card animates in by 4px, so the first alignment measures it a
+  // little low; align again after a frame and once the entrance has finished.
+  const landTwice = () => {
+   land();
+   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(land));
+   setTimeout(land, 420);
+  };
   if (section && section.scrollIntoView) section.scrollIntoView({ block: 'start', behavior: 'auto' });
+  Promise.resolve(settled).then(landTwice).catch(() => {});
   return true;
  }
  function openSharedMenu() {
