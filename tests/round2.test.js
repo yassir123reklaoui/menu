@@ -162,5 +162,8 @@ test('total JS (js/*.js plus root sw.js) is measured, and the 120 KB cap is reti
   for (const f of fs.readdirSync(path.join(root, 'js'))) {
     if (f.endsWith('.js')) total += fs.statSync(path.join(root, 'js', f)).size;
   }
-  assert.ok(total < 1400000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
+  // Round 21 added the four-language translations the console was missing,
+  // which is prose in js/i18n.js; the ceiling moves with it and stays a
+  // runaway guard, not a budget.
+  assert.ok(total < 1450000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
 });

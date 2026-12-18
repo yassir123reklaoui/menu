@@ -3640,15 +3640,15 @@ function r14MaybeLoad() {
   const out = el('div', {});
   panel.appendChild(el('div', { class: 'card' }, [
    el('h2', { text: T('share') }),
-   el('p', { class: 'small muted', text: 'One link carries the whole menu, so a guest can open it without a server. ' +
-    'Dish photos are left out of the link (they would make it too long); export the JSON to move them.' }),
+   el('p', { class: 'small muted', text: TX('admin.r21.shareIntro',
+    'One link carries the whole menu, so a guest can open it without a server. Dish photos are left out of the link (they would make it too long); export the JSON to move them.') }),
    out,
   ]));
   const token = ++shareToken;
   const check = MenuMenu.validateMenu(doc);
   if (!check.ok) {
    out.appendChild(el('p', { class: 'status-line error',
-    text: 'Fix the menu first: ' + check.errors[0] }));
+    text: TX('admin.r21.shareFixFirst', 'Fix the menu first: {error}', { error: check.errors[0] }) }));
    return;
   }
   MenuShare.encode(doc).then((result) => {
@@ -3662,17 +3662,19 @@ function r14MaybeLoad() {
    area.value = link;
    out.appendChild(area);
    out.appendChild(el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: 'Copy link', onclick: () => {
-     navigator.clipboard.writeText(link).then(() => setStatus('Link copied', 'ok'), () => {
-      area.select(); setStatus('Copy failed — select the text instead', 'error');
+    el('button', { class: 'btn primary', text: TX('admin.r21.shareCopy', 'Copy link'), onclick: () => {
+     navigator.clipboard.writeText(link).then(() => setStatus(TX('admin.r21.shareCopied', 'Link copied'), 'ok'), () => {
+      area.select(); setStatus(TX('admin.r21.shareCopyFailed', 'Copy failed — select the text instead'), 'error');
      });
     } }),
    ]));
-   out.appendChild(el('p', { class: 'small', text: 'Link length: ' + link.length + ' characters' +
-    (result.photos ? ' · ' + result.photos + ' dish photo(s) left out of the link.' : ' · no photos in this menu.') }));
+   out.appendChild(el('p', { class: 'small', text: TX('admin.r21.shareLength', 'Link length: {n} characters', { n: link.length }) +
+    (result.photos ? ' · ' + TX('admin.r21.sharePhotosOut', '{n} dish photo(s) left out of the link.', { n: result.photos })
+     : ' · ' + TX('admin.r21.shareNoPhotos', 'no photos in this menu.')) }));
    if (tooLong) {
-    out.appendChild(el('p', { class: 'status-line error', text: 'This menu is too big for a link (' + link.length +
-     ' characters, limit ' + MenuShare.MAX_LINK + '). Use Import / export to send the JSON file instead.' }));
+    out.appendChild(el('p', { class: 'status-line error', text: TX('admin.r21.shareTooLong',
+     'This menu is too big for a link ({n} characters, limit {max}). Use Import / export to send the JSON file instead.',
+     { n: link.length, max: MenuShare.MAX_LINK }) }));
     return;
    }
    const qr = el('div', { class: 'qr share-qr' });
@@ -3683,9 +3685,9 @@ function r14MaybeLoad() {
     catch (e) { /* this menu needs a lower error-correction level, or no QR */ }
    }
    if (drawn) out.appendChild(qr);
-   else out.appendChild(el('p', { class: 'small muted', text: 'No QR for this menu: the link is ' + link.length +
-    ' characters, past the largest QR code (version 40, ' + MenuQr.dataCapacityBytes(40, 'L') +
-    ' bytes). Copy the link, or send the JSON file.' }));
+   else out.appendChild(el('p', { class: 'small muted', text: TX('admin.r21.shareNoQr',
+    'No QR for this menu: the link is {n} characters, past the largest QR code (version 40, {max} bytes). Copy the link, or send the JSON file.',
+    { n: link.length, max: MenuQr.dataCapacityBytes(40, 'L') }) }));
   });
  }
  let printLang = 'en'; let printPaper = 'A4'; let printTable = '';

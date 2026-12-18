@@ -83,7 +83,7 @@ test('i18n parity at 1039 keys and design evolution layer present', () => {
   // prep, empty states, the missing booking title, the weekly digest).
   // Round 13 keeps the count in step: 525 at round 12, 774 after the account
   // box, the read-only server menu, the re-order flags and the platform panel.
-  assert.equal(keys.length, 1090);
+  assert.equal(keys.length, 1100);
   for (const lang of i18n.LOCALES) {
     assert.deepEqual(keys.filter((k) => !i18n.STRINGS[lang][k]), [], lang + ' complete');
   }
