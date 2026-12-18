@@ -182,3 +182,32 @@ test('round21: numerals are Latin digits in every language, on both sides', () =
   assert.match(call, /numberingSystem: 'latn'/, 'guest date formatter keeps Latin digits: ' + call);
  }
 });
+
+test('round21: the console translates its older inline labels by their own text', () => {
+ // Panels older than the key system write their labels inline in English. One
+ // source-text table covers them, so a label needs no invented key and a
+ // missing entry stays English instead of showing a raw key.
+ const table = i18n.SOURCE_TEXT;
+ assert.ok(table && table.ar && table.fr && table.es, 'the source-text table exists');
+ const sources = Object.keys(table.ar);
+ assert.ok(sources.length >= 100, 'the table covers the older panels, found ' + sources.length);
+ assert.equal(Object.keys(table.fr).length, sources.length, 'French covers every source');
+ assert.equal(Object.keys(table.es).length, sources.length, 'Spanish covers every source');
+ const arabic = /[\u0600-\u06FF]/;
+ for (const source of sources) {
+  assert.ok(table.ar[source] && arabic.test(table.ar[source]), 'Arabic for: ' + source);
+  // A single word can be the same word in French or Spanish ("Restaurant",
+  // "Total"); a phrase must actually be translated.
+  const phrase = /\s/.test(source);
+  assert.ok(table.fr[source] && (!phrase || table.fr[source] !== source), 'French for: ' + source);
+  assert.ok(table.es[source] && (!phrase || table.es[source] !== source), 'Spanish for: ' + source);
+  const vars = (source.match(/\{\w+\}/g) || []).sort().join(',');
+  for (const lang of ['ar', 'fr', 'es']) {
+   const other = (table[lang][source].match(/\{\w+\}/g) || []).sort().join(',');
+   assert.equal(other, vars, lang + ' keeps the placeholders of: ' + source);
+  }
+ }
+ assert.match(admin, /const TT = \(source, vars\) => \{/, 'the console looks a label up by its text');
+ assert.ok(admin.includes("TT('Opening hours')"), 'and the older labels go through it');
+ assert.ok(admin.includes("TT('Sold out today')"), 'including the inline ones');
+});

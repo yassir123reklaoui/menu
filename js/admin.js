@@ -33,6 +33,19 @@
   return String(fallback).replace(/\{(\w+)\}/g, (match, name) =>
    vars && Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match);
  };
+ // Round 21: the console's older panels write their labels inline in English.
+ // TT looks one up in the source-text table, so the label needs no invented key
+ // and a missing entry keeps the English instead of showing a raw key.
+ const TT = (source, vars) => {
+  const table = (MenuI18n.SOURCE_TEXT && MenuI18n.SOURCE_TEXT[consoleLang]) || {};
+  let text = table[source];
+  if (text === undefined || text === '') text = source;
+  if (vars) {
+   text = String(text).replace(/\{(\w+)\}/g, (match, name) =>
+    (vars && Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match));
+  }
+  return text;
+ };
  // round14-pure:start — DOM-free helpers, extracted and unit-tested directly.
  const R14_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
  function r14KitchenStatus(order) {
@@ -1241,7 +1254,7 @@
   const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) });
   for (const d of health.deductions) {
    warnBox.appendChild(el('button', { class: 'health-warning', onclick: () => activateTab(d.tab) },
-    [el('span', { text: 'Health −' + d.points + ' (' + d.key + ', ' + d.count + (d.total ? '/' + d.total : '') + ')' }),
+    [el('span', { text: TT('Health −') + d.points + ' (' + d.key + ', ' + d.count + (d.total ? '/' + d.total : '') + ')' }),
      el('span', { text: 'Fix →' })]));
   }
   for (const warning of result.warnings) {
@@ -1261,8 +1274,8 @@
   const panel = $('panel-settings'); panel.innerHTML = ''; const restaurant = doc.restaurant;
   if (!restaurant.hours || typeof restaurant.hours !== 'object') restaurant.hours = {};
   const identity = el('div', { class: 'card' }, [
-   el('h2', { text: 'Restaurant' }),
-   el('div', { class: 'field-inline' }, [el('span', { text: 'Name, per language' }), localizedInputs(restaurant.name, () => commit())]),
+   el('h2', { text: TT('Restaurant') }),
+   el('div', { class: 'field-inline' }, [el('span', { text: TT('Name, per language') }), localizedInputs(restaurant.name, () => commit())]),
    el('div', { class: 'grid', style: 'margin-top:10px' }, [
     field('WhatsApp (digits, international)', textInput(restaurant.whatsapp, (value) => {
      restaurant.whatsapp = value.replace(/[^0-9]/g, ''); commit();
@@ -1294,16 +1307,15 @@
     (() => {
      const box = el('input', { type: 'checkbox', checked: restaurant.pricesIncludeTax === true });
      box.addEventListener('change', () => { restaurant.pricesIncludeTax = box.checked; commit('Tax display saved'); });
-     return el('label', { class: 'field-inline field-check' }, [el('span', { text: 'Menu prices include tax' }), box]);
+     return el('label', { class: 'field-inline field-check' }, [el('span', { text: TT('Menu prices include tax') }), box]);
     })(),
    ]),
-   el('p', { class: 'small muted', text: 'Prices are stored as integer minor units (' + MenuMoney.currencyExponent(restaurant.currency) + ' decimals for ' + restaurant.currency + ').' }),
-   el('p', { class: 'small muted', text: 'Order figures run subtotal → discount → tax → service → total. ' +
-    'Tax and service are whole percents of the discounted subtotal, rounded half-up per order. ' +
-    'With "prices include tax" on, the tax figure is the tax already inside the prices and only the service charge is added.' }),
+   el('p', { class: 'small muted', text: TT('Prices are stored as integer minor units ({exp} decimals for {currency}).',
+     { exp: MenuMoney.currencyExponent(restaurant.currency), currency: restaurant.currency }) }),
+   el('p', { class: 'small muted', text: TT('Order figures run subtotal → discount → tax → service → total. Tax and service are whole percents of the discounted subtotal, rounded half-up per order. With "prices include tax" on, the tax figure is the tax already inside the prices and only the service charge is added.') }),
   ]); panel.appendChild(identity); panel.appendChild(renderLocation()); const hoursCard = el('div', { class: 'card' }, [
-   el('h2', { text: 'Opening hours' }),
-   el('p', { class: 'small muted', text: 'Empty day = closed. A range ending before it starts runs past midnight (18:00–02:00).' }),
+   el('h2', { text: TT('Opening hours') }),
+   el('p', { class: 'small muted', text: TT('Empty day = closed. A range ending before it starts runs past midnight (18:00–02:00).') }),
   ]); for (const day of MenuMenu.DAYS) {
    hoursCard.appendChild(renderDay(day));
   }
@@ -1405,12 +1417,10 @@
    restaurant.deliveryFreeOverMinor = minor; commit('Free-delivery threshold saved');
   });
   return el('div', { class: 'card' }, [
-   el('h2', { text: 'Delivery' }),
-   el('p', { class: 'small muted', text: 'Pickup is always offered. With delivery on, the guest can ask for delivery and ' +
-    'type an address. The fee is added after tax and service and is not taxed or serviced; it is waived when the ' +
-    'discounted subtotal reaches the free-over amount (0 = never free).' }),
+   el('h2', { text: TT('Delivery') }),
+   el('p', { class: 'small muted', text: TT('Pickup is always offered. With delivery on, the guest can ask for delivery and type an address. The fee is added after tax and service and is not taxed or serviced; it is waived when the discounted subtotal reaches the free-over amount (0 = never free).') }),
    el('div', { class: 'grid' }, [
-    el('label', { class: 'field-inline' }, [el('span', { text: 'Offer delivery' }), enabled]),
+    el('label', { class: 'field-inline' }, [el('span', { text: TT('Offer delivery') }), enabled]),
     field('Delivery fee (' + restaurant.currency + ')', fee),
     field('Free delivery over (' + restaurant.currency + ', 0 = never)', freeOver),
    ]),
@@ -1423,12 +1433,12 @@
    restaurant.specialHours = {};
   }
   const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Holiday closures and special hours' }),
+   el('h2', { text: TT('Holiday closures and special hours') }),
    el('p', { class: 'small muted', text: 'Closures are inclusive date ranges in ' + restaurant.timezone + '; the guest sees ' +
     'the reason and the reopening day, order slots skip those days, and checkout is blocked. Special hours replace ' +
     'the weekly hours for one date (an empty list closes that day).' }),
   ]);
-  if (!restaurant.closures.length) card.appendChild(el('p', { class: 'muted', text: 'No closures yet.' }));
+  if (!restaurant.closures.length) card.appendChild(el('p', { class: 'muted', text: TT('No closures yet.') }));
   restaurant.closures.forEach((closure, index) => {
    const from = el('input', { type: 'date', value: closure.from || '' });
    from.addEventListener('change', () => { closure.from = from.value; commit('Closure saved'); renderToday(); });
@@ -1438,13 +1448,13 @@
     el('div', { class: 'grid' }, [field('Closed from', from), field('Closed to', to)]),
     localizedInputs(closure.reason || (closure.reason = {}), () => commit('Closure reason saved')),
     el('div', { class: 'row-actions' }, [
-     el('button', { class: 'btn danger', text: 'Delete closure', onclick: () => {
+     el('button', { class: 'btn danger', text: TT('Delete closure'), onclick: () => {
       restaurant.closures.splice(index, 1); commit('Closure removed'); renderSettings();
      } }),
     ]),
    ]));
   });
-  card.appendChild(el('button', { class: 'btn primary', text: '+ Add closure', onclick: () => {
+  card.appendChild(el('button', { class: 'btn primary', text: TT('+ Add closure'), onclick: () => {
    const today = MenuClosures.dayKey(Date.now(), restaurant.timezone);
    let n = restaurant.closures.length + 1;
    while (restaurant.closures.some((c) => c.id === 'closure-' + n)) n += 1;
@@ -1452,9 +1462,9 @@
     reason: { en: 'Holiday', ar: 'عطلة', fr: 'Jour férié', es: 'Festivo' } });
    commit('Closure added'); renderSettings();
   } }));
-  card.appendChild(el('h3', { class: 'small muted', style: 'margin:16px 0 4px', text: 'Special hours for one date' }));
+  card.appendChild(el('h3', { class: 'small muted', style: 'margin:16px 0 4px', text: TT('Special hours for one date') }));
   const dates = Object.keys(restaurant.specialHours).sort();
-  if (!dates.length) card.appendChild(el('p', { class: 'muted', text: 'No special hours yet.' }));
+  if (!dates.length) card.appendChild(el('p', { class: 'muted', text: TT('No special hours yet.') }));
   for (const date of dates) {
    const ranges = restaurant.specialHours[date];
    const dateInput = el('input', { type: 'date', value: date });
@@ -1475,19 +1485,19 @@
      class: 'btn danger', text: '×', onclick: () => { ranges.splice(ri, 1); commit('Special hours saved'); renderSettings(); },
     }));
    });
-   list.appendChild(el('button', { class: 'btn', text: '+ Range', onclick: () => {
+   list.appendChild(el('button', { class: 'btn', text: TT('+ Range'), onclick: () => {
     ranges.push(['10:00', '14:00']); commit('Special hours saved'); renderSettings();
    } }));
    card.appendChild(el('div', { class: 'closure-row' }, [
     el('div', { class: 'grid' }, [field('Date', dateInput)]), list,
     el('div', { class: 'row-actions' }, [
-     el('button', { class: 'btn danger', text: 'Delete special hours', onclick: () => {
+     el('button', { class: 'btn danger', text: TT('Delete special hours'), onclick: () => {
       delete restaurant.specialHours[date]; commit('Special hours removed'); renderSettings();
      } }),
     ]),
    ]));
   }
-  card.appendChild(el('button', { class: 'btn primary', text: '+ Add special hours', onclick: () => {
+  card.appendChild(el('button', { class: 'btn primary', text: TT('+ Add special hours'), onclick: () => {
    const today = MenuClosures.dayKey(Date.now(), restaurant.timezone);
    if (restaurant.specialHours[today]) { setStatus('Today already has special hours — edit them above', 'error'); return; }
    restaurant.specialHours[today] = [['10:00', '14:00']];
@@ -1499,14 +1509,14 @@
   const ranges = Array.isArray(doc.restaurant.hours[day]) ? doc.restaurant.hours[day] : [];
   const row = el('div', { class: 'hours-day' }, [el('strong', { text: DAY_LABELS[day] })]);
   const list = el('div', { class: 'hours-ranges' });
-  if (!ranges.length) list.appendChild(el('span', { class: 'small muted', text: 'Closed' })); ranges.forEach((range, index) => {
+  if (!ranges.length) list.appendChild(el('span', { class: 'small muted', text: TT('Closed') })); ranges.forEach((range, index) => {
    const start = el('input', { type: 'time', value: range[0] }); const end = el('input', { type: 'time', value: range[1] });
    start.addEventListener('change', () => { ranges[index][0] = start.value; commit(); });
    end.addEventListener('change', () => { ranges[index][1] = end.value; commit(); });
    const remove = el('button', { class: 'btn danger', text: '×', onclick: () => {
     ranges.splice(index, 1); commit(); renderSettings();
    } }); list.append(start, el('span', { text: '–' }), end, remove);
-  }); list.appendChild(el('button', { class: 'btn', text: '+ Range', onclick: () => {
+  }); list.appendChild(el('button', { class: 'btn', text: TT('+ Range'), onclick: () => {
    if (!Array.isArray(doc.restaurant.hours[day])) doc.restaurant.hours[day] = [];
    doc.restaurant.hours[day].push(['18:00', '23:00']); commit(); renderSettings();
   } })); row.appendChild(list); return row;
@@ -1640,7 +1650,7 @@
       return field('Prep minutes (empty = not set)', input);
      })(),
     ]), el('div', { class: 'row-actions' }, [
-     el('button', { class: 'btn danger', text: 'Delete category', onclick: () => {
+     el('button', { class: 'btn danger', text: TT('Delete category'), onclick: () => {
       if (doc.categories.length === 1) { setStatus('Keep one category', 'error'); return; }
       const items = doc.items.filter((item) => item.categoryId === category.id);
       if (items.length && !window.confirm('Delete "' + (category.name.en || category.id) + '" and its ' + items.length + ' item(s)?')) return;
@@ -1650,7 +1660,7 @@
      } }),
     ]),
    ]); panel.appendChild(card);
-  }); panel.appendChild(el('button', { class: 'btn primary', text: '+ Add category', onclick: () => {
+  }); panel.appendChild(el('button', { class: 'btn primary', text: TT('+ Add category'), onclick: () => {
    const id = 'category-' + (doc.categories.length + 1);
    doc.categories.push({ id, sort: doc.categories.length + 1, name: { en: 'New category', ar: 'قسم جديد', fr: 'Nouvelle catégorie', es: 'Nueva categoría' } });
    commit('Category added'); renderCategories();
@@ -1668,16 +1678,16 @@
  function renderItems() {
   const panel = $('panel-items'); panel.innerHTML = ''; panel.appendChild(renderTranslations());
   const quick = el('div', { class: 'card' }, [
-   el('h2', { text: 'Sold out today' }),
-   el('p', { class: 'small muted', text: 'One tap marks a dish sold out for the rest of today (' +
-    doc.restaurant.timezone + '); it comes back by itself at midnight. Each tap is a revision.' }),
+   el('h2', { text: TT('Sold out today') }),
+   el('p', { class: 'small muted', text: TT('One tap marks a dish sold out for the rest of today ({tz}); it comes back by itself at midnight. Each tap is a revision.',
+     { tz: doc.restaurant.timezone }) }),
   ]);
   for (const item of doc.items) {
    const out = soldOutToday(item);
    quick.appendChild(el('div', { class: 'soldout-row' }, [
     el('span', { text: (item.name.en || item.id) + (out ? ' — sold out' : '') }),
     el('button', {
-     class: 'btn' + (out ? ' primary' : ''), text: out ? 'Back in stock' : 'Sold out today',
+     class: 'btn' + (out ? ' primary' : ''), text: out ? TT('Back in stock') : TT('Sold out today'),
      'aria-pressed': String(out), onclick: () => toggleSoldOut(item),
     }),
    ]));
@@ -1685,9 +1695,8 @@
   const tracked = doc.items.filter((item) => MenuStock.tracked(item));
   if (tracked.length) {
    const stockCard = el('div', { class: 'card' }, [
-    el('h2', { text: 'Stock left' }),
-    el('p', { class: 'small muted', text: 'Without a backend, stock counts are per device: this device decrements them when ' +
-     'it logs an order. An item at zero is sold out for guests here until you restock it.' }),
+    el('h2', { text: TT('Stock left') }),
+    el('p', { class: 'small muted', text: TT('Without a backend, stock counts are per device: this device decrements them when it logs an order. An item at zero is sold out for guests here until you restock it.') }),
    ]);
    for (const item of tracked) {
     const left = MenuStock.remaining(item);
@@ -1738,15 +1747,15 @@
     }); return el('label', { class: 'radio' }, [box, el('span', { text: T('diet.' + tag) })]);
    })); const body = el('div', {}, [
     el('div', { class: 'grid' }, [idField, priceField,
-     el('label', { class: 'field-inline' }, [el('span', { text: 'Category' }), categorySelect]),
-     el('label', { class: 'field-inline' }, [el('span', { text: 'Available' }), available]),
+     el('label', { class: 'field-inline' }, [el('span', { text: TT('Category') }), categorySelect]),
+     el('label', { class: 'field-inline' }, [el('span', { text: TT('Available') }), available]),
      (() => {
       const from = el('input', { type: 'time', value: item.availableFrom || '' });
       from.addEventListener('change', () => {
        if (from.value) item.availableFrom = from.value; else delete item.availableFrom;
        commit('Availability saved'); renderItems();
       });
-      return el('label', { class: 'field-inline' }, [el('span', { text: 'Available from (empty = all day)' }), from]);
+      return el('label', { class: 'field-inline' }, [el('span', { text: TT('Available from (empty = all day)') }), from]);
      })(),
      (() => {
       const to = el('input', { type: 'time', value: item.availableTo || '' });
@@ -1754,12 +1763,12 @@
        if (to.value) item.availableTo = to.value; else delete item.availableTo;
        commit('Availability saved'); renderItems();
       });
-      return el('label', { class: 'field-inline' }, [el('span', { text: 'Available until (past midnight ok)' }), to]);
+      return el('label', { class: 'field-inline' }, [el('span', { text: TT('Available until (past midnight ok)') }), to]);
      })(),
      (() => {
       const box = el('input', { type: 'checkbox', checked: soldOutToday(item) });
       box.addEventListener('change', () => toggleSoldOut(item));
-      return el('label', { class: 'field-inline' }, [el('span', { text: 'Sold out today' }), box]);
+      return el('label', { class: 'field-inline' }, [el('span', { text: TT('Sold out today') }), box]);
      })(),
      (() => {
       const input = el('input', {
@@ -1773,36 +1782,36 @@
        if (!Number.isInteger(parsed) || parsed < 0) { setStatus('Stock must be a whole count, 0 or more', 'error'); return; }
        item.stockQty = parsed; commit('Stock set: ' + (item.name.en || item.id) + ' → ' + parsed); renderItems();
       });
-      return el('label', { class: 'field-inline' }, [el('span', { text: 'Stock left (empty = untracked)' }), input]);
+      return el('label', { class: 'field-inline' }, [el('span', { text: TT('Stock left (empty = untracked)') }), input]);
      })(),
     ]),
-    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Name, per language' }), localizedInputs(item.name, () => commit())]),
+    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: TT('Name, per language') }), localizedInputs(item.name, () => commit())]),
     (() => {
      // Same dirty-doc guard as photo alt: render from a copy, write on edit.
      const desc = item.desc && typeof item.desc === 'object' ? { ...item.desc } : {};
      return el('div', { class: 'field-inline', style: 'margin-top:10px' }, [
-      el('span', { text: 'Description, per language' }),
+      el('span', { text: TT('Description, per language') }),
       localizedInputs(desc, () => { item.desc = { ...desc }; commit(); }),
      ]);
     })(),
-    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Allergens' }), allergenBoxes]),
-    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Dietary tags' }), dietBoxes]),
+    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: TT('Allergens') }), allergenBoxes]),
+    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: TT('Dietary tags') }), dietBoxes]),
     (() => {
      const box = el('input', { type: 'checkbox', checked: item.allergensDeclared === true });
      box.addEventListener('change', () => { item.allergensDeclared = box.checked; commit(); renderToday(); });
-     return el('label', { class: 'field-inline' }, [el('span', { text: 'Allergens checked (none, or listed above)' }), box]);
+     return el('label', { class: 'field-inline' }, [el('span', { text: TT('Allergens checked (none, or listed above)') }), box]);
     })(),
     renderRecipe(item),
-    renderPhoto(item), el('h3', { class: 'small muted', style: 'margin:14px 0 4px', text: 'Options' }),
+    renderPhoto(item), el('h3', { class: 'small muted', style: 'margin:14px 0 4px', text: TT('Options') }),
     renderOptions(item), el('div', { class: 'row-actions' }, [
-     el('button', { class: 'btn danger', text: 'Delete item', onclick: () => {
+     el('button', { class: 'btn danger', text: TT('Delete item'), onclick: () => {
       if (doc.items.length === 1) { setStatus('Keep one item in the menu', 'error'); return; }
       if (!window.confirm('Delete "' + (item.name.en || item.id) + '"?')) return;
       doc.items.splice(index, 1); commit('Item deleted'); renderItems();
      } }),
     ]),
    ]); details.id = 'item-' + item.id; details.appendChild(body); panel.appendChild(details);
-  }); panel.appendChild(el('button', { class: 'btn primary', text: '+ Add item', onclick: () => {
+  }); panel.appendChild(el('button', { class: 'btn primary', text: TT('+ Add item'), onclick: () => {
    const id = 'item-' + (doc.items.length + 1); doc.items.push({
     id, categoryId: (doc.categories[0] || {}).id, priceMinor: 0, allergens: [], available: true,
     name: { en: 'New item', ar: 'طبق جديد', fr: 'Nouveau plat', es: 'Nuevo plato' }, desc: { en: '', ar: '', fr: '', es: '' }, options: [],
@@ -2097,13 +2106,13 @@
      field('Group id', textInput(group.id, (value) => {
       if (!value.trim()) return; group.id = value.trim(); commit();
      })), el('label', { class: 'field-inline' }, [
-      el('span', { text: 'Required' }), (() => {
+      el('span', { text: TT('Required') }), (() => {
        const box2 = el('input', { type: 'checkbox', checked: !!group.required });
        box2.addEventListener('change', () => { group.required = box2.checked; commit(); }); return box2;
       })(),
      ]),
     ]),
-    el('div', { class: 'field-inline', style: 'margin-top:8px' }, [el('span', { text: 'Group name, per language' }), localizedInputs(group.name, () => commit())]),
+    el('div', { class: 'field-inline', style: 'margin-top:8px' }, [el('span', { text: TT('Group name, per language') }), localizedInputs(group.name, () => commit())]),
    ]); const choices = el('div', { style: 'margin-top:8px' }); for (const choice of group.choices) {
     const row = el('div', { class: 'choice-row' }, [
      textInput(choice.id, (value) => { if (value.trim()) { choice.id = value.trim(); commit(); } }, { placeholder: 'id' }),
@@ -2123,22 +2132,22 @@
        if (box.checked) choice.default = true;
        commit('Default choice saved'); renderToday();
       });
-      return el('label', { class: 'radio small' }, [box, el('span', { text: 'Default' })]);
+      return el('label', { class: 'radio small' }, [box, el('span', { text: TT('Default') })]);
      })(), el('button', { class: 'btn danger', text: '×', onclick: () => {
       group.choices = group.choices.filter((c) => c !== choice); commit('Choice removed'); renderItems();
      } }),
     ]); choices.appendChild(row);
    }
    box.append(choices, el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn', text: '+ Choice', onclick: () => {
+    el('button', { class: 'btn', text: TT('+ Choice'), onclick: () => {
      const n = group.choices.length + 1;
      group.choices.push({ id: 'choice-' + n, name: { en: 'Choice ' + n, ar: 'خيار ' + n, fr: 'Choix ' + n, es: 'Opción ' + n }, priceDeltaMinor: 0 });
      commit('Choice added'); renderItems();
-    } }), el('button', { class: 'btn danger', text: 'Delete group', onclick: () => {
+    } }), el('button', { class: 'btn danger', text: TT('Delete group'), onclick: () => {
      item.options.splice(gi, 1); commit('Option group deleted'); renderItems();
     } }),
    ])); wrap.appendChild(box);
-  }); wrap.appendChild(el('button', { class: 'btn', text: '+ Option group', onclick: () => {
+  }); wrap.appendChild(el('button', { class: 'btn', text: TT('+ Option group'), onclick: () => {
    const n = item.options.length + 1; item.options.push({
     id: 'group-' + n, required: false, name: { en: 'Group ' + n, ar: 'مجموعة ' + n, fr: 'Groupe ' + n, es: 'Grupo ' + n }, choices: [
      { id: 'a', name: { en: 'A', ar: 'أ', fr: 'A', es: 'A' }, priceDeltaMinor: 0 },
@@ -2658,9 +2667,9 @@
      offer.minSubtotalMinor = minor; commit('Offer changed');
     })),
     field('Valid from', fromInput), field('Valid to', toInput),
-    el('label', { class: 'field-inline' }, [el('span', { text: 'Active' }), activeBox]),
+    el('label', { class: 'field-inline' }, [el('span', { text: TT('Active') }), activeBox]),
    ]),
-   el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: 'Name, per language' }), localizedInputs(offer.name, () => commit())]),
+   el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: TT('Name, per language') }), localizedInputs(offer.name, () => commit())]),
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn danger', text: 'Delete offer', onclick: () => {
      if (!window.confirm('Delete this offer?')) return;
@@ -3717,23 +3726,23 @@ function r14MaybeLoad() {
     'without dish photos. The poster carries the restaurant name, the table QR and the share-link QR ' +
     '(when the link fits a QR code). Pick the language first; Arabic prints right-to-left.' }),
    el('div', { class: 'grid' }, [
-    el('label', { class: 'field-inline' }, [el('span', { text: 'Language' }), langSelect]),
-    el('label', { class: 'field-inline' }, [el('span', { text: 'Paper (menu sheet)' }), paperSelect]),
-    el('label', { class: 'field-inline' }, [el('span', { text: 'Poster table' }), tableSelect]),
+    el('label', { class: 'field-inline' }, [el('span', { text: TT('Language') }), langSelect]),
+    el('label', { class: 'field-inline' }, [el('span', { text: TT('Paper (menu sheet)') }), paperSelect]),
+    el('label', { class: 'field-inline' }, [el('span', { text: TT('Poster table') }), tableSelect]),
    ]),
    el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: 'Print menu sheet', onclick: () => {
+    el('button', { class: 'btn primary', text: TT('Print menu sheet'), onclick: () => {
      const model = MenuPrint.buildSheet(doc, printLang);
      printDocument(MenuPrint.renderSheet(model, document), printPaper);
     } }),
-    el('button', { class: 'btn primary', text: 'Print allergen matrix', onclick: () => {
+    el('button', { class: 'btn primary', text: TT('Print allergen matrix'), onclick: () => {
      const labels = { allergens: {}, diet: {} };
      for (const a of MenuMenu.ALLERGENS) labels.allergens[a] = MenuI18n.t(printLang, 'allergen.' + a);
      for (const d of MenuMenu.DIETARY) labels.diet[d] = MenuI18n.t(printLang, 'diet.' + d);
      const model = MenuMatrix.build(doc, printLang, labels);
      printDocument(MenuPrint.renderMatrix(model, document), printPaper);
     } }),
-    el('button', { class: 'btn primary', text: 'Print poster', onclick: () => {
+    el('button', { class: 'btn primary', text: TT('Print poster'), onclick: () => {
      MenuShare.encode(doc).then((result) => {
       const link = MenuShare.link(menuPageUrl(), result.fragment);
       let shareSvg = null;
@@ -3768,7 +3777,7 @@ function r14MaybeLoad() {
    card.appendChild(el('div', { class: 'row-actions', style: 'align-items:center' }, [
     el('span', { class: 'small', text: new Date(rev.atMs).toLocaleString('en-GB') + ' · ' +
      rev.items + ' items · ' + rev.categories + ' categories' + healthText + ' · ' + rev.summary }),
-    el('button', { class: 'btn', text: 'Restore', onclick: () => {
+    el('button', { class: 'btn', text: TT('Restore'), onclick: () => {
      if (!window.confirm('Restore this revision?')) return; const result = MenuMenu.restoreRevision(rev.id);
      if (!result.ok) { showErrors(result.errors); return; }
      doc = clone(MenuMenu.getMenu()); setStatus('Restored', 'ok'); renderAll();
@@ -3788,7 +3797,7 @@ function r14MaybeLoad() {
   const panel = $('panel-data'); panel.innerHTML = ''; const json = workingJSON();
   const exportArea = el('textarea', { rows: '10', readonly: 'readonly', style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
   exportArea.value = json; panel.appendChild(el('div', { class: 'card' }, [
-   el('h2', { text: 'Export' }),
+   el('h2', { text: TT('Export') }),
    el('p', { class: 'small muted', text: 'Restaurant, categories, items and photos as one JSON document.' }),
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: 'Download JSON', onclick: () => {
@@ -3808,7 +3817,7 @@ function r14MaybeLoad() {
    const file = fileInput.files && fileInput.files[0]; if (!file) return; const reader = new FileReader();
    reader.onload = () => { importArea.value = String(reader.result || ''); }; reader.readAsText(file);
   }); panel.appendChild(el('div', { class: 'card' }, [
-   el('h2', { text: 'Import' }),
+   el('h2', { text: TT('Import') }),
    el('p', { class: 'small muted', text: 'Invalid files are rejected whole; the current menu is kept.' }),
    fileInput, importArea, el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: 'Import and replace', onclick: () => {
@@ -3867,7 +3876,7 @@ function r14MaybeLoad() {
   draw(pendingSheet ? pendingSheet.result : null);
   area.addEventListener('input', () => { pendingSheet = null; });
   card.append(area, el('div', { class: 'row-actions' }, [
-   el('button', { class: 'btn', text: 'Preview', onclick: () => {
+   el('button', { class: 'btn', text: TT('Preview'), onclick: () => {
     const result = MenuSpreadsheet.preview(area.value, { menu: doc, currency: doc.restaurant.currency });
     pendingSheet = { text: area.value, result };
     draw(result);
@@ -3902,7 +3911,7 @@ function r14MaybeLoad() {
     line.qty = v; commit('Recipe saved'); renderItems();
    });
    wrap.appendChild(el('div', { class: 'row-actions' }, [select, qty,
-    el('button', { class: 'btn danger', text: 'Remove', onclick: () => { item.recipe.splice(i, 1); commit('Recipe saved'); renderItems(); } })]));
+    el('button', { class: 'btn danger', text: TT('Remove'), onclick: () => { item.recipe.splice(i, 1); commit('Recipe saved'); renderItems(); } })]));
   });
   if ((doc.ingredients || []).length) {
    wrap.appendChild(el('button', { class: 'btn', text: '+ Add ingredient', onclick: () => {
@@ -3930,7 +3939,7 @@ function r14MaybeLoad() {
   const card = el('div', { class: 'card' }, [el('h2', { text: 'Ingredients' })]);
   doc.ingredients.forEach((ing, index) => {
    const box = el('div', { class: 'ingredient-row' });
-   box.appendChild(el('div', { class: 'field-inline' }, [el('span', { text: 'Name, per language' }),
+   box.appendChild(el('div', { class: 'field-inline' }, [el('span', { text: TT('Name, per language') }),
     localizedInputs(ing.name, () => commit('Ingredient saved'))]));
    const unit = textInput(ing.unit || '', (v) => { ing.unit = v; commit('Ingredient saved'); });
    const per = el('input', { type: 'number', min: '0', step: 'any', value: ing.perQty ? String(ing.perQty) : '', placeholder: '1', style: 'width:90px' });
@@ -3988,7 +3997,7 @@ function r14MaybeLoad() {
   for (const row of board.rows) {
    const actions = [];
    if (row.state === 'waiting') actions.push(el('button', { class: 'btn primary', text: 'Acknowledge', onclick: () => { MenuService.transitionById(row.id, 'ack'); renderService(); renderToday(); } }));
-   if (row.state === 'acknowledged') actions.push(el('button', { class: 'btn primary', text: 'Done', onclick: () => { MenuService.transitionById(row.id, 'done'); renderService(); renderToday(); } }));
+   if (row.state === 'acknowledged') actions.push(el('button', { class: 'btn primary', text: TT('Done'), onclick: () => { MenuService.transitionById(row.id, 'done'); renderService(); renderToday(); } }));
    if (row.state !== 'waiting') actions.push(el('button', { class: 'btn', text: 'Undo', onclick: () => { MenuService.transitionById(row.id, 'undo'); renderService(); renderToday(); } }));
    card.appendChild(el('div', { class: 'order-row' }, [
     el('p', { class: 'small', text: (row.kind === 'bill' ? 'Bill' : 'Waiter') + ' · Table ' + row.table +
@@ -4005,7 +4014,7 @@ function r14MaybeLoad() {
    days: feedbackDays, nowMs: Date.now(), tz: doc.restaurant.timezone,
   });
   const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Feedback' }),
+   el('h2', { text: TT('Feedback') }),
    el('p', { class: 'small muted', text: 'Ratings stay on the device that took the order; this tab shows this device.' }),
    el('div', { class: 'row-actions' }, [7, 30].map((d) => el('button', {
     class: 'btn' + (feedbackDays === d ? ' primary' : ''), text: 'Last ' + d + ' days',
@@ -4110,7 +4119,7 @@ function downloadText(filename, text, type) {
     '(Orders, Service and Bookings only). This is a convenience lock for a shared device, not account security.' }),
    el('div', { class: 'row-actions' }, [
     pinInput,
-    el('button', { class: 'btn primary', text: 'Unlock', onclick: unlock }),
+    el('button', { class: 'btn primary', text: TT('Unlock'), onclick: unlock }),
     el('button', { class: 'btn', text: 'Continue as staff', onclick: () => enterStaff() }),
    ]),
    message,
@@ -4400,7 +4409,7 @@ function downloadText(filename, text, type) {
     el('button', { class: 'btn', text: 'Preview restore', onclick: () => {
      previewBackupText(area.value); renderBackup();
     } }),
-    el('button', { class: 'btn', text: 'Clear', onclick: () => { pendingBackup = null; backupText = ''; renderBackup(); } }),
+    el('button', { class: 'btn', text: TT('Clear'), onclick: () => { pendingBackup = null; backupText = ''; renderBackup(); } }),
    ]),
    backupPreviewNode(),
   ]);
@@ -4760,7 +4769,7 @@ function downloadText(filename, text, type) {
    ]));
   }
   const scopeSelect = el('select', { 'aria-label': 'New rule scope' }, [
-   el('option', { value: 'categories', text: 'Category' }),
+   el('option', { value: 'categories', text: TT('Category') }),
    el('option', { value: 'items', text: 'Item' }),
   ]);
   const targetSelect = el('select', { 'aria-label': 'New rule target' });
@@ -4804,7 +4813,7 @@ function downloadText(filename, text, type) {
   const panel = $('panel-dayparts'); if (!panel) return; panel.innerHTML = '';
   if (!Array.isArray(doc.dayparts)) doc.dayparts = [];
   const intro = el('div', { class: 'card console-card' }, [
-   el('h2', { text: 'Dayparts' }),
+   el('h2', { text: TT('Dayparts') }),
    el('p', { class: 'small muted', text: 'Named windows (breakfast, lunch, late night) that hide categories or dishes ' +
     'and can reprice them for guests. Start is inclusive, end exclusive; an end before the start runs past midnight. ' +
     'Overlapping windows are refused.' }),
@@ -4829,7 +4838,7 @@ function downloadText(filename, text, type) {
   doc.dayparts.forEach((daypart, index) => {
    const card = el('div', { class: 'card console-card daypart-card' });
    const nameCandidate = clone(daypart.name && typeof daypart.name === 'object' ? daypart.name : { en: daypart.name || '' });
-   card.appendChild(el('div', { class: 'field-inline' }, [el('span', { text: 'Name, per language' }),
+   card.appendChild(el('div', { class: 'field-inline' }, [el('span', { text: TT('Name, per language') }),
     localizedInputs(nameCandidate, () => editDaypart(index, (dp) => { dp.name = clone(nameCandidate); }, 'Daypart saved'))]));
    const from = el('input', { type: 'time', value: daypart.from || '', 'aria-label': 'Starts at' });
    from.addEventListener('change', () => editDaypart(index, (dp) => { dp.from = from.value; }, 'Daypart saved'));
