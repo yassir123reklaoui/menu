@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -62,6 +62,77 @@
   const result = MenuMenu.setMenu(doc, message ? { summary: message } : undefined); if (!result.ok) { showErrors(result.errors); return false; }
   setStatus(message || 'Saved', 'ok'); updateSubtitle(); renderToday(); return true;
  }
+ // Everything the console shows about orders, bookings and closes belongs to
+ // the active menu profile: one owner, two cafés, one phone. A record logged
+ // before profiles existed counts as the first profile (profiles.js decides).
+ function activeId() { return MenuMenu.activeProfile().id; }
+ function scoped(records) { return MenuProfiles.filterRecords(records, activeId(), MenuMenu.profiles()); }
+ function scopedOrders() { return scoped(MenuOrders.loadLog().orders); }
+ function scopedBookings() { return scoped(MenuBookings.loadLog().bookings); }
+ function scopedCloses() { return scoped(MenuClose.loadCloses().closes); }
+ function savedDoc() {
+  const json = JSON.parse(MenuMenu.exportJSON());
+  return { restaurant: json.restaurant, categories: json.categories, items: json.items };
+ }
+ function docIsSaved() {
+  return JSON.stringify(savedDoc()) === JSON.stringify({ restaurant: doc.restaurant, categories: doc.categories, items: doc.items });
+ }
+ // Switching profiles never silently drops a working copy: every edit is
+ // committed immediately, but a refused write leaves doc ahead of storage.
+ function confirmDiscard(action) {
+  if (docIsSaved()) return true;
+  return window.confirm('There are unsaved changes in this profile. ' + action + ' anyway?');
+ }
+ function renderProfiles() {
+  const box = $('profile-bar'); if (!box) return;
+  const registry = MenuMenu.profiles();
+  box.innerHTML = '';
+  const select = el('select', { 'aria-label': 'Active menu profile' }, registry.profiles.map((profile) =>
+   el('option', { value: profile.id, selected: profile.id === registry.activeId, text: profile.name })));
+  select.addEventListener('change', () => {
+   if (!confirmDiscard('Switch profile')) { select.value = registry.activeId; return; }
+   const result = MenuMenu.switchProfile(select.value);
+   if (!result.ok) { setStatus('Could not switch profile: ' + result.reason, 'error'); return; }
+   doc = clone(MenuMenu.getMenu());
+   setStatus('Switched to ' + result.profile.name, 'ok');
+   renderAll();
+  });
+  const askName = (current) => {
+   const next = window.prompt('Profile name', current);
+   return next === null ? null : next;
+  };
+  box.append(
+   el('span', { class: 'profile-label', text: 'Menu profile' }),
+   select,
+   el('button', { class: 'btn', text: '+ New', title: 'A new profile starts as a copy of this one', onclick: () => {
+    if (!confirmDiscard('Create a profile')) return;
+    const name = askName(''); if (name === null) return;
+    const result = MenuMenu.createProfile(name);
+    if (!result.ok) { setStatus('Could not create a profile: ' + result.reason, 'error'); return; }
+    doc = clone(MenuMenu.getMenu()); setStatus('Profile created: ' + result.profile.name, 'ok'); renderAll();
+   } }),
+   el('button', { class: 'btn', text: 'Rename', onclick: () => {
+    const name = askName(MenuMenu.activeProfile().name); if (name === null) return;
+    const result = MenuMenu.renameProfile(activeId(), name);
+    if (!result.ok) { setStatus('Could not rename: ' + result.reason, 'error'); return; }
+    setStatus('Renamed', 'ok'); renderProfiles(); updateSubtitle();
+   } }),
+   el('button', { class: 'btn', text: 'Duplicate', onclick: () => {
+    if (!confirmDiscard('Duplicate this profile')) return;
+    const result = MenuMenu.duplicateProfile(activeId());
+    if (!result.ok) { setStatus('Could not duplicate: ' + result.reason, 'error'); return; }
+    doc = clone(MenuMenu.getMenu()); setStatus('Duplicated as ' + result.profile.name, 'ok'); renderAll();
+   } }),
+   el('button', { class: 'btn danger', text: 'Delete', onclick: () => {
+    const current = MenuMenu.activeProfile();
+    if (!window.confirm('Delete "' + current.name + '" and its revisions? Orders and bookings already logged stay on the device.')) return;
+    const result = MenuMenu.deleteProfile(current.id);
+    if (!result.ok) { setStatus('Cannot delete: ' + result.reason, 'error'); return; }
+    doc = clone(MenuMenu.getMenu()); setStatus('Profile deleted', 'ok'); renderAll();
+   } }),
+   el('span', { class: 'small muted profile-note', text: 'Each profile is a full menu with its own revisions. Orders, bookings and closes are tagged with the profile that took them.' }),
+  );
+ }
  function activateTab(panel) {
   for (const tab of document.querySelectorAll('.tab')) {
    tab.setAttribute('aria-selected', String(tab.dataset.panel === panel));
@@ -87,7 +158,7 @@
   const stripBox = $('today-strip'); const warnBox = $('health-warnings');
   if (!stripBox || !warnBox) return;
   const result = MenuToday.select({
-   menu: doc, orders: MenuOrders.loadLog().orders, revisions: MenuMenu.listRevisions(),
+   menu: doc, orders: scopedOrders(), revisions: MenuMenu.listRevisions(),
    nowMs: Date.now(), storageBytes: storageBytes(), shareLength: lastShareLength,
   });
   const strip = result.strip;
@@ -333,7 +404,25 @@
      })), field('Sort', textInput(String(category.sort === undefined ? index + 1 : category.sort), (value) => {
       const parsed = Number(value); if (!Number.isFinite(parsed)) return; category.sort = parsed; commit();
      }, { inputmode: 'numeric' })),
-    ]), localizedInputs(category.name, () => commit()), el('div', { class: 'row-actions' }, [
+    ]), localizedInputs(category.name, () => commit()),
+    el('div', { class: 'grid' }, [
+     (() => {
+      const input = el('input', {
+       type: 'number', min: '1', max: '240', step: '1', placeholder: 'not set',
+       value: Number.isInteger(category.prepMinutes) ? String(category.prepMinutes) : '',
+      });
+      input.addEventListener('change', () => {
+       const raw = String(input.value).trim();
+       if (!raw) { delete category.prepMinutes; commit('Prep time cleared'); renderCategories(); return; }
+       const parsed = Number(raw);
+       if (!Number.isInteger(parsed) || parsed < 1 || parsed > 240) {
+        setStatus('Prep minutes must be a whole number 1–240', 'error'); return;
+       }
+       category.prepMinutes = parsed; commit('Prep time saved'); renderCategories();
+      });
+      return field('Prep minutes (empty = not set)', input);
+     })(),
+    ]), el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn danger', text: 'Delete category', onclick: () => {
       if (doc.categories.length === 1) { setStatus('Keep one category', 'error'); return; }
       const items = doc.items.filter((item) => item.categoryId === category.id);
@@ -628,7 +717,9 @@
   panel.appendChild(area);
  }
  function renderOrders() {
-  const panel = $('panel-orders'); panel.innerHTML = ''; const log = MenuOrders.loadLog();
+  const panel = $('panel-orders'); panel.innerHTML = '';
+  const loaded = MenuOrders.loadLog();
+  const log = { ...loaded, orders: scoped(loaded.orders) };
   if (log.notice) panel.appendChild(el('p', { class: 'status-line error', text: 'The saved order log was corrupt or oversized and has been discarded. The menu is unaffected.' }));
   const tz = doc.restaurant.timezone, cur = doc.restaurant.currency;
   const sum = MenuOrders.summarize(log.orders, Date.now(), tz); const fmt = (n) => MenuMoney.formatMoney(n, cur, 'en');
@@ -709,8 +800,11 @@
       ' ' + (o.table ? 'Table ' + o.table + ' · ' : '') + fmt(o.totalMinor)]),
      el('p', { text: o.lines.map((l) => l.qty + '× ' + l.name).join(', ') }),
      el('p', { class: 'board-age', text: entry.ageMinutes + ' min ago · ' + MenuHours.formatDayTime(tz, o.atMs, 'en') +
-      (o.status === 'queued' ? ' · queued unsent' : '') }),
-     el('div', { class: 'row-actions' }, actions),
+      (o.status === 'queued' ? ' · queued unsent' : '') +
+      (boardEstimateText(o) ? ' · ' + boardEstimateText(o) : '') }),
+     el('div', { class: 'row-actions' }, actions.concat([
+      el('button', { class: 'btn', text: 'Copy tracking link', onclick: () => copyTracking(o) }),
+     ])),
     ]));
    }
    boardEl.appendChild(col);
@@ -720,6 +814,37 @@
   panel.appendChild(renderCloseCard(log.orders));
  }
 
+ // Prep estimates: what the guest was promised, next to how long the order has
+ // actually been on the board, and how close the promise was over the window.
+ function boardEstimateText(order) {
+  const minutes = MenuPrep.boardEstimate(order, doc);
+  return minutes ? 'est. ' + minutes + ' min' : '';
+ }
+ function accuracyReport() {
+  return MenuPrep.accuracy(scopedOrders(), {
+   days: analyticsDays, nowMs: Date.now(), tz: doc.restaurant.timezone,
+  });
+ }
+ function accuracyText(report) {
+  if (!report || !report.count) return '—';
+  return report.meanAbsMinutes + ' min off (' + report.count + ' orders, ' +
+   report.late + ' late / ' + report.early + ' early)';
+ }
+ async function copyTracking(order) {
+  const encoded = await MenuTracking.encode(order, doc.restaurant);
+  const link = MenuTracking.link(menuPageUrl(), encoded.fragment);
+  try {
+   if (!navigator.clipboard) throw new Error('no clipboard');
+   await navigator.clipboard.writeText(link);
+   setStatus('Tracking link copied (' + link.length + ' characters)', 'ok');
+  } catch (e) { setStatus('Copy failed — select this link: ' + link, 'error'); }
+ }
+ function printDigest(digest) {
+  const model = MenuPrint.buildDigest(digest, { restaurant: doc.restaurant, lang: 'en' });
+  const sheet = $('print-sheet'); sheet.innerHTML = '';
+  const node = MenuPrint.renderDigest(model, document); if (!node) return;
+  sheet.appendChild(node); document.body.classList.add('print-mode'); window.print();
+ }
  function printClose(close) {
   const model = MenuTicket.buildClose(close, { restaurant: doc.restaurant, lang: 'en', tz: doc.restaurant.timezone });
   const sheet = $('ticket-sheet'); sheet.innerHTML = '';
@@ -730,8 +855,9 @@
   const tz = doc.restaurant.timezone, cur = doc.restaurant.currency;
   const fmt = (n) => MenuMoney.formatMoney(n, cur, 'en');
   const today = MenuOrders.dayKey(Date.now(), tz);
-  const loaded = MenuClose.loadCloses();
-  const closes = loaded.closes;
+  const loadedCloses = MenuClose.loadCloses();
+  const closes = scoped(loadedCloses.closes);
+  const loaded = { ...loadedCloses, closes };
   const active = closes.filter((c) => c.day === today && !c.reopenedAtMs).pop();
   const card = el('div', { class: 'card' }, [
    el('h2', { text: 'Daily close & Z-report' }),
@@ -752,7 +878,7 @@
   } else {
    card.appendChild(el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: 'Close the day', onclick: () => {
-     const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur });
+     const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur, profileId: activeId() });
      if (!result.ok) { setStatus('Already closed today — reopen first', 'error'); return; }
      MenuClose.saveCloses(result.closes);
      setStatus('Day closed: ' + result.close.count + ' orders · ' + fmt(result.close.totalMinor), 'ok');
@@ -776,7 +902,8 @@
  function renderBookings() {
   const panel = $('panel-bookings'); panel.innerHTML = '';
   const tz = doc.restaurant.timezone;
-  const log = MenuBookings.loadLog();
+  const loadedBookings = MenuBookings.loadLog();
+  const log = { ...loadedBookings, bookings: scoped(loadedBookings.bookings) };
   const groups = MenuBookings.upcoming(log.bookings, Date.now(), tz);
   const card = el('div', { class: 'card' }, [
    el('h2', { text: 'Table bookings (this device)' }),
@@ -938,7 +1065,7 @@
  }
  function renderAnalytics() {
   const panel = $('panel-analytics'); panel.innerHTML = '';
-  const report = MenuAnalytics.report(MenuOrders.loadLog().orders, {
+  const report = MenuAnalytics.report(scopedOrders(), {
    days: analyticsDays, nowMs: Date.now(), tz: doc.restaurant.timezone, cap: MenuOrders.cap(),
   });
   const fmt = (n) => MenuMoney.formatMoney(n, doc.restaurant.currency, 'en');
@@ -964,13 +1091,14 @@
     stat('Busiest hour', report.busiestHour ? String(report.busiestHour.hour).padStart(2, '0') + ':00' : '—'),
     stat('Avg order → Ready', report.ready && report.ready.averageMinutes !== null
      ? report.ready.averageMinutes + ' min (' + report.ready.count + ')' : '—'),
+    stat('Estimate accuracy', accuracyText(accuracyReport())),
    ]),
   ]));
   panel.appendChild(bars('Orders per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.count, text: String(day.count) }))));
   panel.appendChild(bars('Revenue per day', report.byDay.map((day) => ({ label: dayLabel(day.day), value: day.revenueMinor, text: fmt(day.revenueMinor) }))));
   panel.appendChild(ranked('Top items by quantity', report.topItems, (item) => item.qty + '×'));
   panel.appendChild(ranked('Top items by revenue', report.topByRevenue, (item) => fmt(item.revenueMinor)));
-  const closedRows = MenuClose.compare(MenuClose.loadCloses().closes, MenuOrders.loadLog().orders,
+  const closedRows = MenuClose.compare(scopedCloses(), scopedOrders(),
    { nowMs: Date.now(), days: analyticsDays, tz: doc.restaurant.timezone });
   const closedCard = el('div', { class: 'card' }, [el('h2', { text: 'Closed days vs live log' })]);
   for (const row of closedRows.filter((entry) => entry.closed || entry.liveCount > 0)) {
@@ -979,6 +1107,89 @@
   }
   if (closedCard.children.length === 1) closedCard.appendChild(el('p', { class: 'muted', text: 'No closed days in this window.' }));
   panel.appendChild(closedCard);
+ }
+ let digestWeeksAgo = 0;
+ function renderDigest() {
+  const panel = $('panel-digest'); if (!panel) return;
+  panel.innerHTML = '';
+  const digest = MenuDigest.build({
+   orders: scopedOrders(), bookings: scopedBookings(), closes: scopedCloses(),
+   menu: doc, nowMs: Date.now(), tz: doc.restaurant.timezone, weeksAgo: digestWeeksAgo,
+  });
+  const fmt = (minor) => MenuMoney.formatMoney(minor, doc.restaurant.currency, 'en');
+  const label = (key) => MenuI18n.t('en', key);
+  const weekSwitch = [0, 1].map((offset) => el('button', {
+   class: 'btn' + (digestWeeksAgo === offset ? ' primary' : ''),
+   text: offset === 0 ? 'This week' : 'Last week',
+   onclick: () => { digestWeeksAgo = offset; renderDigest(); },
+  }));
+  const shareText = MenuDigest.text(digest, {
+   lang: 'en', title: label('digestTitle'), orders: label('digestOrders'), revenue: label('digestRevenue'),
+   average: label('digestAverage'), busiestDay: label('digestBusiestDay'), busiestHour: label('digestBusiestHour'),
+   topItems: label('digestTopItems'), bookings: label('digestBookings'), confirmed: label('digestConfirmed'),
+   declined: label('digestDeclined'), pending: label('digestPending'), closes: label('digestCloses'),
+   translationGaps: label('digestTranslationGaps'), vsLastWeek: label('digestVsLastWeek'),
+   noBaseline: label('digestNoBaseline'),
+  });
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: 'Weekly digest' }),
+   el('p', { class: 'small muted', text: 'Monday to Sunday in ' + doc.restaurant.timezone + ', from the logs on this device. ' +
+    'Week-over-week deltas appear once there is a week before this one to compare with.' }),
+   el('div', { class: 'row-actions' }, weekSwitch),
+  ]);
+  if (digest.empty) {
+   card.appendChild(el('p', { class: 'muted', text: label('digestNoData') }));
+  } else {
+   card.appendChild(el('p', { class: 'small', text: digest.from + ' → ' + digest.to }));
+   card.appendChild(el('div', { class: 'grid' }, [
+    stat(label('digestOrders'), String(digest.count)),
+    stat(label('digestRevenue'), fmt(digest.revenueMinor)),
+    stat(label('digestAverage'), fmt(digest.averageMinor)),
+    stat(label('digestBusiestDay'), digest.busiestDay ? digest.busiestDay.day + ' · ' + digest.busiestDay.count : '—'),
+    stat(label('digestBusiestHour'), digest.busiestHour
+     ? String(digest.busiestHour.hour).padStart(2, '0') + ':00 · ' + digest.busiestHour.count : '—'),
+    stat(label('digestTranslationGaps'), String(digest.translationGaps.total)),
+   ]));
+   if (digest.topItems.length) {
+    const list = el('ol', { class: 'ranked' });
+    for (const item of digest.topItems) {
+     list.appendChild(el('li', {}, [el('span', { text: item.name }), el('b', { text: item.qty + '×' })]));
+    }
+    card.appendChild(el('h3', { class: 'small muted', text: label('digestTopItems') }));
+    card.appendChild(list);
+   }
+   card.appendChild(el('p', { class: 'small', text: label('digestBookings') + ': ' + label('digestConfirmed') + ' ' +
+    digest.bookings.confirmed + ' · ' + label('digestDeclined') + ' ' + digest.bookings.declined + ' · ' +
+    label('digestPending') + ' ' + digest.bookings.pending }));
+   card.appendChild(el('p', { class: 'small', text: label('digestCloses') + ': ' + digest.closes.count + ' · ' +
+    fmt(digest.closes.totalMinor) + (digest.closes.lastDay ? ' · ' + digest.closes.lastDay : '') }));
+   card.appendChild(el('p', { class: 'small', text: digest.deltas.baseline
+    ? label('digestVsLastWeek') + ': ' + label('digestRevenue') + ' ' +
+      (digest.deltas.revenuePct === null ? '—' : (digest.deltas.revenuePct > 0 ? '+' : '') + digest.deltas.revenuePct + '%') +
+      ' · ' + label('digestOrders') + ' ' +
+      (digest.deltas.countPct === null ? '—' : (digest.deltas.countPct > 0 ? '+' : '') + digest.deltas.countPct + '%')
+    : label('digestNoBaseline') }));
+  }
+  const number = String(doc.restaurant.whatsapp || '').replace(/[^0-9]/g, '');
+  const actions = [
+   el('button', { class: 'btn primary', text: 'Print A4 digest', onclick: () => printDigest(digest) }),
+   el('button', { class: 'btn', text: 'Copy text', onclick: () => {
+    if (!navigator.clipboard) { setStatus('Clipboard not available', 'error'); return; }
+    navigator.clipboard.writeText(shareText).then(
+     () => setStatus('Digest text copied', 'ok'), () => setStatus('Copy failed', 'error'));
+   } }),
+   el('button', {
+    class: 'btn', text: 'Send on WhatsApp', disabled: !number,
+    title: number ? '' : 'Add the WhatsApp number in Restaurant first',
+    onclick: () => { const url = MenuOrder.whatsappUrl(number, shareText); if (url) window.open(url, '_blank', 'noopener'); },
+   }),
+  ];
+  card.appendChild(el('div', { class: 'row-actions' }, actions));
+  card.appendChild(el('details', { class: 'preview' }, [
+   el('summary', { text: 'Text version' }),
+   el('pre', { dir: 'auto', text: shareText }),
+  ]));
+  panel.appendChild(card);
  }
  let shareToken = 0;
  function renderShare() {
@@ -1221,7 +1432,8 @@
   updateSubtitle(); $('view-menu').href = 'index.html';
   renderToday();
   renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderOffers();
-  renderBookings(); renderAnalytics(); renderShare(); renderPrint(); renderRevisions(); renderData();
+  renderProfiles(); renderBookings(); renderAnalytics(); renderDigest(); renderShare(); renderPrint();
+  renderRevisions(); renderData();
  }
  $('tabs').addEventListener('click', (event) => {
   const tab = event.target.closest('.tab'); if (!tab) return;

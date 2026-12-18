@@ -96,8 +96,10 @@ function status(restaurant, nowMs, tz) {
    open: false, hasSchedule: scheduled, closesAtMs: null, nextOpenMs: null,
    reopensDayKey: null, closedReason: today.reason, closure: today.closure, special: today.special,
   };
-  if (!scheduled && !today.closure) {
-   // No schedule at all: the restaurant is always open, as in round 1.
+  // No schedule at all and nothing said about today: always open, as in
+  // round 1. A special-hours list for today — even an empty one — is the
+  // owner speaking about this date, so it wins over "always open".
+  if (!scheduled && !today.closure && !today.special) {
    return { ...base, open: true };
   }
   const check = openNow(today, local.minutes);
@@ -105,8 +107,9 @@ function status(restaurant, nowMs, tz) {
    return { ...base, open: true, closesAtMs: closesAt(zone, local, check.closesAtMinute) };
   }
   // The tail of yesterday's past-midnight window is still running, unless
-  // today is a closure day: a closure closes the whole calendar day.
-  if (!today.closure) {
+  // today is a closure day or carries special hours: both own the whole
+  // calendar day, so neither leaves yesterday's window open over them.
+  if (!today.closure && !today.special) {
    const yesterday = rangesOn(restaurant, addDays(local, -1));
    for (const range of yesterday.ranges) {
     if (range.wrap && local.minutes < range.end) {

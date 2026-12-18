@@ -8,11 +8,14 @@
  const closures = isNode ? require('./closures.js') : root.MenuClosures;
  const guest = isNode ? require('./guest.js') : root.MenuGuest;
  const stock = isNode ? require('./stock.js') : root.MenuStock;
+ const profilesModule = isNode ? require('./profiles.js') : root.MenuProfiles;
+ const prep = isNode ? require('./prep.js') : root.MenuPrep;
  const STORAGE_KEY = 'menu'; const SCHEMA_VERSION = 1;
+ const PROFILES_KEY = 'profiles';
  const ALLERGENS = tags.ALLERGENS;
  const DIETARY = tags.DIETARY;
  const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; const PHOTO_MAX_BYTES = 120 * 1024, REV_KEY = 'revisions', REV_MAX = 20;
- let state = null; const listeners = []; function clone(value) {
+ let state = null; let stateProfile = null; const listeners = []; function clone(value) {
   return JSON.parse(JSON.stringify(value));
  }
  function seedMenu() {
@@ -34,6 +37,12 @@
  function isPlainObject(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value);
  }
+ // A localized field is valid when it is text in at least one language. An
+ // empty language is a MISSING TRANSLATION, not a broken document: the console
+ // writes '' for the languages an owner has not filled yet, and the
+ // Translations card exists to report exactly those gaps. Refusing them here
+ // made that card unfixable — every attempt to save a partly translated menu
+ // was rejected with "locale ar is empty".
  function localizedProblem(value, options) {
   const allowEmpty = !!(options && options.allowEmpty); if (typeof value === 'string') {
    if (allowEmpty) return null; return value.trim() ? null : 'is empty';
@@ -41,8 +50,8 @@
   if (!isPlainObject(value)) return 'must be a string or a {locale: text} object'; const keys = Object.keys(value);
   if (!keys.length) return allowEmpty ? null : 'must have at least one locale'; for (const key of keys) {
    if (typeof value[key] !== 'string') return 'locale "' + key + '" must be text';
-   if (!allowEmpty && !value[key].trim()) return 'locale "' + key + '" is empty';
   }
+  if (!allowEmpty && !keys.some((key) => value[key].trim())) return 'must have at least one language filled in';
   return null;
  }
  function isValidTime(value) {
@@ -182,6 +191,7 @@
   if (!Array.isArray(menu.categories) || !menu.categories.length) {
    E('categories: must be a non-empty array');
   }
+  for (const problem of prep.problems(menu)) E(problem);
   const categoryIds = new Set(); if (Array.isArray(menu.categories)) {
    menu.categories.forEach((cat, i) => {
     const at = 'categories[' + i + ']'; if (!isPlainObject(cat)) { E(at + ': must be an object'); return; }
@@ -256,9 +266,103 @@
     : { en: typeof offer.name === 'string' && offer.name ? offer.name : (offer.code || 'Offer') };
   }); return next;
  }
+ // Profiles: several named menus on one device. The registry lists them and
+ // remembers which one is active; each document lives under its own key, so a
+ // profile is a complete menu with its own revisions, and switching never
+ // mixes two documents. The single document every earlier round wrote under
+ // `menu` becomes the first profile on the first read, revisions included.
+ function legacyName() {
+  const stored = store.load(STORAGE_KEY, null);
+  const nameOf = (doc) => {
+   const name = doc && doc.restaurant && doc.restaurant.name;
+   return typeof name === 'string' ? name : (name && (name.en || Object.values(name).find((v) => v)));
+  };
+  // A device that never stored a menu starts from the demo one, so its first
+  // profile is named after that restaurant rather than "My menu".
+  const label = nameOf(stored) || nameOf(seedMenu());
+  return typeof label === 'string' && label.trim() ? label.trim() : 'My menu';
+ }
+ function migrateLegacy(registry) {
+  const first = registry.profiles[0];
+  if (!first) return;
+  const docKey = profilesModule.docKey(first.id), revKey = profilesModule.revisionsKey(first.id);
+  const legacyDoc = store.load(STORAGE_KEY, null);
+  if (legacyDoc !== null && legacyDoc !== undefined && store.load(docKey, null) === null) {
+   store.save(docKey, legacyDoc);
+  }
+  const legacyRevs = store.load('revisions', null);
+  if (Array.isArray(legacyRevs) && store.load(revKey, null) === null) store.save(revKey, legacyRevs);
+ }
+ function loadRegistry() {
+  const stored = store.load(PROFILES_KEY, null);
+  const registry = profilesModule.normalize(stored, { name: legacyName(), nowMs: Date.now() });
+  if (!stored) { store.save(PROFILES_KEY, registry); migrateLegacy(registry); }
+  return registry;
+ }
+ function saveRegistry(registry) { return store.save(PROFILES_KEY, registry); }
+ function profiles() { return loadRegistry(); }
+ function activeProfile() { return profilesModule.active(loadRegistry()); }
+ function profileDocKey(id) { return profilesModule.docKey(id || activeProfile().id); }
+ function profileRevisionsKey(id) { return profilesModule.revisionsKey(id || activeProfile().id); }
+ // A profile's document as stored (migrated), without touching the active
+ // state: switching and duplicating read through this.
+ function readProfileDoc(id) {
+  const stored = store.load(profileDocKey(id), null);
+  const migrated = stored ? migrate(stored) : null;
+  return migrated && validateMenu(migrated).ok ? migrated : null;
+ }
+ function switchProfile(id) {
+  const result = profilesModule.setActive(loadRegistry(), id);
+  if (!result.ok) return { ok: false, reason: result.reason };
+  saveRegistry(result.registry);
+  state = null; stateProfile = null; notify();
+  return { ok: true, profile: profilesModule.active(result.registry) };
+ }
+ function createProfile(name, opts) {
+  const given = opts || {};
+  const registry = loadRegistry();
+  const result = profilesModule.create(registry, name, Date.now());
+  if (!result.ok) return { ok: false, reason: result.reason };
+  const source = given.copyFrom ? readProfileDoc(given.copyFrom) : getMenu();
+  store.save(profileDocKey(result.profile.id), source || seedMenu());
+  saveRegistry(result.registry);
+  state = null; stateProfile = null; notify();
+  return { ok: true, profile: result.profile, registry: result.registry };
+ }
+ function duplicateProfile(id, name) {
+  const registry = loadRegistry();
+  const result = profilesModule.duplicate(registry, id, name, Date.now());
+  if (!result.ok) return { ok: false, reason: result.reason };
+  const source = readProfileDoc(id) || getMenu();
+  store.save(profileDocKey(result.profile.id), source);
+  saveRegistry(result.registry);
+  state = null; stateProfile = null; notify();
+  return { ok: true, profile: result.profile };
+ }
+ function renameProfile(id, name) {
+  const result = profilesModule.rename(loadRegistry(), id, name);
+  if (!result.ok) return { ok: false, reason: result.reason };
+  saveRegistry(result.registry); notify();
+  return { ok: true, profile: profilesModule.find(result.registry, id) };
+ }
+ // Deleting the active profile falls back to the first one left; the last
+ // profile is refused (there would be no menu to show).
+ function deleteProfile(id) {
+  const result = profilesModule.remove(loadRegistry(), id);
+  if (!result.ok) return { ok: false, reason: result.reason };
+  saveRegistry(result.registry);
+  store.remove(profileDocKey(id)); store.remove(profileRevisionsKey(id));
+  state = null; stateProfile = null; notify();
+  return { ok: true, activeId: result.registry.activeId };
+ }
  function getMenu() {
-  if (state) return state; const stored = store.load(STORAGE_KEY, null); const migrated = stored ? migrate(stored) : null;
-  state = migrated && validateMenu(migrated).ok ? migrated : seedMenu(); return state;
+  const profile = activeProfile();
+  if (state && stateProfile === profile.id) return state;
+  const stored = store.load(profileDocKey(profile.id), null);
+  const migrated = stored ? migrate(stored) : null;
+  state = migrated && validateMenu(migrated).ok ? migrated : seedMenu();
+  stateProfile = profile.id;
+  return state;
  }
  function notify() {
   const snapshot = state; listeners.forEach((fn) => {
@@ -294,15 +398,18 @@
   return (parts.join('; ') || 'Menu updated').slice(0, 240);
  }
  function loadRevisions() {
-  const raw = store.load(REV_KEY, []); if (!Array.isArray(raw)) return [];
-  return raw.filter((r) => r && typeof r.id === 'string' && Number.isFinite(r.atMs) && r.doc);
+  const raw = store.load(REV_KEY, null);
+  const stored = store.load(profileRevisionsKey(), raw);
+  if (!Array.isArray(stored)) return [];
+  return stored.filter((r) => r && typeof r.id === 'string' && Number.isFinite(r.atMs) && r.doc);
  }
+ function saveRevisions(list) { return store.save(profileRevisionsKey(), list); }
  function recordRevision(prev, next, summary) {
   const rev = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
    atMs: Date.now(), items: next.items.length, categories: next.categories.length,
    summary: summary || summarize(prev, next), doc: clone(next) };
-  let list = loadRevisions().concat(rev).slice(-REV_MAX); while (list.length > 1 && !store.save(REV_KEY, list)) list = list.slice(1);
-  if (list.length === 1) store.save(REV_KEY, list); return rev;
+  let list = loadRevisions().concat(rev).slice(-REV_MAX); while (list.length > 1 && !saveRevisions(list)) list = list.slice(1);
+  if (list.length === 1) saveRevisions(list); return rev;
  }
  function listRevisions() {
   return loadRevisions().map(({ doc, ...meta }) => meta).reverse();
@@ -317,7 +424,9 @@
   const candidate = migrate(menu) || menu;
   const check = validateMenu(candidate); if (!check.ok) return { ok: false, errors: check.errors };
   const prev = getMenu(), next = clone(candidate); next.schemaVersion = SCHEMA_VERSION;
-  const changed = JSON.stringify(prev) !== JSON.stringify(next); state = next; const saved = store.save(STORAGE_KEY, state);
+  const changed = JSON.stringify(prev) !== JSON.stringify(next); state = next;
+  stateProfile = activeProfile().id;
+  const saved = store.save(profileDocKey(), state);
   if (changed || (opts && opts.force)) recordRevision(prev, next, opts && opts.summary); notify();
   if (!saved) {
    return { ok: false, errors: ['browser storage is full, so this change lives in memory only: remove a photo or export the JSON'] };
@@ -325,7 +434,7 @@
   return { ok: true, errors: [] };
  }
  function resetToSeed() {
-  const prev = getMenu(); state = seedMenu(); store.save(STORAGE_KEY, state);
+  const prev = getMenu(); state = seedMenu(); store.save(profileDocKey(), state);
   if (JSON.stringify(prev) !== JSON.stringify(state)) recordRevision(prev, state, 'Reset to demo'); notify(); return state;
  }
  function itemsById() {
@@ -342,7 +451,8 @@
  }
  function exportJSON() {
   const menu = getMenu(); return JSON.stringify({
-   schemaVersion: SCHEMA_VERSION, restaurant: menu.restaurant, categories: menu.categories, items: menu.items,
+   schemaVersion: SCHEMA_VERSION, profileName: activeProfile().name,
+   restaurant: menu.restaurant, categories: menu.categories, items: menu.items,
   }, null, 2);
  }
  function importJSON(text) {
@@ -352,11 +462,18 @@
   const doc = parsed && parsed.restaurant ? parsed : null;
   if (!doc) return { ok: false, errors: ['expected an object with restaurant, categories and items'] };
   const result = setMenu({ schemaVersion: SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items });
+  // The profile name travels with the file so two cafés can be moved between
+  // phones without the owner retyping which one this is.
+  if (result.ok && typeof doc.profileName === 'string' && doc.profileName.trim()) {
+   renameProfile(activeProfile().id, doc.profileName);
+  }
   return { ok: result.ok, errors: result.errors };
  }
  const api = {
   STORAGE_KEY, SCHEMA_VERSION, ALLERGENS, DIETARY, DAYS, getMenu, setMenu, subscribe, resetToSeed, validateMenu, exportJSON, importJSON,
   itemsById, categoriesSorted, allergensInMenu, PHOTO_MAX_BYTES, photoBytes, photoProblem, offers, closures, tags,
   summarize, listRevisions, restoreRevision, REV_MAX, migrate,
+  PROFILES_KEY, profiles, activeProfile, profileDocKey, profileRevisionsKey, switchProfile,
+  createProfile, duplicateProfile, renameProfile, deleteProfile, prep,
  }; if (isNode) module.exports = api; root.MenuMenu = api;
 })(typeof window !== 'undefined' ? window : globalThis);

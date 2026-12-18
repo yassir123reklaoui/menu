@@ -18,18 +18,34 @@
   <div id="closure-banner" class="banner warn" role="status" hidden></div>
   <p id="live" class="visually-hidden" aria-live="polite"></p>
   <div class="app">
-    <header class="topbar">
-      <div class="brand">
-        <h1 id="restaurant-name"></h1>
+    <header class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <p id="hero-kicker" class="hero-kicker"></p>
+      <h1 id="restaurant-name"></h1>
+      <div class="hero-meta">
         <p id="table-label" class="table-chip" hidden></p>
-      </div>
-      <div class="topbar-actions">
         <span id="status-badge" class="badge" hidden></span>
+        <span class="hero-rule" aria-hidden="true"></span>
+      </div>
+      <div class="topbar-actions hero-actions">
         <button id="my-orders-btn" class="chip" type="button" aria-expanded="false"></button>
         <button id="book-btn" class="chip" type="button"></button>
         <select id="lang-select" aria-label="Language"></select>
       </div>
     </header>
+
+    <section id="tracking" class="card tracking-card" hidden aria-labelledby="tracking-title">
+      <h2 id="tracking-title"></h2>
+      <p id="tracking-snapshot" class="small muted"></p>
+      <ol id="tracking-timeline" class="timeline"></ol>
+      <div class="tracking-facts">
+        <span id="tracking-table" class="tracking-fact"></span>
+        <span id="tracking-placed" class="tracking-fact"></span>
+        <span id="tracking-total" class="tracking-fact"></span>
+      </div>
+      <p id="tracking-note" class="small muted"></p>
+      <button id="tracking-menu" class="btn" type="button"></button>
+    </section>
 
     <section id="allergen-bar" class="allergen-bar" hidden>
       <span id="allergen-label" class="allergen-label"></span>
@@ -66,7 +82,11 @@
       </div>
     </section>
     <main id="menu" class="menu"></main>
-    <p id="menu-empty" class="muted center" hidden></p>
+    <div id="menu-empty" class="empty-state" hidden>
+      <span id="menu-empty-art" class="empty-art-box" aria-hidden="true"></span>
+      <h2 id="menu-empty-title"></h2>
+      <p id="menu-empty-hint" class="muted"></p>
+    </div>
 
     <footer class="footer">
       <a id="admin-link" href="admin.html"></a>
@@ -85,7 +105,10 @@
       <button id="cart-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
     </div>
     <div class="drawer-body">
-      <p id="cart-empty" class="muted"></p>
+      <div id="cart-empty" class="empty-state" hidden>
+        <span id="cart-empty-art" class="empty-art-box" aria-hidden="true"></span>
+        <p id="cart-empty-text" class="muted"></p>
+      </div>
       <ul id="cart-lines" class="cart-lines"></ul>
     </div>
     <div class="drawer-foot">
@@ -95,6 +118,7 @@
       <div id="service-row" class="total-row small-row" hidden><span id="service-label"></span><strong id="cart-service"></strong></div>
       <div id="delivery-row" class="total-row small-row" hidden><span id="delivery-fee-label"></span><strong id="cart-delivery"></strong></div>
       <div class="total-row"><span id="total-label"></span><strong id="cart-total"></strong></div>
+      <p id="prep-estimate" class="prep-estimate" hidden></p>
       <p id="tax-note" class="muted small" hidden></p>
       <div class="offer-box">
         <label class="field-label" for="offer-code" id="offer-code-label"></label>
@@ -148,6 +172,7 @@
     <div class="sheet-body">
       <img id="sheet-photo" class="sheet-photo" width="800" height="600" loading="lazy" alt="" hidden>
       <p id="sheet-desc" class="muted"></p>
+      <p id="sheet-prep" class="prep-estimate" hidden></p>
       <div id="sheet-options"></div>
       <label class="field">
         <span id="sheet-note-label" class="field-label"></span>
@@ -213,12 +238,16 @@
   <script src="js/offers.js"></script>
   <script src="js/search.js"></script>
   <script src="js/filters.js"></script>
+  <script src="js/status.js"></script>
+  <script src="js/profiles.js"></script>
+  <script src="js/prep.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/orders.js"></script>
-  <script src="js/status.js"></script>
   <script src="js/bookings.js"></script>
   <script src="js/ticket.js"></script>
   <script src="js/share.js"></script>
+  <script src="js/tracking.js"></script>
+  <script src="js/illustrations.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

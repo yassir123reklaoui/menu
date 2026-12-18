@@ -335,7 +335,7 @@ select, input[type="text"], input[type="url"], input[type="number"], input[type=
   font-size: 1rem;
 }
 
-.primary:disabled { background: #cbb9a6; cursor: not-allowed; }
+.primary:disabled { background: #e9ded2; color: var(--muted); cursor: not-allowed; }
 
 .preview { margin-block-start: 10px; font-size: 0.88rem; }
 
@@ -893,3 +893,217 @@ input:focus, select:focus, textarea:focus {
 .allergen-tag { color: var(--accent-deep, #9a3412); font-weight: 600; }
 .topbar { flex-wrap: wrap; }
 .topbar-actions { flex-wrap: wrap; }
+
+/* ---------- round 7: guest delight (design elevation pass 2) ----------
+   One system, evolved: the hero becomes a real masthead, sections get a
+   rhythm, item cards get a clearer price/availability hierarchy and an
+   add-feedback beat, every empty state gets an inline SVG illustration, and
+   the tracking page reads as a timeline. Same warm tokens, same serif
+   display face, same pills; no external assets; all motion respects
+   prefers-reduced-motion and print stays clean. */
+:root {
+  --glow: rgba(194, 65, 12, 0.10);
+  --glow-strong: rgba(194, 65, 12, 0.20);
+  --radius-lg: 24px;
+  --hero-pad: clamp(18px, 4vw, 32px);
+}
+
+/* Masthead */
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 6px;
+  padding: var(--hero-pad) var(--hero-pad) calc(var(--hero-pad) - 8px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, #fff5ea, var(--bg) 82%);
+  box-shadow: var(--shadow-soft);
+}
+.hero-glow {
+  position: absolute;
+  inset-block-start: -55%;
+  inset-inline-end: -18%;
+  width: 58%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--glow-strong), transparent 70%);
+  pointer-events: none;
+}
+.hero-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent-deep);
+}
+.hero h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 6vw, 2.6rem);
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+}
+.hero-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-block-start: 2px; }
+.hero-rule { flex: 1 1 60px; min-width: 40px; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+[dir="rtl"] .hero-rule { background: linear-gradient(270deg, var(--line), transparent); }
+.hero-actions { margin-block-start: 8px; }
+
+/* Section rhythm: a small accent diamond, the title, then the rule */
+.menu h2 { position: relative; padding-inline-start: 16px; }
+.menu h2::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0.62em;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: var(--accent);
+}
+
+/* Item cards: name and price first, tags under, the add pill last */
+.item { padding: 16px 18px; }
+.item h3 { font-family: var(--display); font-size: 1.1rem; letter-spacing: -0.005em; }
+.item .price { font-size: 1.08rem; }
+.item .add-hint { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; }
+.item .add-hint::before { content: "+"; font-weight: 800; line-height: 1; }
+.item-photo { border-radius: 14px; transition: transform 220ms ease; }
+@media (hover: hover) { .item:hover .item-photo { transform: scale(1.03); } }
+/* An unavailable card keeps its reason readable: the body fades, the reason
+   and the pill do not (white on #cbb9a6 was 1.9:1 — the old hint failed AA). */
+.item.unavailable { opacity: 1; background: color-mix(in srgb, var(--card) 74%, var(--bg)); }
+.item.unavailable .item-body { opacity: 0.62; }
+.item.unavailable .add-hint { background: #efe4d8; color: var(--muted); box-shadow: none; }
+.item.unavailable .add-hint::before { content: "–"; }
+/* Add feedback: one calm beat, no bounce */
+.item.is-added { border-color: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.item.is-added .add-hint { background: var(--ok); }
+.item.is-added .add-hint::before { content: "✓"; }
+
+/* Empty states */
+.empty-state { display: grid; justify-items: center; gap: 10px; padding: 34px 18px; text-align: center; }
+.empty-state h2 { margin: 0; font-family: var(--display); font-size: 1.25rem; }
+.empty-state p { margin: 0; max-width: 36ch; }
+.empty-art-box {
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 96px;
+  border-radius: var(--radius-lg);
+  background: radial-gradient(circle at 50% 34%, var(--accent-soft), transparent 72%);
+  color: var(--muted);
+}
+.empty-art { width: 96px; height: 72px; }
+.empty-art .art-accent { stroke: var(--accent); color: var(--accent); }
+.drawer .empty-state { padding: 22px 10px; }
+
+/* Order tracking: the same four steps the board shows */
+.tracking-card { border-radius: var(--radius-lg); }
+.timeline { list-style: none; margin: 14px 0 6px; padding: 0; }
+.timeline-step { position: relative; display: grid; grid-template-columns: 26px 1fr; gap: 12px; padding-block: 9px; }
+.timeline-step::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block: 0;
+  width: 2px;
+  background: var(--line);
+}
+.timeline-step:first-child::before { inset-block-start: 50%; }
+.timeline-step:last-child::before { inset-block-end: 50%; }
+.timeline-dot {
+  width: 12px;
+  height: 12px;
+  margin-inline-start: 7px;
+  margin-block-start: 5px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--bg);
+  z-index: 1;
+}
+.timeline-step.is-reached .timeline-dot { background: var(--accent); border-color: var(--accent); }
+.timeline-step.is-current .timeline-dot { box-shadow: 0 0 0 4px var(--accent-soft); }
+.timeline-body { display: grid; gap: 2px; }
+.timeline-step:not(.is-reached) strong { color: var(--muted); font-weight: 600; }
+.timeline-meta { font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tracking-facts { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 6px; }
+.tracking-fact {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.tracking-fact:empty { display: none; }
+body.is-tracking .allergen-bar,
+body.is-tracking .search-bar,
+body.is-tracking .cat-nav,
+body.is-tracking #menu,
+body.is-tracking #menu-empty,
+body.is-tracking #cart-fab,
+body.is-tracking #my-orders { display: none !important; }
+
+/* Prep estimate: a quiet pill, never louder than the total */
+.prep-estimate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.prep-estimate::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-block-start-color: transparent;
+}
+
+/* Profile bar in the console */
+.profile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 12px 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+.profile-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-deep); }
+.profile-note { flex: 1 1 220px; }
+
+/* Weekly digest on paper */
+.print-digest-doc { color: var(--ink); }
+.digest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-block: 12px 16px; }
+.digest-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.digest-label { font-size: 0.78rem; color: var(--muted); }
+.digest-section { break-inside: avoid; margin-block-end: 14px; }
+.digest-section h2 { margin: 0 0 6px; font-size: 1rem; color: var(--accent-deep); }
+.digest-list { display: grid; gap: 4px; margin: 0; padding-inline-start: 20px; }
+.digest-list li { display: flex; justify-content: space-between; gap: 12px; }
+.digest-deltas { font-weight: 600; }
+.digest-note { color: var(--muted); font-size: 0.8rem; }
+@media print { .print-digest-doc { page: digest; } }
+@page digest { size: A4; margin: 14mm; }
+
+@media (prefers-reduced-motion: reduce) {
+  .item-photo { transition: none; }
+  .item:hover .item-photo { transform: none; }
+}
+@media print {
+  .hero, .empty-state, .tracking-card, .prep-estimate { box-shadow: none; background-image: none; }
+  .empty-art-box { background: none; }
+}

@@ -399,3 +399,89 @@ Orders gains the kitchen board and the daily-close card; a Bookings tab
 confirms/declines requests; Items gains the Translations card; Print gains
 the allergen matrix; Analytics gains average order → Ready and closed
 days vs the live log.
+
+## Round 7 modules
+
+| Module | File | Owns | Contract |
+|---|---|---|---|
+| profiles | `js/profiles.js` | Named menu profiles and record tagging | `MAX_PROFILES`, `normalize(registry, {name, nowMs})`, `active`, `find`, `create`, `rename`, `remove`, `setActive`, `duplicate`, `profileIdOf(record, registry)`, `filterRecords(records, id, registry)`, `withProfile(record, id)`, `docKey(id)`, `revisionsKey(id)` (pure) |
+| prep | `js/prep.js` | Prep minutes, kitchen load, estimate accuracy | `prepOfCategory`, `baseMinutes(menu, lines)`, `orderBase(order, menu)`, `loadMinutes(orders, menu, nowMs)`, `estimate({menu, lines, orders, nowMs, tz})`, `accuracy(orders, {days, nowMs, tz})`, `boardEstimate(order, menu)`, `problems(menu)` (pure) |
+| tracking | `js/tracking.js` | One order's snapshot in a fragment | `snapshot(order, restaurant)`, `validSnapshot`, `encode(order, restaurant)` (async), `decode(fragment, validate?)` (async), `link`, `readHash`, `timeline(snapshot)`, `currentStatus`, `elapsedMinutes` (pure; the envelope is `share.packText`) |
+| digest | `js/digest.js` | One week of the restaurant | `weekStart`, `weekDays`, `weekFigures`, `build({orders, bookings, closes, menu, nowMs, tz, weeksAgo})`, `text(digest, labels)`, `pctChange`, `signedPct` (pure) |
+| illustrations | `js/illustrations.js` | The empty-state art | `kinds`, `get(kind)` -> an inline SVG string (pure) |
+
+Rules these modules follow:
+
+- **A profile is a whole menu.** `menu.js` keeps one document per profile
+  (`menu.v1.profile.<id>`) and one revision ring per profile
+  (`menu.v1.revisions.<id>`). The single document every earlier round wrote
+  under `menu.v1.menu` becomes the first profile on the first read, with its
+  revisions; nothing is deleted. `menu.getMenu()`/`setMenu()` always act on the
+  active profile, so no view has to know profiles exist.
+- **Records carry the profile that took them.** `orders`, `bookings` and
+  `closes` gained an optional `profileId`; a record without one belongs to the
+  first profile (`profiles.profileIdOf`). The board, analytics, today strip,
+  bookings, close card and digest filter through `profiles.filterRecords`.
+- **One envelope for links.** `share.packText`/`unpackText` carry a 32-bit
+  FNV-1a checksum inside the payload (`J` plain, `Z` deflated; the old
+  lower-case `j`/`z` links still read). Share links and tracking links both use
+  it, so a changed character is refused before anything is rendered.
+- **The prep rule is stated once** in `js/prep.js` and used by the sheet, the
+  cart, the board and the accuracy figure: longest configured dish + one minute
+  per pair of plates beyond the first two + what the board still has to cook,
+  capped at 180 minutes, counted from the next opening when the restaurant is
+  closed. No configured category means no estimate at all.
+- **A week is Monday to Sunday** in the restaurant timezone; every day bucket
+  comes from `hours.localParts`, as in every other module.
+
+## Contract additions in v7
+
+- New modules: `profiles`, `prep`, `tracking`, `digest`, `illustrations`.
+- `menu` gained `PROFILES_KEY`, `profiles()`, `activeProfile()`,
+  `profileDocKey(id)`, `profileRevisionsKey(id)`, `switchProfile(id)`,
+  `createProfile(name, {copyFrom})`, `duplicateProfile(id, name)`,
+  `renameProfile(id, name)`, `deleteProfile(id)` (the last profile is
+  refused), and re-exports `prep`. `exportJSON()` now includes `profileName`;
+  `importJSON` applies it by renaming the active profile. Revisions are read
+  and written per profile.
+- `menu.validateMenu` also validates `categories[].prepMinutes` (1–240), and
+  **a localized field now needs one language filled in rather than every
+  declared locale**: an empty locale is a missing translation (what the
+  Translations card reports), not an invalid document. A field with no
+  language at all is still refused.
+- `share` gained `checksum`, `packText`, `unpackText`; `encode`/`decode` use
+  the checksummed envelope, `decode` returns `error: 'tampered'` for a
+  payload whose checksum does not match. Old fragments still decode.
+- `hours.formatWeekday(tz, ms, lang)` added (a weekday label without the
+  locale's trailing punctuation).
+- `matrix.build` returns `hasLegend`; `print` gained `buildDigest` and
+  `renderDigest` (A4, `@page digest`).
+- `orders.makeOrder` records optional `profileId`, `estimateMinutes`,
+  `estimateBaseMinutes`; `bookings.makeBooking` and `close.buildClose` record
+  an optional `profileId`.
+- `translations.missing` returns `reported` (the languages gaps are counted
+  in); English is reported only when the restaurant serves it.
+- Storage keys added: `menu.v1.profiles`, `menu.v1.profile.<id>`,
+  `menu.v1.revisions.<id>`.
+- i18n: 44 new keys in all four locales (213 -> 257): tracking, prep, empty
+  states, the digest, and the `booking.title` the booking message was missing.
+- `sw.js` precache extended; `VERSION`, `version.json` and `package.json`
+  bumped to 7.0.0. Both pages load every module in dependency order;
+  `tests/loadorder.test.js` guards it.
+
+## Guest flow in v7
+
+The hero names the restaurant and its state; categories read as sections;
+cards show price, tags and availability and give one calm beat when a dish is
+added. The cart carries the prep estimate next to the total. My orders can
+print a ticket, rebuild a cart, copy a **tracking link** (`#t=...`), and a
+tracking link opens a read-only timeline page that says it is a snapshot. Empty
+states are illustrated, in four languages.
+
+## Owner flow in v7
+
+The console opens with the profile bar (switch, new, rename, duplicate,
+delete), then the today strip, health warnings and tabs. Restaurant settings
+carry prep minutes per category; the kitchen board shows the estimate against
+the age and copies tracking links; Analytics adds estimate accuracy; **Weekly
+digest** prints one A4 and copies a WhatsApp-ready text.

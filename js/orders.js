@@ -49,6 +49,12 @@
    guestPhone: typeof input.guestPhone === 'string' ? input.guestPhone : '',
    address: typeof input.address === 'string' ? input.address : '',
    timing: input.timing || { asap: true }, message: input.message || '',
+   // Which menu profile took the order, and the prep estimate the guest was
+   // shown: the board and the digest filter by profile, and the estimate is
+   // what the accuracy figure compares against.
+   profileId: typeof input.profileId === 'string' && input.profileId ? input.profileId : undefined,
+   estimateMinutes: Number.isInteger(input.estimateMinutes) && input.estimateMinutes > 0 ? input.estimateMinutes : undefined,
+   estimateBaseMinutes: Number.isInteger(input.estimateBaseMinutes) && input.estimateBaseMinutes >= 0 ? input.estimateBaseMinutes : undefined,
    statusHistory: Array.isArray(input.statusHistory) ? input.statusHistory : [{ status: 'new', atMs }], lines: (input.lines || []).map((l) => ({
     itemId: l.itemId || '', name: l.name, optionsLabel: l.optionsLabel || '',
     // Recorded so "order again" can restore the exact choices; orders logged

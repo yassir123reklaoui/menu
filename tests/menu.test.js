@@ -146,10 +146,16 @@ test('a new item may start with empty descriptions but not with non-text ones', 
   assert.ok(result.errors.some((e) => /desc: locale "en" must be text/.test(e)));
 });
 
-test('a name may not be empty in a locale it declares', () => {
+// Round 7 changed this contract: an empty language is a missing translation,
+// not a broken document (the Translations card reports those gaps, and the
+// console writes '' for a language the owner has not filled yet). A name with
+// no language at all is still refused.
+test('a name may be missing a translation but not every language', () => {
   const doc = JSON.parse(menuModule.exportJSON());
   doc.items[0].name = { en: 'Msemen', ar: '   ' };
+  assert.equal(menuModule.validateMenu(doc).ok, true, 'a missing Arabic name is a translation gap');
+  doc.items[0].name = { en: '  ', ar: '   ' };
   const result = menuModule.validateMenu(doc);
   assert.equal(result.ok, false);
-  assert.ok(result.errors.some((e) => /name: locale "ar" is empty/.test(e)));
+  assert.ok(result.errors.some((e) => /name: must have at least one language filled in/.test(e)));
 });

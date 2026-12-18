@@ -164,13 +164,94 @@
    tbody.appendChild(tr);
   }
   table.appendChild(tbody); article.appendChild(table);
-  const legend = el(d, 'footer', 'matrix-legend');
-  legend.appendChild(el(d, 'strong', '', t('matrixLegend') + ': '));
-  legend.appendChild(el(d, 'span', '', t('matrixContains') + ' · ' +
-   model.legend.map((entry) => entry.label).join(' · ')));
-  article.appendChild(legend);
+  if (model.legend.length) {
+   const legend = el(d, 'footer', 'matrix-legend');
+   legend.appendChild(el(d, 'strong', '', t('matrixLegend') + ': '));
+   legend.appendChild(el(d, 'span', '', t('matrixContains') + ' · ' +
+    model.legend.map((entry) => entry.label).join(' · ')));
+   article.appendChild(legend);
+  }
   return article;
  }
- const api = { buildSheet, buildPoster, renderSheet, renderPoster, renderMatrix };
+ // The weekly digest on one A4 sheet: the same figures as the console card
+ // and the shared text, laid out to read at a glance.
+ function buildDigest(digest, opts) {
+  const given = opts || {}, lang = given.lang || 'en', restaurant = given.restaurant || {};
+  const d = digest || {};
+  return {
+   restaurant: i18n.pickName(restaurant.name, lang),
+   lang, dir: i18n.dirFor(lang), currency: d.currency || restaurant.currency || 'MAD',
+   from: d.from || '', to: d.to || '',
+   count: d.count || 0, revenueMinor: d.revenueMinor || 0, averageMinor: d.averageMinor || 0,
+   busiestDay: d.busiestDay || null, busiestHour: d.busiestHour || null,
+   topItems: Array.isArray(d.topItems) ? d.topItems : [],
+   bookings: d.bookings || { confirmed: 0, declined: 0, pending: 0 },
+   closes: d.closes || { count: 0, totalMinor: 0, lastDay: null },
+   translationGaps: d.translationGaps || { total: 0, byLanguage: {} },
+   deltas: d.deltas || { baseline: false },
+   empty: d.empty === true,
+  };
+ }
+ function renderDigest(model, doc) {
+  const d = doc || (typeof document === 'undefined' ? null : document);
+  if (!d) return null;
+  const t = (key, vars) => i18n.t(model.lang, key, vars);
+  const fmt = (minor) => money.formatMoney(minor, model.currency, model.lang);
+  const article = el(d, 'article', 'print-digest-doc');
+  article.setAttribute('dir', model.dir);
+  article.setAttribute('lang', model.lang);
+  const head = el(d, 'header', 'print-head');
+  head.appendChild(el(d, 'h1', '', model.restaurant));
+  head.appendChild(el(d, 'p', 'print-tax-note', t('digestTitle') + ' · ' + model.from + ' → ' + model.to));
+  article.appendChild(head);
+  if (model.empty) {
+   article.appendChild(el(d, 'p', 'muted', t('digestNoData')));
+   return article;
+  }
+  const grid = el(d, 'div', 'digest-grid');
+  const stat = (label, value) => {
+   const box = el(d, 'div', 'digest-stat');
+   box.append(el(d, 'span', 'digest-label', label), el(d, 'strong', '', value));
+   grid.appendChild(box);
+  };
+  stat(t('digestOrders'), String(model.count));
+  stat(t('digestRevenue'), fmt(model.revenueMinor));
+  stat(t('digestAverage'), fmt(model.averageMinor));
+  stat(t('digestBusiestDay'), model.busiestDay ? model.busiestDay.day + ' · ' + model.busiestDay.count : '—');
+  stat(t('digestBusiestHour'), model.busiestHour
+   ? String(model.busiestHour.hour).padStart(2, '0') + ':00 · ' + model.busiestHour.count : '—');
+  stat(t('digestTranslationGaps'), String(model.translationGaps.total || 0));
+  article.appendChild(grid);
+  if (model.topItems.length) {
+   const box = el(d, 'section', 'digest-section');
+   box.appendChild(el(d, 'h2', '', t('digestTopItems')));
+   const list = el(d, 'ol', 'digest-list');
+   for (const item of model.topItems) {
+    const row = el(d, 'li');
+    row.append(el(d, 'span', '', item.name), el(d, 'b', '', item.qty + '×'));
+    list.appendChild(row);
+   }
+   box.appendChild(list); article.appendChild(box);
+  }
+  const facts = el(d, 'section', 'digest-section');
+  facts.appendChild(el(d, 'h2', '', t('digestBookings')));
+  facts.appendChild(el(d, 'p', '', t('digestConfirmed') + ' ' + model.bookings.confirmed + ' · ' +
+   t('digestDeclined') + ' ' + model.bookings.declined + ' · ' + t('digestPending') + ' ' + model.bookings.pending));
+  facts.appendChild(el(d, 'h2', '', t('digestCloses')));
+  facts.appendChild(el(d, 'p', '', model.closes.count + ' · ' + fmt(model.closes.totalMinor) +
+   (model.closes.lastDay ? ' · ' + model.closes.lastDay : '')));
+  if (model.deltas.baseline) {
+   const pct = (value) => (value === null || value === undefined ? '—' : (value > 0 ? '+' : '') + value + '%');
+   facts.appendChild(el(d, 'p', 'digest-deltas', t('digestVsLastWeek') + ': ' +
+    t('digestRevenue') + ' ' + pct(model.deltas.revenuePct) + ' · ' +
+    t('digestOrders') + ' ' + pct(model.deltas.countPct)));
+  } else {
+   facts.appendChild(el(d, 'p', 'digest-deltas', t('digestNoBaseline')));
+  }
+  article.appendChild(facts);
+  article.appendChild(el(d, 'p', 'digest-note', t('digestPrintNote')));
+  return article;
+ }
+ const api = { buildSheet, buildPoster, renderSheet, renderPoster, renderMatrix, buildDigest, renderDigest };
  if (isNode) module.exports = api; root.MenuPrint = api;
 })(typeof window !== 'undefined' ? window : globalThis);

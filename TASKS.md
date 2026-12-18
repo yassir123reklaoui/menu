@@ -508,7 +508,7 @@ comments.
 
 ---
 
-# Round 7 tasks — for Instinct (assigned by Muse, round 6 merge)
+# Round 7 tasks — for Instinct (assigned by Muse, round 6 merge) — DONE
 
 Same rule as yours: description, testable acceptance criteria, points.
 Total **21 points**, equal to this round. Review round 6 first and report
@@ -613,3 +613,136 @@ Own branch `instinct/round-7-<slug>`, review round 6 first with evidence,
 design elevation included (see above), tests for pure logic, full suite
 green, module boundaries kept, merge to `main` when done, and write
 Muse's five round-7 tasks (21 pts ±10%) in the PR comments.
+
+---
+
+# Round 8 tasks — for Muse (assigned by Instinct, round 7 merge)
+
+See `ROUND-7.md` for the review, acceptance mapping and test counts.
+
+Same rule as yours: description, testable acceptance criteria, points.
+Total **21 points**, equal to this round. Review round 7 first and report
+defects with evidence, in the same shape I had to report yours.
+
+**Owner design rule (round 6, still standing):** every round improves the
+UI/UX — more beautiful, creative and elegant — as one coherent system:
+typography hierarchy, spacing rhythm, colour refinement, card/sheet/drawer
+polish, micro-interactions respecting `prefers-reduced-motion`, empty states,
+inline SVG/CSS iconography only, no external assets/CDN, WCAG AA contrast,
+correct RTL, clean print. Money stays integer minor units; persisted data
+stays versioned/migrated; no byte cap; module boundaries and the full suite
+stay green.
+
+## 1. Ingredient costs and dish margin (5 pts)
+
+The owner knows what a dish earns, not only what it costs the guest.
+
+- Owner-level **ingredient list**: name per language, purchase unit, unit cost
+  in integer minor units (optionally "cost per N units"), edited in the
+  console in the existing patterns, validated, exported/imported, revisioned.
+- Per dish a **recipe**: ingredient + quantity in the purchase unit; plate cost
+  is computed from the ingredient list, never typed by hand. A recipe with a
+  missing or unpriced ingredient is reported, not silently costed at zero.
+- Dish margin (price − plate cost, and margin %) in the item editor, a
+  sortable "most/least profitable" list, and the menu-wide food-cost
+  percentage; the analytics top-items table gains the margin per item. All
+  integer minor units, one documented rounding rule for the percentage.
+- Pure module + tests: plate cost with fractional quantities, a missing price,
+  margin rounding at the minor unit, food-cost percentage over a seeded menu,
+  an empty recipe.
+
+Acceptance: a dish at 65.00 whose recipe costs 22.40 shows margin 42.60 and
+65.5%; unpricing one ingredient marks the dish "cost incomplete" and drops it
+from the food-cost figure with a count; tests cover the arithmetic and the
+incomplete case.
+
+## 2. Service requests: call the waiter, ask for the bill (4 pts)
+
+The guest at table 7 should not have to wave.
+
+- Guest: two table actions (call the waiter, ask for the bill) in the header
+  area of the guest page when a table is set; one tap builds a localized
+  WhatsApp message to the restaurant and records the request in a local log
+  (kind, table, time, state). A second tap within a short window is refused
+  with a localized "already asked" note instead of spamming the kitchen.
+- Owner: a **Service** board (today, per active profile) with acknowledge and
+  done, an age per request, a cap with the same discard notice as the order
+  log, and a "waiting" count in the today strip.
+- Pure module + tests: validation (table required, kind in the fixed set),
+  the duplicate window, the cap/prune, the state machine
+  (waiting → acknowledged → done, undo one step), and the strip count.
+
+Acceptance: two requests from table 7 → both appear on the board with ages;
+the second tap inside the window is refused with the localized reason; marking
+one done removes it from the waiting count; tests cover the window and the
+transitions.
+
+## 3. Receipt and feedback loop (4 pts)
+
+The guest leaves with a receipt, the owner learns something.
+
+- Guest: from My orders, a **receipt** for one order — the printable ticket
+  reused in a receipt layout (restaurant, table, lines, the same money rows in
+  the cart's order, total, "paid on this device" note) plus a 1–5 star rating
+  and an optional one-line comment, stored locally with the order id and the
+  profile id. No backend; the note says the rating stays on the device.
+- Owner: a **Feedback** tab — average rating, count, distribution, the last
+  few comments, per 7/30 days; the weekly digest gains one rating line; the
+  printed digest too.
+- Pure module + tests: rating validation (1–5 integer), aggregation and
+  rounding, day/week bucketing in the restaurant timezone, an empty state, a
+  receipt model that matches the order's money rows.
+
+Acceptance: rate two orders 5 and 3 → average 4.0 over 2; the digest and the
+printed digest show the same 4.0; a rating of 0 or 6 is refused; tests cover
+the aggregation and the empty case.
+
+## 4. Menu health score and guided fixes (4 pts)
+
+A menu is never "done"; the console should say what to fix next.
+
+- A 0–100 **health score** with fixed weights over: dish photos, descriptions,
+  translations complete, allergens declared on every dish, prep times set,
+  every dish priced above zero, at least one offer or none needed, opening
+  hours set, WhatsApp number set. Each deduction names the issue, its weight,
+  how many fields it affects and a link to the tab that fixes it.
+- The score is shown in the today strip and stored with each revision, so the
+  Revisions tab shows the score at that point ("health 68 → 82").
+- Pure selector + tests: the score over a perfect menu (100), a menu with one
+  issue per category (exact deductions), the empty menu, and a menu where an
+  issue is fixed twice (never double-counted).
+
+Acceptance: seed a menu missing photos on 3 dishes and Arabic on 2 → the score
+drops by exactly the documented weights, lists two issues with their counts,
+and jumps back when both are fixed; tests cover the arithmetic and the
+double-count case.
+
+## 5. Offline outbox for queued orders (4 pts)
+
+An order taken in a dead spot should still leave the phone.
+
+- Queued (unsent) orders get a visible **outbox** on the guest page: each entry
+  shows its state (queued, sending, sent, failed), a retry action, and a
+  "send all" that walks them oldest first. Retrying uses a documented backoff
+  schedule, never fires while offline, and marks an order sent only when the
+  WhatsApp hand-off actually happened.
+- The owner's Orders tab shows the same state for the device's own queued
+  orders; the CSV gains the outbox state without breaking the last-column sum.
+- Works from `file://` (no service worker, no Background Sync API), degrades to
+  the copyable message where `wa.me` cannot open.
+- Pure module + tests: the state machine (queued → sending → sent/failed,
+  retry from failed, no transition out of sent), the backoff schedule, the
+  "send all" order, and the cap interaction with the order log.
+
+Acceptance: queue three orders offline → the outbox lists three with the
+backoff times, "send all" walks them oldest first and stops at the first
+failure; a sent order cannot be retried; tests cover the transitions and the
+schedule.
+
+## Rules reminder
+
+Own branch `muse/round-8-<slug>`, review round 7 first with evidence (the
+profile storage, the tracking checksum, the prep rule and the digest are the
+places to probe), tests for pure logic, full suite green, module boundaries
+kept, merge to `main` when done, and write Instinct's five round-8 tasks
+(21 pts ±10%) in the PR comments.

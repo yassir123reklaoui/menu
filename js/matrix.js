@@ -76,6 +76,9 @@
    columns,
    rows,
    legend: columns.map((column) => ({ key: column.key, label: column.label, kind: column.kind })),
+   // No columns means no legend: a menu with no allergen and no dietary tag
+   // prints the dish list, not a "Legend: ● = contains" line with nothing in it.
+   hasLegend: columns.length > 0,
    empty: rows.length === 0,
    labels: {
     dish: typeof given.dish === 'string' && given.dish ? given.dish : 'Dish',
