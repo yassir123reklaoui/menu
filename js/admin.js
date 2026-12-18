@@ -462,6 +462,7 @@ function applyConsoleLang() {
   const label = $('console-lang-label'); if (label) label.textContent = T('lang');
   const select = $('console-lang');
   if (select) { select.value = consoleLang; select.setAttribute('aria-label', T('lang')); }
+  r21LandmarkLabels();
   const view = $('view-menu');
   if (view) {
    view.textContent = T('admin.viewMenu');
@@ -2745,7 +2746,6 @@ function platformSessionOwner() {
   const session = MenuPlatformClient.session();
   return session && session.owner ? session.owner : null;
  } catch (e) { return null; }
- r21LandmarkLabels();
 }
 function platformFormValue(id) { const node = $(id); return node ? String(node.value || '').trim() : ''; }
 function platformStatusText() {

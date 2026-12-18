@@ -280,5 +280,21 @@ test('round21: the composed status lines are templates, not English fragments', 
  // The landmarks in admin.html are reached by one pass over aria-labels.
  assert.match(admin, /function r21LandmarkLabels\(\)/);
  assert.match(admin, /querySelectorAll\('\[aria-label\]'\)/);
- assert.ok(admin.includes('r21LandmarkLabels();'), 'and it runs when the language is applied');
+ // It has to run from applyConsoleLang, not from anywhere that merely compiles:
+ // the first version sat after a return and never ran, so the landmarks stayed
+ // English while the test passed on the source text alone.
+ const langBody = admin.slice(admin.indexOf('function applyConsoleLang()'), admin.indexOf('function clone(value)'));
+ assert.ok(langBody.includes('r21LandmarkLabels();'), 'the pass runs when the language is applied');
+});
+
+test('round21: every landmark in the console shell has a translation', () => {
+ // admin.html is written before any language is known, so its aria-labels are
+ // English in the source and the console translates them at runtime. A label
+ // with no entry is a landmark that stays English for a screen reader.
+ const labels = [...read('admin.html').matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
+ assert.ok(labels.length >= 8, 'the shell still declares its landmarks');
+ for (const lang of ['ar', 'fr', 'es']) {
+  const missing = labels.filter((label) => !i18n.SOURCE_TEXT[lang][label]);
+  assert.deepEqual(missing, [], lang + ' translates every landmark');
+ }
 });
