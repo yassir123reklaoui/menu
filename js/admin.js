@@ -2192,43 +2192,47 @@
   pollPlatform(false);
   const loaded = MenuOrders.loadLog();
   const log = { ...loaded, orders: scoped(loaded.orders) };
-  if (log.notice) panel.appendChild(el('p', { class: 'status-line error', text: 'The saved order log was corrupt or oversized and has been discarded. The menu is unaffected.' }));
+  if (log.notice) panel.appendChild(el('p', { class: 'status-line error', text: TX('admin.r21.ordersCorrupt', 'The saved order log was corrupt or oversized and has been discarded. The menu is unaffected.') }));
   const tz = doc.restaurant.timezone, cur = doc.restaurant.currency;
   const sum = MenuOrders.summarize(log.orders, Date.now(), tz); const fmt = (n) => MenuMoney.formatMoney(n, cur, 'en');
   const capInput = el('input', { type: 'number', value: String(MenuOrders.cap()), min: '1', max: '1000', style: 'width:90px' });
-  capInput.addEventListener('change', () => { MenuOrders.setCap(Number(capInput.value)); setStatus('Cap saved', 'ok'); renderOrders(); });
+  capInput.addEventListener('change', () => { MenuOrders.setCap(Number(capInput.value)); setStatus(TX('admin.r21.ordersCapSaved', 'Cap saved'), 'ok'); renderOrders(); });
   panel.appendChild(el('div', { class: 'card' }, [
-   el('h2', { text: T('admin.tab.orders') }), el('p', { text: 'Today: ' + plural(sum.today.count, 'order') + ' · ' + fmt(sum.today.revenueMinor) +
-    ' — Yesterday: ' + plural(sum.yesterday.count, 'order') + ' · ' + fmt(sum.yesterday.revenueMinor) }),
-   el('p', { class: 'small muted', text: 'Log holds ' + plural(log.orders.length, 'order') + ', totals in integer minor units.' }),
+   el('h2', { text: T('admin.tab.orders') }), el('p', { text: TX('admin.r21.ordersToday',
+    'Today {today} · {todayAmount} — yesterday {yesterday} · {yesterdayAmount}', {
+     today: orderCount(sum.today.count), todayAmount: fmt(sum.today.revenueMinor),
+     yesterday: orderCount(sum.yesterday.count), yesterdayAmount: fmt(sum.yesterday.revenueMinor) }) }),
+   el('p', { class: 'small muted', text: TX('admin.r21.ordersHolds',
+    'Log holds {n}, totals in integer minor units.', { n: orderCount(log.orders.length) }) }),
    el('p', { class: 'small muted orders-platform-note', text: platformReadable() && platformState.remoteOrders
     ? T('admin.orders.platformNote', { n: platformState.remoteOrders.length })
     : platformNoteText() }),
-   field('Keep at most (orders)', capInput), el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: 'Download CSV', onclick: () => {
+   field(TX('admin.r21.ordersCap', 'Keep at most (orders)'), capInput), el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn primary', text: TX('admin.r21.ordersCsv', 'Download CSV'), onclick: () => {
      const blob = new Blob([MenuOrders.toCSV(log.orders, MenuStore.load('outbox', []))], { type: 'text/csv' });
      const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
      link.download = 'orders-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(link); link.click();
      setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0);
-    } }), el('button', { class: 'btn danger', text: 'Clear order log', onclick: () => {
-     if (!window.confirm('Delete the order log?')) return; MenuOrders.clear(); renderOrders();
+    } }), el('button', { class: 'btn danger', text: TX('admin.r21.ordersClear', 'Clear order log'), onclick: () => {
+     if (!window.confirm(TX('admin.r21.ordersClearConfirm', 'Delete the order log?'))) return; MenuOrders.clear(); renderOrders();
     } }),
    ]),
-  ])); const list = el('div', { class: 'card' }, [el('h2', { text: 'Recent orders' })]); const recent = log.orders.slice(-30).reverse();
-  if (!recent.length) list.appendChild(el('p', { class: 'muted', text: 'No orders yet.' })); for (const o of recent) {
+  ])); const list = el('div', { class: 'card' }, [el('h2', { text: TX('admin.r21.ordersRecent', 'Recent orders') })]); const recent = log.orders.slice(-30).reverse();
+  if (!recent.length) list.appendChild(el('p', { class: 'muted', text: TX('admin.r21.ordersNone', 'No orders yet.') })); for (const o of recent) {
    list.appendChild(el('div', { class: 'order-row' }, [
     el('p', { class: 'small', text: MenuHours.formatDayTime(consoleZone(), o.atMs, 'en') +
-     (o.table ? ' · Table ' + o.table : '') + ' · ' + o.lines.map((l) => l.qty + '× ' + l.name).join(', ') +
+     (o.table ? ' · ' + T('order.table') + ' ' + o.table : '') + ' · ' + o.lines.map((l) => l.qty + '× ' + l.name).join(', ') +
      ' · ' + fmt(o.totalMinor) + ' · ' + o.status +
      (() => { const e = (MenuStore.load('outbox', []) || []).find((x) => x.orderId === o.id);
-       return e ? ' · outbox ' + e.state : ''; })() +
+       return e ? ' · ' + TX('admin.r21.ordersOutbox', 'outbox') + ' ' + e.state : ''; })() +
      (o.discountMinor ? ' · −' + fmt(o.discountMinor) + (o.code ? ' (' + o.code + ')' : '') : '') +
-     (o.taxMinor ? ' · tax ' + (o.pricesIncludeTax ? 'incl. ' : '+') + fmt(o.taxMinor) : '') +
-     (o.serviceMinor ? ' · service +' + fmt(o.serviceMinor) : '') +
-     (o.deliveryMinor ? ' · delivery +' + fmt(o.deliveryMinor) : '') +
+     (o.taxMinor ? ' · ' + TX('admin.r21.ordersTax', 'tax') + ' ' +
+      (o.pricesIncludeTax ? TX('admin.r21.ordersIncl', 'incl.') + ' ' : '+') + fmt(o.taxMinor) : '') +
+     (o.serviceMinor ? ' · ' + TX('admin.r21.ordersService', 'service') + ' +' + fmt(o.serviceMinor) : '') +
+     (o.deliveryMinor ? ' · ' + TX('admin.r21.ordersDelivery', 'delivery') + ' +' + fmt(o.deliveryMinor) : '') +
      (o.guestName || o.guestPhone ? ' · ' + [o.guestName, o.guestPhone].filter(Boolean).join(' / ') : '') +
-     (o.mode === 'delivery' ? ' · delivery to ' + (o.address || '—') : '') }),
-    el('button', { class: 'btn', text: 'Print ticket', onclick: () => printTicket(o) }),
+     (o.mode === 'delivery' ? ' · ' + TX('admin.r21.ordersDeliveryTo', 'delivery to') + ' ' + (o.address || '—') : '') }),
+    el('button', { class: 'btn', text: TX('admin.r21.ordersPrintTicket', 'Print ticket'), onclick: () => printTicket(o) }),
    ]));
   }
   panel.appendChild(list);
@@ -4005,6 +4009,9 @@ function r14MaybeLoad() {
  // ---- Round 10: lock & staff, backup & restore, backup reminder ----
  // Round 11 review: '1 orders' read as a bug on the today strip. One helper,
 // used wherever a count is followed by a noun.
+function orderCount(n) {
+ return plural(n, TX('admin.r21.orderOne', 'order'), TX('admin.r21.orderMany', 'orders'));
+}
 function plural(n, one, many) {
  const value = Number.isFinite(n) ? n : 0;
  return value + ' ' + (value === 1 ? one : (many || one + 's'));

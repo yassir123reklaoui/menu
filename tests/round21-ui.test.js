@@ -139,3 +139,24 @@ test('round21: the kitchen board, staff, versions and storage panels speak Arabi
   assert.match(i18n.STRINGS.ar[key], /[\u0600-\u06FF]/, 'admin.r14 key ' + key + ' is Arabic');
  }
 });
+
+test('round21: the orders panel and its log speak the console language', () => {
+ for (const key of ['orderOne', 'orderMany', 'ordersToday', 'ordersHolds', 'ordersCorrupt',
+  'ordersCap', 'ordersCapSaved', 'ordersCsv', 'ordersClear', 'ordersClearConfirm',
+  'ordersRecent', 'ordersNone', 'ordersOutbox', 'ordersTax', 'ordersIncl', 'ordersService',
+  'ordersDelivery', 'ordersDeliveryTo', 'ordersPrintTicket']) {
+  assert.ok(admin.includes('admin.r21.' + key), 'the orders panel uses admin.r21.' + key);
+  for (const lang of LANGS) {
+   assert.ok(i18n.STRINGS[lang]['admin.r21.' + key], lang + ' has admin.r21.' + key);
+  }
+ }
+ const orders = admin.slice(admin.indexOf('function renderOrders()'));
+ const body = orders.slice(0, orders.indexOf('// Round 15: a failed action'));
+ // A TX() fallback is allowed to carry the English text; a rendered literal is not.
+ for (const english of ["text: 'Today: ", "text: 'Yesterday: ", "text: 'Log holds ",
+  "text: 'Recent orders'", "text: 'No orders yet.'", "text: 'Download CSV'",
+  "text: 'Clear order log'", "text: 'Print ticket'", "field('Keep at most",
+  "window.confirm('Delete the order log?')"]) {
+  assert.ok(!body.includes(english), 'no hardcoded ' + english + ' is left');
+ }
+});
