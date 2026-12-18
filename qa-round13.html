@@ -1,0 +1,103 @@
+<!-- Round 13 QA harness: drives index.html in a same-origin iframe and prints
+     PASS/FAIL lines above it, so a headless screenshot carries its own evidence.
+     Not part of the app; nothing links to it. -->
+<!doctype html><html><head><meta charset="utf-8"><title>QA</title>
+<style>body{margin:0;font:13px system-ui;background:#111;color:#fff}#bar{padding:6px 10px;background:#000;font-family:monospace;white-space:pre-wrap}#frame{border:0;display:block;width:390px;height:844px;background:#fff}</style>
+</head><body>
+<div id="bar">running…</div>
+<iframe id="frame"></iframe>
+<script>
+const p = new URLSearchParams(location.search);
+const lang = p.get('lang') || 'en';
+const theme = p.get('theme') || 'light';
+const act = p.get('act') || '';
+const put = (k, v) => localStorage.setItem(k, JSON.stringify({ schemaVersion: 1, value: v }));
+if (theme === 'dark') put('theme', 'dark'); else localStorage.removeItem('theme');
+put('lang', lang);
+put('guest', { name: '', phone: '+212707240496', mode: 'pickup', address: '' });
+localStorage.removeItem('cart');
+const lines = [{ key: 'x', itemId: (window.__firstItem = null), qty: 1 }];
+const frame = document.getElementById('frame');
+const bar = document.getElementById('bar');
+frame.src = 'index.html?view=menu&lang=' + lang + (p.get('open') ? '&open=' + p.get('open') : '');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+ await sleep(900);
+ const doc = frame.contentDocument, win = frame.contentWindow;
+ const log = [];
+ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (extra ? ' · ' + extra : ''));
+ if (act === 'scrolllock') {
+  // open the cart, then try to scroll the page behind it
+  doc.getElementById('tab-order').click();
+  await sleep(400);
+  const locked = doc.body.classList.contains('is-scroll-locked');
+  const before = win.scrollY;
+  win.scrollTo(0, 400);
+  await sleep(100);
+  const moved = win.scrollY !== before;
+  check('background locked behind sheet', locked && !moved, 'locked=' + locked + ' moved=' + moved);
+  doc.getElementById('cart-close').click();
+  await sleep(400);
+  check('scroll restored after close', Math.abs(win.scrollY - before) <= 2, 'y=' + win.scrollY + ' was=' + before);
+  check('tabbar visible after close', (() => {
+   const t = doc.getElementById('tabbar'); const r = t.getBoundingClientRect();
+   const style = win.getComputedStyle(t);
+   return !doc.body.classList.contains('has-panel') && r.height > 20 && r.bottom <= win.innerHeight + 1 &&
+    (style.transform === 'none' || style.transform === 'matrix(1, 0, 0, 1, 0, 0)');
+  })(), 'transform=' + win.getComputedStyle(doc.getElementById('tabbar')).transform);
+ }
+ if (act === 'drawer') {
+  doc.getElementById('tab-order').click();
+  await sleep(400);
+  const body = doc.querySelector('.drawer-body');
+  body.scrollTop = body.scrollHeight;
+  await sleep(200);
+  const foot = doc.querySelector('.drawer-foot').getBoundingClientRect();
+  const btn = doc.getElementById('checkout').getBoundingClientRect();
+  check('order sheet scrolls to its button', btn.bottom <= win.innerHeight && btn.top > 0, 'btn.top=' + Math.round(btn.top) + ' bottom=' + Math.round(btn.bottom));
+  check('footer inside viewport', foot.bottom <= win.innerHeight + 1, 'foot.bottom=' + Math.round(foot.bottom));
+  const phone = doc.getElementById('guest-phone');
+  const cs = win.getComputedStyle(phone);
+  check('phone input is LTR', cs.direction === 'ltr', 'direction=' + cs.direction);
+  const dr = doc.getElementById('cart').getBoundingClientRect();
+  check('drawer covers its width', dr.width > 300, 'x=' + Math.round(dr.left) + ' w=' + Math.round(dr.width) + ' vw=' + win.innerWidth);
+ }
+ if (act === 'closeorder') {
+  doc.getElementById('tab-order').click();
+  await sleep(400);
+  doc.getElementById('cart-close').click();
+  await sleep(500);
+  const t = doc.getElementById('tabbar').getBoundingClientRect();
+  const tf = win.getComputedStyle(doc.getElementById('tabbar')).transform;
+  check('tabbar back after closing order', t.height > 20 && t.top < win.innerHeight, 'top=' + Math.round(t.top) + ' h=' + Math.round(t.height) + ' transform=' + tf);
+  check('no leftover lock', !doc.body.classList.contains('is-scroll-locked') && !doc.body.classList.contains('has-panel'));
+  check('no horizontal overflow', doc.documentElement.scrollWidth <= win.innerWidth + 1, 'scrollWidth=' + doc.documentElement.scrollWidth);
+ }
+ if (act === 'brand') {
+  const brand = doc.getElementById('brand-name');
+  const r = brand.getBoundingClientRect();
+  const active = doc.querySelector('.hero-slide.is-active');
+  if (active) {
+   const ai = active.querySelector('img');
+   check('active hero slide photo', !!ai && ai.complete && ai.naturalWidth > 0,
+    'slide=' + active.dataset.slide + ' src=' + (ai ? ai.getAttribute('src') : 'none') + ' nw=' + (ai ? ai.naturalWidth : 0) + ' op=' + win.getComputedStyle(active).opacity);
+  }
+  const hp = doc.getElementById('hero-special-photo');
+  if (hp) check('hero photo loaded', hp.complete && hp.naturalWidth > 0, 'src=' + hp.getAttribute('src') + ' nw=' + hp.naturalWidth + ' complete=' + hp.complete);
+  const pill = doc.querySelector('.hero-meta .status-pill, .hero-meta .badge');
+  if (pill) check('status pill text', true, JSON.stringify(pill.textContent));
+  check('brand not clipped', brand.scrollWidth <= brand.clientWidth + 1 && r.width > 40, 'scrollW=' + brand.scrollWidth + ' clientW=' + brand.clientWidth);
+  check('no horizontal overflow', doc.documentElement.scrollWidth <= win.innerWidth + 1, 'scrollWidth=' + doc.documentElement.scrollWidth);
+  const hero = doc.querySelector('.hero-meta');
+  const rule = doc.querySelector('.hero-rule');
+  check('hero pills clear the divider', !rule || rule.getBoundingClientRect().height === 0, 'rule=' + (rule ? rule.getBoundingClientRect().height : 'none'));
+  if (hero) {
+   const pills = [...hero.children].map((n) => n.getBoundingClientRect());
+   const overlap = pills.some((a) => pills.some((b) => a !== b && Math.abs(a.top - b.top) < 2 && a.right > b.left && b.right > a.left));
+   check('hero pills do not overlap', !overlap);
+  }
+ }
+ bar.textContent = log.join('\n') || 'no checks';
+ bar.dataset.done = '1';
+})();
+</script></body></html>

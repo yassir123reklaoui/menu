@@ -671,3 +671,93 @@ Offers; Analytics; Digest; Share; Print; Revisions; Backup/restore; Lock
 screen + Lock & staff; Import/export + spreadsheet; day labels; commit/status
 messages. Tabs, inbox, photo studio, location, wizard and header are
 translated (137 `admin.*` keys).
+
+## Round 13 modules
+
+| Module | File | Owns | Contract |
+|---|---|---|---|
+| platform-funnel | `platform/funnel.js` | The discovery → menu → order funnel | `TYPES`, `dayKey`, `phoneHashInput(phone, restaurantId)`, `cleanEvent`, `clean`, `eventsFromOrders(orders, {source})`, `build({events, days, nowMs, tz})`, `rate` (pure) |
+| platform-guest-sync | `platform/guest-sync.js` | The guest's small state and its merge | `randomCode`, `normaliseCode`, `cleanState`, `cleanOrder`, `unionIds`, `merge(local, remote)` → `{state, counts}`, `stateFromParts` (pure) |
+| guest-account | `js/guest-account.js` | The synced state on this device | `create({storage, client, now})` → `state`, `applyState`, `code`, `setCode`, `sync`, `link`, `remember`, `save`, `favourites`, `newestOrder` |
+| reorder | `js/reorder.js` | Rebuilding a past order at today's prices | `plan(order, itemsById, {nowMs, tz})` → `{cart, lines, summary, hasChanges}`, `statusOf` (pure) |
+
+Rules these modules follow:
+
+- **The funnel counts sources apart.** Every event carries `source: 'device' |
+  'api'`; the model reports `{device, api, total}` per step and never collapses
+  the two into one number. A phone number is never an input to the model: the
+  caller hashes `funnel.phoneHashInput(phone, restaurantId)` with SHA-256 and
+  passes the hash, so `events` has no phone column and no raw phone can be
+  stored.
+- **A guest code is a bearer secret.** Only its SHA-256 is stored
+  (`guest_profiles.code_hash`); the code is returned once, to the device that
+  asked. Six characters from an alphabet without 0/O/1/I/L, normalised to upper
+  case, 4-32 characters accepted on input so a future longer code still works.
+- **Merge is a union, never a replacement.** Saved restaurants and favourites
+  keep this device's order first, then what only the other device knows, capped
+  at 50 and 200. The last order is the newer one by its own `atMs`; a tie keeps
+  the local copy, so merging twice is a no-op.
+- **A re-order reports every line.** `price-changed`, `options-changed`,
+  `changed`, `unavailable`, `missing`, `clamped`, `ok` — the cart always uses
+  today's price, and the money before/after is stated rather than implied.
+- **A server restaurant is read-only.** `discovery.serverCard` builds a card
+  from the platform's shape (or from its `summary` when the list is fetched
+  without menus) and marks it `readOnly`; `discovery.mergeCards` dedupes by slug
+  against this device's profiles, the local document wins the content, and a
+  server-only menu is fetched on open and never written to storage.
+
+## Contract additions in v13
+
+- **Platform routes**: `POST /api/owners`; `PUT /api/restaurants/:slug/menu`
+  (whole-menu publish, namespaced ids `<restaurantId>:<localId>`, upsert by
+  slug, prune removed rows, idempotent); `POST /api/restaurants/:id/photos`
+  (owner; JSON data URL or raw body; allowlist + 1,000,000-byte cap; writes the
+  URL back; `sameKey`/`removedKey` state what happened to the old object);
+  `GET /api/photos/<key>` (bytes, content type, immutable cache);
+  `POST /api/restaurants/:id/events`; `GET /api/restaurants/:id/analytics`;
+  `POST /api/guest/sync` and `GET /api/guest/:code`; `OPTIONS *`.
+- **Order money is computed, not trusted**: a client `totalMinor` that does not
+  equal the lines' arithmetic is `400 total-mismatch` with `expectedMinor`.
+- **`PATCH /api/items/:id` refuses `priceMinor: 0`**, like create.
+- **`GET /api/restaurants`** returns `cities` and `cuisines` from published rows
+  only, and each card carries a `summary` (`priceFromMinor`, `dishCount`,
+  `heroName`, `heroPhoto`) so the guest home can draw a card without a menu.
+- **`POST /api/sessions/refresh`** revives a session that expired inside a
+  7-day grace window (rotating the token); outside it, sign in again.
+- **New tables**: `events` (analytics, no phone column) and `guest_profiles`
+  (code hash + JSON state), in `platform/schema.sql` and `platform/schema.js`,
+  with `DELETE_ORDER` covering both.
+- **`MenuPlatformClient`** gained the account seam: `session`, `setSession`,
+  `clearSession`, `signedIn`, `register`, `signIn`, `signOut`, `refreshSession`,
+  `requestReset`, `confirmReset`, `publishMenu`, `uploadPhoto`, `postEvent`,
+  `analytics`, `serverRestaurants`, `serverMenu`, `guestSync`, `guestState`.
+  The stored session is versioned (`menu.v1.platformSession`, schema 1) and a
+  401 is retried once after a refresh.
+- **`photos.isRelativeImagePath` / `menu.validateMenu`** accept a root-relative
+  path (`/api/photos/<key>.webp`): one leading slash, never `//host`, never
+  `..`.
+- **Storage keys added**: `menu.v1.lastOrder` (the synced last order),
+  `menu.v1.guestCode`, `menu.v1.funnelEvents` (device log, cap 2000),
+  `menu.v1.deviceId`, `menu.v1.platformSession`.
+- **Guest strings**: 88 new keys in all four locales (525 → 613).
+- **`?open=cart|orders`** opens that panel on load (a shareable order link and
+  how the QA screenshots drive a sheet).
+- **Version 13.0.0** everywhere; `sw.js` precaches `platform/funnel.js`,
+  `platform/guest-sync.js`, `js/guest-account.js` and `js/reorder.js`.
+
+## Guest flow in v13
+
+The home lists this device's restaurants **and** the platform's, deduped by
+slug; a server-only restaurant opens read-only. The menu, cart and WhatsApp
+hand-off are unchanged. **My orders** gains the account card: the device code, a
+sync button and a field for another device's code. A re-order lists every line
+that changed before it replaces the cart.
+
+## Owner flow in v13
+
+The console gains **Platform**: address, account (register / sign in / sign out
+/ password reset with the no-email note), publish with the counts it wrote, and
+the discovery funnel with device and platform counts apart, repeat guests by
+phone hash and the daypart/cuisine cuts. Dish photos upload through the platform
+when it is configured and fall back to a local data URI, with the reason stated,
+when it is not.

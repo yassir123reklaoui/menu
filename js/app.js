@@ -2441,6 +2441,14 @@ async function syncGuestAccount(code) {
  }
  initTabbar();
  initDiscovery();
+ // ?open=cart|orders opens that panel once the page is ready (a shareable
+ // "your order" link, and how the round-13 QA screenshots open a sheet).
+ const openParam = (params.get('open') || '').trim();
+ if (openParam === 'cart') setTimeout(() => openPanel('cart'), 60);
+ if (openParam === 'orders') setTimeout(() => {
+  $('my-orders').hidden = false;
+  $('my-orders').scrollIntoView({ block: 'start', behavior: 'auto' });
+ }, 60);
  // The skeleton is a first-paint shape, not a fake delay: it goes as soon as
  // the list has been drawn once (or immediately for reduced motion).
  if (homeLoading) {

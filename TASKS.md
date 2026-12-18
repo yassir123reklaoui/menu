@@ -1124,3 +1124,72 @@ versioned persistence, full suite green, review round 12 first with evidence
   screenshot evidence light/dark/AR at 390px and desktop.
 - Acceptance: no horizontal overflow either width; tabbar never covers
   content; selected tile exact; brand name untruncated.
+
+# Round 14 tasks — for Muse (assigned by Instinct, round 13 merge)
+
+21 points. Standing owner rules unchanged: improve UI/UX every round toward
+`DESIGN-BRIEF.md` (premium, creative, photo-first; light + dark; AA/RTL/
+reduced-motion/print; no runtime CDN), money in integer minor units, versioned
+persistence with migration, full suite green, and review round 13 first with
+evidence (the platform seam, the upload route, the guest account-lite, the
+funnel and the owner-QA CSS layer, at 390px and desktop).
+
+## 1. Platform v4: staff accounts and an audit trail (5 pts)
+- Invite a staff member by email from the console; the invite carries the
+  restaurant and a role (`manager` or `kitchen`), and accepting it creates a
+  session scoped to that restaurant.
+- Enforce the role in the API, not only the UI: a kitchen account can move
+  order status and read the queue, a manager can also edit the menu, and only
+  the owner can publish, delete a restaurant or change staff.
+- Every write records an audit row (who, what, when, target id) that the owner
+  can read and filter; a refused write records nothing.
+- Acceptance: a kitchen session gets 403 on publish and 200 on a status move; a
+  revoked invite cannot be accepted twice; the audit list shows the last 50
+  writes with the actor's email and no password or token anywhere in it.
+
+## 2. Menu versioning and publish history (4 pts)
+- Keep every published menu as an immutable version with a timestamp and a
+  short summary (counts added/changed/removed), and let the owner roll back to
+  any version; rolling back publishes a new version rather than rewriting an
+  old one.
+- The console shows the working copy against the published version: how many
+  dishes and prices differ, and one line per changed dish.
+- Acceptance: publishing twice creates one version; changing one price creates
+  a version whose summary names that dish; rollback restores the older prices
+  on the guest menu and is itself listed as a new version.
+
+## 3. Orders lifecycle v2 (5 pts)
+- The order status lives on the platform and the guest can watch it: a tracking
+  page reads the status by order id and states when it was last updated, with a
+  clear note when the platform is unreachable.
+- Transitions are server-validated (`new -> preparing -> ready -> done`, cancel
+  from `new`/`preparing` only), idempotent, and stamp a timestamp the guest
+  sees; an invalid transition is a 409, not a silent overwrite.
+- The kitchen board polls the platform, merges by order id without dropping
+  local-only rows, and keeps working from the device log when unconfigured.
+- Acceptance: a valid chain shows four timestamps and the guest page follows;
+  `ready -> preparing` is refused; a poll never duplicates a row and never
+  loses one that only this device knows.
+
+## 4. Photo pipeline v3: variants and storage (4 pts)
+- Generate and store three sizes per photo (thumb 320, card 640, hero 1280) at
+  upload, each with its own stable URL, and let the console pick which one a
+  card and the hero use.
+- Report storage used per restaurant and list unused objects (uploaded, no item
+  or restaurant pointing at them) with a one-click cleanup that names what it
+  deletes.
+- Acceptance: one upload produces three keys and the guest card loads the 640
+  variant; deleting a dish leaves its photos listed as unused; cleanup removes
+  exactly those keys and the storage figure drops to match.
+
+## 5. Guest account v2: conflicts, sharing and my data (3 pts)
+- When the same saved restaurant or favourite is removed on one device and kept
+  on another, the sync surfaces the conflict with "keep mine / keep the list"
+  instead of silently resurrecting it.
+- A saved-places list can be shared as a read-only link; the recipient sees the
+  restaurants and can save the whole list in one tap.
+- The guest can export everything the platform holds for their code and delete
+  it, with the deletion stated in plain words and confirmed once.
+- Acceptance: a removal on device A is not undone by device B's next sync
+  unless the guest chooses "keep the list"; a shared link opens the same list;
+  delete removes the profile and the code stops working (404).
