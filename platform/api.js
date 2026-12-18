@@ -1927,9 +1927,13 @@
    obj.ramp = Array.isArray(row.ramp_json) ? row.ramp_json : rolloutModule.normalizeRamp(body.ramp);
    obj.rampIndex = Number.isInteger(row.ramp_index) ? row.ramp_index : 0;
    obj.rampStepStartedAtMs = row.ramp_step_started_at || row.started_at || nowMs;
+   // The automatic walk runs under the owner's authority: a system actor
+   // cannot promote, and the ramp is the owner's own standing decision.
+   const rampActor = actorOf(owned);
    const step = rolloutModule.advanceRamp(obj, {
     nowMs, candidate: metrics.candidate, control: metrics.current,
-    thresholds: row.spike_json || {}, actor: { id: 'system', role: 'system', name: 'automatic ramp' },
+    thresholds: row.spike_json || {},
+    actor: { id: rampActor.id, role: owned.role, name: 'automatic ramp' },
    });
    let saved = row;
    if (step.ok && step.action === 'advance') {

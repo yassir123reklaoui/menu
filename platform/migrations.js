@@ -18,7 +18,7 @@
  const isNode = typeof module !== 'undefined' && module.exports;
  const auth = isNode ? require('./auth.js') : root.MenuPlatformAuth;
 
- const VERSION = 4;
+ const VERSION = 5;
  const MIGRATIONS = [{
   version: 2,
   name: 'round-15-session-token-hash',
@@ -80,6 +80,25 @@
     if (result.ok) migrated += 1; else skipped += 1;
    }
    return { version: 4, migrated, skipped, total: rows.length };
+  },
+ }, {
+  version: 5,
+  name: 'round-17-rollout-ramp',
+  description: 'Give every existing rollout a ramp plan, a step index and a step start so the automatic walk has a place to stand.',
+  async apply(store) {
+   const rows = await store.all('menu_rollouts');
+   let migrated = 0; let skipped = 0;
+   for (const row of rows) {
+    if (Array.isArray(row.ramp_json) && row.ramp_json.length && Array.isArray(row.history_json)) { skipped += 1; continue; }
+    const result = await store.update('menu_rollouts', row.id, {
+     ramp_json: row.ramp_json || [],
+     ramp_index: Number.isInteger(row.ramp_index) ? row.ramp_index : 0,
+     ramp_step_started_at: row.ramp_step_started_at || row.started_at || row.created_at || 0,
+     history_json: row.history_json || [],
+    });
+    if (result.ok) migrated += 1; else skipped += 1;
+   }
+   return { version: 5, migrated, skipped, total: rows.length };
   },
  }];
 

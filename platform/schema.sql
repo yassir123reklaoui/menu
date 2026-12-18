@@ -409,6 +409,10 @@ CREATE TABLE IF NOT EXISTS menu_rollouts (
   ends_at INTEGER,
   rolled_back_at INTEGER,
   rollback_reason TEXT NOT NULL DEFAULT '',
+  ramp_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(ramp_json)),
+  ramp_index INTEGER NOT NULL DEFAULT 0,
+  ramp_step_started_at INTEGER,
+  history_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(history_json)),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

@@ -701,19 +701,27 @@
   if (!steps || !steps.length) return DEFAULT_RAMP.map((step) => ({ ...step }));
   const out = [];
   for (const entry of steps) {
-   if (entry === null || entry === undefined) continue;
-   const percent = clampPercentage(entry.percent !== undefined ? entry.percent : entry.percentage);
+   if (entry === null || entry === undefined || typeof entry === 'object' === false) continue;
+   const rawPercent = entry.percent !== undefined ? entry.percent : entry.percentage;
+   // A step with no readable share is a typo, not a step: drop it rather than
+   // letting it inherit a neighbour's number.
+   if (finite(rawPercent) === null) continue;
+   const percent = clampPercentage(rawPercent);
    const hold = finite(entry.holdMinutes !== undefined ? entry.holdMinutes
     : (entry.holdMs !== undefined ? entry.holdMs / 60000 : entry.hold));
    out.push({ percent, holdMinutes: hold === null ? 0 : Math.max(0, Math.round(hold)) });
   }
   if (!out.length) return DEFAULT_RAMP.map((step) => ({ ...step }));
-  // A ramp only ever goes up: raising the share is the whole point, and a
-  // step that lowers it would shrink an audience mid-rollout.
-  for (let i = 1; i < out.length; i += 1) {
-   if (out[i].percent < out[i - 1].percent) out[i].percent = out[i - 1].percent;
+  // A ramp only ever goes up and reads in order: sort, drop a repeat of the
+  // same share, and let the last step hold nothing so the walk can promote.
+  out.sort((a, b) => a.percent - b.percent);
+  const ordered = [];
+  for (const step of out) {
+   if (ordered.length && ordered[ordered.length - 1].percent === step.percent) continue;
+   ordered.push(step);
   }
-  return out;
+  ordered[ordered.length - 1].holdMinutes = 0;
+  return ordered;
  }
 
  // rampState(rollout, nowMs) -> where the walk stands right now.

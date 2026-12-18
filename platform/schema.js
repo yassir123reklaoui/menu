@@ -591,6 +591,12 @@
     ends_at: { type: 'int', required: false },
     rolled_back_at: { type: 'int', required: false },
     rollback_reason: { type: 'text', required: true, default: '' },
+    // Round 17: the time-based ramp (steps of percent + hold), where the walk
+    // stands, and the named-list editor's own versioned entries.
+    ramp_json: { type: 'json', required: true, default: [] },
+    ramp_index: { type: 'int', required: true, default: 0, range: [0, 100] },
+    ramp_step_started_at: { type: 'int', required: false },
+    history_json: { type: 'json', required: true, default: [] },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },
