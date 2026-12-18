@@ -1977,3 +1977,8 @@ img, svg, video { max-width: 100%; }
   background: var(--bg); color: var(--ink); padding-inline: 12px; max-width: 100%; }
 .onboarding-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block-start: 14px; }
 @media print { .onboarding, .restaurant-map, .discovery-tools, .cuisine-chips { display: none !important; } }
+
+/* Hotfix 12.0.1: hero pills clear floating tabbar on first paint (mobile) */
+@media (max-width: 640px) {
+  .hero-track { max-height: 58vh; }
+}
