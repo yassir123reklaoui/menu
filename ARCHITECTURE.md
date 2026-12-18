@@ -867,3 +867,30 @@ Rules these modules follow:
 - `guest-portability` exports a whitelist only; consent is opt-in, analytics
   consent is separate from notification kinds, and a missing last-active
   timestamp never triggers deletion.
+
+## Round 17 additions
+
+| Module | Responsibility |
+|---|---|
+| `platform/exif.js` | APP1/TIFF parsing: all eight orientation values, GPS and location tags, so an upload can be straightened and stripped |
+| `platform/image.js` (extended) | orientation applied in the decoder (JPEG and WebP), 16-bit PNG and Adam7 interlaced PNG decoded, animated WebP first frame |
+| `platform/uploads.js` (extended) | every stored byte sanitised; `ownerMessageFor` turns a refusal into a sentence the owner can act on |
+| `platform/rollout.js` (extended) | the time-based ramp (`normalizeRamp`, `rampState`, `advanceRamp`), named-list editor, per-version funnel |
+| `platform/kitchen-ops.js` (extended) | per-station capacity and load, the guest's queue position, prep-time learning from measured ready times |
+| `platform/guest-portability.js` (extended) | the export now carries platform-held orders and bookings with their lines |
+
+Rules that hold across the round:
+
+- A subscription with no guest profile is never a recipient of a guest's order
+  push. Notification recipients are chosen from the order's own profile first;
+  anything else is a broadcast and never carries guest data.
+- A station with no configured ceiling is uncapped. A ceiling that was never
+  set must not start pausing orders, and when one is set the refusal names the
+  station.
+- Prep-time learning never writes by itself: it offers a number, and the owner's
+  confirmation is the only path to `items.prep_minutes`.
+- The ramp is the owner's decision, so the automatic walk runs with the owner's
+  authority; every step it takes is written to the rollout's history and the
+  audit log.
+- An export is the guest's whole record: device state, consent, and the orders
+  and bookings the platform holds.

@@ -1344,3 +1344,41 @@ persistence, full suite green, and review round 16 first with evidence
   keep-my-profile action that resets the clock.
 - Acceptance: toggling consent on one device shows on another; delete leaves
   zero rows referencing the profile; the warning arrives before the deadline.
+
+# Round 18 tasks — for Muse (assigned by Instinct, round 17 merge)
+
+21 points. Standing owner rules: premium visual-first (DESIGN-BRIEF.md),
+improve the UI/UX every round — more beautiful, creative and elegant, one
+coherent design system, elevate typography, spacing, colour, card/sheet/
+drawer/admin polish, micro-interactions respecting prefers-reduced-motion,
+empty states; inline SVG/CSS only, no external assets/CDN; light + dark,
+WCAG AA and RTL must hold; print stays clean; integer minor units, versioned
+persistence, full suite green, and review round 17 first with evidence
+(EXIF and format handling in the photo pipeline, push subscription UX and
+delivery hardening, rollout guardrails, per-station capacity with a live queue
+board, guest v5) at 390px in English and Arabic.
+
+1. Console surfaces for round 17's APIs (5). The ramp editor — steps and
+   holds, the named-list editor, the per-version funnel table and the per-step
+   audit trail — plus station load bars and the queue board, the prep-learning
+   review with a per-dish confirm, and the guest retention/keep card in the
+   account sheet. Round 17 built and tested the contracts; this round makes
+   them visible and usable.
+
+2. Offline-first guest app with real conflict resolution (4). Queue cart and
+   favourite actions while offline, replay them on reconnect in the order they
+   happened, and tell the guest which side won when the same dish was edited on
+   two devices. No silent last-write-wins.
+
+3. Kitchen throughput analytics (4). Per-station cycle time, late rate by hour
+   and by dish, and a weekly digest the owner can read on one screen, all
+   derived from measured ready times rather than estimates.
+
+4. Menu versioning at the dish level (4). Diff two versions per dish, roll a
+   single dish forward without republishing the whole menu, and keep the audit
+   trail readable when a single dish moves.
+
+5. Accessibility and RTL audit with fixes (4). Keyboard order through the
+   console, focus traps in every drawer and sheet, AA contrast in dark mode,
+   and an RTL pass over each console screen, with a test that fails when a
+   physical side property sneaks into a logical layout.
