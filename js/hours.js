@@ -28,6 +28,12 @@
   }
   return guess;
  }
+ function validDay(text) {
+  if (typeof text !== 'string') return false; const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text.trim());
+  if (!m) return false; const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+ }
  function dayKeyFromDate(year, month, day) {
   return DAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
  }
@@ -112,6 +118,6 @@
  }
  const api = {
   DAYS, parseTime, formatMinutes, offsetMinutes, localParts, localToUtc,
-  rangesFor, hasSchedule, isOpenAt, status, slots, formatTime, formatDayTime,
+  rangesFor, hasSchedule, isOpenAt, status, slots, formatTime, formatDayTime, validDay,
  }; if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuHours = api;
 })(typeof window !== 'undefined' ? window : globalThis);

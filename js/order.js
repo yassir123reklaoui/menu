@@ -2,24 +2,46 @@
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports; const money = isNode ? require('./money.js') : root.MenuMoney;
  const i18n = isNode ? require('./i18n.js') : root.MenuI18n;
- function buildOrderMessage({ restaurant, lines, table, totalMinor, lang, timing, subtotalMinor, discountMinor, code }) {
+ // Money lines appear only when they change the figure, so a menu with no
+ // discount, no tax and no service produces exactly the round-2 message.
+ function buildOrderMessage(input) {
+  const { restaurant, lines, table, totalMinor, lang, timing } = input;
+  const { subtotalMinor, discountMinor, code } = input;
+  const { taxMinor, taxPercent, serviceMinor, servicePercent, pricesIncludeTax } = input;
   const locale = lang || 'en'; const currency = restaurant.currency;
-  const t = (key) => i18n.t(locale, key); const out = []; out.push('🍽️ ' + i18n.pickName(restaurant.name, locale));
+  const t = (key, vars) => i18n.t(locale, key, vars); const out = [];
+  const fmt = (minor) => money.formatMoney(minor, currency, locale);
+  out.push('🍽️ ' + i18n.pickName(restaurant.name, locale));
   if (table) out.push(t('order.table') + ': ' + table); if (timing) {
    const label = timing.asap ? i18n.t(locale, 'asap') : (timing.label || ''); if (label) out.push(t('order.time') + ': ' + label);
   }
   out.push('—'); for (const l of lines) {
    const name = l.optionsLabel ? l.name + ' (' + l.optionsLabel + ')' : l.name; out.push(
-    l.qty + ' × ' + name + ' — ' +
-    money.formatMoney(l.priceMinor * l.qty, currency, locale)
+    l.qty + ' × ' + name + ' — ' + fmt(l.priceMinor * l.qty)
    ); if (l.note) out.push('   ↳ ' + l.note);
   }
   out.push('—');
-  if (Number.isInteger(discountMinor) && discountMinor > 0 && Number.isInteger(subtotalMinor)) {
-   out.push(t('subtotal') + ': ' + money.formatMoney(subtotalMinor, currency, locale));
-   out.push(i18n.t(locale, 'order.discount', { code: code || '' }) + ': −' + money.formatMoney(discountMinor, currency, locale));
+  const hasDiscount = Number.isInteger(discountMinor) && discountMinor > 0;
+  const hasTax = Number.isInteger(taxMinor) && taxMinor > 0;
+  const hasService = Number.isInteger(serviceMinor) && serviceMinor > 0;
+  if ((hasDiscount || hasTax || hasService) && Number.isInteger(subtotalMinor)) {
+   out.push(t('subtotal') + ': ' + fmt(subtotalMinor));
+   if (hasDiscount) {
+    // An automatic offer has no code; never print "Discount ()".
+    const label = code ? t('order.discount', { code }) : t('discount');
+    out.push(label + ': −' + fmt(discountMinor));
+   }
+   if (hasTax) {
+    const label = pricesIncludeTax
+     ? t('order.taxIncluded', { percent: taxPercent || 0 })
+     : t('order.tax', { percent: taxPercent || 0 });
+    out.push(label + ': ' + (pricesIncludeTax ? '' : '+') + fmt(taxMinor));
+   }
+   if (hasService) {
+    out.push(t('order.service', { percent: servicePercent || 0 }) + ': +' + fmt(serviceMinor));
+   }
   }
-  out.push(t('order.total') + ': ' + money.formatMoney(totalMinor, currency, locale)); return out.join('\n');
+  out.push(t('order.total') + ': ' + fmt(totalMinor)); return out.join('\n');
  }
  function whatsappUrl(number, message) {
   const digits = String(number || '').replace(/\D/g, ''); if (!digits) return null;

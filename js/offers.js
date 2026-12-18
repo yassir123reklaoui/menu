@@ -3,10 +3,10 @@
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports;
  const hours = isNode ? require('./hours.js') : root.MenuHours;
- const KINDS = ['percent', 'fixed'], DAY = /^\d{4}-\d{2}-\d{2}$/;
+ const KINDS = ['percent', 'fixed'];
  const pad = (n) => String(n).padStart(2, '0');
  function dayKey(ms, tz) { const p = hours.localParts(tz, ms); return p.year + '-' + pad(p.month) + '-' + pad(p.day); }
- function validDay(text) { return typeof text === 'string' && DAY.test(text.trim()) && !Number.isNaN(Date.parse(text.trim() + 'T00:00:00Z')); }
+ function validDay(text) { return hours.validDay(text); }
  function codeOf(offer) { return String((offer && offer.code) || '').trim().toLowerCase(); }
  function problems(offer, at) {
   if (!offer || typeof offer !== 'object' || Array.isArray(offer)) return [at + ': must be an object'];
@@ -71,7 +71,8 @@
    if (!best || candidate.minor > best.minor || (candidate.minor === best.minor && codeOf(candidate.offer))) best = candidate;
   }
   const discountMinor = best ? best.minor : 0;
-  return { discountMinor, offer: best ? best.offer : null, codeOffer: match, codeStatus, totalMinor: Math.max(0, subtotalMinor - discountMinor) };
+  // A zero discount is no offer: the guest must not be told one applied.
+  return { discountMinor, offer: discountMinor > 0 ? best.offer : null, codeOffer: match, codeStatus, totalMinor: Math.max(0, subtotalMinor - discountMinor) };
  }
  const api = { KINDS, dayKey, validDay, codeOf, validate, discount, status, evaluate };
  if (isNode) module.exports = api; root.MenuOffers = api;

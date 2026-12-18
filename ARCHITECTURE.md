@@ -1,4 +1,4 @@
-# Architecture v3 (round 3 — additive over v2, which is kept below)
+# Architecture v4 (round 4 — additive over v3, which is kept below)
 
 Static-first, module-isolated, backend-ready. Each module owns its state and
 exposes a small contract; modules never reach into each other's internals.
@@ -180,3 +180,81 @@ exactly like an import, and is only saved on the guest's explicit request.
 (A4 cards) -> **Orders** (today/yesterday, CSV, one print button per order) ->
 **Analytics** (7/30 days, local aggregation) -> **Share** (link, size, copy, QR
 when it fits) -> **Revisions** -> **Import / export**.
+
+
+## Round 4 modules
+
+| Module | File | Owns | Contract |
+|---|---|---|---|
+| availability | `js/availability.js` | Item windows and sold-out-today | `dayKey(ms, tz)`, `windowOf(item)`, `inWindow(item, minutes)`, `isSoldOut(item, nowMs, tz)`, `status(item, nowMs, tz)`, `cartProblems(lines, itemsById, nowMs, tz)`, `problems(item, at)` (pure) |
+| pricing | `js/pricing.js` | Tax and service charge | `percentOf(amountMinor, percent)`, `settings(restaurant)`, `price({subtotalMinor, discountMinor, taxPercent, servicePercent, pricesIncludeTax})`, `problems(restaurant)` (pure) |
+| favourites | `js/favourites.js` | Favourite ids and order-again rebuild | `clean(list)`, `has(list, id)`, `toggle(list, id)`, `rebuild(order, itemsById, {nowMs, tz})` -> `{cart, report}` (pure) |
+| today | `js/today.js` | Console strip and health warnings | `select({menu, orders, revisions, nowMs, storageBytes, shareLength})` -> `{strip, warnings}` (pure) |
+| print | `js/print.js` | Paper menu sheet and poster | `buildSheet(menu, lang)`, `buildPoster({restaurant, table, tableUrl, shareUrl, lang})`, `renderSheet(model, document)`, `renderPoster(model, qrSvgs, document)` (models pure) |
+
+Rules these modules follow:
+
+- Money order is subtotal -> discount -> tax -> service -> total. Tax and
+  service are whole percents of the discounted subtotal, each rounded
+  half-up once per order. With `pricesIncludeTax`, the tax figure is the
+  tax extracted from the discounted subtotal and only the service charge
+  is added. Analytics and Orders-tab revenue is the logged order total
+  (after discount, including tax and service, queued orders included);
+  top-items-by-revenue uses line totals before discount, tax and service.
+- Availability is wall-clock in `restaurant.timezone` with hours semantics
+  (start inclusive, end exclusive, past-midnight wraps). `item.soldOutOn`
+  is a local date string; it stops applying at the next local midnight by
+  comparison, with no timer or cleanup write.
+- The today strip takes today's count/revenue from `orders.summarize`, the
+  same function the Orders tab prints, so the two cannot disagree.
+
+## Contract additions in v4
+
+- New modules: `availability`, `pricing`, `favourites`, `today`, `print`.
+- `qr` now encodes versions 1-40 (was 1-10); `MAX_VERSION` is 40 and
+  `dataCapacityBytes(40, 'L')` is 2953. Same API, wider range.
+- `menu.validateMenu` also validates `restaurant.taxPercent`,
+  `servicePercent`, `pricesIncludeTax`, item `availableFrom`/`availableTo`/
+  `soldOutOn`, offer names when present, and rejects a `schemaVersion`
+  newer than this build. `menu.setMenu` migrates (normalizes) the document
+  before validating, so an imported or shared menu behaves the same before
+  and after a reload; `menu.migrate` is exported. Migration normalizes
+  string localized fields to `{en: ...}` and gives nameless offers a name.
+- `hours.validDay(text)` added (real calendar dates only; `offers.validDay`
+  now delegates to it, so `2026-02-31` is refused).
+- `offers.evaluate` returns `offer: null` when the discount is zero.
+- `order.buildOrderMessage` accepts optional `taxMinor`, `taxPercent`,
+  `serviceMinor`, `servicePercent`, `pricesIncludeTax`; an automatic offer
+  prints `Discount:` without empty parentheses. With no discount, tax or
+  service the message is byte-identical to round 2.
+- Order records gained `taxMinor`, `taxPercent`, `serviceMinor`,
+  `servicePercent`, `pricesIncludeTax`, and lines gained `choices` (the
+  recorded option ids, for order-again; older records simply lack it).
+  `orders.toCSV` appends Tax/Service trailer rows; included tax is an
+  information row with a blank total so the last column still sums.
+- `ticket.build` models carry `moneyRows`; `analytics.report` accepts
+  `cap` and `capped` now means the log is at that cap.
+- Data model: `restaurant.taxPercent`, `restaurant.servicePercent`
+  (integers 0..100), `restaurant.pricesIncludeTax` (boolean),
+  `item.availableFrom`/`availableTo` (`HH:MM`, optional),
+  `item.soldOutOn` (`YYYY-MM-DD`, optional), choice `default` (boolean,
+  editable in the console; required groups without one warn).
+- Storage keys added: `menu.v1.favourites`. `sw.js` precache extended;
+  `VERSION`, `version.json` and `package.json` bumped to 4.0.0.
+- i18n: 26 new keys in all four locales (112 -> 138).
+
+## Guest flow in v4
+
+Menu cards show availability reasons and a favourite star; the Favourites
+chip composes with search, allergen filter and category. The cart shows
+subtotal, discount, tax, service and total, flags lines that became
+unavailable and refuses to send them. My orders can rebuild a cart from a
+past order, reporting every difference before the guest confirms.
+
+## Owner flow in v4
+
+The console opens with the today strip and any health warnings above the
+tabs. Restaurant settings carry tax/service; Items carries the sold-out
+quick list, availability windows and choice defaults; **Print** produces
+the menu sheet (A4/A3) and the poster; **Share** draws a QR for any link
+that fits version 40 and reports the full link length.

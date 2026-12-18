@@ -44,7 +44,9 @@
    total: { count, revenueMinor }, averageMinor: count ? Math.round(revenueMinor / count) : 0,
    topItems: list.slice().sort(byQty).slice(0, 5), topByRevenue: list.slice().sort(byRevenue).slice(0, 5),
    busiestHour, perHour, logCount: all.length,
-   capped: all.length !== (Array.isArray(orders) ? orders.length : 0),
+   // Capped means the log is at its retention cap, so older orders may have
+   // been pruned; the caller passes the cap it enforces.
+   capped: Number.isInteger(given.cap) && given.cap > 0 && all.length >= given.cap,
   };
  }
  const api = { dayKey, report };
