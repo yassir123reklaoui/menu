@@ -3543,7 +3543,6 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "A percent is a whole number 1–100 of the subtotal, rounded half-up to the minor unit. ": "النسبة عدد صحيح من 1 إلى 100 من المجموع الفرعي، تُقرَّب للأعلى من النصف إلى الوحدة الصغرى. ",
   "Based on the last ": "بناءً على آخر ",
   "Table ": "طاولة ",
-  "The sheet lists categories, items, prices and allergen tags, ": "الورقة تسرد الفئات والأطباق والأسعار ووسوم مسببات الحساسية، ",
   "Every committed change, last ": "كل تغيير محفوظ، آخر ",
   "Paste a menu JSON document here": "ألصق مستند JSON للقائمة هنا",
   "Paste rows from Excel, Numbers or Google Sheets (tab or comma separated). ": "ألصق صفوفًا من Excel أو Numbers أو Google Sheets (مفصولة بجدولة أو فاصلة). ",
@@ -3682,6 +3681,7 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "Undo is device-only: a platform order moves forward only.": "التراجع على هذا الجهاز فقط: طلب المنصة يتقدم فقط.",
   "No message is stored for this order, so there is nothing to send.": "لا رسالة محفوظة لهذا الطلب، فليس هناك ما يُرسل.",
   "This order has no id yet, so it has no tracking link.": "لا معرّف لهذا الطلب بعد، فلا رابط تتبع له.",
+  "The sheet lists categories, items, prices and allergen tags, without dish photos. The poster carries the restaurant name, the table QR and the share-link QR (when the link fits a QR code). Pick the language first; Arabic prints right-to-left.": "الورقة تسرد الفئات والأطباق والأسعار ووسوم مسببات الحساسية، دون صور الأطباق. الملصق يحمل اسم المطعم ورمز QR للطاولة ورمز QR لرابط المشاركة (عندما يتسع له رمز QR). اختر اللغة أولاً؛ العربية تُطبع من اليمين إلى اليسار.",
   },
   fr: {
   "Health −": "Santé −",
@@ -3909,7 +3909,6 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "A percent is a whole number 1–100 of the subtotal, rounded half-up to the minor unit. ": "Un pourcentage est un nombre entier de 1 à 100 du sous-total, arrondi au supérieur à l'unité mineure. ",
   "Based on the last ": "Sur la base des ",
   "Table ": "Table ",
-  "The sheet lists categories, items, prices and allergen tags, ": "La feuille liste catégories, plats, prix et allergènes, ",
   "Every committed change, last ": "Chaque changement validé, les ",
   "Paste a menu JSON document here": "Collez ici un document JSON de carte",
   "Paste rows from Excel, Numbers or Google Sheets (tab or comma separated). ": "Collez des lignes depuis Excel, Numbers ou Google Sheets (séparées par tabulation ou virgule). ",
@@ -4048,6 +4047,7 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "Undo is device-only: a platform order moves forward only.": "L'annulation est locale : une commande de plateforme avance seulement.",
   "No message is stored for this order, so there is nothing to send.": "Aucun message n'est enregistré pour cette commande : il n'y a rien à envoyer.",
   "This order has no id yet, so it has no tracking link.": "Cette commande n'a pas encore d'identifiant, donc pas de lien de suivi.",
+  "The sheet lists categories, items, prices and allergen tags, without dish photos. The poster carries the restaurant name, the table QR and the share-link QR (when the link fits a QR code). Pick the language first; Arabic prints right-to-left.": "La feuille liste catégories, plats, prix et allergènes, sans photos de plats. L'affiche porte le nom du restaurant, le QR de la table et le QR du lien de partage (quand le lien tient dans un QR). Choisissez d'abord la langue ; l'arabe s'imprime de droite à gauche.",
   },
   es: {
   "Health −": "Salud −",
@@ -4275,7 +4275,6 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "A percent is a whole number 1–100 of the subtotal, rounded half-up to the minor unit. ": "Un porcentaje es un número entero de 1 a 100 del subtotal, redondeado al alza a la unidad menor. ",
   "Based on the last ": "Según los últimos ",
   "Table ": "Mesa ",
-  "The sheet lists categories, items, prices and allergen tags, ": "La hoja lista categorías, platos, precios y alérgenos, ",
   "Every committed change, last ": "Cada cambio confirmado, los últimos ",
   "Paste a menu JSON document here": "Pega aquí un documento JSON del menú",
   "Paste rows from Excel, Numbers or Google Sheets (tab or comma separated). ": "Pega filas de Excel, Numbers o Google Sheets (separadas por tabulador o coma). ",
@@ -4414,6 +4413,7 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "Undo is device-only: a platform order moves forward only.": "Deshacer es solo local: un pedido de plataforma solo avanza.",
   "No message is stored for this order, so there is nothing to send.": "No hay mensaje guardado para este pedido, así que no hay nada que enviar.",
   "This order has no id yet, so it has no tracking link.": "Este pedido aún no tiene identificador, así que no tiene enlace de seguimiento.",
+  "The sheet lists categories, items, prices and allergen tags, without dish photos. The poster carries the restaurant name, the table QR and the share-link QR (when the link fits a QR code). Pick the language first; Arabic prints right-to-left.": "La hoja lista categorías, platos, precios y alérgenos, sin fotos de platos. El cartel lleva el nombre del restaurante, el QR de la mesa y el QR del enlace compartido (cuando el enlace cabe en un QR). Elige primero el idioma; el árabe se imprime de derecha a izquierda.",
   },
  };
  const api = { t, dirFor, pickName, isLocale, STRINGS, LOCALES, SOURCE_TEXT };

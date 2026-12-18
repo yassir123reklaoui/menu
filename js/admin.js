@@ -3727,9 +3727,7 @@ function r14MaybeLoad() {
   tableSelect.addEventListener('change', () => { printTable = tableSelect.value; });
   panel.appendChild(el('div', { class: 'card' }, [
    el('h2', { text: TT('Printable menu sheet and poster') }),
-   el('p', { class: 'small muted', text: TT('The sheet lists categories, items, prices and allergen tags, ') +
-    'without dish photos. The poster carries the restaurant name, the table QR and the share-link QR ' +
-    '(when the link fits a QR code). Pick the language first; Arabic prints right-to-left.' }),
+   el('p', { class: 'small muted', text: TT("The sheet lists categories, items, prices and allergen tags, without dish photos. The poster carries the restaurant name, the table QR and the share-link QR (when the link fits a QR code). Pick the language first; Arabic prints right-to-left.") }),
    el('div', { class: 'grid' }, [
     el('label', { class: 'field-inline' }, [el('span', { text: TT('Language') }), langSelect]),
     el('label', { class: 'field-inline' }, [el('span', { text: TT('Paper (menu sheet)') }), paperSelect]),
