@@ -446,12 +446,18 @@ test('round-13 defects: register cannot self-assign a role, publish validates be
  await call('PUT', '/api/restaurants/cafe-atlas/menu', menuDoc(), owner);
  const menu = await call('GET', '/api/restaurants/cafe-atlas');
  const item = menu.body.menu.items[0];
- const raw = await call('POST', '/api/restaurants/cafe-atlas/photos?itemId=' + encodeURIComponent(item.id),
+ // Round 17: bytes whose container cannot be read are refused (their EXIF
+ // cannot be stripped), so the raw-body path is proved with a real PNG.
+ const corruptRaw = await call('POST', '/api/restaurants/cafe-atlas/photos?itemId=' + encodeURIComponent(item.id),
   null, { ...owner, 'content-type': 'image/png' },
   { rawBody: Buffer.from('89504e470d0a1a0a' + 'y'.repeat(32), 'hex') });
+ assert.equal(corruptRaw.status, 415, 'an unreadable container is refused, never stored');
+ assert.equal(corruptRaw.body.error.code, 'metadata');
+ const raw = await call('POST', '/api/restaurants/cafe-atlas/photos?itemId=' + encodeURIComponent(item.id),
+  null, { ...owner, 'content-type': 'image/png' },
+  { rawBody: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
  assert.equal(raw.status, 201, 'rawBody reaches the upload handler');
- assert.deepEqual(raw.body.variants, {}, 'fake PNG bytes produce no variant copies');
- assert.match(raw.body.photo.key, /-original-[0-9a-f]{12}\.png$/);
+ assert.ok(Object.keys(raw.body.variants).length >= 1, 'a real PNG yields variants');
 
  // Uploads adapter: variants are stable keys, refusal writes nothing.
  const memory = uploads.createMemoryUploads({ baseUrl: '/api/photos' });

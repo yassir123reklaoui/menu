@@ -3340,7 +3340,8 @@
     }
     return checked;
    };
-   const refuse = (ready) => fail(ready.code === 'too-large' ? 413 : (ready.code === 'bad-type' ? 415 : 400),
+   const refuse = (ready) => fail(ready.code === 'too-large' ? 413
+    : (ready.code === 'bad-type' || ready.code === 'metadata' ? 415 : 400),
     ready.code, ready.message,
     ready.maxBytes ? { maxBytes: ready.maxBytes, byteLength: ready.byteLength } : null);
    // Client-resized variants (the console canvas) are used as supplied and
@@ -3381,11 +3382,25 @@
     const variants = {}; const storedKeys = [];
     for (const name of PHOTO_VARIANTS) {
      const variant = supplied[name];
+     // Round 17: a client-resized variant arrives already encoded, so it is
+     // sanitized here too — the no-location guarantee cannot depend on what
+     // the browser chose to leave in the bytes.
+     const variantBytes = variant ? variant.data : mainData;
+     const variantType = variant ? variant.contentType : mainCheck.contentType;
+     const cleaned = uploads.sanitize
+      ? uploads.sanitize(variantBytes, variantType)
+      : { ok: true, bytes: variantBytes, contentType: variantType };
+     if (!cleaned.ok) {
+      for (const key of storedKeys) if (typeof uploads.remove === 'function') await uploads.remove(key);
+      return fail(415, 'metadata', uploads.ownerMessageFor
+       ? uploads.ownerMessageFor(cleaned.reason)
+       : 'This image could not be read, so its hidden metadata could not be removed.');
+     }
      const stored = await uploads.put({
       prefix: restaurant.id + '/items',
       id: localIdOf(restaurant.id, item.id) + '-' + name,
-      contentType: variant ? variant.contentType : mainCheck.contentType,
-      data: variant ? variant.data : mainData,
+      contentType: cleaned.contentType || variantType,
+      data: cleaned.bytes,
      });
      if (!stored.ok) {
       for (const key of storedKeys) if (typeof uploads.remove === 'function') await uploads.remove(key);
@@ -3457,13 +3472,22 @@
    }
    await audit(owned, restaurant.id, 'photo.upload', 'item', item.id,
     { variantKeys: [...newKeys], selected, byteLength: ready.byteLength,
-     resized: ready.resized !== false, codec: ready.codec || '' });
+     resized: ready.resized !== false, codec: ready.codec || '',
+     orientation: ready.orientation || 1,
+     metadataStripped: !!(ready.metadata && ready.metadata.stripped),
+     hadGps: !!(ready.metadata && ready.metadata.hadGps) });
    return ok({
     photo: { url: storedUrl, key: variants[selected] ? variants[selected].key : ready.key,
      contentType: ready.contentType, byteLength: ready.byteLength, variants,
      resized: ready.resized !== false, codec: ready.codec || '',
-     source: ready.source || null, note: ready.resizeNote || '' },
+     source: ready.source || null, note: ready.resizeNote || '',
+     orientation: ready.orientation || 1, metadata: ready.metadata || null },
     resized: ready.resized !== false, codec: ready.codec || '', resizeNote: ready.resizeNote || '',
+    ownerMessage: ready.ownerMessage || '',
+    orientation: ready.orientation || 1,
+    animated: !!ready.animated,
+    metadata: ready.metadata || null,
+    sourceFacts: uploads.describeUpload ? uploads.describeUpload(mainData, mainCheck.contentType) : null,
     variants, photoVariants: variants, photoVariant: selected,
     item: itemView(patched.row),
     replaced: !!previous, sameKey: !!previous && previous === storedUrl,
