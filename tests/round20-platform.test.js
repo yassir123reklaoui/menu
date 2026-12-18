@@ -203,5 +203,5 @@ test('wiring: guest accepts ?track=, ready card, offline replay on load', () => 
  assert.match(read('index.html'), /platform\/round20\.js/);
  assert.match(read('admin.html'), /platform\/round20\.js/);
  assert.match(read('sw.js'), /platform\/round20\.js/);
- assert.equal(JSON.parse(read('version.json')).version, '20.0.0');
+ assert.equal(JSON.parse(read('version.json')).version, '20.1.0');
 });
