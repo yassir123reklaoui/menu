@@ -1,0 +1,89 @@
+:root {
+  --bg: #fffaf3;
+  --ink: #241a12;
+  --muted: #7a6a5c;
+  --accent: #c2410c;
+  --accent-ink: #ffffff;
+  --card: #ffffff;
+  --line: #eadfd2;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0 auto;
+  max-width: 880px;
+  padding: 20px 16px 48px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--line);
+}
+
+header h1 { margin: 0; font-size: 2rem; }
+#table-label { margin: 4px 0 0; color: var(--accent); font-weight: 700; }
+select { padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+
+main section h2 { margin: 28px 0 10px; font-size: 1.25rem; }
+
+.item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+}
+
+.item h3 { margin: 0 0 4px; }
+.item p { margin: 0 0 6px; color: var(--muted); }
+.price { font-weight: 800; color: var(--accent); }
+.item.unavailable { opacity: 0.55; }
+
+button {
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 18px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button:disabled { background: #cbb9a6; cursor: not-allowed; }
+
+#cart {
+  margin-top: 32px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+#cart ul { list-style: none; margin: 0; padding: 0; }
+#cart li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+#cart li button { padding: 4px 12px; }
+#cart li b { margin: 0 8px; }
+#cart-total { font-size: 1.1rem; font-weight: 800; }
+#checkout { width: 100%; padding: 14px; font-size: 1rem; }
+#checkout-note { color: var(--muted); font-size: 0.9rem; }
