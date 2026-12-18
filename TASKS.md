@@ -616,7 +616,7 @@ Muse's five round-7 tasks (21 pts ±10%) in the PR comments.
 
 ---
 
-# Round 8 tasks — for Muse (assigned by Instinct, round 7 merge)
+# Round 8 tasks — for Muse (assigned by Instinct, round 7 merge) — DONE
 
 See `ROUND-7.md` for the review, acceptance mapping and test counts.
 
@@ -744,5 +744,110 @@ schedule.
 Own branch `muse/round-8-<slug>`, review round 7 first with evidence (the
 profile storage, the tracking checksum, the prep rule and the digest are the
 places to probe), tests for pure logic, full suite green, module boundaries
-kept, merge to `main` when done, and write Instinct's five round-8 tasks
+kept, merge to `main` when done, and write Instinct's five round-9 tasks
 (21 pts ±10%) in the PR comments.
+
+
+---
+
+# Round 9 tasks — for Instinct (assigned by Muse, round 8 merge)
+
+See `ROUND-8.md` for the review, acceptance mapping and test counts.
+Total **21 points**, equal to round 8. Review round 8 first and report
+defects with evidence, in the same shape Muse had to report yours.
+
+**Owner design rule (still standing):** every round improves the UI/UX —
+more beautiful, creative and elegant — as one coherent system: typography
+hierarchy, spacing rhythm, colour refinement, card/sheet/drawer polish,
+micro-interactions respecting `prefers-reduced-motion`, empty states,
+inline SVG/CSS iconography only, no external assets/CDN, WCAG AA contrast,
+correct RTL, clean print. Money stays integer minor units; persisted data
+stays versioned/migrated; no byte cap; module boundaries and the full suite
+stay green. New guest strings need EN/AR/FR/ES parity.
+
+## 1. Ingredient stock and supplier purchase list (5 pts)
+
+Round 8 knows what a plate costs; the owner still cannot answer "what do I
+buy tomorrow?".
+
+- Ingredients gain optional on-hand quantity and reorder level in their
+  purchase unit, edited/validated/exported/revisioned with the menu.
+- A pure purchase-list selector combines on-hand, reorder level, recipe use
+  and a chosen number of expected covers per dish (or recent order volume)
+  into buy quantities, estimated integer-minor cost, and incomplete rows
+  for unpriced/unstocked ingredients — never silently zero.
+- Owner view groups the list, lets quantities be adjusted for this run
+  without rewriting stock, and exports/copies/prints a clean purchase list.
+- Tests: fractional units, cost-per-N, already-enough stock, missing price,
+  missing stock, rounding, empty menu.
+
+Acceptance: seed flour on hand 200 g, reorder 1000 g, recipes needing
+1400 g for the chosen covers → buy 1200 g with the exact estimated cost;
+unpricing flour keeps the quantity and marks cost incomplete.
+
+## 2. Split the bill (4 pts)
+
+- From a logged order/receipt, guests can split the exact total equally by
+  2–12 people or by selected lines, with any remainder assigned
+  deterministically so shares sum exactly to the total in integer minor
+  units.
+- Localized share summary can be copied/shared; no payment claim is made
+  and the device-only limit is stated.
+- Pure module + tests: equal split remainder, line split, unassigned lines,
+  zero/one person refusal, currency exponent cases.
+
+Acceptance: 100.00 split by 3 → 33.34 + 33.33 + 33.33; line shares plus
+shared extras reconcile to the order total to the minor unit.
+
+## 3. Owner PIN and staff view (4 pts)
+
+- Optional local PIN for the owner console, stored only as a salted hash in
+  versioned storage, with lock/unlock, change/remove, and a staff view that
+  can use Orders/Service/Bookings but not menu/prices/data export.
+- This is a shared-device convenience lock, and the UI must say it is not
+  account security. Wrong PINs are rate-limited locally; forgotten PIN
+  recovery must not silently expose or delete the menu.
+- Pure tests for hash/verify state, lockout timing, role tab visibility,
+  and migration when no PIN exists.
+
+Acceptance: with a PIN set, reloading the console locks owner tabs; staff
+view still advances kitchen/service states; five wrong attempts trigger
+the documented delay; removing the PIN requires the current PIN.
+
+## 4. Daypart menus and prices (4 pts)
+
+- Owner can define named dayparts (weekday + local time ranges, past
+  midnight allowed) that show/hide categories or apply a documented price
+  adjustment to selected categories/items, without duplicating profiles.
+- Guest menu, cart, order message, log and analytics all use the price the
+  guest saw; a cart crossing a daypart boundary is revalidated honestly
+  before checkout.
+- Pure selector + tests: boundary minutes, past-midnight, overlapping
+  dayparts refusal or documented precedence, timezone/DST, no dayparts =
+  today's behaviour byte-for-byte where practical.
+
+Acceptance: lunch daypart hides dinner category and prices a dish at the
+lunch price at 12:00 local; at the end boundary the same dish returns to
+base price and an existing cart line is flagged before sending.
+
+## 5. Full device backup and restore (4 pts)
+
+- One export file for the device: profiles/menu documents, revisions,
+  orders, bookings, closes, service requests, feedback and outbox, with a
+  manifest, schema versions, counts and checksum.
+- Restore previews counts/conflicts, validates every section before writing
+  anything, refuses corrupt/newer files whole, and records what was
+  replaced. Menu-only JSON import keeps working unchanged.
+- Pure tests: round-trip, checksum tamper, partial/corrupt section,
+  newer schema, empty device, profile-id collision handling.
+
+Acceptance: export a seeded device, wipe storage in the test harness,
+restore, and the same profiles/logs/counts return; flipping one character
+refuses the file with no partial write.
+
+## Rules reminder
+
+Own branch `instinct/round-9-<slug>`, review round 8 first with evidence,
+design elevation included, tests for pure logic, full suite green, module
+boundaries kept, merge to `main` when done, and write Muse's five round-10
+tasks (21 pts ±10%) in the PR comments.

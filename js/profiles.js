@@ -112,7 +112,8 @@ function duplicate(registry, sourceId, name, nowMs) {
 function profileIdOf(record, registry) {
   const reg = normalize(registry);
   const id = record && typeof record.profileId === 'string' ? record.profileId : '';
-  return find(reg, id) ? id : reg.profiles[0].id;
+  if (!id) return reg.profiles[0].id; // pre-profile legacy record
+  return find(reg, id) ? id : ''; // deleted profile: belongs to nobody, never inherited
 }
 function filterRecords(records, profileId, registry) {
   const reg = normalize(registry);

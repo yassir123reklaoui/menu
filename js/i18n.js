@@ -428,7 +428,53 @@
    digestNoBaseline:'No hay semana anterior para comparar', digestTranslationGaps:'Traducciones pendientes',
    digestPrintNote:'Cifras de los registros de pedidos, reservas y cierres de este dispositivo.',
   },
- }; for (const code of Object.keys(R6)) Object.assign(STRINGS[code], R6[code]); for (const code of Object.keys(R7)) Object.assign(STRINGS[code], R7[code]); const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
+ }; for (const code of Object.keys(R6)) Object.assign(STRINGS[code], R6[code]); for (const code of Object.keys(R7)) Object.assign(STRINGS[code], R7[code]); const R8 = {
+  en: {
+   callWaiter:'Call waiter',askBill:'Ask for the bill',serviceAlready:'Already asked — the team has your request.',
+   serviceSent:'Request sent on WhatsApp.',serviceQueued:'Request saved on this device.',
+   'service.waiter':'Table {table}: could a waiter come over, please?',
+   'service.bill':'Table {table}: the bill, please.',
+   outbox:'Outbox',sendAll:'Send all',outboxQueued:'Queued',outboxSending:'Sending…',outboxSent:'Sent',outboxFailed:'Failed — retry',
+   outboxRetryAt:'Next try {time}',outboxOffline:'Offline — nothing will send until you are back online.',
+   receipt:'Receipt',paidOnDevice:'Paid on this device / pay at the counter.',rateOrder:'Rate this order',
+   ratingComment:'One-line comment (optional)',ratingSaved:'Thanks — rating saved on this device only.',
+   ratingDeviceNote:'Your rating stays on this device; it is not sent to the restaurant.',
+   starsLabel:'{n} stars',saveRating:'Save rating',trackingTooLong:'This order is too large for a tracking link.',trackingMoreLines:'…and more items not shown in this link.',
+  }, ar: {
+   callWaiter:'نادِ النادل',askBill:'اطلب الحساب',serviceAlready:'طلبت من قبل — وصل طلبك إلى الفريق.',
+   serviceSent:'أُرسل الطلب عبر واتساب.',serviceQueued:'حُفظ الطلب على هذا الجهاز.',
+   'service.waiter':'طاولة {table}: هل يمكن أن يأتي نادل من فضلك؟',
+   'service.bill':'طاولة {table}: الحساب من فضلك.',
+   outbox:'صندوق الإرسال',sendAll:'أرسل الكل',outboxQueued:'في الانتظار',outboxSending:'جارٍ الإرسال…',outboxSent:'تم الإرسال',outboxFailed:'فشل — أعد المحاولة',
+   outboxRetryAt:'المحاولة التالية {time}',outboxOffline:'دون اتصال — لن يُرسل شيء حتى يعود الاتصال.',
+   receipt:'الإيصال',paidOnDevice:'مدفوع على هذا الجهاز / ادفع عند الصندوق.',rateOrder:'قيّم هذا الطلب',
+   ratingComment:'تعليق من سطر واحد (اختياري)',ratingSaved:'شكراً — حُفظ التقييم على هذا الجهاز فقط.',
+   ratingDeviceNote:'تقييمك يبقى على هذا الجهاز ولا يُرسل إلى المطعم.',
+   starsLabel:'{n} نجوم',saveRating:'احفظ التقييم',trackingTooLong:'هذا الطلب كبير جداً لرابط تتبع.',trackingMoreLines:'…وأصناف أخرى غير معروضة في هذا الرابط.',
+  }, fr: {
+   callWaiter:'Appeler le serveur',askBill:"Demander l'addition",serviceAlready:"Déjà demandé — l'équipe a votre demande.",
+   serviceSent:'Demande envoyée via WhatsApp.',serviceQueued:'Demande gardée sur cet appareil.',
+   'service.waiter':'Table {table} : un serveur peut-il venir, merci ?',
+   'service.bill':'Table {table} : l’addition, merci.',
+   outbox:"Boîte d'envoi",sendAll:'Tout envoyer',outboxQueued:'En attente',outboxSending:'Envoi…',outboxSent:'Envoyée',outboxFailed:'Échec — réessayer',
+   outboxRetryAt:'Prochain essai {time}',outboxOffline:'Hors ligne — rien ne partira avant le retour du réseau.',
+   receipt:'Reçu',paidOnDevice:'Payé sur cet appareil / à régler au comptoir.',rateOrder:'Noter cette commande',
+   ratingComment:'Commentaire en une ligne (facultatif)',ratingSaved:'Merci — note gardée sur cet appareil seulement.',
+   ratingDeviceNote:"Votre note reste sur cet appareil ; elle n'est pas envoyée au restaurant.",
+   starsLabel:'{n} étoiles',saveRating:'Enregistrer la note',trackingTooLong:'Cette commande est trop grande pour un lien de suivi.',trackingMoreLines:'…et d’autres articles non affichés dans ce lien.',
+  }, es: {
+   callWaiter:'Llamar al camarero',askBill:'Pedir la cuenta',serviceAlready:'Ya lo pediste: el equipo tiene tu solicitud.',
+   serviceSent:'Solicitud enviada por WhatsApp.',serviceQueued:'Solicitud guardada en este dispositivo.',
+   'service.waiter':'Mesa {table}: ¿puede venir un camarero, por favor?',
+   'service.bill':'Mesa {table}: la cuenta, por favor.',
+   outbox:'Bandeja de salida',sendAll:'Enviar todo',outboxQueued:'En cola',outboxSending:'Enviando…',outboxSent:'Enviado',outboxFailed:'Falló: reintentar',
+   outboxRetryAt:'Próximo intento {time}',outboxOffline:'Sin conexión: nada se enviará hasta que vuelva la red.',
+   receipt:'Recibo',paidOnDevice:'Pagado en este dispositivo / paga en caja.',rateOrder:'Valora este pedido',
+   ratingComment:'Comentario de una línea (opcional)',ratingSaved:'Gracias: valoración guardada solo en este dispositivo.',
+   ratingDeviceNote:'Tu valoración se queda en este dispositivo; no se envía al restaurante.',
+   starsLabel:'{n} estrellas',saveRating:'Guardar valoración',trackingTooLong:'Este pedido es demasiado grande para un enlace de seguimiento.',trackingMoreLines:'…y más artículos no mostrados en este enlace.',
+  },
+ }; for (const code of Object.keys(R8)) Object.assign(STRINGS[code], R8[code]); const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
   const table = STRINGS[lang] || STRINGS.en; let text = table[key];
   if (text === undefined || text === '') text = STRINGS.en[key]; if (text === undefined) text = key; if (vars) {
    text = text.replace(/\{(\w+)\}/g, (match, name) =>

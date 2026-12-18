@@ -1107,3 +1107,28 @@ body.is-tracking #my-orders { display: none !important; }
   .hero, .empty-state, .tracking-card, .prep-estimate { box-shadow: none; background-image: none; }
   .empty-art-box { background: none; }
 }
+
+/* Design elevation pass 3 (round 8): one quiet, confident system. */
+.cat-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
+  mask-image: linear-gradient(to right, black 92%, transparent); }
+.cat-nav::-webkit-scrollbar { display: none; }
+.cat-nav .chip { scroll-snap-align: start; }
+.allergen-tag { background: #fde8d7; color: #7c2d12; border: 1px solid #f3c49b; }
+@media (prefers-color-scheme: dark) { .allergen-tag { background: #3a2413; color: #fdba74; border-color: #6b3a17; } }
+.admin-bar h1 { font-family: Georgia, 'Times New Roman', serif; letter-spacing: -0.01em; }
+.sheet { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.sheet::-webkit-scrollbar { width: 6px; }
+.sheet::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+.service-btn { min-height: 44px; }
+.outbox-entry, .receipt-box, .recipe-box, .ingredient-row { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-block: 10px; background: var(--card); }
+.star-row { display: flex; gap: 6px; margin-block: 8px; }
+.star-btn { min-width: 44px; min-height: 44px; font-size: 1.25rem; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer; transition: transform .15s ease, color .15s ease, border-color .15s ease; }
+.star-btn[aria-pressed="true"] { color: #b45309; border-color: #b45309; }
+.star-btn:active { transform: scale(0.94); }
+.margin-line { font-weight: 700; }
+.health-warning { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: start;
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-block: 6px;
+  background: var(--card); color: inherit; cursor: pointer; min-height: 44px; }
+.health-warning:hover { border-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .star-btn { transition: none; } .star-btn:active { transform: none; } }
+@media print { .service-btn, .outbox-box, .health-warning { display: none !important; } }

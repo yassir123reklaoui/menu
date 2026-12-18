@@ -37,10 +37,12 @@
    m: Number.isInteger(o.totalMinor) ? o.totalMinor : 0,
    s: o.status === 'queued' ? 'queued' : 'sent',
    h: history.length ? history : [['new', Number.isFinite(o.atMs) ? o.atMs : 0]],
+   x: list(o.lines).length > MAX_LINES ? 1 : 0,
    l: list(o.lines).slice(0, MAX_LINES).map((line) => [
     Number.isInteger(line && line.qty) ? line.qty : 0, text(line && line.name, 60),
    ]),
    n: text(pickName(r.name, 'en'), 60),
+   z: text(r.timezone || '', 60),
   };
  }
  function validSnapshot(value) {
@@ -64,8 +66,9 @@
  async function encode(order, restaurant) {
   const payload = JSON.stringify(snapshot(order, restaurant));
   const packed = await share.packText(payload);
-  return { ok: true, fragment: packed.fragment, length: packed.fragment.length + PREFIX.length,
-   payloadBytes: payload.length };
+  const length = packed.fragment.length + PREFIX.length;
+  if (length > MAX_LINK) return { ok: false, error: 'too-long', length, payloadBytes: payload.length };
+  return { ok: true, fragment: packed.fragment, length, payloadBytes: payload.length };
  }
  // {ok, snapshot} or {ok:false, error: 'format'|'version'|'too-long'}. The
  // optional validate() lets the caller refuse a snapshot that decodes but

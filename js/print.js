@@ -188,7 +188,7 @@
    bookings: d.bookings || { confirmed: 0, declined: 0, pending: 0 },
    closes: d.closes || { count: 0, totalMinor: 0, lastDay: null },
    translationGaps: d.translationGaps || { total: 0, byLanguage: {} },
-   deltas: d.deltas || { baseline: false },
+   deltas: d.deltas || { baseline: false }, rating: d.rating || { count: 0, average: null },
    empty: d.empty === true,
   };
  }
@@ -237,6 +237,9 @@
   facts.appendChild(el(d, 'h2', '', t('digestBookings')));
   facts.appendChild(el(d, 'p', '', t('digestConfirmed') + ' ' + model.bookings.confirmed + ' · ' +
    t('digestDeclined') + ' ' + model.bookings.declined + ' · ' + t('digestPending') + ' ' + model.bookings.pending));
+  facts.appendChild(el(d, 'h2', '', 'Rating'));
+  facts.appendChild(el(d, 'p', '', model.rating.count
+   ? model.rating.average.toFixed(1) + ' over ' + model.rating.count : 'no ratings yet'));
   facts.appendChild(el(d, 'h2', '', t('digestCloses')));
   facts.appendChild(el(d, 'p', '', model.closes.count + ' · ' + fmt(model.closes.totalMinor) +
    (model.closes.lastDay ? ' · ' + model.closes.lastDay : '')));

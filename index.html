@@ -30,6 +30,8 @@
       <div class="topbar-actions hero-actions">
         <button id="my-orders-btn" class="chip" type="button" aria-expanded="false"></button>
         <button id="book-btn" class="chip" type="button"></button>
+        <button id="call-waiter-btn" class="chip" type="button" hidden></button>
+        <button id="ask-bill-btn" class="chip" type="button" hidden></button>
         <select id="lang-select" aria-label="Language"></select>
       </div>
     </header>
@@ -38,6 +40,7 @@
       <h2 id="tracking-title"></h2>
       <p id="tracking-snapshot" class="small muted"></p>
       <ol id="tracking-timeline" class="timeline"></ol>
+      <ul id="tracking-lines" class="tracking-lines"></ul>
       <div class="tracking-facts">
         <span id="tracking-table" class="tracking-fact"></span>
         <span id="tracking-placed" class="tracking-fact"></span>
@@ -71,6 +74,13 @@
       <h2 id="my-orders-title"></h2>
       <p id="status-device-note" class="muted small"></p>
       <ul id="my-orders-list" class="order-list"></ul>
+      <div id="outbox-box" hidden>
+        <h2 id="outbox-title"></h2>
+        <p id="outbox-note" class="muted small"></p>
+        <ul id="outbox-list" class="order-list"></ul>
+        <button id="outbox-send-all" class="btn primary" type="button"></button>
+      </div>
+      <div id="receipt-box" hidden></div>
       <h2 id="my-bookings-title"></h2>
       <ul id="my-bookings-list" class="order-list"></ul>
       <div id="reorder-box" class="reorder-box" hidden>
@@ -241,6 +251,11 @@
   <script src="js/status.js"></script>
   <script src="js/profiles.js"></script>
   <script src="js/prep.js"></script>
+  <script src="js/costs.js"></script>
+  <script src="js/health.js"></script>
+  <script src="js/service.js"></script>
+  <script src="js/feedback.js"></script>
+  <script src="js/outbox.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/orders.js"></script>
   <script src="js/bookings.js"></script>

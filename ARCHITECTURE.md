@@ -485,3 +485,75 @@ delete), then the today strip, health warnings and tabs. Restaurant settings
 carry prep minutes per category; the kitchen board shows the estimate against
 the age and copies tracking links; Analytics adds estimate accuracy; **Weekly
 digest** prints one A4 and copies a WhatsApp-ready text.
+
+
+## Round 8 modules
+
+| Module | File | Owns | Contract |
+|---|---|---|---|
+| costs | `js/costs.js` | Ingredient/recipe costing | `validateIngredients`, `validateRecipe`, `plateCost`, `margin`, `foodCost`, `profitability` (pure) |
+| health | `js/health.js` | Menu completeness score | `WEIGHTS`, `score(menu, {day?, translations?}) -> {score, deductions[]}` (pure) |
+| service | `js/service.js` | Waiter/bill requests | `validate`, `create`, `isDuplicate`, `transition`, `prune`, `waitingCount`, `board`, versioned log load/save/append/transitionById |
+| feedback | `js/feedback.js` | Receipts and ratings | `validate`, `create`, `upsert`, `prune`, `aggregate`, `receiptModel` (pure) |
+| outbox | `js/outbox.js` | Queued-order delivery state | `create`, `transition`, `enqueue`, `isDue`, `sendAllPlan`, `runSendAll`, `recoverStale`, `pruneOutbox` (pure) |
+
+Rules these modules follow:
+
+- **Costs are computed, never typed per dish.** `menu.ingredients[]` carries
+  localized name, purchase `unit`, integer-minor `unitCostMinor` (or `null`
+  for unpriced) and optional `perQty`; `item.recipe[]` carries ingredient id
+  and fractional quantity. Each recipe line rounds half-up to a minor unit,
+  plate cost is the sum of rounded lines, percentages are one decimal
+  half-up on magnitude. Unknown/unpriced/empty recipes are incomplete with
+  null cost and named missing ids, and are excluded from food-cost % with a
+  count.
+- **Health weights are fixed and sum to 100**: photos 15, descriptions 15,
+  translations 15, allergens declared 10, prep times 10, priced above zero
+  10, offer 5, hours 10, WhatsApp 10. Dish categories deduct proportionally;
+  offer/hours/WhatsApp are binary. Deductions carry key, weight, points,
+  count/total and the fixing tab. Revision records store the integer score.
+- **Device-local logs stay honest.** Service requests, feedback and outbox
+  entries live in versioned `menu.v1.*` storage on the device that created
+  them; copy says so. Service duplicates are refused for five minutes per
+  kind/table/profile; the board is today in the restaurant timezone.
+  Feedback aggregation buckets by restaurant-local day and averages to one
+  decimal. Outbox backoff is 30s, 1m, 2m, 5m, then 10m; send-all is
+  oldest-first and stops at the first failure; `sent` is terminal and is
+  recorded only after the WhatsApp hand-off opens.
+- **CSV shape changed deliberately**: `time,table,status,outbox,item,...`;
+  the final money column still sums to the guest-owed total.
+
+## Contract additions in v8
+
+- Menu documents gained additive `ingredients[]`, `items[].recipe[]`, and
+  `items[].allergensDeclared`; validation, migration, export/import and
+  revisions carry them. Older documents default to no ingredients.
+- `digest.build` accepts `ratings` and returns `rating {count, average}`;
+  digest text and printed digest include the rating line. Reopened closes
+  are excluded, and a week with only closes is not empty.
+- Tracking snapshots gained restaurant timezone `z` and truncation marker
+  `x`; encoding refuses fragments over the decoder limit instead of
+  minting an unreadable link. The tracking page renders lines and the
+  truncation note.
+- Records naming a deleted profile belong to nobody and are filtered out;
+  only records with no `profileId` inherit the first profile. Legacy
+  unscoped revisions likewise belong only to the first profile.
+- Storage keys added: `menu.v1.serviceRequests` (+ seen/cap),
+  `menu.v1.feedback`, `menu.v1.outbox`.
+- i18n: 25 new keys in all four locales (257 -> 282).
+- `sw.js` precache extended; version bumped to 8.0.0 everywhere.
+
+## Guest flow in v8
+
+A table guest can call the waiter or ask for the bill from the header.
+Offline/queued orders appear in an outbox with state, retry time and
+send-all. My orders can open a receipt, print the ticket, and save a
+device-only star rating/comment.
+
+## Owner flow in v8
+
+The today strip adds service-waiting and menu-health chips. New Service,
+Costs & margin, and Feedback tabs sit beside the existing console tabs;
+item editing gains recipe/margin and allergens-declared; analytics gains
+margin; revisions show stored health and its change from the previous
+revision.

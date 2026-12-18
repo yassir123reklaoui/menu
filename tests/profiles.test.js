@@ -88,8 +88,9 @@ test('records without a profile belong to the first profile, not the active one'
   const second = reg.activeId;
   assert.equal(profiles.profileIdOf({ id: 'old' }, reg), first);
   assert.equal(profiles.profileIdOf({ id: 'new', profileId: second }, reg), second);
-  assert.equal(profiles.profileIdOf({ id: 'gone', profileId: 'deleted' }, reg), first,
-   'a record from a deleted profile reads as the first one');
+  assert.equal(profiles.profileIdOf({ id: 'gone', profileId: 'deleted' }, reg), '',
+   'round 8: a deleted profile record belongs to nobody, never inherited');
+  assert.deepEqual(profiles.filterRecords([{ id: 'gone', profileId: 'deleted' }], first, reg), []);
   const records = [{ id: 'old' }, { id: 'new', profileId: second }];
   assert.deepEqual(profiles.filterRecords(records, second, reg).map((r) => r.id), ['new']);
   assert.deepEqual(profiles.filterRecords(records, first, reg).map((r) => r.id), ['old']);
