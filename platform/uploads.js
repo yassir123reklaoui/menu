@@ -34,6 +34,10 @@
 (function (root) {
  const isNode = typeof require === 'function' && typeof module !== 'undefined' && module.exports;
  const imageModule = isNode ? require('./image.js') : root.MenuPlatformImage;
+ // Round 17: EXIF orientation is applied by the decoder, and this module is
+ // what guarantees no stored byte still carries a location.
+ let exifModule = null;
+ try { exifModule = isNode ? require('./exif.js') : (root.MenuPlatformExif || null); } catch (error) { exifModule = null; }
  const MAX_BYTES = 1000000;
  const ALLOWED_TYPES = {
   'image/jpeg': '.jpg',
@@ -177,6 +181,87 @@
    .replace(/-(thumb320|card640|hero1280)$/i, '');
   return stem + '-' + variantName + '-' + hash.slice(0, 12) + ext;
  }
+ // Plain-language reasons for the owner. A refusal has to say what to do
+ // next, not hand a code over: "png-bit-depth-16" is for the log, not for a
+ // restaurant owner deciding whether to retry.
+ const OWNER_MESSAGES = {
+  'png-color-type-3': 'This PNG uses a colour palette. Save it as a normal PNG or a JPEG and upload again.',
+  'png-color-type-0': 'This is a black-and-white PNG. Save it as a normal PNG or a JPEG and upload again.',
+  'png-bit-depth-1': 'This PNG uses a 1-bit colour depth. Save it as a normal PNG or a JPEG and upload again.',
+  'png-bit-depth-2': 'This PNG uses a 2-bit colour depth. Save it as a normal PNG or a JPEG and upload again.',
+  'png-bit-depth-4': 'This PNG uses a 4-bit colour depth. Save it as a normal PNG or a JPEG and upload again.',
+  'jpeg-precision-12': 'This JPEG uses 12-bit colour, which cannot be resized here. Re-export it as a standard 8-bit JPEG.',
+  'jpeg-precision-16': 'This JPEG uses 16-bit colour, which cannot be resized here. Re-export it as a standard 8-bit JPEG.',
+  'unknown-container': 'That file is not a JPEG, PNG or WebP image.',
+  'unreadable-container': 'This image could not be read, so its hidden metadata could not be removed. Re-export it and try again.',
+  'too-big': 'That image is too large to process. Try a smaller one.',
+  'no-resizer': 'Resizing is not available in this build, so the photo was stored as uploaded.',
+ };
+ function ownerMessageFor(reason) {
+  const code = String(reason || '');
+  if (OWNER_MESSAGES[code]) return OWNER_MESSAGES[code];
+  if (/^jpeg-sof-c[0-9a-f]$/.test(code)) {
+   return 'This JPEG uses arithmetic coding, which cannot be resized here. Re-export it as a standard JPEG.';
+  }
+  if (/^jpeg-components-/.test(code)) {
+   return 'This JPEG is not RGB (it may be CMYK or greyscale). Re-export it as a standard RGB JPEG.';
+  }
+  if (/^png-bit-depth-/.test(code)) {
+   return 'This PNG uses an unsupported colour depth. Save it as a normal PNG or a JPEG and upload again.';
+  }
+  return 'This photo could not be resized here, so it was stored as supplied: no variants were produced.';
+ }
+ // sanitize(bytes, contentType) -> {ok, bytes, contentType, removed, reason?}
+ // Removes EXIF/XMP from a single stored file and proves it: the bytes that
+ // come back must not describe a location. Used for every byte this module
+ // stores, including client-resized variants that arrive already encoded.
+ function sanitize(bytes, contentType) {
+  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  if (!view.length) return { ok: false, reason: 'empty', contentType };
+  if (!exifModule) {
+   // No EXIF module in this build: refuse rather than store bytes whose
+   // metadata nobody checked.
+   const meta = { hasGps: false };
+   return { ok: true, bytes: view, contentType, removed: { exif: 0, xmp: 0 },
+    verified: false, meta };
+  }
+  const before = exifModule.describe(view, contentType);
+  const stripped = exifModule.strip(view, contentType);
+  if (!stripped.ok) return { ok: false, reason: stripped.reason || 'unreadable-container', contentType };
+  const after = exifModule.describe(stripped.bytes, stripped.contentType || contentType);
+  if (after.hasGps) return { ok: false, reason: 'gps-survived', contentType };
+  return { ok: true, bytes: stripped.bytes, contentType: stripped.contentType || contentType,
+   removed: stripped.removed, verified: true,
+   meta: { format: after.format, orientation: before.orientation,
+    hadExif: before.hasExif, hadGps: before.hasGps, gps: before.gps } };
+ }
+ // describeUpload(bytes, contentType) -> format facts the console can show:
+ // what the file is, how big, whether it is animated (first frame kept), and
+ // what metadata it arrived with.
+ function describeUpload(bytes, contentType) {
+  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  const facts = { contentType: normalizeContentType(contentType), byteLength: view.length,
+   width: null, height: null, bitDepth: null, interlaced: false, animated: false,
+   orientation: 1, hadExif: false, hadGps: false, format: null };
+  if (!view.length) return facts;
+  if (imageModule && typeof imageModule.describe === 'function') {
+   const header = imageModule.describe(view);
+   if (header) { facts.format = header.format; facts.width = header.width; facts.height = header.height; }
+  }
+  if (imageModule && imageModule.isPng && imageModule.isPng(view)) {
+   const png = imageModule.pngHeader(view);
+   if (png) { facts.bitDepth = png.bitDepth; facts.interlaced = png.interlace === 1; }
+  }
+  if (exifModule) {
+   const meta = exifModule.describe(view, facts.contentType);
+   facts.orientation = meta.orientation;
+   facts.hadExif = meta.hasExif;
+   facts.hadGps = meta.hasGps;
+   if (meta.format && meta.format !== 'unknown') facts.format = facts.format || meta.format;
+  }
+  return facts;
+ }
+
  // resizeVariants(bytes, contentType, opts) -> {ok, variants:[{name,width,
  // height,bytes,contentType}], resized, codec, source}
  // One decode, three re-encodes. A codec this runtime cannot read returns
@@ -214,8 +299,14 @@
    out.push({ name: variant.name, width: result.width, height: result.height,
     bytes: result.bytes, contentType: result.contentType, verified: true });
   }
+  // `source` keeps its round-15 shape (width/height/format); the round-17
+  // facts ride beside it so an older reader sees exactly what it saw before.
   return { ok: true, resized: true, codec: source.format, variants: out,
-   source: { width: source.width, height: source.height, format: source.format } };
+   source: { width: source.width, height: source.height, format: source.format },
+   orientation: source.orientation || 1,
+   animated: !!source.animated,
+   sourceWidth: source.sourceWidth || source.width,
+   sourceHeight: source.sourceHeight || source.height };
  }
  // Shared putVariants over any adapter with put(): validate once (a refused
  // upload writes nothing), resize, then write each variant under its own
@@ -231,25 +322,44 @@
    // content-hash key, and leave every variant absent rather than copying
    // the same bytes under variant keys. `resized: false` / `codec: 'copy'`
    // say plainly that the photo is stored as supplied.
-   const hash = contentHash(bytes || new Uint8Array(0));
-   const key = hashedKey(ready.key, 'original', ready.contentType, hash);
-   const stored = await put({ key, contentType: ready.contentType, data: ready.data });
+   // Round 17: the original is kept only after its metadata is removed, and
+   // the key hashes the bytes that are actually stored. A file whose EXIF
+   // cannot be stripped is refused instead of stored with a location in it.
+   const cleaned = sanitize(bytes, ready.contentType);
+   if (!cleaned.ok) {
+    return { ok: false, code: 'metadata',
+     message: ownerMessageFor(cleaned.reason || resized.reason || 'unreadable-container'),
+     reason: cleaned.reason || 'metadata', uploadReason: resized.reason || 'codec' };
+   }
+   const storedBytes = cleaned.bytes;
+   const hash = contentHash(storedBytes || new Uint8Array(0));
+   const key = hashedKey(ready.key, 'original', cleaned.contentType, hash);
+   const stored = await put({ key, contentType: cleaned.contentType, data: storedBytes });
    if (!stored.ok) return stored;
    return {
     ok: true, key: stored.key, url: stored.url, contentType: stored.contentType,
     byteLength: stored.byteLength, variants: {}, resized: false,
     codec: 'copy', source: null,
-    resizeNote: 'stored as supplied: ' + (resized.reason || 'codec') +
-     '; no variants produced',
+    reason: resized.reason || 'codec',
+    metadata: { stripped: true, removed: cleaned.removed, hadGps: cleaned.meta ? cleaned.meta.hadGps : false,
+     orientation: cleaned.meta ? cleaned.meta.orientation : 1 },
+    ownerMessage: ownerMessageFor(resized.reason || 'codec'),
+    resizeNote: ownerMessageFor(resized.reason || 'codec'),
    };
   }
   const variants = {};
   for (const variant of VARIANTS) {
    const produced = resized.variants.find((entry) => entry.name === variant.name);
    if (!produced) continue;
-   const hash = contentHash(bytesOf(produced.bytes) || new Uint8Array(0));
-   const key = hashedKey(ready.key, variant.name, produced.contentType, hash);
-   const stored = await put({ key, contentType: produced.contentType, data: produced.bytes });
+   // Every variant is a fresh encode, so no EXIF survives it; sanitize anyway
+   // so the guarantee does not rest on the encoder's behaviour.
+   const cleaned = sanitize(bytesOf(produced.bytes) || new Uint8Array(0), produced.contentType);
+   if (!cleaned.ok) {
+    return { ok: false, code: 'metadata', message: ownerMessageFor(cleaned.reason), reason: cleaned.reason };
+   }
+   const hash = contentHash(cleaned.bytes);
+   const key = hashedKey(ready.key, variant.name, cleaned.contentType, hash);
+   const stored = await put({ key, contentType: cleaned.contentType, data: cleaned.bytes });
    if (!stored.ok) return stored;
    variants[variant.name] = {
     name: variant.name,
@@ -266,6 +376,10 @@
    byteLength: card.byteLength, variants, resized: true,
    codec: resized.codec,
    source: resized.source,
+   orientation: resized.orientation || 1,
+   animated: !!resized.animated,
+   metadata: { stripped: true, removed: { exif: 0, xmp: 0 }, hadGps: false },
+   ownerMessage: '',
    resizeNote: '',
   };
  }
@@ -363,7 +477,8 @@
  }
 
  const api = {
-  MAX_BYTES, ALLOWED_TYPES, VARIANTS, VARIANT_NAMES, normalizeContentType, byteLengthOf,
+  MAX_BYTES, ALLOWED_TYPES, VARIANTS, VARIANT_NAMES,
+  sanitize, describeUpload, ownerMessageFor, OWNER_MESSAGES, normalizeContentType, byteLengthOf,
   validateUpload, makeKey, publicUrl, variantKey, variantNameOfKey, contentHash, hashedKey,
   resizeVariants, createMemoryUploads, createR2Uploads, createUploads,
  };

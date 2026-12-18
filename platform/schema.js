@@ -88,6 +88,9 @@
     notification_prefs_json: { type: 'json', required: true, default: {} },
     quiet_hours_json: { type: 'json', required: true, default: {} },
     kitchen_capacity_json: { type: 'json', required: true, default: {} },
+    // Round 17: per-station ceilings, so one station can pause new orders
+    // without the whole kitchen stopping.
+    station_capacity_json: { type: 'json', required: true, default: {} },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },
@@ -103,6 +106,15 @@
     restaurant_id: { type: 'text', required: true },
     name_json: { type: 'json', required: true },
     sort: { type: 'int', required: true, default: 0 },
+    // Round 17: a category carries the same photo discipline as a dish
+    // (variants, focal point, alt text) and can be hidden from guests
+    // without deleting its dishes.
+    photo: { type: 'text', required: true, default: '' },
+    photo_variants_json: { type: 'json', required: true, default: {} },
+    focal_x: { type: 'real', required: false, range: [0, 1] },
+    focal_y: { type: 'real', required: false, range: [0, 1] },
+    alt_json: { type: 'json', required: true, default: {} },
+    hidden: { type: 'bool', required: true, default: 0 },
    },
    primary: 'id',
    unique: [],
@@ -477,6 +489,9 @@
     // Round 16 delivery: retry queue state + why a send was suppressed.
     attempts: { type: 'int', required: true, default: 0, min: 0 },
     next_attempt_at: { type: 'int', required: false },
+    // Round 17: when an owner requeued a dead letter, and who asked.
+    requeued_at: { type: 'int', required: false },
+    requeued_by: { type: 'text', required: false, maxLength: 120 },
     last_error: { type: 'text', required: true, default: '' },
     delivered_at: { type: 'int', required: false },
     suppressed_reason: { type: 'text', required: true, default: '' },
@@ -579,6 +594,12 @@
     ends_at: { type: 'int', required: false },
     rolled_back_at: { type: 'int', required: false },
     rollback_reason: { type: 'text', required: true, default: '' },
+    // Round 17: the time-based ramp (steps of percent + hold), where the walk
+    // stands, and the named-list editor's own versioned entries.
+    ramp_json: { type: 'json', required: true, default: [] },
+    ramp_index: { type: 'int', required: true, default: 0, range: [0, 100] },
+    ramp_step_started_at: { type: 'int', required: false },
+    history_json: { type: 'json', required: true, default: [] },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },

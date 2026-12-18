@@ -2260,3 +2260,239 @@ body:not(.has-panel) .tabbar { transform: none; visibility: visible; }
 @media print {
   .account-consent, .rollout-card, .delivery-card, .capacity-card { display: none !important; }
 }
+
+/* ---------- round 17: reference navigation, search and category imagery ----
+   Owner references (18 Dec 2026): a floating rounded bar with icon-over-label
+   items, the active item filled with the accent, and a raised circular centre
+   action overlapping the bar's top edge with its own ring; a pill search field
+   with a leading icon and a matching filter button; primary buttons as solid
+   accent pills with a soft shadow, secondary as outline pills; category tiles
+   as round photos with the label underneath. Logical properties only, so
+   Arabic mirrors; every state keeps AA contrast in light and dark. */
+.tabbar {
+  inset-inline: 14px; bottom: calc(10px + env(safe-area-inset-bottom));
+  max-width: 540px; margin-inline: auto;
+  grid-template-columns: repeat(5, 1fr); align-items: center;
+  padding: 9px 10px 10px; gap: 4px;
+  border-radius: 28px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  backdrop-filter: blur(18px) saturate(1.1);
+  box-shadow: 0 18px 40px rgba(42, 15, 51, 0.18), 0 2px 0 rgba(255, 255, 255, 0.5) inset;
+}
+html[data-theme="dark"] .tabbar,
+body.force-dark .tabbar { border-color: rgba(232, 180, 74, 0.28); box-shadow: 0 20px 46px rgba(0, 0, 0, 0.5); }
+.tabbar-item {
+  flex-direction: column; gap: 4px; padding: 6px 2px; min-height: 52px;
+  border-radius: 18px; color: var(--muted); font-size: 0.68rem; font-weight: 600;
+  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+}
+.tabbar-item svg { width: 22px; height: 22px; opacity: 1; }
+.tabbar-item .tabbar-label, .tabbar-item > span:last-child { line-height: 1.05; letter-spacing: 0.01em; }
+.tabbar-item.is-active, .tabbar-item[aria-current="page"] {
+  color: var(--accent-ink); background: var(--accent);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.tabbar-item.is-active svg { stroke: var(--accent-ink); }
+.tabbar-item:active { transform: translateY(1px) scale(0.98); }
+.tabbar-center { gap: 4px; font-size: 0.68rem; color: var(--muted); }
+.tabbar-center-btn {
+  width: 60px; height: 60px; margin-top: -32px; border-radius: 50%;
+  background: linear-gradient(145deg, #f2c96f, var(--gold));
+  color: var(--plum-deep);
+  /* the ring: a card-coloured gap, then an accent hairline, so the action
+     reads as raised out of the bar rather than pasted on it */
+  border: 4px solid var(--card);
+  box-shadow: 0 0 0 2px var(--gold), 0 14px 26px rgba(42, 15, 51, 0.28);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.tabbar-center-btn:active { transform: translateY(1px) scale(0.97); }
+.tabbar-center.is-active .tabbar-center-btn { box-shadow: 0 0 0 2px var(--gold), 0 16px 30px rgba(42, 15, 51, 0.34); }
+.tabbar-count { top: -2px; inset-inline-end: -2px; border-width: 2px; }
+body:not(.admin) .cart-fab { bottom: calc(118px + env(safe-area-inset-bottom)); }
+
+/* Search: one pill, leading icon, filter button matching it in height and
+   radius; primary buttons solid accent pills, secondary outline pills. */
+.search-shell { gap: 10px; }
+.search-field, .filter-btn { border-radius: 999px; }
+.search-field { border-width: 1px; box-shadow: 0 8px 22px rgba(42, 15, 51, 0.08); }
+.search-field input { font-size: 0.95rem; }
+.filter-btn {
+  width: 52px; min-width: 52px; padding: 0; justify-content: center; gap: 0;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line);
+  box-shadow: 0 8px 22px rgba(42, 15, 51, 0.08);
+}
+.filter-btn #filter-btn-label { display: none; }
+.filter-btn .filter-count {
+  position: absolute; top: -4px; inset-inline-end: -4px;
+  background: var(--accent); color: var(--accent-ink); font-weight: 800;
+}
+.filter-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+body:not(.admin) .btn.primary, body:not(.admin) .btn-primary, body:not(.admin) .sheet .btn.primary {
+  background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent);
+  border-radius: 999px; font-weight: 700;
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+body:not(.admin) .btn:not(.primary):not(.danger) {
+  border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink);
+}
+body:not(.admin) .btn.primary:active { transform: translateY(1px) scale(0.99); }
+
+/* Category tiles: round photo, label under it, gold ring on the selected one */
+.rail { gap: 10px; padding: 14px 14px 10px; }
+.rail-tile { width: 78px; gap: 7px; background: transparent; }
+.rail-icon {
+  width: 64px; height: 64px; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center;
+  background: var(--surface-2); color: var(--accent-deep);
+  border: 2px solid transparent;
+  box-shadow: 0 6px 16px rgba(42, 15, 51, 0.10);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+.rail-tile.has-photo .rail-icon { background: var(--card); }
+.rail-tile .rail-photo { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.rail-tile[aria-pressed="true"] .rail-icon {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 38%, transparent), 0 10px 22px rgba(42, 15, 51, 0.20);
+  transform: translateY(-2px);
+}
+.rail-tile[aria-pressed="true"] .rail-label { color: var(--ink); font-weight: 800; }
+.rail-label { font-size: 0.72rem; max-width: 78px; }
+html[data-theme="dark"] .rail-icon { background: var(--surface-2); color: var(--accent); }
+
+/* Console: category photo row (bundled tiles, upload, focal, alt) */
+.r17-category-photo { flex-wrap: wrap; align-items: center; gap: 8px; }
+.r17-cat-preview {
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface-2); color: var(--accent-deep); overflow: hidden; flex: 0 0 auto;
+}
+.r17-cat-preview img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.r17-tile-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px; max-width: 100%; }
+.r17-tile {
+  flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  overflow: hidden; border: 1px solid var(--line); background: var(--card); cursor: pointer;
+}
+.r17-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.r17-tile:hover, .r17-tile:focus-visible { border-color: var(--accent); }
+.r17-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tabbar-item, .tabbar-center-btn, .rail-icon { transition: none; }
+  .tabbar-item:active, .tabbar-center-btn:active, .rail-tile[aria-pressed="true"] .rail-icon { transform: none; }
+}
+@media print { .tabbar, .search-shell { display: none !important; } }
+
+/* Round 17 nav polish: labels never wrap (a two-line label breaks the bar's
+   rhythm), and the active item's fill keeps its own icon colour in dark. */
+.tabbar-item > span:last-child, .tabbar-center > span:last-child {
+  white-space: nowrap; font-size: 0.66rem; letter-spacing: 0.005em;
+}
+.tabbar-item.is-active { background: var(--accent); color: var(--accent-ink); }
+.tabbar-center.is-active > span:last-child { color: var(--accent); font-weight: 800; }
+html[data-theme="dark"] .tabbar-item.is-active { color: var(--accent-ink); }
+@media (max-width: 360px) {
+  .tabbar-item > span:last-child, .tabbar-center > span:last-child { font-size: 0.6rem; }
+  .tabbar { inset-inline: 8px; padding: 8px 6px 9px; }
+}
+
+/* ---------- round 17 layout fix: the rail clears the floating bar ----------
+   First paint at 390px used to put the bar on top of the category rail (the
+   hero was 564px tall in an 844px viewport, so the rail landed under the
+   bar). The hero now sizes itself from the space the rest of the first
+   screen needs, and every scrolling surface reserves the bar's height plus
+   its gap, so nothing can come to rest underneath it. */
+body:not(.admin) {
+  /* measured: bar 73px + 10px gap + the safe area, rounded up */
+  --nav-clear: calc(96px + env(safe-area-inset-bottom));
+  padding-block-end: var(--nav-clear);
+}
+body:not(.admin) main,
+body:not(.admin) .app,
+body:not(.admin) #my-orders,
+body:not(.admin) footer {
+  padding-block-end: calc(var(--nav-clear) + 8px);
+}
+@media (max-width: 700px) {
+  /* appbar 61 + search 74 + rail 123 + bar 73 + gaps 30 ≈ 361 */
+  .hero-track { max-height: calc(100dvh - 380px); min-height: 240px; }
+  .hero, #hero { max-height: calc(100dvh - 380px); }
+  .hero-photo, .hero-slide img { height: 100%; object-fit: cover; }
+}
+@media (max-width: 420px) and (max-height: 760px) {
+  .hero-track, .hero, #hero { max-height: calc(100dvh - 350px); min-height: 210px; }
+}
+
+/* Round 17: the guest notification opt-in (permission asked in context, from
+   a real tap, never on load). */
+.account-push { margin-block: 10px 6px; padding: 12px 14px; border-radius: 16px;
+  border: 1px solid var(--line); background: var(--card); }
+.account-push h3 { margin: 0 0 4px; font-size: 0.95rem; }
+.account-push .row-actions { margin-block-start: 8px; align-items: center; gap: 10px; }
+.account-push .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.account-push .btn[disabled] { opacity: 0.6; }
+
+/* ---------- round 17 nav, second reference (owner, 18 Dec 2026) -----------
+   A cream pill bar with no divider, the active item a dark-purple pill inset
+   in it with a warm gold hairline, inactive items plain purple icon over
+   label, and a raised cream centre button with a gold ring carrying a
+   chef-hat glyph. Light is the reference exactly; dark keeps the same shape
+   with the plum surface and the gold pill, so the bar stays one component. */
+.tabbar {
+  --nav-cream: #fdf4ec;
+  --nav-plum: #3b1035;
+  --nav-gold: #d9a24a;
+  inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
+  max-width: 520px; margin-inline: auto;
+  padding: 9px 10px; gap: 2px;
+  border: 0; border-radius: 999px;
+  background: var(--nav-cream);
+  box-shadow: 0 16px 36px rgba(59, 16, 53, 0.18), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  backdrop-filter: none;
+}
+.tabbar-item {
+  min-height: 54px; padding: 5px 4px; border-radius: 999px;
+  color: var(--nav-plum); background: transparent; box-shadow: none;
+  gap: 4px; font-weight: 600;
+}
+.tabbar-item svg { width: 22px; height: 22px; fill: currentColor; stroke: none; }
+.tabbar-item > span:last-child { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.005em; white-space: nowrap; }
+.tabbar-item.is-active, .tabbar-item[aria-current="page"] {
+  background: var(--nav-plum); color: var(--nav-cream);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--nav-gold) 80%, transparent);
+}
+.tabbar-item.is-active svg { fill: var(--nav-cream); stroke: none; }
+.tabbar-item.is-active > span:last-child { color: var(--nav-cream); font-weight: 700; }
+.tabbar-item:active { transform: translateY(1px) scale(0.985); }
+.tabbar-center { padding: 0; gap: 0; }
+.tabbar-center-btn {
+  width: 64px; height: 64px; margin-top: -34px;
+  background: var(--nav-cream); color: var(--nav-plum);
+  border: 3px solid var(--nav-gold);
+  box-shadow: 0 12px 26px rgba(59, 16, 53, 0.28), 0 0 0 3px rgba(253, 244, 236, 0.9);
+}
+.tabbar-center-btn svg { stroke: var(--nav-plum); }
+.tabbar-count { background: var(--nav-plum); color: var(--nav-cream); border-color: var(--nav-cream); }
+html[data-theme="dark"] .tabbar {
+  --nav-cream: #2b1a38;
+  --nav-plum: #f7ecd9;
+  --nav-gold: #e8b44a;
+  background: #2b1a38;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+html[data-theme="dark"] .tabbar-item.is-active { background: var(--nav-gold); color: #2a0f33; }
+html[data-theme="dark"] .tabbar-item.is-active svg { fill: #2a0f33; stroke: none; }
+html[data-theme="dark"] .tabbar-item.is-active > span:last-child { color: #2a0f33; }
+html[data-theme="dark"] .tabbar-center-btn { background: #fdf4ec; color: #3b1035; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .tabbar {
+    --nav-cream: #2b1a38; --nav-plum: #f7ecd9; --nav-gold: #e8b44a;
+    background: #2b1a38; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  }
+  html:not([data-theme="light"]) .tabbar-item.is-active { background: var(--nav-gold); color: #2a0f33; }
+  html:not([data-theme="light"]) .tabbar-item.is-active svg { fill: #2a0f33; stroke: none; }
+  html:not([data-theme="light"]) .tabbar-item.is-active > span:last-child { color: #2a0f33; }
+  html:not([data-theme="light"]) .tabbar-center-btn { background: #fdf4ec; color: #3b1035; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabbar-item { transition: none; }
+  .tabbar-item:active { transform: none; }
+}

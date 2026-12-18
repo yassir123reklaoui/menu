@@ -233,6 +233,14 @@
             <button id="account-share-open-btn" class="btn" type="button"></button>
           </div>
         </div>
+        <div class="account-push" id="account-push" hidden>
+          <h3 id="account-push-title"></h3>
+          <p id="account-push-note" class="muted small"></p>
+          <div class="row-actions">
+            <button id="account-push-toggle" class="btn" type="button" aria-pressed="false"></button>
+            <span id="account-push-state" class="small muted"></span>
+          </div>
+        </div>
         <div class="account-consent" id="account-consent">
           <h3 id="account-consent-title"></h3>
           <label class="consent-row"><input type="checkbox" id="consent-analytics"> <span id="consent-analytics-label"></span></label>
@@ -296,27 +304,26 @@
   </button>
 
   <nav id="tabbar" class="tabbar" aria-label="Sections">
-    <button class="tabbar-item" data-tab="menu" type="button">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-      <span id="tab-menu-label"></span>
+    <button class="tabbar-item" data-tab="home" type="button">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12.5 2.9a.8.8 0 0 0-1 0L2.6 11a.8.8 0 0 0 .5 1.4h1.7v7.7c0 .9.7 1.6 1.6 1.6h3.9v-5.3c0-.5.4-.9.9-.9h1.6c.5 0 .9.4.9.9v5.3h3.9c.9 0 1.6-.7 1.6-1.6v-7.7h1.7a.8.8 0 0 0 .5-1.4Z"/></svg>
+      <span id="tab-home-label"></span>
     </button>
-    <button class="tabbar-item" data-tab="specials" type="button">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m12 3 2.2 5.2 5.6.5-4.3 3.7 1.3 5.5L12 15l-4.8 2.9 1.3-5.5L4.2 8.7l5.6-.5Z"/></svg>
-      <span id="tab-specials-label"></span>
+    <button class="tabbar-item" data-tab="menu" type="button">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" stroke="none" aria-hidden="true"><path d="M7.2 2.2c.5 0 .9.4.9.9v4.2c0 .7.4 1.3 1 1.6V3.1a.9.9 0 0 1 1.8 0v5.8c.6-.3 1-1 1-1.6V3.1a.9.9 0 0 1 1.8 0v4.2c0 1.7-1.1 3.1-2.7 3.6v10a1 1 0 0 1-2 0v-10C7.4 10.4 6.3 9 6.3 7.3V3.1c0-.5.4-.9.9-.9Z"/><path d="M16.4 2.2c1.8 1.6 2.5 3.6 2.5 6.4 0 2.3-.8 3.6-2 4v8.3a1 1 0 0 1-2 0V2.9c0-.5.4-.9.9-.9Z"/></svg>
+      <span id="tab-menu-label"></span>
     </button>
     <button class="tabbar-center" id="tab-order" type="button">
       <span class="tabbar-center-btn">
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 8h12l-1 11H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 13.2a3.6 3.6 0 0 1-.6-7.1 4.3 4.3 0 0 1 8.2-1.3 3.8 3.8 0 0 1 4.6 3.6 3.6 3.6 0 0 1-.8 4.8"/><path d="M6.2 13.2h11.6v5.6a1.6 1.6 0 0 1-1.6 1.6H7.8a1.6 1.6 0 0 1-1.6-1.6Z"/><path d="M10.6 13.2v6.9M13.4 13.2v6.9"/></svg>
         <span id="tab-order-count" class="tabbar-count" hidden>0</span>
       </span>
-      <span id="tab-order-label"></span>
     </button>
     <button class="tabbar-item" data-tab="orders" type="button">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" stroke="none" aria-hidden="true"><path d="M6.1 7.2h11.8l-1 12.3a1.7 1.7 0 0 1-1.7 1.5H8.8a1.7 1.7 0 0 1-1.7-1.5Z"/><path d="M9.4 7.9V6.6a2.6 2.6 0 0 1 5.2 0v1.3h-1.7V6.6a.9.9 0 0 0-1.8 0v1.3Z"/></svg>
       <span id="tab-orders-label"></span>
     </button>
     <button class="tabbar-item" data-tab="info" type="button">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 12.6a4.4 4.4 0 1 0 0-8.8 4.4 4.4 0 0 0 0 8.8Z"/><path d="M12 13.9c-4 0-7.2 2.3-7.7 6.4a1 1 0 0 0 1 1.1h13.4a1 1 0 0 0 1-1.1c-.5-4.1-3.7-6.4-7.7-6.4Z"/></svg>
       <span id="tab-info-label"></span>
     </button>
   </nav>

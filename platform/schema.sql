@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
   notification_prefs_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(notification_prefs_json)),
   quiet_hours_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(quiet_hours_json)),
   kitchen_capacity_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(kitchen_capacity_json)),
+  station_capacity_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(station_capacity_json)),
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL
 );
@@ -71,7 +72,15 @@ CREATE TABLE IF NOT EXISTS categories (
   id            TEXT PRIMARY KEY,
   restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
   name_json     TEXT NOT NULL CHECK (json_valid(name_json)),
-  sort          INTEGER NOT NULL DEFAULT 0
+  sort          INTEGER NOT NULL DEFAULT 0,
+  -- Round 17: category imagery and a visibility switch (ALTER TABLE ...
+  -- ADD COLUMN for an existing database, see platform/migrations.js).
+  photo                TEXT NOT NULL DEFAULT '',
+  photo_variants_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(photo_variants_json)),
+  focal_x       REAL CHECK (focal_x BETWEEN 0 AND 1),
+  focal_y       REAL CHECK (focal_y BETWEEN 0 AND 1),
+  alt_json      TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(alt_json)),
+  hidden        INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS items (
@@ -332,6 +341,9 @@ CREATE TABLE IF NOT EXISTS notifications (
   payload_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(payload_json)),
   attempts      INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   next_attempt_at INTEGER,
+  -- Round 17: requeue bookkeeping for a dead letter the owner re-sent.
+  requeued_at   INTEGER,
+  requeued_by   TEXT,
   last_error    TEXT NOT NULL DEFAULT '',
   delivered_at  INTEGER,
   suppressed_reason TEXT NOT NULL DEFAULT '',
@@ -398,6 +410,10 @@ CREATE TABLE IF NOT EXISTS menu_rollouts (
   ends_at INTEGER,
   rolled_back_at INTEGER,
   rollback_reason TEXT NOT NULL DEFAULT '',
+  ramp_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(ramp_json)),
+  ramp_index INTEGER NOT NULL DEFAULT 0,
+  ramp_step_started_at INTEGER,
+  history_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(history_json)),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

@@ -24,3 +24,36 @@ Each file was cropped to 3:4 (heroes, 1100×1466) or 4:3 (dishes, 800×600) and
 encoded as WebP; every file is under 120 KB and the folder totals under
 900 KB. File pages: `https://commons.wikimedia.org/wiki/File:...` with the
 name above. The attribution above must stay with the files if they ship.
+
+## Round 17: category tiles
+
+`photos/categories/*.webp` — coffee, breakfast, mains, drinks, desserts,
+pizza, salads, tagine, pastries, burgers. 320×320 WebP (11–38 KB each),
+640×640 PNGs for the owner. `photos/categories/generate.py` rebuilds the
+whole set from the sources below.
+
+Each tile is one square crop of a studio photograph, centred on the dish so
+the subject fills roughly 70% of the circle, then graded onto the set's warm
+cream ground (#FAF2E7): the photo's own ground is sampled, its white point
+mapped to cream and its colour cast pulled most of the way to cream's, then a
+light unsharp mask keeps the focus crisp. One light direction, no text, no
+props.
+
+Sources (Pexels licence, free for commercial use, no attribution required —
+credited here anyway):
+
+| tile | Pexels photo |
+| --- | --- |
+| coffee | 30777667 — overhead latte in a white cup |
+| breakfast | 16991275 — fried egg on toast |
+| mains | 6542792 — sliced grilled steak |
+| drinks | 13307546 — orange juice on a wooden board |
+| desserts | 19526811 — layered cake slice on a white plate |
+| pizza | 10880324 — margherita pizza, overhead |
+| salads | 3743537 — salad bowl, overhead |
+| tagine | 36984667 — vegetable tagine, overhead |
+| pastries | 28869021 — croissant on parchment |
+| burgers | 7828570 — burger on a beige ground |
+
+No external asset is fetched at runtime and no CDN is involved: the WebPs are
+committed.

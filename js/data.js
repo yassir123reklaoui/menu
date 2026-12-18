@@ -9,11 +9,22 @@
   locales: ['en', 'ar', 'fr', 'es'], timezone: 'Africa/Casablanca', baseUrl: '', tables: ['1', '2', '3', '4', '5', '6', '7', '8'],
   hours: { mon: [], tue: H, wed: H, thu: H, fri: H,
    sat: [['11:30', '16:00'], ['18:00', '02:00']], sun: [['11:30', '16:00'], ['18:00', '02:00']] },
- }; const CATEGORIES = [
-  { id: 'breakfast', sort: 1, name: L('Breakfast','الفطور','Petit-déjeuner','Desayuno') },
-  { id: 'mains', sort: 2, name: L('Mains','الأطباق الرئيسية','Plats','Platos') },
-  { id: 'drinks', sort: 3, name: L('Drinks','المشروبات','Boissons','Bebidas') },
-  { id: 'desserts', sort: 4, name: L('Desserts','الحلويات','Desserts','Postres') },
+ }; // Round 17: each category carries a tile photo from the bundled generated
+ // set, with alt text in all four languages and a focal point. An owner who
+ // clears the photo falls back to a dish photo, then to the inline icon.
+ const CATEGORIES = [
+  { id: 'breakfast', sort: 1, name: L('Breakfast','الفطور','Petit-déjeuner','Desayuno'),
+   photo: 'photos/categories/breakfast.webp', focal: { x: 0.5, y: 0.55 },
+   alt: L('A breakfast bowl with fruit', 'طبق فطور مع الفواكه', 'Un bol de petit-déjeuner aux fruits', 'Un bol de desayuno con fruta') },
+  { id: 'mains', sort: 2, name: L('Mains','الأطباق الرئيسية','Plats','Platos'),
+   photo: 'photos/categories/mains.webp', focal: { x: 0.5, y: 0.55 },
+   alt: L('A warm main dish', 'طبق رئيسي ساخن', 'Un plat chaud', 'Un plato caliente') },
+  { id: 'drinks', sort: 3, name: L('Drinks','المشروبات','Boissons','Bebidas'),
+   photo: 'photos/categories/drinks.webp', focal: { x: 0.5, y: 0.55 },
+   alt: L('A cold drink in a glass', 'مشروب بارد في كأس', 'Une boisson fraîche dans un verre', 'Una bebida fría en un vaso') },
+  { id: 'desserts', sort: 4, name: L('Desserts','الحلويات','Desserts','Postres'),
+   photo: 'photos/categories/desserts.webp', focal: { x: 0.5, y: 0.55 },
+   alt: L('A slice of cake', 'قطعة كعك', 'Une part de gâteau', 'Un trozo de pastel') },
  ]; const ITEMS = [
   { id: 'msemen', categoryId: 'breakfast', priceMinor: 2000, allergens: ['gluten'], available: true, photoUrl: 'photos/dish-msemen.webp',
    name: L('Msemen','مسمن','Msemen','Msemen'), desc: L('Layered flatbread, honey and butter.','فطائر مطوية بالعسل والزبدة.','Crêpe feuilletée, miel et beurre.','Masa hojaldrada, miel y mantequilla.'),

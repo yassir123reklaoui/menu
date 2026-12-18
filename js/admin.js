@@ -1469,6 +1469,81 @@
    doc.restaurant.hours[day].push(['18:00', '23:00']); commit(); renderSettings();
   } })); row.appendChild(list); return row;
  }
+ // The category tile photo studio: a compact version of the dish studio —
+ // bundled generated tiles, an upload through the same photo endpoint (with
+ // categoryId), a focal point and alt text.
+ const R17_CATEGORY_TILES = ['coffee', 'breakfast', 'mains', 'drinks', 'desserts', 'pizza', 'salads', 'tagine', 'pastries'];
+ function categoryPhotoRow(category) {
+  const current = (category.photoVariants && (category.photoVariants.thumb320 || category.photoVariants.card640) || {}).url
+   || (typeof category.photo === 'string' ? category.photo : '');
+  const row = el('div', { class: 'photo-row r17-category-photo' }, [
+   el('span', { class: 'small muted', text: T('admin.r17.categoryPhoto', 'Category photo') }),
+  ]);
+  const preview = el('span', { class: 'r17-cat-preview' + (current ? ' has-photo' : '') });
+  if (current) {
+   const img = el('img', { src: current, alt: '', width: '44', height: '44', loading: 'lazy' });
+   preview.appendChild(img);
+  } else preview.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg>';
+  row.appendChild(preview);
+  const strip = el('div', { class: 'r17-tile-strip' });
+  for (const name of R17_CATEGORY_TILES) {
+   const button = el('button', { class: 'r17-tile', type: 'button' });
+   button.setAttribute('aria-label', T('admin.r17.useTile', 'Use the {name} tile', { name }));
+   button.appendChild(el('img', { src: 'photos/categories/' + name + '.webp', alt: '', width: '40', height: '40', loading: 'lazy' }));
+   button.addEventListener('click', () => {
+    category.photo = 'photos/categories/' + name + '.webp';
+    delete category.photoVariants;
+    if (commit(T('admin.r17.tileChosen', 'Category photo set'))) renderCategories();
+   });
+   strip.appendChild(button);
+  }
+  row.appendChild(strip);
+  const input = el('input', { type: 'file', accept: 'image/*' });
+  input.addEventListener('change', () => {
+   const file = input.files && input.files[0]; if (!file) return;
+   Promise.all([processPhoto(file), processPhotoVariants(file).catch(() => null)])
+    .then(([{ dataUrl, kb }, variants]) => uploadCategoryPhoto(category, dataUrl, kb, variants))
+    .catch((error) => setStatus(error.message.startsWith('over-cap')
+     ? T('admin.r17.photoTooBig', 'Photo refused: over the size cap after downscaling')
+     : T('admin.r17.photoUnreadable', 'Could not read that image file'), 'error'));
+  });
+  row.appendChild(input);
+  if (current) {
+   row.appendChild(el('button', { class: 'btn danger', text: T('admin.r17.clearPhoto', 'Clear photo'), onclick: () => {
+    delete category.photo; delete category.photoVariants; delete category.focal;
+    if (commit(T('admin.r17.photoCleared', 'Category photo cleared'))) renderCategories();
+   } }));
+  }
+  return row;
+ }
+ function uploadCategoryPhoto(category, dataUrl, kb, variants) {
+  const keepLocal = (note) => {
+   category.photo = dataUrl;
+   if (commit(T('admin.r17.tileChosen', 'Category photo set'))) {
+    if (note) setStatus(note, 'error');
+    renderCategories();
+   }
+  };
+  if (!platformReadable()) { keepLocal(''); return; }
+  const contentType = (dataUrl.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
+  MenuPlatformClient.uploadPhoto(platformRef(), { categoryId: category.id, contentType, dataUrl,
+   variants: variants || undefined, focal: category.focal || undefined })
+   .then((result) => {
+    const photo = result && result.ok && result.payload ? result.payload.photo : null;
+    if (photo && photo.url) {
+     category.photo = photo.url;
+     const clean = {};
+     for (const name of R14_VARIANTS) {
+      const value = photo.variants && photo.variants[name] && photo.variants[name].url;
+      if (typeof value === 'string' && value.trim()) clean[name] = value.trim();
+     }
+     if (Object.keys(clean).length) category.photoVariants = clean;
+     if (commit(T('admin.r17.tileUploaded', 'Category photo uploaded'))) renderCategories();
+     return;
+    }
+    keepLocal(result && result.error ? T('admin.r17.photoFallback', 'Saved on this device only') + ' (' + result.error + ')' : '');
+   }).catch(() => keepLocal(T('admin.r17.photoFallback', 'Saved on this device only')));
+ }
  function renderCategories() {
   const panel = $('panel-categories'); panel.innerHTML = ''; doc.categories.forEach((category, index) => {
    const card = el('div', { class: 'card' }, [
@@ -1480,6 +1555,31 @@
       const parsed = Number(value); if (!Number.isFinite(parsed)) return; category.sort = parsed; commit();
      }, { inputmode: 'numeric' })),
     ]), localizedInputs(category.name, () => commit()),
+    // Round 17: the category's own tile photo (bundled set or upload), the
+    // focal point that must survive the round crop, alt text per language,
+    // and the visibility switch that hides it from guests without deleting
+    // a single dish.
+    categoryPhotoRow(category),
+    el('div', { class: 'field-inline' }, [
+     el('label', { class: 'switch-row' }, [
+      (() => {
+       const box = el('input', { type: 'checkbox' });
+       box.checked = !category.hidden;
+       box.addEventListener('change', () => {
+        if (box.checked) delete category.hidden; else category.hidden = true;
+        commit(box.checked
+         ? T('admin.r17.categoryShown', { name: category.name.en || category.id })
+         : T('admin.r17.categoryHidden', { name: category.name.en || category.id }));
+        renderCategories();
+       });
+       return box;
+      })(),
+      el('span', { text: T('admin.r17.categoryVisible', 'Show this category to guests') }),
+     ]),
+     el('span', { class: 'small muted', text: category.hidden
+      ? T('admin.r17.categoryHiddenNote', 'Hidden: guests do not see this category or its dishes.')
+      : '' }),
+    ]),
     el('div', { class: 'grid' }, [
      (() => {
       const input = el('input', {
@@ -4747,13 +4847,15 @@ function downloadText(filename, text, type) {
 const publishingState = { schedules: [], notifications: [], sla: null, rollouts: [], deliveryLog: [], kitchen: null, error: '', busy: false };
 async function loadPublishing() {
  if (!platformReadable()) return;
- const [schedules, notifications, sla, rollouts, deliveryLog, kitchen] = await Promise.all([
+ const [schedules, notifications, sla, rollouts, deliveryLog, kitchen, pushCounts, deadLetters] = await Promise.all([
   r14Api(r14Path('/menu/schedules')),
   r14Api(r14Path('/notifications?limit=8')),
   r14Api(r14Path('/sla')),
   r14Api(r14Path('/menu/rollouts')),
   r14Api(r14Path('/notifications/delivery-log?limit=8')),
   r14Api(r14Path('/kitchen')),
+  r14Api(r14Path('/push/subscriptions')),
+  r14Api(r14Path('/notifications/dead-letters')),
  ]);
  publishingState.error = '';
  if (schedules.ok) publishingState.schedules = schedules.payload.schedules || [];
@@ -4763,6 +4865,8 @@ async function loadPublishing() {
  if (rollouts.ok) publishingState.rollouts = rollouts.payload.rollouts || [];
  if (deliveryLog.ok) publishingState.deliveryLog = deliveryLog.payload.log || [];
  if (kitchen.ok) publishingState.kitchen = kitchen.payload;
+ if (pushCounts.ok) publishingState.pushCounts = pushCounts.payload;
+ if (deadLetters.ok) publishingState.deadLetters = deadLetters.payload;
 }
 function publishingAction(label, kind, onClick, extra) {
  return el('button', { class: 'btn' + (kind ? ' ' + kind : ''), text: label,
@@ -4891,6 +4995,7 @@ function renderPublishing() {
  panel.appendChild(notes);
  panel.appendChild(renderRolloutsCard());
  panel.appendChild(renderDeliveryCard());
+ panel.appendChild(renderPushOpsCard());
  panel.appendChild(renderCapacityCard());
  if (publishingState.error) panel.appendChild(el('p', { class: 'small', text: publishingState.error }));
 }
@@ -4973,6 +5078,59 @@ function renderDeliveryCard() {
   card.appendChild(el('p', { class: 'small delivery-row', text: (entry.kind || '') + ' · '
    + entry.status + ' · ' + TX('admin.r16.attempts', '{n} attempts', { n: entry.attempt })
    + (entry.error ? ' · ' + entry.error : '') }));
+ }
+ return card;
+}
+// Round 17 task 2: reach and delivery health in one place — how many devices
+// can be reached, what is due next, and every dead letter with a one-tap
+// requeue. The sweep button is the same call the scheduled worker makes.
+function renderPushOpsCard() {
+ const counts = publishingState.pushCounts || null;
+ const dead = publishingState.deadLetters || { deadLetters: [], count: 0 };
+ const card = el('div', { class: 'card push-ops-card' }, [
+  el('h2', { text: TX('admin.r17.pushTitle', 'Push notifications') }),
+ ]);
+ if (counts) {
+  const subs = counts.subscriptions || {};
+  card.appendChild(el('p', { class: 'small', text: TX('admin.r17.pushCounts',
+   '{total} devices · {guests} guests · {anonymous} anonymous', {
+    total: subs.total || 0, guests: subs.guestScoped || 0, anonymous: subs.anonymous || 0 }) }));
+  if (!counts.pushConfigured) {
+   card.appendChild(el('p', { class: 'small muted', text: TX('admin.r17.pushNotConfigured',
+    'Push keys are not configured, so nothing is sent — notifications stay queued with the reason logged.') }));
+  }
+ }
+ card.appendChild(el('div', { class: 'row-actions' }, [
+  publishingAction(TX('admin.r17.sweepNow', 'Retry due now'), '', async () => {
+   const result = await r14Api(r14Path('/notifications/sweep'), { method: 'POST', body: {} });
+   if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+   setStatus(TX('admin.r17.swept', 'Retried {n}', { n: result.payload.swept || 0 }));
+   await loadPublishing(); renderPublishing();
+  }),
+ ]));
+ if (!dead.count) {
+  card.appendChild(el('p', { class: 'small muted', text: TX('admin.r17.noDeadLetters', 'No dead letters.') }));
+  return card;
+ }
+ card.appendChild(el('h3', { text: TX('admin.r17.deadLetters', 'Dead letters ({n})', { n: dead.count }) }));
+ for (const letter of dead.deadLetters) {
+  const row = el('div', { class: 'dead-letter' }, [
+   el('p', { class: 'small', text: (letter.kind || '') + ' · ' + (letter.orderId || '')
+    + ' · ' + TX('admin.r16.attempts', '{n} attempts', { n: letter.attempts })
+    + (letter.lastError ? ' · ' + letter.lastError : '') }),
+  ]);
+  if (letter.canRequeue) {
+   row.appendChild(publishingAction(TX('admin.r17.requeue', 'Send again'), 'primary', async () => {
+    const result = await r14Api(r14Path('/notifications/dead-letters/' + encodeURIComponent(letter.id) + '/requeue'),
+     { method: 'POST', body: {} });
+    if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+    setStatus(result.payload.delivery === 'sent'
+     ? TX('admin.r17.requeuedSent', 'Sent again')
+     : TX('admin.r17.requeuedFailed', 'Tried again, still failing'));
+    await loadPublishing(); renderPublishing();
+   }));
+  }
+  card.appendChild(row);
  }
  return card;
 }

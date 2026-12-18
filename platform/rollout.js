@@ -689,6 +689,226 @@
   return { ...result, shouldRollback: result.ok, decision };
  }
 
+ // ------------------------------------------------- round 17: guardrails ----
+ // A ramp is a list of steps the rollout walks on a clock, each with a hold
+ // long enough to see what the candidate does: 10% for 30 minutes, then 50%,
+ // then everyone. A guardrail breach stops the walk where it is; a clean
+ // window at the last step promotes without a human in the loop.
+ const DEFAULT_RAMP = [{ percent: 10, holdMinutes: 30 }, { percent: 50, holdMinutes: 60 }, { percent: 100, holdMinutes: 0 }];
+
+ function normalizeRamp(input) {
+  const steps = Array.isArray(input) ? input : (input && Array.isArray(input.steps) ? input.steps : null);
+  if (!steps || !steps.length) return DEFAULT_RAMP.map((step) => ({ ...step }));
+  const out = [];
+  for (const entry of steps) {
+   if (entry === null || entry === undefined || typeof entry === 'object' === false) continue;
+   const rawPercent = entry.percent !== undefined ? entry.percent : entry.percentage;
+   // A step with no readable share is a typo, not a step: drop it rather than
+   // letting it inherit a neighbour's number.
+   if (finite(rawPercent) === null) continue;
+   const percent = clampPercentage(rawPercent);
+   const hold = finite(entry.holdMinutes !== undefined ? entry.holdMinutes
+    : (entry.holdMs !== undefined ? entry.holdMs / 60000 : entry.hold));
+   out.push({ percent, holdMinutes: hold === null ? 0 : Math.max(0, Math.round(hold)) });
+  }
+  if (!out.length) return DEFAULT_RAMP.map((step) => ({ ...step }));
+  // A ramp only ever goes up and reads in order: sort, drop a repeat of the
+  // same share, and let the last step hold nothing so the walk can promote.
+  out.sort((a, b) => a.percent - b.percent);
+  const ordered = [];
+  for (const step of out) {
+   if (ordered.length && ordered[ordered.length - 1].percent === step.percent) continue;
+   ordered.push(step);
+  }
+  ordered[ordered.length - 1].holdMinutes = 0;
+  return ordered;
+ }
+
+ // rampState(rollout, nowMs) -> where the walk stands right now.
+ function rampState(rollout, opts) {
+  const given = opts || {};
+  const config = rollout || {};
+  const steps = normalizeRamp(config.ramp || config.rampSteps);
+  const nowMs = nowOf(given, config.updatedAtMs);
+  const startedAtMs = finite(config.rolloutStartedAtMs) !== null ? config.rolloutStartedAtMs
+   : finite(config.startedAtMs) !== null ? config.startedAtMs : null;
+  const storedIndex = finite(config.rampIndex) !== null ? config.rampIndex : 0;
+  const index = Math.max(0, Math.min(steps.length - 1, storedIndex));
+  const step = steps[index];
+  const stepStartedAtMs = finite(config.rampStepStartedAtMs) !== null ? config.rampStepStartedAtMs
+   : startedAtMs;
+  const holdEndsAtMs = stepStartedAtMs === null ? null : stepStartedAtMs + step.holdMinutes * 60000;
+  const dueToAdvance = nowMs !== null && holdEndsAtMs !== null && nowMs >= holdEndsAtMs;
+  const last = index === steps.length - 1;
+  return {
+   steps, index, step, percent: step.percent, isLast: last,
+   startedAtMs, stepStartedAtMs, holdEndsAtMs, dueToAdvance,
+   remainingHoldMs: holdEndsAtMs === null ? null : Math.max(0, holdEndsAtMs - nowMs),
+   complete: last && dueToAdvance,
+  };
+ }
+
+ // The guardrails the owner cares about, beyond "did it error" and "did anyone
+ // order": are orders arriving late, and is the average ticket collapsing
+ // (a broken candidate that hides add-ons shows up here, not in the count).
+ function guardrailMetrics(input) {
+  const given = input || {};
+  const orders = finite(given.orders) !== null ? given.orders : 0;
+  const late = finite(given.lateOrders) !== null ? given.lateOrders : 0;
+  const revenue = finite(given.revenueMinor) !== null ? given.revenueMinor : 0;
+  const sample = finite(given.sample) !== null ? given.sample : orders;
+  const errors = finite(given.errors) !== null ? given.errors : 0;
+  return {
+   orders: Math.max(0, orders), lateOrders: Math.max(0, late), errors: Math.max(0, errors),
+   sample: Math.max(0, sample),
+   lateRate: orders > 0 ? late / orders : 0,
+   avgTicketMinor: orders > 0 ? Math.round(revenue / orders) : 0,
+   errorRate: sample > 0 ? errors / sample : 0,
+  };
+}
+
+ // guardrailBreaches(candidate, control, thresholds) -> the reasons a ramp
+ // must hold, in a fixed order so a decision is reproducible.
+ function guardrailBreaches(candidateInput, controlInput, thresholdsInput) {
+  const candidate = guardrailMetrics(candidateInput);
+  const control = guardrailMetrics(controlInput);
+  const thresholds = thresholdsInput || {};
+  const maxLateRate = finite(thresholds.maxLateRate) !== null ? thresholds.maxLateRate : 0.25;
+  const maxTicketDropRate = finite(thresholds.maxTicketDropRate) !== null ? thresholds.maxTicketDropRate : 0.15;
+  const minSample = finite(thresholds.minSample) !== null ? thresholds.minSample : 5;
+  const reasons = [];
+  const detail = { candidate, control, maxLateRate, maxTicketDropRate, minSample };
+  if (candidate.orders < minSample) return { reasons, detail, decided: false, reason: 'insufficient-sample' };
+  if (candidate.lateRate > maxLateRate) reasons.push('late-orders');
+  if (control.avgTicketMinor > 0) {
+   const drop = 1 - candidate.avgTicketMinor / control.avgTicketMinor;
+   detail.ticketDropRate = drop;
+   if (drop > maxTicketDropRate) reasons.push('average-ticket');
+  }
+  return { reasons, detail, decided: true, reason: reasons.length ? reasons[0] : 'within-thresholds' };
+ }
+
+ // advanceRamp(rollout, {nowMs, candidate, control, thresholds, actor}) ->
+ // the whole automatic walk in one call: hold on a breach, step up when the
+ // hold has elapsed, promote when the last step's window is clean. Every move
+ // is written to the rollout's own history (and the API mirrors it to the
+ // audit log), so the ramp is auditable step by step.
+ function advanceRamp(rolloutInput, optsInput) {
+  const given = optsInput || {};
+  const rollout = clone(rolloutInput || {});
+  const nowMs = nowOf(given, rollout.updatedAtMs);
+  const state = text(rollout.state || rollout.status) || 'proposed';
+  const actor = actorOf(given.actor || { id: 'system', role: 'system', name: 'automatic ramp' }, given);
+  const ramp = rampState(rollout, { nowMs });
+  const breaches = guardrailBreaches(given.candidate || {}, given.control || {}, {
+   ...(rollout.thresholds || {}), ...(given.thresholds || {}) });
+  const history = Array.isArray(rollout.history) ? rollout.history : [];
+  const record = (action, detail) => {
+   history.push(historyEntry(rollout, action, actor, nowMs, detail));
+   rollout.history = history;
+   rollout.updatedAtMs = nowMs;
+  };
+  if (state !== 'rolling-out') {
+   return { ok: false, code: 'not-rolling-out', action: 'none', reason: 'not-rolling-out',
+    rollout, ramp, guardrails: breaches };
+  }
+  if (breaches.reasons.length) {
+   record('ramp-hold', 'hold at ' + ramp.percent + '%: ' + breaches.reasons.join(', '));
+   return { ok: true, action: 'hold', reason: breaches.reasons[0], reasons: breaches.reasons,
+    rollout, ramp, guardrails: breaches };
+  }
+  if (!ramp.dueToAdvance) {
+   return { ok: true, action: 'wait', reason: breaches.decided ? 'within-thresholds' : breaches.reason,
+    rollout, ramp, guardrails: breaches };
+  }
+  if (!ramp.isLast) {
+   const nextIndex = ramp.index + 1;
+   const nextStep = ramp.steps[nextIndex];
+   rollout.ramp = ramp.steps;
+   rollout.rampIndex = nextIndex;
+   rollout.rampStepStartedAtMs = nowMs;
+   rollout.percentage = nextStep.percent;
+   rollout.percent = nextStep.percent;
+   record('ramp-step', 'step ' + (nextIndex + 1) + '/' + ramp.steps.length + ': ' + nextStep.percent + '%');
+   return { ok: true, action: 'advance', percent: nextStep.percent, step: nextIndex + 1,
+    rollout, ramp: rampState(rollout, { nowMs }), guardrails: breaches };
+  }
+  const promoted = transition(rollout, 'promote', { actor, nowMs,
+   comment: 'Automatic promote: ' + ramp.steps.length + ' ramp steps clean'
+    + (breaches.detail.control.avgTicketMinor
+     ? ' (average ticket ' + breaches.detail.candidate.avgTicketMinor + ' vs '
+      + breaches.detail.control.avgTicketMinor + ')' : '') });
+  if (!promoted.ok) return { ...promoted, action: 'none', ramp, guardrails: breaches };
+  return { ok: true, action: 'promote', rollout: promoted.rollout, ramp, guardrails: breaches };
+ }
+
+ // setNamedList(rollout, entries, actor, nowMs) -> the editor's write. Entries
+ // are {guestKey|guest, version: 'candidate'|'current', label?, note?}; a
+ // duplicate key replaces the earlier entry instead of stacking.
+ function setNamedList(rolloutInput, entries, optsInput) {
+  const given = optsInput || {};
+  const rollout = clone(rolloutInput || {});
+  const actor = actorOf(given.actor, given);
+  const nowMs = nowOf(given, rollout.updatedAtMs);
+  const list = [];
+  const seen = new Set();
+  for (const entry of Array.isArray(entries) ? entries : []) {
+   if (!entry) continue;
+   const key = guestKeyOf(entry);
+   if (!key || seen.has(key)) continue;
+   seen.add(key);
+   const version = norm(entry.version || entry.side) === 'current' ? 'current' : 'candidate';
+   list.push({ guestKey: key, version, label: text(entry.label).slice(0, 60),
+    note: text(entry.note).slice(0, 120) });
+  }
+  rollout.guestList = list;
+  rollout.updatedAtMs = nowMs;
+  const history = Array.isArray(rollout.history) ? rollout.history : [];
+  history.push(historyEntry(rollout, 'named-list', actor, nowMs,
+   list.length + ' named guest(s): ' + list.filter((e) => e.version === 'candidate').length + ' candidate, '
+    + list.filter((e) => e.version === 'current').length + ' current'));
+  rollout.history = history;
+  return { ok: true, rollout, guestList: list };
+ }
+
+ // funnelCompare(exposures, orders, opts) -> views → orders per version over
+ // the same window, which is what "did the candidate convert as well as the
+ // live menu" actually needs.
+ function funnelCompare(exposuresInput, ordersInput, optsInput) {
+  const given = optsInput || {};
+  const sinceMs = finite(given.sinceMs) !== null ? given.sinceMs : null;
+  const untilMs = finite(given.untilMs) !== null ? given.untilMs : null;
+  const inWindow = (atMs) => (atMs === null ? true
+   : ((sinceMs === null || atMs >= sinceMs) && (untilMs === null || atMs <= untilMs)));
+  const versions = {};
+  const bucket = (id) => {
+   const key = text(id) || 'live';
+   versions[key] = versions[key] || { versionId: key, views: 0, orders: 0, conversion: 0, revenueMinor: 0 };
+   return versions[key];
+  };
+  for (const exposure of exposuresOf(exposuresInput)) {
+   const atMs = finite(exposure.seenAt) !== null ? exposure.seenAt
+    : finite(exposure.seen_at) !== null ? exposure.seen_at : null;
+   if (!inWindow(atMs)) continue;
+   bucket(exposure.versionId || exposure.version_id).views += 1;
+  }
+  for (const order of Array.isArray(ordersInput) ? ordersInput : []) {
+   const atMs = finite(order.createdAtMs) !== null ? order.createdAtMs
+    : finite(order.created_at) !== null ? order.created_at : null;
+   if (!inWindow(atMs)) continue;
+   const entry = bucket(order.menuVersionId || order.menu_version_id);
+   entry.orders += 1;
+   entry.revenueMinor += finite(order.totalMinor) !== null ? order.totalMinor
+    : (finite(order.total_minor) !== null ? order.total_minor : 0);
+  }
+  const rows = Object.values(versions).map((entry) => ({
+   ...entry,
+   conversion: entry.views > 0 ? entry.orders / entry.views : 0,
+   avgTicketMinor: entry.orders > 0 ? Math.round(entry.revenueMinor / entry.orders) : 0,
+  })).sort((a, b) => b.views - a.views || b.orders - a.orders);
+  return { sinceMs, untilMs, rows, versions: rows };
+ }
+
  // ------------------------------------------------------------ exposures --
  function exposuresOf(source) {
   if (Array.isArray(source)) return source;
@@ -834,6 +1054,7 @@
  }
 
  const api = {
+  normalizeRamp, rampState, guardrailMetrics, guardrailBreaches, advanceRamp, setNamedList, funnelCompare, DEFAULT_RAMP,
   DEFAULT_PERCENTAGE, DEFAULT_THRESHOLDS, STATES, TERMINAL,
   hash32, bucketFor, clampPercentage, normalizeGuestList, normalizeThresholds,
   createRollout, assignVersion, namedEntryFor,

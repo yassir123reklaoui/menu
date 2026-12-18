@@ -340,6 +340,9 @@
    consent: given.consent !== undefined ? normalizeConsent(given.consent) : null,
    lastActiveAt: lastActiveOf(given),
    retentionDays: given.retentionDays !== undefined ? retentionDaysOf(given) : null,
+   // Round 17: the platform-held records travel with the export.
+   orders: Array.isArray(given.orders) ? given.orders : [],
+   bookings: Array.isArray(given.bookings) ? given.bookings : [],
   };
  }
 
@@ -373,6 +376,10 @@
  function buildExport(input, opts) {
   const guest = guestOf(input);
   const exportedAt = nowOf(opts);
+  // Round 17: the export is the guest's whole record, not only what their own
+  // device held. Orders and bookings live on the platform, so they travel too.
+  const orders = Array.isArray(guest.orders) ? guest.orders : [];
+  const bookings = Array.isArray(guest.bookings) ? guest.bookings : [];
   const payload = {
    format: FORMAT,
    version: EXPORT_VERSION,
@@ -382,6 +389,15 @@
     consent: guest.consent || normalizeConsent(null),
     lastActiveAt: guest.lastActiveAt,
     retentionDays: guest.retentionDays || DEFAULT_RETENTION_DAYS,
+    orders,
+    bookings,
+    counts: {
+     savedRestaurants: countOf((guest.state || {}).savedRestaurants),
+     favourites: countOf((guest.state || {}).favourites),
+     cart: countOf((guest.state || {}).cart),
+     orders: orders.length,
+     bookings: bookings.length,
+    },
    },
   };
   return { ...payload, checksum: checksum(payload) };
@@ -568,7 +584,7 @@
  const api = {
   FORMAT, EXPORT_VERSION, SUPPORTED_VERSIONS, DEFAULT_RETENTION_DAYS, DEFAULT_WARN_DAYS,
   NOTIFICATION_KINDS,
-  buildExport, serializeExport, exportFileName, parseExport, validateExport, mergeImport,
+  buildExport, serializeExport, exportFileName, countOf, parseExport, validateExport, mergeImport,
   normalizeConsent, setConsent, canCollect, canCollectAnalytics, canNotify,
   gateEvent, filterCollectable,
   retentionState, isExpired, sweepDecision, retentionNotice, guestNotice: retentionNotice,

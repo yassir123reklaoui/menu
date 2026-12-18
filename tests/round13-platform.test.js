@@ -185,9 +185,18 @@ test('photo upload: data URL and raw body, cap named, type refused, GET serves t
  const raw = await call('POST', '/api/restaurants/atlas-pub/photos?itemId=' + encodeURIComponent(item.id), null,
   { ...headers, 'content-type': 'image/png' });
  assert.equal(raw.status, 400, 'an empty raw body is refused as empty, not mis-parsed');
- const rawBody = Buffer.from('89504e470d0a1a0a' + 'y'.repeat(32), 'hex');
+ // Round 17: a container this build cannot read is refused (its metadata
+ // cannot be stripped, so it must not be stored), with an owner message.
+ const corrupt = Buffer.from('89504e470d0a1a0a' + 'y'.repeat(32), 'hex');
+ const corruptRaw = await call('POST', '/api/restaurants/atlas-pub/photos?itemId=' + encodeURIComponent(item.id),
+  corrupt, { ...headers, 'content-type': 'image/png' });
+ assert.equal(corruptRaw.status, 415, 'an unreadable PNG is refused, never stored');
+ assert.equal(corruptRaw.body.error.code, 'metadata');
+ assert.match(corruptRaw.body.error.message, /could not be read/);
+ // A real (tiny) PNG through the raw-body path is still accepted.
+ const realPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
  const rawOk = await call('POST', '/api/restaurants/atlas-pub/photos?itemId=' + encodeURIComponent(item.id),
-  rawBody, { ...headers, 'content-type': 'image/png' });
+  realPng, { ...headers, 'content-type': 'image/png' });
  assert.equal(rawOk.status, 201, 'raw image bytes upload');
  assert.match(rawOk.body.photo.url, /\.png$/);
 

@@ -133,7 +133,9 @@ test('dark Lumina palette pairs are WCAG AA', () => {
 });
 
 test('floating pill bottom nav with raised centre cart count', () => {
-  const order = ['data-tab="menu"', 'data-tab="specials"', 'id="tab-order"',
+  // Round 17 replaced the bar with the owner's reference: five slots, the
+  // centre one a raised cream circle with a gold ring and the order count.
+  const order = ['data-tab="home"', 'data-tab="menu"', 'id="tab-order"',
     'id="tab-order-count"', 'data-tab="orders"', 'data-tab="info"'];
   let at = -1;
   for (const marker of order) {
@@ -141,11 +143,12 @@ test('floating pill bottom nav with raised centre cart count', () => {
     assert.ok(next > at, marker + ' in nav order');
     at = next;
   }
-  const layer = css.slice(css.indexOf('round 10'));
+  const layer = css.slice(css.indexOf('round 17 nav'));
   assert.match(layer, /\.tabbar \{[^}]*inset-inline: 12px/);
-  assert.match(layer, /\.tabbar \{[^}]*border-radius: 30px/);
+  assert.match(layer, /\.tabbar \{[^}]*border-radius: 999px/);
   assert.match(layer, /\.tabbar \{[^}]*env\(safe-area-inset-bottom\)/);
-  assert.match(layer, /\.tabbar-center-btn \{[^}]*margin-top: -30px/);
+  assert.match(layer, /\.tabbar-center-btn \{[^}]*margin-top: -34px/);
+  assert.match(layer, /\.tabbar-item svg \{[^}]*fill: currentColor/);
   assert.match(app, /centre\.setAttribute\('aria-label', t\('tabOrder'\)/);
 });
 

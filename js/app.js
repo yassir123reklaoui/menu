@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '16.0.0';
+ let slots = [], lastFocus = null; const VERSION = '17.0.0';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let priceSnapshots = MenuStore.load('cartPrices', {});
@@ -54,6 +54,15 @@ let serverMenuView = null, guestAccount = null;
  function money(minor) { return MenuMoney.formatMoney(minor, menu.restaurant.currency, lang); }
  function itemsById() { const map = {}; for (const item of view.items) map[item.id] = item; return map; }
  function categories() { return view.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)); }
+ // The tile photo for a category: its own thumb320 variant when the platform
+ // produced one, otherwise the stored photo URL, otherwise nothing.
+ function categoryPhotoOf(category) {
+  if (!category) return '';
+  const variants = category.photoVariants || category.variants || {};
+  const thumb = variants.thumb320 || variants.card640;
+  if (thumb && thumb.url) return thumb.url;
+  return typeof category.photo === 'string' ? category.photo : '';
+ }
  function allergensList() {
   const seen = new Set(); for (const item of view.items) for (const allergen of item.allergens || []) seen.add(allergen);
   return MenuMenu.ALLERGENS.filter((allergen) => seen.has(allergen));
@@ -170,8 +179,12 @@ let serverMenuView = null, guestAccount = null;
   setText('hero-kicker-2', 'specialsTitle'); $('hero-title-2').textContent = t('specialsTitle'); setText('hero-sub-2', 'specialsHint');
   setText('hero-kicker-3', 'tabOrder'); $('hero-title-3').textContent = t('heroTitle3'); setText('hero-sub-3', 'heroSub3');
   setText('filter-btn-label', 'filterLabel'); $('filter-btn').setAttribute('aria-label', t('filterLabel')); setText('filter-title', 'filterTitle'); setText('filter-done', 'done');
-  setText('filter-empty', 'filterEmpty'); setText('tab-menu-label', 'tabMenu'); setText('tab-specials-label', 'tabSpecials');
-  setText('tab-order-label', 'tabOrder'); setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabInfo');
+  setText('filter-empty', 'filterEmpty');
+  // Round 17 nav (owner reference): Home · Menu · [raised order] · Orders · Profile
+  setText('tab-home-label', 'tabHome'); setText('tab-menu-label', 'tabMenu');
+  setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabInfo');
+  const centre = $('tab-order');
+  if (centre) centre.setAttribute('aria-label', t('tabOrder'));
   $('tabbar').setAttribute('aria-label', t('sections'));
   $('hero-track').setAttribute('aria-label', t('menu'));
   document.title = name; const label = $('table-label'); label.hidden = !table;
@@ -273,12 +286,26 @@ let serverMenuView = null, guestAccount = null;
    const tile = el('button', 'rail-tile'); tile.type = 'button';
    tile.setAttribute('aria-pressed', String(activeCat === entry.id));
    const icon = el('span', 'rail-icon'); icon.setAttribute('aria-hidden', 'true');
-   const tileItem = entry.id && entry.id !== '__fav'
+   // Round 17: a category carries its own tile photo (the owner's pick), and
+   // falls back to a dish photo in that category, then to the inline icon —
+   // so a category without a photo still looks deliberate.
+   const categoryEntry = entry.id && entry.id !== '__fav'
+    ? categories().find((category) => category.id === entry.id) : null;
+   const categoryPhoto = categoryPhotoOf(categoryEntry);
+   const tileItem = entry.id && entry.id !== '__fav' && !categoryPhoto
     ? view.items.find((item) => item.categoryId === entry.id && photoOf(item)) : null;
-   const tilePhoto = photoOf(tileItem, 'thumb');
+   const tilePhoto = categoryPhoto || photoOf(tileItem, 'thumb');
    if (tilePhoto) {
-    const img = el('img', 'rail-photo'); setPhoto(img, tileItem, 'thumb', '64px'); img.alt = '';
-    img.style.objectPosition = MenuPhotos.objectPosition(MenuPhotos.focalOf(tileItem));
+    const img = el('img', 'rail-photo');
+    if (categoryPhoto) {
+     img.src = categoryPhoto; img.width = 64; img.height = 64;
+     const focal = categoryEntry && categoryEntry.focal;
+     img.style.objectPosition = focal ? (focal.x * 100) + '% ' + (focal.y * 100) + '%' : '50% 50%';
+    } else {
+     setPhoto(img, tileItem, 'thumb', '64px');
+     img.style.objectPosition = MenuPhotos.objectPosition(MenuPhotos.focalOf(tileItem));
+    }
+    img.alt = '';
     img.loading = 'lazy'; img.decoding = 'async'; icon.appendChild(img);
     tile.classList.add('has-photo');
    } else icon.innerHTML = entry.id === '__fav' ? STAR_ICON : RAIL_ICONS[index % RAIL_ICONS.length];
@@ -1731,6 +1758,9 @@ let serverMenuView = null, guestAccount = null;
  }
  function initTabbar() {
   const tab = $('tabbar'); if (!tab) return;
+  // Round 17: the bar always shows where you are — a freshly opened menu is
+  // the Menu tab, not five identical muted items.
+  if (!document.querySelector('#tabbar .is-active')) setActiveTab('menu');
   tab.addEventListener('click', (event) => {
    const item = event.target.closest('[data-tab]');
    const centre = event.target.closest('#tab-order');
@@ -1738,8 +1768,8 @@ let serverMenuView = null, guestAccount = null;
    if (!item) return;
    const which = item.dataset.tab;
    setActiveTab(which);
-   if (which === 'menu') { closeAnyPanel(); scrollToId('menu'); return; }
-   if (which === 'specials') { scrollToId($('specials').hidden ? 'menu' : 'specials'); return; }
+   if (which === 'home') { closeAnyPanel(); openHome(); return; }
+   if (which === 'menu') { closeAnyPanel(); if (homeMode) { homeMode = false; renderAll(); } scrollToId('menu'); return; }
    if (which === 'orders') { showMyOrders(); return; }
    if (which === 'info') { renderInfo(); openPanel('info'); }
   });
@@ -2558,6 +2588,107 @@ async function openSharedList(value) {
  if (box) box?.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
  return result;
 }
+// Round 17 task 2: the notification opt-in. The permission prompt happens
+// from a tap inside the account box (never on load), the subscription goes to
+// the platform's own route, and the toggle always shows what the server says
+// it holds — so "off" means the platform has nothing to push to.
+let pushState = { supported: false, subscribed: false, endpoint: '', busy: false, note: '' };
+function pushSupported() {
+ return typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+  && typeof window !== 'undefined' && 'PushManager' in window && 'Notification' in window;
+}
+async function currentPushEndpoint() {
+ if (!pushSupported()) return '';
+ try {
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = registration && await registration.pushManager.getSubscription();
+  return subscription ? subscription.endpoint : '';
+ } catch (error) { return ''; }
+}
+function base64UrlToBytes(value) {
+ const padded = (value + '='.repeat((4 - (value.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+ const raw = atob(padded); const out = new Uint8Array(raw.length);
+ for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+ return out;
+}
+async function enablePush() {
+ const note = $('account-push-state');
+ const keyResult = await MenuPlatformClient.vapidPublicKey();
+ const publicKey = keyResult && keyResult.ok && keyResult.payload ? keyResult.payload.publicKey : '';
+ if (!publicKey) {
+  pushState.note = t('guest.r17.pushUnavailable');
+  renderPushOptIn();
+  return;
+ }
+ const permission = await Notification.requestPermission();
+ if (permission !== 'granted') {
+  pushState.note = t('guest.r17.pushBlocked');
+  renderPushOptIn();
+  return;
+ }
+ const registration = await navigator.serviceWorker.register('sw.js');
+ await navigator.serviceWorker.ready;
+ const subscription = await registration.pushManager.subscribe({
+  userVisibleOnly: true, applicationServerKey: base64UrlToBytes(publicKey),
+ });
+ const json = subscription.toJSON();
+ const result = await MenuPlatformClient.pushSubscribe({
+  endpoint: json.endpoint, keys: json.keys,
+  restaurantId: (menu.restaurant && menu.restaurant.slug) || profileId(),
+  guestCode: guestAccount ? guestAccount.code : undefined,
+ });
+ if (!result || !result.ok) {
+  pushState.note = t('guest.r17.pushFailed');
+  renderPushOptIn();
+  return;
+ }
+ pushState = { ...pushState, subscribed: true, endpoint: json.endpoint, note: '' };
+ renderPushOptIn();
+}
+async function disablePush() {
+ const endpoint = pushState.endpoint || await currentPushEndpoint();
+ try {
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = registration && await registration.pushManager.getSubscription();
+  if (subscription) await subscription.unsubscribe();
+ } catch (error) { /* the server removal below is what matters */ }
+ if (endpoint) await MenuPlatformClient.pushUnsubscribe({ endpoint });
+ pushState = { ...pushState, subscribed: false, endpoint: '', note: '' };
+ renderPushOptIn();
+}
+function renderPushOptIn() {
+ const box = $('account-push'); if (!box) return;
+ const supported = pushSupported();
+ box.hidden = !supported;
+ if (!supported) return;
+ setText('account-push-title', 'guest.r17.pushTitle');
+ setText('account-push-note', 'guest.r17.pushNote');
+ const button = $('account-push-toggle');
+ const state = $('account-push-state');
+ if (!button || !state) return;
+ button.textContent = pushState.subscribed ? t('guest.r17.pushOff') : t('guest.r17.pushOn');
+ button.setAttribute('aria-pressed', String(pushState.subscribed));
+ button.disabled = pushState.busy;
+ state.textContent = pushState.note || (pushState.subscribed ? t('guest.r17.pushOnState') : '');
+}
+function initPushOptIn() {
+ const button = $('account-push-toggle'); if (!button) return;
+ button.addEventListener('click', async () => {
+  if (pushState.busy) return;
+  pushState = { ...pushState, busy: true, note: '' };
+  renderPushOptIn();
+  try { if (pushState.subscribed) await disablePush(); else await enablePush(); }
+  catch (error) { pushState.note = t('guest.r17.pushFailed'); }
+  pushState = { ...pushState, busy: false };
+  renderPushOptIn();
+ });
+ currentPushEndpoint().then((endpoint) => {
+  if (!endpoint) { renderPushOptIn(); return; }
+  pushState = { ...pushState, subscribed: true, endpoint };
+  renderPushOptIn();
+ });
+ renderPushOptIn();
+}
 // Round 16 guest v4: consent switches, portable file, audit summary. The
 // switches write through to the platform when configured and always reflect
 // the stored state, so what the guest sees is what the platform enforces.
@@ -2763,7 +2894,7 @@ async function deleteGuestData() {
   renderSearch();
   if (serverMenuView) { renderServerMenu(); } else { renderCatNav(); renderMenu(); renderSpecials(); renderHeroSpecial(); }
   renderCart(); renderFab();
-  renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery(); renderAccountBox();
+  renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery(); renderAccountBox(); renderPushOptIn();
   if (trackingView && !$('tracking').hidden) renderTracking();
  }
  $('lang-select').addEventListener('change', (event) => {

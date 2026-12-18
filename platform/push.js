@@ -311,6 +311,87 @@
    .sort((a, b) => a.nextAttemptAtMs - b.nextAttemptAtMs);
  }
 
+ // ------------------------------------------------------- round 17: ops ----
+ // subscriptionSummary(subscriptions) -> what the owner sees: how many devices
+ // are reachable, how many belong to a known guest, and when each was last
+ // seen. Counts only; an endpoint never leaves the platform.
+ function subscriptionSummary(subscriptions, opts) {
+  const given = opts || {};
+  const rows = Array.isArray(subscriptions) ? subscriptions : [];
+  const byRestaurant = {};
+  let guestScoped = 0; let anonymous = 0; let stale = 0;
+  const staleAfterMs = Number.isFinite(given.staleAfterMs) ? given.staleAfterMs : 30 * 86400000;
+  const nowMs = Number.isFinite(given.nowMs) ? given.nowMs : Date.now();
+  for (const row of rows) {
+   if (!row || typeof row !== 'object') continue;
+   const restaurantId = text(row.restaurant_id || row.restaurantId) || 'unknown';
+   const bucket = byRestaurant[restaurantId] || { restaurantId, total: 0, guestScoped: 0, anonymous: 0, lastSeenAtMs: null };
+   byRestaurant[restaurantId] = bucket;
+   bucket.total += 1;
+   if (text(row.guest_profile_id || row.guestProfileId)) { bucket.guestScoped += 1; guestScoped += 1; }
+   else { bucket.anonymous += 1; anonymous += 1; }
+   const seen = Number.isFinite(row.last_seen_at) ? row.last_seen_at
+    : Number.isFinite(row.updated_at) ? row.updated_at : null;
+   if (seen !== null && (bucket.lastSeenAtMs === null || seen > bucket.lastSeenAtMs)) bucket.lastSeenAtMs = seen;
+   if (seen !== null && nowMs - seen > staleAfterMs) stale += 1;
+  }
+  return { total: rows.length, guestScoped, anonymous, stale,
+   byRestaurant: Object.values(byRestaurant).sort((a, b) => b.total - a.total) };
+ }
+
+ // sweepPlan(notifications, nowMs) -> the scheduled worker's whole job in one
+ // answer: which rows are due for a retry, which are dead letters, and when
+ // the next retry becomes due (so a worker can sleep instead of polling).
+ function sweepPlan(notifications, nowMs) {
+  const rows = Array.isArray(notifications) ? notifications : [];
+  const atMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const due = [];
+  const dead = [];
+  let nextDueAtMs = null;
+  for (const row of rows) {
+   if (!row || typeof row !== 'object') continue;
+   const status = text(row.status);
+   if (status === 'dead') { dead.push(row); continue; }
+   if (status !== 'failed' && status !== 'queued') continue;
+   const next = Number.isFinite(row.next_attempt_at) ? row.next_attempt_at : null;
+   if (status === 'queued' && next === null) continue;
+   if (next === null) continue;
+   if (next <= atMs) due.push(row);
+   else if (nextDueAtMs === null || next < nextDueAtMs) nextDueAtMs = next;
+  }
+  return { nowMs: atMs, due, dead, dueCount: due.length, deadCount: dead.length,
+   nextDueAtMs };
+ }
+
+ // requeuePatch(notification, nowMs) -> the row patch that puts a dead letter
+ // back in the queue with a clean attempt budget, and the audit detail that
+ // says who asked for it. One tap, one more honest try.
+ function requeuePatch(notification, opts) {
+  const given = opts || {};
+  const row = notification || {};
+  const atMs = Number.isFinite(given.nowMs) ? given.nowMs : Date.now();
+  return {
+   patch: { status: 'queued', attempts: 0, next_attempt_at: atMs, last_error: '',
+    requeued_at: atMs, requeued_by: text(given.actor) || 'owner', updated_at: atMs },
+   detail: { previousStatus: text(row.status), previousAttempts: row.attempts || 0,
+    previousError: text(row.last_error).slice(0, 200) },
+  };
+ }
+
+ // deadLetterView(row) -> what the console list shows for one dead letter.
+ function deadLetterView(row) {
+  const payload = (row && row.payload_json) || {};
+  return {
+   id: text(row && row.id), orderId: text(row && row.order_id), kind: text(row && row.kind),
+   channel: text(row && row.channel), attempts: row && row.attempts ? row.attempts : 0,
+   lastError: text(row && row.last_error).slice(0, 300),
+   title: text(payload.title), body: text(payload.body),
+   createdAtMs: row && row.created_at ? row.created_at : null,
+   requeuedAtMs: row && row.requeued_at ? row.requeued_at : null,
+   canRequeue: text(row && row.status) === 'dead',
+  };
+ }
+
  // ------------------------------------------------------------ delivery log --
  function endpointHost(endpoint) {
   try { return new URL(text(endpoint)).host; } catch (error) { return ''; }
@@ -679,6 +760,7 @@
  }
 
  const api = {
+  subscriptionSummary, sweepPlan, requeuePatch, deadLetterView,
   KINDS, normalizeKind,
   normalizePreferences, normalizeQuietHours, inQuietHours, shouldDeliver,
   backoffMs, createRetryQueue, dueRetries,

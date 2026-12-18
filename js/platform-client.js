@@ -593,10 +593,14 @@
    if (!wanted) return { ok: false, skipped: true, reason: 'no-restaurant', status: 0 };
    return await request('/api/restaurants/' + encodeURIComponent(wanted) + '/photos', {
     method: 'POST', auth: true,
-    body: { itemId: text(body.itemId), contentType: text(body.contentType), dataUrl: text(body.dataUrl),
+    body: { itemId: text(body.itemId), categoryId: text(body.categoryId),
+     contentType: text(body.contentType), dataUrl: text(body.dataUrl),
      // Client-resized variants pass through untouched; the API validates
      // each one and records its real width/bytes.
-     variants: body.variants && typeof body.variants === 'object' ? body.variants : undefined },
+     variants: body.variants && typeof body.variants === 'object' ? body.variants : undefined,
+     // Round 17: category tiles carry a focal point and alt text too.
+     focal: body.focal && typeof body.focal === 'object' ? body.focal : undefined,
+     alt: body.alt && typeof body.alt === 'object' ? body.alt : undefined },
    });
   }
   async function postEvent(ref, event) {
@@ -766,9 +770,23 @@
    return await request('/api/guest/' + encodeURIComponent(wanted) + '/audit');
   }
   async function pushSubscribe(subscription, extra) {
+   // Round 17: the whole object is the body, so restaurantId / guestCode /
+   // prefs travel with the endpoint and keys instead of being dropped.
+   const given = subscription || {};
    return await request('/api/push/subscriptions',
-    { method: 'POST', body: { ...(extra || {}), endpoint: subscription && subscription.endpoint,
-      keys: subscription && subscription.keys } });
+    { method: 'POST', body: { ...given, ...(extra || {}),
+      endpoint: given.endpoint, keys: given.keys } });
+  }
+  async function pushUnsubscribe(input) {
+   const given = input || {};
+   return await request('/api/push/subscriptions',
+    { method: 'DELETE', body: { endpoint: given.endpoint || given } });
+  }
+  async function pushState(query) {
+   const params = [];
+   if (query && query.guestCode) params.push('guestCode=' + encodeURIComponent(query.guestCode));
+   if (query && query.endpoint) params.push('endpoint=' + encodeURIComponent(query.endpoint));
+   return await request('/api/push/subscriptions' + (params.length ? '?' + params.join('&') : ''));
   }
   async function vapidPublicKey() {
    return await request('/api/push/vapid-public-key');
@@ -780,7 +798,7 @@
    publishMenu, uploadPhoto, postEvent, analytics, serverRestaurants, serverMenu,
    guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, guestConflicts,
    rotateGuestCode, orderStatus, guestConsent, guestExportFile, guestImport, guestAudit,
-   pushSubscribe, vapidPublicKey,
+   pushSubscribe, pushUnsubscribe, pushState, vapidPublicKey,
    mergeOrders, mergeOrderPoll: mergeOrders, normalizeOrderStatus,
    CONFIG_KEY, SESSION_KEY,
   };
@@ -833,6 +851,8 @@
   guestImport: (code, file) => instance().guestImport(code, file),
   guestAudit: (code) => instance().guestAudit(code),
   pushSubscribe: (sub, extra) => instance().pushSubscribe(sub, extra),
+  pushUnsubscribe: (input) => instance().pushUnsubscribe(input),
+  pushState: (query) => instance().pushState(query),
   vapidPublicKey: () => instance().vapidPublicKey(),
   orderStatus: (orderId) => instance().orderStatus(orderId),
  };

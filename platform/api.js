@@ -98,7 +98,7 @@
  const kitchenOps = isNode ? require('./kitchen-ops.js') : root.MenuPlatformKitchenOps;
  const guestPortability = isNode ? require('./guest-portability.js') : root.MenuPlatformGuestPortability;
 
- const VERSION = '16.0.0';
+ const VERSION = '17.0.0';
  const PHOTO_PREFIX = '/api/photos/';
  const ORDER_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
  const ORDER_TRANSITIONS = orderSync && orderSync.ORDER_TRANSITIONS ? orderSync.ORDER_TRANSITIONS : {
@@ -377,14 +377,32 @@
     station: row.station || '',
    };
   }
-  async function menuOf(restaurantId) {
+  // Round 17: a category is a first-class card — photo, focal point, alt
+  // text and a visibility switch the owner flips without deleting dishes.
+  function categoryView(row) {
+   const variants = normalizeVariants(row.photo_variants_json);
+   return {
+    id: row.id, name: row.name_json || {}, sort: row.sort,
+    photo: row.photo || '', photoVariants: variants, variants,
+    focal: row.focal_x === null || row.focal_x === undefined ? null : { x: row.focal_x, y: row.focal_y },
+    alt: row.alt_json || {}, hidden: row.hidden === 1 || row.hidden === true,
+   };
+  }
+  // menuOf(id, {includeHidden}) — the guest menu never contains a hidden
+  // category or its dishes (so search, specials and the rail agree), while
+  // the console reads the full document to edit it.
+  async function menuOf(restaurantId, opts) {
+   const includeHidden = !!(opts && opts.includeHidden);
    const categories = (await store.all('categories', { restaurant_id: restaurantId }))
     .sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
    const items = (await store.all('items', { restaurant_id: restaurantId }))
     .sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
+   const visible = categories.filter((row) => includeHidden || !(row.hidden === 1 || row.hidden === true));
+   const visibleIds = new Set(visible.map((row) => row.id));
    return {
-    categories: categories.map((row) => ({ id: row.id, name: row.name_json || {}, sort: row.sort })),
-    items: items.map(itemView),
+    categories: visible.map(categoryView),
+    hiddenCategories: categories.filter((row) => !visibleIds.has(row.id)).map(categoryView),
+    items: items.filter((row) => includeHidden || visibleIds.has(row.category_id)).map(itemView),
    };
   }
   async function orderHistory(row) {
@@ -768,9 +786,16 @@
    if (resolved.rollout && guestKey) {
     await recordExposureRow(row, guestKey, resolved.versionId, resolved.rollout.id, null, 'menu');
    }
+   const full = await menuOf(row.id, { includeHidden: true });
+   const isMember = !!(request.headers && request.headers.authorization) &&
+    !!(await accessRestaurant(request, row.id, 'any-member')).role;
    const menu = resolved.snapshot
     ? { categories: resolved.snapshot.categories || [], items: resolved.snapshot.items || [] }
-    : await menuOf(row.id);
+    : (isMember ? full : {
+     categories: full.categories,
+     hiddenCategories: full.hiddenCategories,
+     items: full.items,
+    });
    return ok({ restaurant: restaurantView(row, geo.validCoord(origin) ? origin : null), menu,
     menuVersion: { versionId: resolved.versionId,
      rolloutId: resolved.rollout ? resolved.rollout.id : null,
@@ -893,6 +918,28 @@
      }
     }
     patch.kitchen_capacity_json = cap;
+   }
+   if (body.stationCapacity !== undefined) {
+    if (!body.stationCapacity || typeof body.stationCapacity !== 'object' || Array.isArray(body.stationCapacity)) {
+     return fail(400, 'invalid-body', 'stationCapacity: must be an object keyed by station');
+    }
+    const stations = {};
+    for (const key of Object.keys(body.stationCapacity)) {
+     if (kitchenOps.STATIONS.indexOf(key) === -1) continue;
+     const entry = body.stationCapacity[key] || {};
+     const next = {};
+     for (const field of ['maxWorkMinutes', 'maxQueuePrepMinutes', 'maxTickets', 'slots']) {
+      const value = entry[field];
+      if (value === null) continue;
+      if (value === undefined) continue;
+      if (!Number.isInteger(value) || value <= 0) {
+       return fail(400, 'invalid-body', 'stationCapacity.' + key + '.' + field + ': a positive whole number');
+      }
+      next[field === 'maxQueuePrepMinutes' ? 'maxWorkMinutes' : field] = value;
+     }
+     if (Object.keys(next).length) stations[key] = next;
+    }
+    patch.station_capacity_json = stations;
    }
    if (body.published !== undefined) {
     // Publishing/unpublishing is the owner's call, even for a manager.
@@ -1461,6 +1508,8 @@
    return {
     maxActiveOrders: cap.maxActiveOrders === undefined ? undefined : cap.maxActiveOrders,
     maxQueuePrepMinutes: cap.maxQueuePrepMinutes === undefined ? undefined : cap.maxQueuePrepMinutes,
+    // Round 17: per-station ceilings live beside the kitchen caps.
+    stationCapacity: restaurant.station_capacity_json || cap.stations || {},
    };
   }
   // ---- notification delivery (round 16) ------------------------------------
@@ -1509,11 +1558,18 @@
     await logAttempt(row, attempt, 'suppressed', row.channel, verdict.reason, null);
     return { row: updated.ok ? updated.row : row, delivery: 'suppressed', reason: verdict.reason, attempt };
    }
-   // Push subscriptions for this guest / restaurant, when a transport exists.
+   // Push subscriptions for THIS guest, when a transport exists. Round 17
+   // review fix: a restaurant-scoped subscription (no guest profile) used to
+   // be treated as a recipient, so one anonymous subscription received every
+   // guest's "your order is ready" push. A subscription is only ever a
+   // recipient for the guest profile it was created for.
    let outcome = null;
-   const subscriptions = (await store.all('push_subscriptions', {}))
-    .filter((sub) => (order && order.guest_profile_id && sub.guest_profile_id === order.guest_profile_id)
-     || (sub.restaurant_id === restaurant.id && !sub.guest_profile_id));
+   const allSubscriptions = await store.all('push_subscriptions', {});
+   const guestProfileId = order && order.guest_profile_id ? order.guest_profile_id : null;
+   const subscriptions = guestProfileId
+    ? allSubscriptions.filter((sub) => sub.guest_profile_id === guestProfileId)
+    : [];
+   const skippedBroadSubscriptions = allSubscriptions.filter((sub) => !sub.guest_profile_id).length;
    if (pushTransport && pushTransport.configured && subscriptions.length) {
     let sent = 0; let lastError = ''; let retryAt = null; let gone = 0;
     for (const sub of subscriptions) {
@@ -1532,11 +1588,15 @@
     else if (gone === subscriptions.length) outcome = { delivery: 'failed', channel: 'push', error: 'subscription-gone', dead: true };
     else outcome = { delivery: 'failed', channel: 'push', error: lastError || 'push-failed', retryAtMs: retryAt };
    } else {
+    // No subscription for this guest: the notifier (WhatsApp seam) is the
+    // channel that can still reach them. Restaurant-wide subscriptions are
+    // not a fallback — that is how the leak happened.
     const delivered = await notifier.send(model);
     if (delivered.delivery === 'sent' || delivered.delivery === 'duplicate') {
      outcome = { delivery: 'sent', channel: model.channel };
     } else if (delivered.delivery === 'none') {
-     outcome = { delivery: 'none', channel: model.channel };
+     outcome = { delivery: 'none', channel: model.channel,
+      skippedBroadSubscriptions };
     } else {
      outcome = { delivery: 'failed', channel: model.channel, error: delivered.error || 'delivery-failed' };
     }
@@ -1604,11 +1664,18 @@
    const query = request.query || {};
    const limitRaw = numberOrNull(query.limit);
    const limit = limitRaw === null ? 50 : Math.max(1, Math.min(200, Math.round(limitRaw)));
-   const rows = (await store.all('notification_attempts', { restaurant_id: owned.restaurant.id }))
-    .filter((row) => !query.orderId || true)
-    .sort((a, b) => b.at_ms - a.at_ms).slice(0, limit);
    const notifications = new Map((await store.all('notifications',
     { restaurant_id: owned.restaurant.id })).map((row) => [row.id, row]));
+   // Round 17 review fix: `?orderId=` used to be a no-op (`|| true`), so the
+   // console's "what happened to THIS order" view showed every order's rows.
+   const wantedOrder = text(query.orderId);
+   const rows = (await store.all('notification_attempts', { restaurant_id: owned.restaurant.id }))
+    .filter((row) => {
+     if (!wantedOrder) return true;
+     const parent = notifications.get(row.notification_id);
+     return !!parent && parent.order_id === wantedOrder;
+    })
+    .sort((a, b) => b.at_ms - a.at_ms).slice(0, limit);
    return ok({ restaurantId: owned.restaurant.id, count: rows.length,
     log: rows.map((row) => ({ id: row.id, notificationId: row.notification_id,
      orderId: notifications.has(row.notification_id) ? notifications.get(row.notification_id).order_id : null,
@@ -1835,6 +1902,164 @@
    return ok({ rollout: rolloutView(saved), decision: result.decision,
     rolledBack: !!result.shouldRollback });
   }
+  // ---- round 17: rollout guardrails ------------------------------------------
+  async function rolloutRow(owned, rolloutId) {
+   const row = await store.get('menu_rollouts', rolloutId);
+   if (!row || row.restaurant_id !== owned.restaurant.id) return null;
+   return row;
+  }
+  // The ramp: steps of percent + hold minutes. Setting it writes the schedule
+  // on the rollout; the walk itself is advanceRollout (or the evaluate route).
+  async function setRolloutRamp(request, ref, rolloutId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await rolloutRow(owned, rolloutId);
+   if (!row) return fail(404, 'not-found', 'No such rollout.');
+   if (row.status !== 'approved' && row.status !== 'rolling-out') {
+    return fail(409, 'invalid-state', 'A ramp is set once the rollout is approved.');
+   }
+   const body = request.body || {};
+   const steps = rolloutModule.normalizeRamp(body.ramp || body.steps || body.schedule);
+   const actor = actorOf(owned);
+   const obj = rolloutObject(row);
+   obj.ramp = steps;
+   obj.rampIndex = Number.isInteger(body.startIndex) ? body.startIndex : 0;
+   obj.rampStepStartedAtMs = clock();
+   obj.history = Array.isArray(obj.history) ? obj.history : [];
+   obj.history.push({ action: 'ramp-plan', actorId: actor.id, role: owned.role, atMs: clock(),
+    detail: steps.map((step) => step.percent + '%/' + step.holdMinutes + 'm').join(' → ') });
+   const patch = { ramp_json: steps, ramp_index: obj.rampIndex,
+    ramp_step_started_at: obj.rampStepStartedAtMs, updated_at: clock() };
+   const updated = await store.update('menu_rollouts', row.id, patch);
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, owned.restaurant.id, 'menu.rollout.ramp', 'menu_rollout', row.id,
+    { steps });
+   return ok({ rollout: rolloutView(updated.row), ramp: steps,
+    state: rolloutModule.rampState(rolloutObject(updated.row), { nowMs: clock() }) });
+  }
+  // One automatic step: hold on a guardrail breach, step up when the hold has
+  // elapsed, promote when the last window is clean. Every move is audited.
+  async function advanceRollout(request, ref, rolloutId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await rolloutRow(owned, rolloutId);
+   if (!row) return fail(404, 'not-found', 'No such rollout.');
+   const body = request.body || {};
+   const nowMs = Number.isFinite(body.nowMs) ? Math.round(body.nowMs) : clock();
+   const metrics = await rolloutMetrics(owned.restaurant, row, body, nowMs);
+   const obj = rolloutObject(row);
+   obj.ramp = Array.isArray(row.ramp_json) ? row.ramp_json : rolloutModule.normalizeRamp(body.ramp);
+   obj.rampIndex = Number.isInteger(row.ramp_index) ? row.ramp_index : 0;
+   obj.rampStepStartedAtMs = row.ramp_step_started_at || row.started_at || nowMs;
+   // The automatic walk runs under the owner's authority: a system actor
+   // cannot promote, and the ramp is the owner's own standing decision.
+   const rampActor = actorOf(owned);
+   const step = rolloutModule.advanceRamp(obj, {
+    nowMs, candidate: metrics.candidate, control: metrics.current,
+    thresholds: row.spike_json || {},
+    actor: { id: rampActor.id, role: owned.role, name: 'automatic ramp' },
+   });
+   let saved = row;
+   if (step.ok && step.action === 'advance') {
+    const patch = { percent: step.rollout.percentage, ramp_index: step.rollout.rampIndex,
+     ramp_step_started_at: step.rollout.rampStepStartedAtMs, updated_at: nowMs,
+     history_json: step.rollout.history || [] };
+    const updated = await store.update('menu_rollouts', row.id, patch);
+    if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+    saved = updated.row;
+    await audit(owned, owned.restaurant.id, 'menu.rollout.ramp-step', 'menu_rollout', row.id,
+     { percent: step.rollout.percentage, step: step.step, guardrails: step.guardrails.detail });
+   } else if (step.ok && step.action === 'promote') {
+    const candidate = await store.get('menu_versions', row.version_id);
+    const snapshot = (candidate && candidate.snapshot_json) || {};
+    const normalized = await normalizeMenuDoc({
+     restaurant: { ...(snapshot.restaurant || {}), slug: owned.restaurant.slug },
+     categories: snapshot.categories || [], items: snapshot.items || [],
+    }, owned.restaurant, owned.restaurant.slug, owned.restaurant.id);
+    if (normalized.error) return normalized.error;
+    const applied = await applyMenu(owned.restaurant, owned.restaurant.owner_id,
+     owned.restaurant.slug, normalized, nowMs);
+    if (applied.error) return applied.error;
+    const summary = diffMenus(snapshotFromDbCache(snapshot), normalized.snapshot);
+    summary.rolloutFrom = row.id;
+    summary.automatic = true;
+    const created = await createVersion(owned.restaurant.id, normalized.snapshot, summary,
+     'publish', null, { id: 'system', email: 'automatic ramp', role: 'system' });
+    if (created.error) return created.error;
+    const updated = await store.update('menu_rollouts', row.id, { status: 'promoted',
+     percent: 100, updated_at: nowMs, history_json: step.rollout.history || [] });
+    saved = updated.ok ? updated.row : row;
+    await audit(owned, owned.restaurant.id, 'menu.rollout.auto-promote', 'menu_rollout', row.id,
+     { versionId: row.version_id, guardrails: step.guardrails.detail });
+   } else if (step.action === 'hold') {
+    await audit(owned, owned.restaurant.id, 'menu.rollout.ramp-hold', 'menu_rollout', row.id,
+     { reasons: step.reasons, percent: step.ramp.percent, guardrails: step.guardrails.detail });
+   }
+   return ok({ rollout: rolloutView(saved), action: step.action, reason: step.reason || '',
+    reasons: step.reasons || [], guardrails: step.guardrails, ramp: step.ramp,
+    percent: saved.percent });
+  }
+  // Guardrail inputs derived from the platform's own rows: late orders and the
+  // average ticket per version inside the window, plus whatever the caller
+  // reports (errors have no beacon table to invent from).
+  async function rolloutMetrics(restaurant, row, body, nowMs) {
+   const windowMs = (row.window_minutes || 120) * 60000;
+   const since = nowMs - windowMs;
+   const orders = (await store.all('orders', { restaurant_id: restaurant.id }))
+    .filter((order) => order.created_at >= since);
+   const exposures = (await store.all('menu_exposures', { rollout_id: row.id }))
+    .filter((entry) => entry.seen_at >= since);
+   const tally = (list) => {
+    const late = list.filter((order) => order.late_flagged_at
+     || (order.ready_at && order.estimate_minutes
+      && order.ready_at - order.created_at > order.estimate_minutes * 60000)).length;
+    const revenue = list.reduce((sum, order) => sum + (order.total_minor || 0), 0);
+    return { orders: list.length, lateOrders: late, revenueMinor: revenue, sample: list.length };
+   };
+   const candidateOrders = orders.filter((order) => order.menu_version_id === row.version_id);
+   const currentOrders = orders.filter((order) => order.menu_version_id !== row.version_id);
+   const candidateViews = exposures.filter((entry) => entry.version_id === row.version_id).length;
+   const candidate = { ...tally(candidateOrders), errors: Number.isInteger(body.errors) ? body.errors : 0 };
+   candidate.sample = Math.max(candidate.sample, candidateViews);
+   return { candidate, current: tally(currentOrders),
+    candidateViews, currentViews: exposures.filter((entry) => entry.version_id !== row.version_id).length };
+  }
+  async function setRolloutNamedList(request, ref, rolloutId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await rolloutRow(owned, rolloutId);
+   if (!row) return fail(404, 'not-found', 'No such rollout.');
+   const body = request.body || {};
+   const entries = Array.isArray(body.guests) ? body.guests
+    : Array.isArray(body.guestList) ? body.guestList : Array.isArray(body.list) ? body.list : [];
+   const actor = actorOf(owned);
+   const result = rolloutModule.setNamedList(rolloutObject(row), entries,
+    { actor: { id: actor.id, role: owned.role, name: actor.email }, nowMs: clock() });
+   const updated = await store.update('menu_rollouts', row.id,
+    { guest_list_json: result.guestList, updated_at: clock() });
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, owned.restaurant.id, 'menu.rollout.named-list', 'menu_rollout', row.id,
+    { count: result.guestList.length });
+   return ok({ rollout: rolloutView(updated.row), guestList: result.guestList });
+  }
+  async function rolloutFunnel(request, ref, rolloutId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await rolloutRow(owned, rolloutId);
+   if (!row) return fail(404, 'not-found', 'No such rollout.');
+   const query = request.query || {};
+   const nowMs = Number.isFinite(numberOrNull(query.nowMs)) ? Math.round(numberOrNull(query.nowMs)) : clock();
+   const windowMinutes = Number.isFinite(numberOrNull(query.windowMinutes))
+    ? Math.max(5, Math.min(10080, Math.round(numberOrNull(query.windowMinutes))))
+    : (row.window_minutes || 120);
+   const sinceMs = nowMs - windowMinutes * 60000;
+   const exposures = await store.all('menu_exposures', { rollout_id: row.id });
+   const orders = await store.all('orders', { restaurant_id: owned.restaurant.id });
+   const funnel = rolloutModule.funnelCompare(exposures, orders, { sinceMs, untilMs: nowMs });
+   return ok({ restaurantId: owned.restaurant.id, rolloutId: row.id,
+    candidateVersionId: row.version_id, currentVersionId: row.previous_version_id || null,
+    windowMinutes, sinceMs, untilMs: nowMs, funnel: funnel.rows, versions: funnel.rows });
+  }
   async function rolloutExposures(request, ref, rolloutId) {
    const owned = await ownedRestaurant(request, ref, 'versions');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
@@ -1854,6 +2079,136 @@
      rolloutId: row.rollout_id, orderId: row.order_id, source: row.source,
      seenAt: row.seen_at })) });
   }
+  // ---- round 17: push operations --------------------------------------------
+  // What the owner sees: how many devices can be reached for this restaurant,
+  // split by whether they belong to a known guest, and how stale they are.
+  async function subscriptionCounts(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = (await store.all('push_subscriptions', { restaurant_id: owned.restaurant.id }));
+   const summary = pushModule.subscriptionSummary(rows, { nowMs: clock() });
+   const bucket = summary.byRestaurant.find((entry) => entry.restaurantId === owned.restaurant.id)
+    || { total: 0, guestScoped: 0, anonymous: 0, lastSeenAtMs: null };
+   return ok({ restaurantId: owned.restaurant.id, pushConfigured: !!(pushTransport && pushTransport.configured),
+    subscriptions: bucket, totals: { total: summary.total, guestScoped: summary.guestScoped,
+     anonymous: summary.anonymous, stale: summary.stale } });
+  }
+  // A guest's own subscription state, so the toggle shows the truth instead of
+  // guessing from a browser API.
+  async function pushSubscriptionState(request) {
+   const query = request.query || {};
+   const endpoint = text(query.endpoint);
+   const code = text(query.guestCode || query.code);
+   let profile = null;
+   if (code) {
+    const found = await guestProfileByCode(code);
+    if (found.error) return found.error;
+    profile = found.row;
+   }
+   if (!profile && !endpoint) return fail(400, 'invalid-body', 'guestCode or endpoint: required');
+   let rows = profile
+    ? (await store.all('push_subscriptions', { guest_profile_id: profile.id }))
+    : [];
+   if (endpoint) {
+    const hash = await auth.hashToken('menu.push-endpoint:' + endpoint);
+    const row = await store.first('push_subscriptions', { endpoint_hash: hash });
+    rows = row ? [row] : [];
+   }
+   return ok({ subscribed: rows.length > 0, count: rows.length,
+    prefs: rows.length ? (rows[0].prefs_json || {}) : null,
+    restaurantId: rows.length ? rows[0].restaurant_id : null,
+    pushConfigured: !!(pushTransport && pushTransport.configured),
+    publicKeyConfigured: !!(pushModule && pushTransport && pushTransport.configured) });
+  }
+  async function deadLetters(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = (await store.all('notifications', { restaurant_id: owned.restaurant.id }))
+    .filter((row) => row.status === 'dead')
+    .sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+   const plan = pushModule.sweepPlan(await store.all('notifications', { restaurant_id: owned.restaurant.id }), clock());
+   return ok({ restaurantId: owned.restaurant.id, count: rows.length,
+    deadLetters: rows.map((row) => pushModule.deadLetterView(row)),
+    nextDueAtMs: plan.nextDueAtMs, dueCount: plan.dueCount });
+  }
+  async function requeueNotification(request, ref, notificationId) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await store.get('notifications', notificationId);
+   if (!row || row.restaurant_id !== owned.restaurant.id) return fail(404, 'not-found', 'No such notification.');
+   if (row.status !== 'dead' && row.status !== 'failed') {
+    return fail(409, 'not-requeueable', 'Only a failed or dead notification can be requeued.');
+   }
+   const actor = actorOf(owned);
+   const { patch, detail } = pushModule.requeuePatch(row, { nowMs: clock(), actor: actor.email });
+   const updated = await store.update('notifications', row.id, patch);
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, owned.restaurant.id, 'notification.requeue', 'notification', row.id, detail);
+   // Requeue means "try now": one attempt happens immediately, and the row
+   // carries the same retry clock a scheduled sweep would honour.
+   const order = await store.get('orders', row.order_id);
+   const payload = row.payload_json || {};
+   const model = { kind: row.kind, dedupeKey: row.dedupe_key, channel: row.channel,
+    title: payload.title || '', body: payload.body || '', push: payload.push || {},
+    deepLink: payload.deepLink || '', to: row.to_label || '' };
+   const outcome = await attemptDelivery(updated.row, owned.restaurant, order, model);
+   return ok({ notification: notificationView(outcome.row), delivery: outcome.delivery,
+    attempt: outcome.attempt, nextAttemptAt: outcome.nextAttemptAt || null,
+    dead: !!outcome.dead, error: outcome.error || '' });
+  }
+  // The scheduled sweep: one call does the whole worker's job for one
+  // restaurant (due retries now, and the next time anything is due).
+  async function sweepNotifications(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   return await runSweep(owned.restaurant, owned);
+  }
+  async function runSweep(restaurant, owned) {
+   const nowMs = clock();
+   const rows = await store.all('notifications', { restaurant_id: restaurant.id });
+   const plan = pushModule.sweepPlan(rows, nowMs);
+   const results = [];
+   for (const row of plan.due) {
+    const order = await store.get('orders', row.order_id);
+    const payload = row.payload_json || {};
+    const model = { kind: row.kind, dedupeKey: row.dedupe_key, channel: row.channel,
+     title: payload.title || '', body: payload.body || '', push: payload.push || {},
+     deepLink: payload.deepLink || '', to: row.to_label || '' };
+    const outcome = await attemptDelivery(row, restaurant, order, model);
+    results.push({ id: row.id, kind: row.kind, delivery: outcome.delivery,
+     status: outcome.row.status, attempt: outcome.attempt,
+     nextAttemptAt: outcome.nextAttemptAt || null });
+   }
+   if (results.length && owned) {
+    await audit(owned, restaurant.id, 'notification.sweep', 'restaurant', restaurant.id,
+     { swept: results.length, sent: results.filter((entry) => entry.delivery === 'sent').length });
+   }
+   const after = pushModule.sweepPlan(await store.all('notifications', { restaurant_id: restaurant.id }), clock());
+   return ok({ restaurantId: restaurant.id, nowMs, swept: results.length,
+    sent: results.filter((entry) => entry.delivery === 'sent').length,
+    failed: results.filter((entry) => entry.delivery === 'failed').length,
+    dead: after.deadCount, nextDueAtMs: after.nextDueAtMs, results });
+  }
+  // The worker entry point: sweep every restaurant, authorized by the
+  // environment's PUSH_SWEEP_TOKEN. Unset means the route refuses.
+  async function pushSweep(request) {
+   const env = given.env && typeof given.env === 'object' ? given.env : {};
+   const expected = text(env.PUSH_SWEEP_TOKEN || env.SWEEP_TOKEN);
+   const presented = text((request.headers || {})['x-sweep-token'] || (request.body || {}).token);
+   if (!expected) return fail(503, 'sweep-not-configured', 'Set PUSH_SWEEP_TOKEN to enable the retry worker.');
+   if (presented !== expected) return fail(403, 'forbidden', 'A valid x-sweep-token is required.');
+   const restaurants = await store.all('restaurants', {});
+   const results = [];
+   for (const restaurant of restaurants) {
+    const summary = await runSweep(restaurant, null);
+    if (summary.body && summary.body.swept) {
+     results.push({ restaurantId: restaurant.id, swept: summary.body.swept,
+      sent: summary.body.sent, failed: summary.body.failed, dead: summary.body.dead });
+    }
+   }
+   return ok({ swept: results.reduce((sum, entry) => sum + entry.swept, 0), restaurants: results });
+  }
+
   // ---- kitchen operations routes ---------------------------------------------
   async function kitchenBoard(request, ref) {
    const owned = await ownedRestaurant(request, ref, 'read-orders');
@@ -1874,6 +2229,99 @@
    }
    return ok({ restaurantId: owned.restaurant.id, nowMs, capacity,
     activeOrders: active.length, stations: Object.values(stations), tickets });
+  }
+  // The board the kitchen watches: active orders per station, each station's
+  // queued work against its own ceiling, and every waiting order's place.
+  async function kitchenQueueBoard(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const nowMs = clock();
+   const menu = await kitchenMenu(owned.restaurant);
+   const orders = await activeKitchenOrders(owned.restaurant.id);
+   const capacity = kitchenOps.capacityState(orders, { menu, nowMs,
+    ...capacityOf(owned.restaurant) });
+   const queue = orders.map((order) => kitchenOps.queuePosition(orders, order.id, { menu, nowMs }));
+   const active = orders.map((order, index) => ({ id: order.id, table: order.table || null,
+    status: order.status, placedAtMs: order.created_at,
+    waitMinutes: queue[index].waitMinutes, readyInMinutes: queue[index].readyInMinutes,
+    position: queue[index].position, lines: (order.lines_json || []).length }));
+   return ok({ restaurantId: owned.restaurant.id, nowMs, paused: capacity.paused,
+    reason: capacity.reason, retryAfterMinutes: capacity.retryAfterMinutes,
+    stations: capacity.stations, stationFull: capacity.stationFull,
+    active, activeCount: active.length, queuedPrepMinutes: capacity.queuedPrepMinutes });
+  }
+  // Where a guest's own order stands right now: position, minutes ahead and a
+  // ready time that moves as the kitchen catches up.
+  async function orderQueuePosition(request, orderId) {
+   const order = await store.get('orders', orderId);
+   if (!order) return fail(404, 'not-found', 'No such order.');
+   const restaurant = await store.get('restaurants', order.restaurant_id);
+   if (!restaurant) return fail(404, 'not-found', 'No such order.');
+   const nowMs = clock();
+   const menu = await kitchenMenu(restaurant);
+   const active = (await store.all('orders', { restaurant_id: restaurant.id }))
+    .filter((row) => kitchenOps.isActive(row))
+    .sort((a, b) => a.created_at - b.created_at);
+   const place = kitchenOps.queuePosition(active, order.id, { menu, nowMs });
+   return ok({ orderId: order.id, status: order.status, nowMs,
+    position: place.position, ahead: place.ahead, total: place.total,
+    waitMinutes: place.waitMinutes, readyInMinutes: place.readyInMinutes,
+    readyAtMs: place.readyAtMs, byStation: place.byStation || [],
+    ready: order.status === 'ready' || order.status === 'served' });
+  }
+  // Measured ready times against configured prep, per dish. A suggestion only:
+  // the owner confirms before a number changes.
+  async function prepLearningView(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const menu = await kitchenMenu(owned.restaurant);
+   const items = (menu.items || []).reduce((map, item) => {
+    map[item.id] = item; map[String(item.id).split(':').pop()] = item; return map;
+   }, {});
+   const orders = await store.all('orders', { restaurant_id: owned.restaurant.id });
+   const samples = [];
+   for (const order of orders) {
+    if (!order.ready_at || !order.created_at) continue;
+    const minutes = (order.ready_at - order.created_at) / 60000;
+    if (!(minutes > 0) || minutes > 240) continue;
+    const lines = order.lines_json || [];
+    const totalQty = lines.reduce((sum, line) => sum + (line.qty || 1), 0) || 1;
+    for (const line of lines) {
+     const item = items[line.itemId] || items[String(line.itemId || '').split(':').pop()];
+     if (!item) continue;
+     samples.push({ itemId: item.id, name: item.name, configuredMinutes: item.prepMinutes,
+      minutes: minutes / Math.max(1, totalQty) * (line.qty || 1) });
+    }
+   }
+   const learned = kitchenOps.prepLearning(samples, {});
+   const applied = (await store.all('audit_log', { action: 'menu.prep-time.apply' }))
+    .filter((row) => row.restaurant_id === owned.restaurant.id).length;
+   return ok({ restaurantId: owned.restaurant.id, samples: samples.length,
+    rows: learned.rows, pending: learned.pending, minSamples: learned.minSamples,
+    appliedCount: applied });
+  }
+  async function prepLearningApply(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const changes = Array.isArray(body.items) ? body.items : [];
+   if (!changes.length) return fail(400, 'invalid-body', 'items: at least one dish to update');
+   const menu = await kitchenMenu(owned.restaurant);
+   const byId = (menu.items || []).reduce((map, item) => { map[item.id] = item; return map; }, {});
+   const applied = [];
+   for (const change of changes) {
+    const item = byId[change.itemId];
+    if (!item) continue;
+    const minutes = Math.max(1, Math.min(240, Math.round(Number(change.minutes))));
+    if (!Number.isFinite(minutes)) continue;
+    const result = await store.update('items', item.rowId || item.id, { prep_minutes: minutes });
+    if (result.ok) applied.push({ itemId: item.id, from: item.prepMinutes, to: minutes });
+   }
+   if (!applied.length) return fail(400, 'invalid-body', 'items: no dish matched');
+   const actor = actorOf(owned);
+   await audit(owned, owned.restaurant.id, 'menu.prep-time.apply', 'restaurant',
+    owned.restaurant.id, { applied, actorId: actor.id });
+   return ok({ restaurantId: owned.restaurant.id, applied, count: applied.length });
   }
   async function kitchenEstimate(request, ref) {
    const restaurant = await restaurantByRef(ref);
@@ -1900,6 +2348,53 @@
   function guestConsentOf(row) {
    return guestPortability.normalizeConsent(row.consent_json || {});
   }
+  // Orders and bookings the platform holds for this guest, in export shape:
+  // the facts a person would want back, not internal columns.
+  async function guestOrdersOf(found) {
+   // Orders are tied to the profile row (guest_profile_id) and to a hashed key;
+   // both are the same guest, so an export reads whichever it finds.
+   const rows = (await store.all('orders', { guest_profile_id: found.row.id }))
+    .sort((a, b) => a.created_at - b.created_at);
+   // Lines live in their own table; lines_json is only the legacy mirror.
+   const lineRows = await store.all('order_lines', {});
+   return rows.map((row) => {
+    const own = lineRows.filter((line) => line.order_id === row.id);
+    const lines = own.length ? own.map((line) => ({ itemId: line.item_id,
+     name: line.name || null, qty: line.qty || 1, priceMinor: line.price_minor || 0 }))
+     : (row.lines_json || []).map((line) => ({ itemId: line.itemId || line.item_id,
+      name: line.name || null, qty: line.qty || 1, priceMinor: line.priceMinor || 0 }));
+    return { id: row.id, restaurantId: row.restaurant_id,
+     status: row.status, table: row.table_label || row.table || null, createdAtMs: row.created_at,
+     readyAtMs: row.ready_at || null, totalMinor: row.total_minor || 0,
+     currency: row.currency || null, lines };
+   });
+  }
+  async function guestBookingsOf(found) {
+   const all = await store.all('bookings', {});
+   return all.filter((row) => row.guest_profile_id === found.row.id
+    || row.guest_code === found.code || row.code === found.code)
+    .sort((a, b) => (a.starts_at || 0) - (b.starts_at || 0))
+    .map((row) => ({ id: row.id, restaurantId: row.restaurant_id, partySize: row.party_size || null,
+     startsAtMs: row.starts_at || null, status: row.status || null,
+     name: row.name || null, note: row.note || '' }));
+  }
+  // Keep my profile: the guest answers the retention warning by touching their
+  // record, which restarts the clock and says when it now runs out.
+  async function guestKeepProfile(request, rawCode) {
+   const body = request.body || {};
+   const found = await guestProfileByCode(rawCode || body.code);
+   if (found.error) return found.error;
+   const days = Number.isInteger(body.retentionDays) ? Math.max(1, Math.min(3650, body.retentionDays)) : null;
+   const patch = { last_active_at: clock(), updated_at: clock() };
+   if (days) patch.retention_days = days;
+   const updated = await store.update('guest_profiles', found.row.id, patch);
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(null, null, 'guest.keep-profile', 'guest_profile', found.row.id, { retentionDays: days });
+   const retention = guestPortability.retentionState({
+    lastActiveAt: updated.row.last_active_at || updated.row.updated_at,
+    retentionDays: updated.row.retention_days || 365 }, { nowMs: clock() });
+   return ok({ code: found.code, kept: true, retention });
+  }
   async function guestExportFile(request, rawCode) {
    const body = request.body || {};
    const found = await guestProfileByCode(rawCode || body.code);
@@ -1907,6 +2402,10 @@
    await touchGuest(found.row);
    const shares = await store.all('guest_shares', { profile_id: found.row.id });
    const conflicts = await store.all('guest_conflicts', { profile_id: found.row.id });
+   // The platform holds orders and bookings this guest made with their code;
+   // an export that left them out was not an export of their record.
+   const orders = await guestOrdersOf(found);
+   const bookings = await guestBookingsOf(found);
    const file = guestPortability.buildExport({
     state: guestSync.cleanState(found.row.data_json),
     consent: guestConsentOf(found.row),
@@ -1914,6 +2413,7 @@
     lastActiveAt: found.row.last_active_at || found.row.updated_at,
     retentionDays: found.row.retention_days || 365,
     shares: shares.length, conflicts: conflicts.length,
+    orders, bookings,
    }, { nowMs: clock() });
    return ok({ file, export: file, filename: guestPortability.exportFileName(file),
     contentType: 'application/json' });
@@ -2326,11 +2826,26 @@
     heroItemId: heroItemId || '',
    };
   }
+  // One canonical category shape for a snapshot, whether it comes from the
+  // published document or from the tables: the fingerprint that answers "is
+  // the live menu still this version" must not change because a reader
+  // exposes one field more than another.
+  function snapshotCategory(entry) {
+   const name = entry.name || entry.name_json || {};
+   const focal = entry.focal !== undefined && entry.focal !== null ? entry.focal
+    : (entry.focal_x === undefined || entry.focal_x === null ? null
+     : { x: entry.focal_x, y: entry.focal_y });
+   return {
+    id: entry.id, name, sort: entry.sort || 0, photo: entry.photo || '',
+    focal, alt: entry.alt || entry.alt_json || {},
+    hidden: entry.hidden === true || entry.hidden === 1,
+   };
+  }
   async function snapshotFromDb(row) {
-   const menu = await menuOf(row.id);
+   const menu = await menuOf(row.id, { includeHidden: true });
    return {
     restaurant: snapshotRestaurant(row.id, row.slug, row, row.hero_item_id),
-    categories: menu.categories, items: menu.items,
+    categories: menu.categories.map(snapshotCategory), items: menu.items,
    };
   }
   function dishName(item) {
@@ -2459,8 +2974,21 @@
      if (!id) continue;
      const categoryName = localized(entry.name);
      if (!categoryName) return { error: fail(400, 'invalid-body', 'categories: every category needs a name') };
-     categoryById.set(id, { id, restaurant_id: restaurantId, name_json: categoryName,
-      sort: Number.isInteger(entry.sort) ? entry.sort : 0 });
+     const previous = existingCategories.find((row) => row.id === id) || null;
+     const focal = entry.focal && typeof entry.focal === 'object' ? entry.focal : null;
+     const photoVariants = entry.photoVariants && typeof entry.photoVariants === 'object'
+      ? normalizeVariants(entry.photoVariants) : null;
+     categoryById.set(id, {
+      id, restaurant_id: restaurantId, name_json: categoryName,
+      sort: Number.isInteger(entry.sort) ? entry.sort : 0,
+      photo: entry.photo === undefined ? (previous ? previous.photo : '') : text(entry.photo),
+      photo_variants_json: photoVariants || (previous ? previous.photo_variants_json : {}),
+      focal_x: focal ? Math.max(0, Math.min(1, Number(focal.x))) : (previous ? previous.focal_x : null),
+      focal_y: focal ? Math.max(0, Math.min(1, Number(focal.y))) : (previous ? previous.focal_y : null),
+      alt_json: entry.alt && typeof entry.alt === 'object' ? localized(entry.alt) || {}
+       : (previous ? previous.alt_json : {}),
+      hidden: entry.hidden === undefined ? (previous ? previous.hidden : 0) : (entry.hidden ? 1 : 0),
+     });
     }
    } else {
     for (const cat of existingCategories) categoryById.set(cat.id, { ...cat });
@@ -2519,7 +3047,7 @@
    const items = [...itemById.values()].sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
    const snapshot = {
     restaurant: snapshotRestaurant(restaurantId, slug, fields, heroItemId),
-    categories: categories.map((cat) => ({ id: cat.id, name: cat.name_json, sort: cat.sort })),
+    categories: categories.map(snapshotCategory),
     items: items.map(itemView),
    };
    return { fields, categories, items, heroItemId, snapshot, existingCategories, existingItems };
@@ -2556,8 +3084,13 @@
    }
    for (const cat of normalized.categories) {
     const existing = await store.get('categories', cat.id);
-    const result = existing ? await store.update('categories', cat.id, { name_json: cat.name_json, sort: cat.sort })
-     : await store.insert('categories', cat);
+    const patch = { name_json: cat.name_json, sort: cat.sort, photo: cat.photo || '',
+     photo_variants_json: cat.photo_variants_json || {},
+     focal_x: cat.focal_x === undefined ? null : cat.focal_x,
+     focal_y: cat.focal_y === undefined ? null : cat.focal_y,
+     alt_json: cat.alt_json || {}, hidden: cat.hidden ? 1 : 0 };
+    const result = existing ? await store.update('categories', cat.id, patch)
+     : await store.insert('categories', { ...cat, ...patch });
     if (!result.ok) return { error: fail(400, 'invalid-row', result.errors.join('; ')) };
    }
    for (const item of normalized.items) {
@@ -3288,11 +3821,80 @@
    return ok({ deleted: deletedKeys, deletedKeys, skipped, count: deletedKeys.length,
     storage: after, ...after });
   }
+  // Category tile photo: one image per category, stored with the same
+  // variant discipline as a dish photo (thumb320 is what the rail shows).
+  async function uploadCategoryPhoto(request, owned, restaurant, categoryRef) {
+   const body = request.body && typeof request.body === 'object' ? request.body : {};
+   const query = request.query || {};
+   const headers = request.headers || {};
+   let category = await store.get('categories', categoryRef);
+   if (!category) category = await store.get('categories', platformId(restaurant.id, categoryRef));
+   if (!category || category.restaurant_id !== restaurant.id) {
+    return fail(400, 'invalid-body', 'categoryId: name a category of this restaurant');
+   }
+   const parsed = dataUrlParts(body.dataUrl);
+   const contentType = text(body.contentType) || (parsed && parsed.contentType)
+    || text(headers['content-type']) || '';
+   const data = parsed ? base64Bytes(parsed.base64)
+    : (body.data !== undefined ? body.data : (request.rawBody !== undefined ? request.rawBody : request.body));
+   const checked = uploadsModule.validateUpload({ contentType, data,
+    byteLength: Number.isInteger(body.byteLength) ? body.byteLength : undefined });
+   if (!checked.ok) {
+    return fail(checked.code === 'too-large' ? 413 : (checked.code === 'bad-type' ? 415 : 400),
+     checked.code, checked.message,
+     checked.maxBytes ? { maxBytes: checked.maxBytes, byteLength: checked.byteLength } : null);
+   }
+   const stored = typeof uploads.putVariants === 'function'
+    ? await uploads.putVariants({ prefix: restaurant.id + '/categories',
+     id: localIdOf(restaurant.id, category.id), contentType: checked.contentType, data })
+    : await uploads.put({ prefix: restaurant.id + '/categories',
+     id: localIdOf(restaurant.id, category.id), contentType: checked.contentType, data });
+   if (!stored.ok) {
+    return fail(stored.code === 'metadata' ? 415 : 400, stored.code || 'upload-failed',
+     stored.message || stored.ownerMessage || 'The photo could not be stored.');
+   }
+   const variants = {};
+   const sourceVariants = stored.variants && Object.keys(stored.variants).length ? stored.variants
+    : { card640: { name: 'card640', width: 0, height: 0, key: stored.key, url: stored.url,
+     contentType: stored.contentType, byteLength: stored.byteLength, resized: false } };
+   for (const [name, variant] of Object.entries(sourceVariants)) {
+    variants[name] = { ...variant, url: absolutePhotoUrl(variant.url, request) };
+   }
+   const tile = variants.thumb320 || variants.card640;
+   const focal = body.focal && typeof body.focal === 'object' ? body.focal : null;
+   const patch = { photo: tile ? tile.url : absolutePhotoUrl(stored.url, request),
+    photo_variants_json: variants };
+   if (focal) {
+    patch.focal_x = Math.max(0, Math.min(1, Number(focal.x)));
+    patch.focal_y = Math.max(0, Math.min(1, Number(focal.y)));
+   }
+   if (body.alt && typeof body.alt === 'object') patch.alt_json = localized(body.alt) || {};
+   const updated = await store.update('categories', category.id, patch);
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, restaurant.id, 'category.photo', 'category', category.id,
+    { keys: Object.values(variants).map((variant) => variant.key),
+     orientation: stored.orientation || 1,
+     metadataStripped: !!(stored.metadata && stored.metadata.stripped) });
+   return ok({
+    category: categoryView(updated.row),
+    photo: { url: patch.photo, key: tile ? tile.key : stored.key,
+     contentType: stored.contentType, byteLength: stored.byteLength, variants,
+     resized: stored.resized !== false, codec: stored.codec || '',
+     orientation: stored.orientation || 1, metadata: stored.metadata || null },
+    resized: stored.resized !== false, ownerMessage: stored.ownerMessage || '',
+    variants, photoVariant: variants.thumb320 ? 'thumb320' : 'card640',
+   }, 201);
+  }
   async function uploadItemPhoto(request, restaurantRef) {
    const restaurant = await restaurantByRef(restaurantRef);
    if (!restaurant) return fail(404, 'not-found', 'No such restaurant.');
    const owned = await ownedRestaurant(request, restaurant.id, 'menu-edit');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
+   // Round 17: the same studio uploads a category tile photo. `categoryId`
+   // selects that target; everything downstream (validation, variants,
+   // metadata stripping, content-hash keys) is the identical pipeline.
+   const wantedCategory = text((request.body || {}).categoryId || (request.query || {}).categoryId);
+   if (wantedCategory) return await uploadCategoryPhoto(request, owned, restaurant, wantedCategory);
    const body = request.body && typeof request.body === 'object' && !Array.isArray(request.body)
     && !(request.body instanceof Uint8Array) && !(typeof ArrayBuffer !== 'undefined' && request.body instanceof ArrayBuffer)
     ? request.body : {};
@@ -3340,7 +3942,8 @@
     }
     return checked;
    };
-   const refuse = (ready) => fail(ready.code === 'too-large' ? 413 : (ready.code === 'bad-type' ? 415 : 400),
+   const refuse = (ready) => fail(ready.code === 'too-large' ? 413
+    : (ready.code === 'bad-type' || ready.code === 'metadata' ? 415 : 400),
     ready.code, ready.message,
     ready.maxBytes ? { maxBytes: ready.maxBytes, byteLength: ready.byteLength } : null);
    // Client-resized variants (the console canvas) are used as supplied and
@@ -3381,11 +3984,25 @@
     const variants = {}; const storedKeys = [];
     for (const name of PHOTO_VARIANTS) {
      const variant = supplied[name];
+     // Round 17: a client-resized variant arrives already encoded, so it is
+     // sanitized here too — the no-location guarantee cannot depend on what
+     // the browser chose to leave in the bytes.
+     const variantBytes = variant ? variant.data : mainData;
+     const variantType = variant ? variant.contentType : mainCheck.contentType;
+     const cleaned = uploads.sanitize
+      ? uploads.sanitize(variantBytes, variantType)
+      : { ok: true, bytes: variantBytes, contentType: variantType };
+     if (!cleaned.ok) {
+      for (const key of storedKeys) if (typeof uploads.remove === 'function') await uploads.remove(key);
+      return fail(415, 'metadata', uploads.ownerMessageFor
+       ? uploads.ownerMessageFor(cleaned.reason)
+       : 'This image could not be read, so its hidden metadata could not be removed.');
+     }
      const stored = await uploads.put({
       prefix: restaurant.id + '/items',
       id: localIdOf(restaurant.id, item.id) + '-' + name,
-      contentType: variant ? variant.contentType : mainCheck.contentType,
-      data: variant ? variant.data : mainData,
+      contentType: cleaned.contentType || variantType,
+      data: cleaned.bytes,
      });
      if (!stored.ok) {
       for (const key of storedKeys) if (typeof uploads.remove === 'function') await uploads.remove(key);
@@ -3457,13 +4074,22 @@
    }
    await audit(owned, restaurant.id, 'photo.upload', 'item', item.id,
     { variantKeys: [...newKeys], selected, byteLength: ready.byteLength,
-     resized: ready.resized !== false, codec: ready.codec || '' });
+     resized: ready.resized !== false, codec: ready.codec || '',
+     orientation: ready.orientation || 1,
+     metadataStripped: !!(ready.metadata && ready.metadata.stripped),
+     hadGps: !!(ready.metadata && ready.metadata.hadGps) });
    return ok({
     photo: { url: storedUrl, key: variants[selected] ? variants[selected].key : ready.key,
      contentType: ready.contentType, byteLength: ready.byteLength, variants,
      resized: ready.resized !== false, codec: ready.codec || '',
-     source: ready.source || null, note: ready.resizeNote || '' },
+     source: ready.source || null, note: ready.resizeNote || '',
+     orientation: ready.orientation || 1, metadata: ready.metadata || null },
     resized: ready.resized !== false, codec: ready.codec || '', resizeNote: ready.resizeNote || '',
+    ownerMessage: ready.ownerMessage || '',
+    orientation: ready.orientation || 1,
+    animated: !!ready.animated,
+    metadata: ready.metadata || null,
+    sourceFacts: uploads.describeUpload ? uploads.describeUpload(mainData, mainCheck.contentType) : null,
     variants, photoVariants: variants, photoVariant: selected,
     item: itemView(patched.row),
     replaced: !!previous, sameKey: !!previous && previous === storedUrl,
@@ -3875,22 +4501,58 @@
    }
    const found = await guestProfileByCode(rawCode || body.code);
    if (found.error) return found.error;
-   let removedShares = 0; let removedConflicts = 0;
-   for (const sub of await store.all('push_subscriptions', { guest_profile_id: found.row.id })) {
-    await store.remove('push_subscriptions', sub.id);
+   const profileId = found.row.id;
+   // Round 17 review fix: deletion used to leave orders pointing at the
+   // deleted profile. Now every reference is cleared or removed and the
+   // answer reports the cascade table by table, so "delete everything" can
+   // be checked instead of believed.
+   const cascade = { shares: 0, conflicts: 0, subscriptions: 0, exposures: 0,
+    ordersDetached: 0 };
+   const guestHash = await hashGuestKey(found.code);
+   const ownOrders = (await store.all('orders', {})).filter((row) => row.guest_profile_id === profileId);
+   const ownOrderIds = new Set(ownOrders.map((row) => row.id));
+   for (const sub of await store.all('push_subscriptions', { guest_profile_id: profileId })) {
+    if ((await store.remove('push_subscriptions', sub.id)).ok) cascade.subscriptions += 1;
    }
-   for (const share of await store.all('guest_shares', { profile_id: found.row.id })) {
-    if ((await store.remove('guest_shares', share.id)).ok) removedShares += 1;
+   for (const share of await store.all('guest_shares', { profile_id: profileId })) {
+    if ((await store.remove('guest_shares', share.id)).ok) cascade.shares += 1;
    }
-   for (const conflict of await store.all('guest_conflicts', { profile_id: found.row.id })) {
-    if ((await store.remove('guest_conflicts', conflict.id)).ok) removedConflicts += 1;
+   for (const conflict of await store.all('guest_conflicts', { profile_id: profileId })) {
+    if ((await store.remove('guest_conflicts', conflict.id)).ok) cascade.conflicts += 1;
    }
-   const result = await store.remove('guest_profiles', found.row.id);
+   // Exposures are keyed by a hash of the guest key, and by order id: both
+   // are followed so a menu-view record does not outlive the guest.
+   for (const exposure of await store.all('menu_exposures', {})) {
+    const mine = (exposure.guest_key_hash && exposure.guest_key_hash === guestHash)
+     || (exposure.order_id && ownOrderIds.has(exposure.order_id));
+    if (mine && (await store.remove('menu_exposures', exposure.id)).ok) cascade.exposures += 1;
+   }
+   // Orders belong to the restaurant's books: the reference to the guest is
+   // cleared, the order itself is not destroyed.
+   for (const order of ownOrders) {
+    const cleared = await store.update('orders', order.id, { guest_profile_id: null, guest_key_hash: null });
+    if (cleared.ok) cascade.ordersDetached += 1;
+   }
+   const result = await store.remove('guest_profiles', profileId);
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
-   await audit(null, null, 'guest.delete', 'guest_profile', found.row.id,
-    { removedShares, removedConflicts });
-   return ok({ deleted: true, profileId: found.row.id, removedShares, removedConflicts,
-    message: 'Your guest profile, its shared lists and its conflict history were deleted. The code no longer works.' });
+   // Prove it: re-read every table that can reference a profile.
+   const remaining = {
+    shares: (await store.all('guest_shares', {})).filter((row) => row.profile_id === profileId).length,
+    conflicts: (await store.all('guest_conflicts', {})).filter((row) => row.profile_id === profileId).length,
+    subscriptions: (await store.all('push_subscriptions', {}))
+     .filter((row) => row.guest_profile_id === profileId).length,
+    exposures: (await store.all('menu_exposures', {}))
+     .filter((row) => (row.guest_key_hash && row.guest_key_hash === guestHash)
+      || (row.order_id && ownOrderIds.has(row.order_id))).length,
+    orders: (await store.all('orders', {})).filter((row) => row.guest_profile_id === profileId).length,
+    profile: (await store.get('guest_profiles', profileId)) ? 1 : 0,
+   };
+   const remainingReferences = Object.values(remaining).reduce((sum, value) => sum + value, 0);
+   await audit(null, null, 'guest.delete', 'guest_profile', profileId,
+    { cascade, remainingReferences });
+   return ok({ deleted: true, profileId, removedShares: cascade.shares,
+    removedConflicts: cascade.conflicts, cascade, remaining, remainingReferences,
+    message: 'Your guest profile, its shared lists, its notification subscription and its order history links were deleted. The code no longer works.' });
   }
 
   async function route(request) {
@@ -3962,11 +4624,25 @@
     if (parts.length === 4 && parts[3] === 'audit' && method === 'GET') {
      return await guestAudit(normalized, parts[2]);
     }
+    // Round 17 guest v5: answering the retention warning, and the platform-held
+    // orders and bookings travelling in the export.
+    if (parts.length === 4 && (parts[3] === 'keep' || parts[3] === 'keep-profile') && method === 'POST') {
+     return await guestKeepProfile(normalized, parts[2]);
+    }
     if (parts.length === 3 && method === 'GET') return await guestState(normalized, parts[2]);
     if (parts.length === 3 && method === 'DELETE') return await guestDelete(normalized, parts[2]);
    }
    if (parts[1] === 'push') {
     if (parts.length === 3 && parts[2] === 'vapid-public-key' && method === 'GET') return vapidPublicKey();
+    // Round 17: the scheduled retry worker's contract. A token in the
+    // environment authorizes it; without a token the route refuses, so an
+    // open deployment cannot be swept by anyone who guesses the path.
+    if (parts.length === 3 && parts[2] === 'sweep' && method === 'POST') {
+     return await pushSweep(normalized);
+    }
+    if (parts.length === 3 && parts[2] === 'subscriptions' && method === 'GET') {
+     return await pushSubscriptionState(normalized);
+    }
     if (parts.length === 3 && parts[2] === 'subscriptions' && method === 'POST') {
      return await pushSubscribe(normalized);
     }
@@ -4044,6 +4720,20 @@
     if (parts.length === 5 && parts[3] === 'notifications' && parts[4] === 'delivery-log' && method === 'GET') {
      return await deliveryLog(normalized, id);
     }
+    // Round 17: the owner's view of delivery health and the one-tap requeue.
+    if (parts.length === 5 && parts[3] === 'notifications' && parts[4] === 'dead-letters' && method === 'GET') {
+     return await deadLetters(normalized, id);
+    }
+    if (parts.length === 7 && parts[3] === 'notifications' && parts[4] === 'dead-letters'
+     && parts[6] === 'requeue' && method === 'POST') {
+     return await requeueNotification(normalized, id, parts[5]);
+    }
+    if (parts.length === 5 && parts[3] === 'notifications' && parts[4] === 'sweep' && method === 'POST') {
+     return await sweepNotifications(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'push' && parts[4] === 'subscriptions' && method === 'GET') {
+     return await subscriptionCounts(normalized, id);
+    }
     if (parts.length === 4 && parts[3] === 'notification-preferences'
      && (method === 'GET' || method === 'PUT' || method === 'PATCH' || method === 'POST')) {
      return await notificationPreferences(normalized, id);
@@ -4053,6 +4743,18 @@
     }
     if (parts.length === 5 && parts[3] === 'kitchen' && parts[4] === 'estimate' && method === 'POST') {
      return await kitchenEstimate(normalized, id);
+    }
+    // Round 17 task 4: the live queue board, the guest's own place in it, and
+    // the prep-time suggestions measured ready times earn.
+    if (parts.length === 5 && parts[3] === 'kitchen' && parts[4] === 'board' && method === 'GET') {
+     return await kitchenQueueBoard(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'kitchen' && parts[4] === 'prep-learning' && method === 'GET') {
+     return await prepLearningView(normalized, id);
+    }
+    if (parts.length === 6 && parts[3] === 'kitchen' && parts[4] === 'prep-learning'
+     && parts[5] === 'apply' && method === 'POST') {
+     return await prepLearningApply(normalized, id);
     }
     if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'rollouts' && method === 'POST') {
      return await createRollout(normalized, id);
@@ -4076,6 +4778,24 @@
     if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'rollouts'
      && parts[6] === 'exposures' && method === 'GET') {
      return await rolloutExposures(normalized, id, parts[5]);
+    }
+    // Round 17: the ramp schedule, its automatic walk, the named-list editor
+    // and the per-version funnel.
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'rollouts'
+     && parts[6] === 'ramp' && (method === 'POST' || method === 'PUT')) {
+     return await setRolloutRamp(normalized, id, parts[5]);
+    }
+    if (parts.length === 8 && parts[3] === 'menu' && parts[4] === 'rollouts'
+     && parts[6] === 'ramp' && parts[7] === 'advance' && method === 'POST') {
+     return await advanceRollout(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'rollouts'
+     && (parts[6] === 'named-list' || parts[6] === 'guests') && (method === 'POST' || method === 'PUT')) {
+     return await setRolloutNamedList(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'rollouts'
+     && parts[6] === 'funnel' && method === 'GET') {
+     return await rolloutFunnel(normalized, id, parts[5]);
     }
     if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'versions' && method === 'GET') {
      return await listMenuVersions(normalized, id);
@@ -4147,6 +4867,10 @@
    if (parts[1] === 'items' && parts.length === 3 && method === 'DELETE') return await deleteItem(normalized, parts[2]);
    if (parts[1] === 'categories' && parts.length === 3 && method === 'DELETE') return await deleteCategory(normalized, parts[2]);
    if (parts[1] === 'orders' && parts.length === 3 && method === 'GET') return await trackOrder(normalized, parts[2]);
+   // Round 17: the guest's own place in the queue, moving as the kitchen works.
+   if (parts[1] === 'orders' && parts.length === 4 && parts[3] === 'queue' && method === 'GET') {
+    return await orderQueuePosition(normalized, parts[2]);
+   }
    if (parts[1] === 'orders' && parts.length === 4 &&
     (parts[3] === 'tracking' || parts[3] === 'status') && method === 'GET') return await trackOrder(normalized, parts[2]);
    if (parts[1] === 'orders' && parts.length === 3 && method === 'PATCH') return await patchOrder(normalized, parts[2]);

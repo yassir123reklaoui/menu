@@ -30,6 +30,10 @@
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports;
  const webpModule = isNode ? require('./webp.js') : root.MenuPlatformWebP;
+ // Round 17: EXIF orientation and metadata stripping. Optional so a browser
+ // build without the module still decodes (it just cannot rotate).
+ let exifModule = null;
+ try { exifModule = isNode ? require('./exif.js') : (root.MenuPlatformExif || null); } catch (error) { exifModule = null; }
  const MAX_PIXELS = 40 * 1000 * 1000;
 
  // ---------------------------------------------------------------- zlib
@@ -120,8 +124,15 @@
  async function decodePng(bytes) {
   const header = pngHeader(bytes);
   if (!header) return { error: 'bad-png' };
-  if (header.bitDepth !== 8) return { error: 'unsupported-format', reason: 'png-bit-depth-' + header.bitDepth };
-  if (header.interlace !== 0) return { error: 'unsupported-format', reason: 'png-interlaced' };
+  // Round 17: 16-bit and interlaced PNG are decoded for real instead of
+  // refused. A 16-bit sample keeps its high byte (the encoder's own 8-bit
+  // value), and Adam7 is deinterlaced into one canvas.
+  if (header.bitDepth !== 8 && header.bitDepth !== 16) {
+   return { error: 'unsupported-format', reason: 'png-bit-depth-' + header.bitDepth };
+  }
+  if (header.interlace !== 0 && header.interlace !== 1) {
+   return { error: 'unsupported-format', reason: 'png-interlace-' + header.interlace };
+  }
   const channelsFor = { 0: 1, 2: 3, 4: 2, 6: 4 };
   const channels = channelsFor[header.colorType];
   if (!channels) return { error: 'unsupported-format', reason: 'png-color-type-' + header.colorType };
@@ -131,46 +142,74 @@
   if (!idat.length) return { error: 'bad-png' };
   let raw;
   try { raw = await inflate(idat); } catch (error) { return { error: 'bad-png', reason: 'inflate' }; }
-  const stride = width * channels;
   const out = new Uint8Array(width * height * 4);
-  let prior = new Uint8Array(stride);
-  let at = 0;
-  for (let y = 0; y < height; y += 1) {
-   if (at + 1 + stride > raw.length) return { error: 'bad-png', reason: 'short-idat' };
-   const filter = raw[at];
-   at += 1;
-   const line = raw.subarray(at, at + stride);
-   at += stride;
-   const row = new Uint8Array(stride);
-   for (let x = 0; x < stride; x += 1) {
-    const left = x >= channels ? row[x - channels] : 0;
-    const up = prior[x];
-    const upLeft = x >= channels ? prior[x - channels] : 0;
-    let value = line[x];
-    if (filter === 1) value += left;
-    else if (filter === 2) value += up;
-    else if (filter === 3) value += (left + up) >> 1;
-    else if (filter === 4) {
-     const p = left + up - upLeft;
-     const pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - upLeft);
-     value += (pa <= pb && pa <= pc) ? left : (pb <= pc ? up : upLeft);
+  const bytesPerSample = header.bitDepth === 16 ? 2 : 1;
+  const bpp = channels * bytesPerSample;
+  // One pass of scanlines: unfilter into `rows`, then write the pixels that
+  // belong to this pass into the canvas at (x0 + column * dx, y0 + row * dy).
+  function readPass(at, passWidth, passHeight, x0, y0, dx, dy) {
+   let cursor = at;
+   const stride = passWidth * bpp;
+   let prior = new Uint8Array(stride);
+   for (let y = 0; y < passHeight; y += 1) {
+    if (cursor + 1 + stride > raw.length) return null;
+    const filter = raw[cursor];
+    cursor += 1;
+    const line = raw.subarray(cursor, cursor + stride);
+    cursor += stride;
+    const row = new Uint8Array(stride);
+    for (let x = 0; x < stride; x += 1) {
+     const left = x >= bpp ? row[x - bpp] : 0;
+     const up = prior[x];
+     const upLeft = x >= bpp ? prior[x - bpp] : 0;
+     let value = line[x];
+     if (filter === 1) value += left;
+     else if (filter === 2) value += up;
+     else if (filter === 3) value += (left + up) >> 1;
+     else if (filter === 4) {
+      const p = left + up - upLeft;
+      const pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - upLeft);
+      value += (pa <= pb && pa <= pc) ? left : (pb <= pc ? up : upLeft);
+     }
+     row[x] = value & 0xff;
     }
-    row[x] = value & 0xff;
+    const canvasY = y0 + y * dy;
+    for (let x = 0; x < passWidth; x += 1) {
+     const src = x * bpp;
+     // 16-bit: the high byte is the 8-bit value; low byte is dropped.
+     const sample = (index) => row[src + index * bytesPerSample];
+     const canvasX = x0 + x * dx;
+     const dst = (canvasY * width + canvasX) * 4;
+     if (channels === 4) { out[dst] = sample(0); out[dst + 1] = sample(1); out[dst + 2] = sample(2); out[dst + 3] = sample(3); }
+     else if (channels === 3) { out[dst] = sample(0); out[dst + 1] = sample(1); out[dst + 2] = sample(2); out[dst + 3] = 255; }
+     else if (channels === 2) { out[dst] = out[dst + 1] = out[dst + 2] = sample(0); out[dst + 3] = sample(1); }
+     else { out[dst] = out[dst + 1] = out[dst + 2] = sample(0); out[dst + 3] = 255; }
+    }
+    prior = row;
    }
-   const base = y * width * 4;
-   for (let x = 0; x < width; x += 1) {
-    const src = x * channels;
-    const dst = base + x * 4;
-    if (channels === 4) { out[dst] = row[src]; out[dst + 1] = row[src + 1]; out[dst + 2] = row[src + 2]; out[dst + 3] = row[src + 3]; }
-    else if (channels === 3) { out[dst] = row[src]; out[dst + 1] = row[src + 1]; out[dst + 2] = row[src + 2]; out[dst + 3] = 255; }
-    else if (channels === 2) { out[dst] = out[dst + 1] = out[dst + 2] = row[src]; out[dst + 3] = row[src + 1]; }
-    else { out[dst] = out[dst + 1] = out[dst + 2] = row[src]; out[dst + 3] = 255; }
-   }
-   prior = row;
+   return cursor;
   }
-  return { format: 'png', width, height, data: out };
+  if (header.interlace === 0) {
+   const done = readPass(0, width, height, 0, 0, 1, 1);
+   if (done === null) return { error: 'bad-png', reason: 'short-idat' };
+  } else {
+   // Adam7: seven passes, each its own sub-image with its own filtering.
+   const passes = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4],
+    [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
+   let at = 0;
+   for (const [x0, y0, dx, dy] of passes) {
+    const passWidth = Math.ceil((width - x0) / dx);
+    const passHeight = Math.ceil((height - y0) / dy);
+    if (passWidth <= 0 || passHeight <= 0) continue;
+    const next = readPass(at, passWidth, passHeight, x0, y0, dx, dy);
+    if (next === null) return { error: 'bad-png', reason: 'short-idat' };
+    at = next;
+   }
+  }
+  return { format: 'png', width, height, data: out, bitDepth: header.bitDepth,
+   interlaced: header.interlace === 1 };
  }
- function pngChunk(type, data) {
+function pngChunk(type, data) {
   const head = new Uint8Array(8);
   head.set([(data.length >>> 24) & 0xff, (data.length >>> 16) & 0xff, (data.length >>> 8) & 0xff, data.length & 0xff], 0);
   for (let i = 0; i < 4; i += 1) head[4 + i] = type.charCodeAt(i);
@@ -1033,6 +1072,18 @@
  // ---------------------------------------------------------------- public
  async function decode(bytes) {
   if (!bytes || !bytes.length) return { error: 'empty' };
+  const decoded = await decodeRaw(bytes);
+  if (decoded.error) return decoded;
+  // Round 17: EXIF orientation is applied to the pixels here, once, so every
+  // variant produced from this decode is upright and no tag has to survive.
+  const meta = exifModule ? exifModule.describe(bytes) : null;
+  const orientation = meta && meta.orientation ? meta.orientation : 1;
+  if (orientation === 1) return { ...decoded, orientation: 1 };
+  const turned = exifModule.orient(decoded, orientation);
+  return { ...turned, format: decoded.format, orientation,
+   sourceWidth: decoded.width, sourceHeight: decoded.height };
+ }
+ async function decodeRaw(bytes) {
   if (isPng(bytes)) return await decodePng(bytes);
   if (isJpeg(bytes)) return decodeJpeg(bytes);
   if (webpModule && webpModule.isWebP(bytes)) return webpModule.decode(bytes);
