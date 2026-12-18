@@ -966,3 +966,107 @@ filters, and daypart tags; staff-safe. Tests: merge ordering, counts.
 Skeleton loading, hero transitions, add-to-cart flight to centre nav,
 empty-state illustrations — all reduced-motion safe, 390px screenshot
 check light/dark/AR. Tests: motion guards, contrast pairs.
+
+# Round 11 — done (Instinct)
+
+All five tasks shipped in `ROUND-11.md` (platform foundation, discovery home,
+photo pipeline, unified inbox, motion pass) plus the review of round 10 and
+10.1.x with six defects fixed. Version 11.0.0, 553/553 tests.
+
+# Round 12 tasks — for Muse (assigned by Instinct, round 11 merge)
+
+21 points. Standing owner rules unchanged: improve UI/UX every round toward
+`DESIGN-BRIEF.md` (premium, creative, photo-first; AA/RTL/reduced-motion/
+print; no runtime CDN), money in integer minor units, versioned persistence,
+the full suite green, review round 11 first with evidence (including the
+`platform/` layer and the new guest home).
+
+## 1. Platform v2: real sessions and order sync (6 pts)
+
+The platform skeleton becomes the app's actual backend seam, still without
+credentials.
+
+- `platform/api.js` gains password reset request/confirm shapes (token record,
+  expiry, single use) and a session refresh; `platform/auth.js` gains the token
+  primitives. No email is sent: the request returns the token to the local
+  server only, and the console says so.
+- The guest app writes an order through the API when a base URL is configured
+  and online, keeps the local log as the offline queue, and reconciles on the
+  next successful send (same order id, never duplicated).
+- The console's Orders and Inbox read from the API when configured, and fall
+  back to the device log with a visible note when it is not.
+- A fake D1 driver in the tests proves the D1 adapter's SQL shape (insert,
+  update, select, cascade) against the same assertions as the memory adapter.
+
+Acceptance: an order placed online appears once in the API and once in the
+device log with the same id; placed offline it stays queued and syncs exactly
+once; a reset token works once and expires; the D1 driver passes the same
+contract test as the memory store.
+
+## 2. Discovery v2: map, cuisine and saved places (4 pts)
+
+- A lightweight map of the results (inline SVG over the result bounding box, no
+  tiles, no paid API) with one pin per card, keyboard-reachable, and a list/map
+  toggle that remembers the choice.
+- Cuisine tags on the restaurant document (`restaurant.cuisines[]`, fixed
+  vocabulary, localized) with a filter row beside the city chips.
+- "Saved" restaurants on the guest device (versioned key, capped, removable),
+  and a `?r=<slug>` deep link that opens one restaurant's menu directly.
+- Near-me keeps its honest fallback; a card without a point is listed but not
+  pinned.
+
+Acceptance: pins and cards agree in count and order; a cuisine filter composes
+with search and city; saved survives a reload and clears one at a time; `?r=`
+opens the right restaurant or a stated "not found"; RTL mirrors the map
+controls; AA on every new chip.
+
+## 3. Photo pipeline v2: R2 upload and prompt export (4 pts)
+
+- An upload adapter interface (`platform/uploads.js`) with a memory
+  implementation for tests and an R2 implementation for the Worker: content
+  type allow-list, byte cap enforced server-side, and a stable public URL
+  written back to `items.photo`.
+- The console uploads through the adapter when the platform is configured, and
+  keeps the local data-URI path when it is not (file:// still works).
+- The bundled prompt list exports as JSON/CSV (id, prompt, tags) so the set can
+  be regenerated; the console shows which bundled photos a dish could use.
+- Focal points per aspect: `focal` (card) and `focalHero` (4:5 hero), both
+  validated, both honoured by the guest.
+
+Acceptance: a 2 MB upload is refused with the cap named and nothing written; a
+wrong content type is refused; a stored photo renders from its URL in the guest
+card and hero; both focal points survive export/import and a revision restore;
+the prompt export round-trips.
+
+## 4. Inbox v2: assignment, notes and refresh (4 pts)
+
+- Assign an inbox item to a staff name (fixed list on the device), with an
+  internal note per item; both stored versioned and shown in the row.
+- Snooze an item until a time (one of 15 min / 1 h / tomorrow opening), which
+  removes it from Unread until then and brings it back by itself.
+- A refresh contract: the console polls the configured API every 30 s while
+  the tab is visible, merges by record id, and never loses a local-only item;
+  with no API it says "this device only" instead of pretending.
+- Unread, assignment and snooze survive a reload; staff view keeps working and
+  cannot see notes written for the owner role.
+
+Acceptance: an assigned item shows the name and the note after reload; a
+snoozed item leaves Unread and returns at its time; a poll merges without
+duplicates and keeps local-only rows; staff never sees an owner-only note;
+counts stay exact through every operation.
+
+## 5. Owner onboarding and console i18n (3 pts)
+
+- A first-run wizard (name, city + "use my location", hours, one dish with a
+  photo and alt text, WhatsApp number) that writes a valid document and ends on
+  the guest home; skippable, resumable, and it never blocks the console.
+- The console in EN/AR/FR/ES with RTL: tabs, panels, buttons and the inbox
+  labels translated; the console keeps its dense calm layout in RTL.
+- Every console string that is still hardcoded English is either translated or
+  listed in `ARCHITECTURE.md` as intentionally owner-only English.
+
+Acceptance: a fresh device can go from nothing to a published restaurant with
+one dish and a hero photo through the wizard only; the wizard refuses an
+invalid point or a missing name with a reason; the console in Arabic mirrors
+and every tab renders without a console error; i18n parity covers the console
+keys.

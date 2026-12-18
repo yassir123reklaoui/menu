@@ -1,0 +1,255 @@
+// The schema, in JavaScript. platform/schema.sql is the same shape written for
+// D1; this module is what the in-memory adapter enforces and what the API
+// validates against, so a local test refuses exactly what production would.
+//
+// Column types: text | int | real | bool | json. A column marked `required`
+// must be present and not null; `default` fills it in when the caller omits it.
+// `min`/`max` are inclusive; `oneOf` is the enum; `range` marks a numeric
+// column constrained to an interval (mirrored as a SQL CHECK).
+(function (root) {
+ const TABLES = {
+  owners: {
+   columns: {
+    id: { type: 'text', required: true },
+    name: { type: 'text', required: true, minLength: 1, maxLength: 80 },
+    email: { type: 'text', required: true, minLength: 3, maxLength: 160 },
+    password_hash: { type: 'text', required: true },
+    salt: { type: 'text', required: true },
+    iterations: { type: 'int', required: true, min: 1000, default: 60000 },
+    role: { type: 'text', required: true, oneOf: ['owner', 'staff'], default: 'owner' },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [['email']],
+   foreign: [],
+  },
+  sessions: {
+   columns: {
+    id: { type: 'text', required: true },
+    owner_id: { type: 'text', required: true },
+    token: { type: 'text', required: true },
+    created_at: { type: 'int', required: true },
+    expires_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [['token']],
+   foreign: [{ column: 'owner_id', table: 'owners' }],
+   checks: [{ name: 'session_window', sql: 'expires_at > created_at',
+    test: (row) => row.expires_at > row.created_at }],
+  },
+  restaurants: {
+   columns: {
+    id: { type: 'text', required: true },
+    owner_id: { type: 'text', required: true },
+    slug: { type: 'text', required: true, minLength: 2, maxLength: 60 },
+    name_json: { type: 'json', required: true },
+    city: { type: 'text', required: true, minLength: 1, maxLength: 60 },
+    country: { type: 'text', required: true, length: 2, default: 'MA' },
+    lat: { type: 'real', required: true, range: [-90, 90] },
+    lng: { type: 'real', required: true, range: [-180, 180] },
+    currency: { type: 'text', required: true, length: 3, default: 'MAD' },
+    timezone: { type: 'text', required: true, default: 'Africa/Casablanca' },
+    whatsapp: { type: 'text', required: true, default: '' },
+    hours_json: { type: 'json', required: true, default: {} },
+    hero_item_id: { type: 'text', required: false },
+    photo: { type: 'text', required: true, default: '' },
+    published: { type: 'bool', required: true, default: 1 },
+    created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [['slug']],
+   foreign: [{ column: 'owner_id', table: 'owners' }],
+   checks: [{ name: 'published_flag', sql: 'published IN (0, 1)',
+    test: (row) => row.published === 0 || row.published === 1 }],
+  },
+  categories: {
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    name_json: { type: 'json', required: true },
+    sort: { type: 'int', required: true, default: 0 },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
+  },
+  items: {
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    category_id: { type: 'text', required: true },
+    name_json: { type: 'json', required: true },
+    desc_json: { type: 'json', required: true, default: {} },
+    price_minor: { type: 'int', required: true, min: 0 },
+    available: { type: 'bool', required: true, default: 1 },
+    special: { type: 'bool', required: true, default: 0 },
+    photo: { type: 'text', required: true, default: '' },
+    focal_x: { type: 'real', required: false, range: [0, 1] },
+    focal_y: { type: 'real', required: false, range: [0, 1] },
+    alt_json: { type: 'json', required: true, default: {} },
+    allergens_json: { type: 'json', required: true, default: [] },
+    sort: { type: 'int', required: true, default: 0 },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [
+    { column: 'restaurant_id', table: 'restaurants' },
+    { column: 'category_id', table: 'categories' },
+   ],
+  },
+  orders: {
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    table_label: { type: 'text', required: true, default: '' },
+    guest_name: { type: 'text', required: true, default: '' },
+    guest_phone: { type: 'text', required: true, default: '' },
+    mode: { type: 'text', required: true, oneOf: ['dine-in', 'pickup', 'delivery'], default: 'dine-in' },
+    status: { type: 'text', required: true, oneOf: ['new', 'preparing', 'ready', 'done', 'cancelled'], default: 'new' },
+    subtotal_minor: { type: 'int', required: true, min: 0, default: 0 },
+    discount_minor: { type: 'int', required: true, min: 0, default: 0 },
+    tax_minor: { type: 'int', required: true, min: 0, default: 0 },
+    service_minor: { type: 'int', required: true, min: 0, default: 0 },
+    delivery_minor: { type: 'int', required: true, min: 0, default: 0 },
+    total_minor: { type: 'int', required: true, min: 0 },
+    currency: { type: 'text', required: true, length: 3, default: 'MAD' },
+    note: { type: 'text', required: true, default: '' },
+    created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
+  },
+  order_lines: {
+   columns: {
+    id: { type: 'text', required: true },
+    order_id: { type: 'text', required: true },
+    item_id: { type: 'text', required: true },
+    name: { type: 'text', required: true },
+    qty: { type: 'int', required: true, min: 1 },
+    unit_minor: { type: 'int', required: true, min: 0 },
+    line_minor: { type: 'int', required: true, min: 0 },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'order_id', table: 'orders' }],
+  },
+  bookings: {
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    guest_name: { type: 'text', required: true, minLength: 1 },
+    guest_phone: { type: 'text', required: true, minLength: 1 },
+    party: { type: 'int', required: true, range: [1, 20] },
+    at_ms: { type: 'int', required: true },
+    status: { type: 'text', required: true, oneOf: ['pending', 'confirmed', 'declined'], default: 'pending' },
+    note: { type: 'text', required: true, default: '' },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
+  },
+  service_requests: {
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    table_label: { type: 'text', required: true, minLength: 1 },
+    kind: { type: 'text', required: true, oneOf: ['waiter', 'bill', 'water', 'other'] },
+    status: { type: 'text', required: true, oneOf: ['waiting', 'acknowledged', 'done'], default: 'waiting' },
+    created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
+  },
+  feedback: {
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    order_id: { type: 'text', required: true, default: '' },
+    stars: { type: 'int', required: true, range: [1, 5] },
+    comment: { type: 'text', required: true, default: '' },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
+  },
+ };
+
+ const TABLES_LIST = Object.keys(TABLES);
+ // Insertion order matters for cascades: children go before parents.
+ const DELETE_ORDER = ['order_lines', 'orders', 'items', 'categories', 'bookings',
+  'service_requests', 'feedback', 'sessions', 'restaurants', 'owners'];
+
+ function isJsonColumn(spec) { return spec.type === 'json'; }
+ function typeProblem(spec, value) {
+  if (spec.type === 'text') return typeof value === 'string' ? null : 'must be a string';
+  if (spec.type === 'int') return Number.isInteger(value) ? null : 'must be a whole number';
+  if (spec.type === 'real') return typeof value === 'number' && Number.isFinite(value) ? null : 'must be a number';
+  if (spec.type === 'bool') return value === 0 || value === 1 || value === true || value === false
+   ? null : 'must be 0 or 1';
+  if (spec.type === 'json') return value !== null && typeof value === 'object' ? null : 'must be an object or array';
+  return 'has an unknown type';
+ }
+ // rowProblem(table, row) -> null or a message. Used by the memory adapter and
+ // by the API before it hands anything to a driver.
+ function rowProblem(table, row) {
+  const def = TABLES[table];
+  if (!def) return 'unknown table "' + table + '"';
+  if (!row || typeof row !== 'object') return table + ': row must be an object';
+  for (const name of Object.keys(row)) {
+   if (!def.columns[name]) return table + '.' + name + ': unknown column';
+  }
+  for (const [name, spec] of Object.entries(def.columns)) {
+   const value = row[name];
+   if (value === undefined || value === null) {
+    if (spec.required) return table + '.' + name + ': required';
+    continue;
+   }
+   const problem = typeProblem(spec, value);
+   if (problem) return table + '.' + name + ': ' + problem;
+   if (spec.type === 'bool' && value !== true && value !== false && value !== 0 && value !== 1) {
+    return table + '.' + name + ': must be 0 or 1';
+   }
+   if (spec.type === 'text') {
+    if (spec.length && value.length !== spec.length) return table + '.' + name + ': must be ' + spec.length + ' characters';
+    if (spec.minLength !== undefined && value.trim().length < spec.minLength) return table + '.' + name + ': too short';
+    if (spec.maxLength !== undefined && value.length > spec.maxLength) return table + '.' + name + ': too long';
+   }
+   if ((spec.type === 'int' || spec.type === 'real')) {
+    if (spec.min !== undefined && value < spec.min) return table + '.' + name + ': must be ' + spec.min + ' or more';
+    if (spec.max !== undefined && value > spec.max) return table + '.' + name + ': must be ' + spec.max + ' or less';
+    if (spec.range && (value < spec.range[0] || value > spec.range[1])) {
+     return table + '.' + name + ': must be between ' + spec.range[0] + ' and ' + spec.range[1];
+    }
+   }
+   if (spec.oneOf && spec.oneOf.indexOf(value) === -1) {
+    return table + '.' + name + ': must be one of ' + spec.oneOf.join(', ');
+   }
+  }
+  for (const check of def.checks || []) {
+   if (!check.test(row)) return table + ': ' + check.name + ' failed';
+  }
+  return null;
+ }
+ // Fill defaults so a caller never has to repeat them and a CHECK sees the
+ // same row production would.
+ function withDefaults(table, row) {
+  const def = TABLES[table];
+  const next = {};
+  for (const [name, spec] of Object.entries(def.columns)) {
+   if (row && row[name] !== undefined) next[name] = row[name];
+   else if (spec.default !== undefined) next[name] = typeof spec.default === 'object' ? JSON.parse(JSON.stringify(spec.default)) : spec.default;
+  }
+  for (const name of Object.keys(row || {})) if (!(name in next)) next[name] = row[name];
+  return next;
+ }
+ const api = { TABLES, TABLES_LIST, DELETE_ORDER, rowProblem, withDefaults, isJsonColumn };
+ if (typeof module !== 'undefined' && module.exports) module.exports = api;
+ root.MenuPlatformSchema = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -556,6 +556,67 @@
    chefSpecialBadge:'Especial del chef',discountBadge:'-{n}% dto.' },
  };
  for (const code of Object.keys(R10)) Object.assign(STRINGS[code], R10[code]);
+ // Round 11: the discovery home. Every guest string in four languages; the
+ // Arabic is written for a right-to-left reader, not transliterated.
+ const R11 = {
+  en: {
+   homeKicker:'Near you',homeTitle:'Where are you eating?',homeSubtitle:'Pick a restaurant to open its menu.',
+   searchRestaurants:'Search restaurants or a city',nearMe:'Near me',nearBusy:'Locating…',
+   nearSorted:'Sorted by distance from your position.',
+   nearDenied:'Location is off, so this list is by name. You can still search and filter by city.',
+   nearFailed:'Could not get your position, so this list is by name.',
+   nearUnavailable:'This browser has no location, so this list is by name.',
+   cityFilter:'Filter by city',allCities:'All cities',seeMenu:'See the menu',
+   distanceNear:'Less than 1 km',distanceKm:'{km} km',priceFrom:'from {price}',ratingCount:'{n} ratings',
+   restaurantsEmpty:'No restaurants here yet',
+   restaurantsEmptyHint:'A restaurant appears here once its menu exists on this device.',
+   restaurantsNoMatch:'Nothing matches that',restaurantsNoMatchHint:'Try another name, or clear the city filter.',
+   restaurantUnavailable:'That restaurant could not be opened.',
+  },
+  ar: {
+   homeKicker:'قريب منك',homeTitle:'أين ستأكل؟',homeSubtitle:'اختر مطعماً لعرض قائمته.',
+   searchRestaurants:'ابحث عن مطعم أو مدينة',nearMe:'قريب مني',nearBusy:'جارٍ تحديد الموقع…',
+   nearSorted:'مرتب حسب المسافة من موقعك.',
+   nearDenied:'الموقع مغلق، لذا القائمة مرتبة أبجدياً. يمكنك البحث والتصفية حسب المدينة.',
+   nearFailed:'تعذّر تحديد موقعك، لذا القائمة مرتبة أبجدياً.',
+   nearUnavailable:'لا يتوفر تحديد الموقع في هذا المتصفح، لذا القائمة مرتبة أبجدياً.',
+   cityFilter:'تصفية حسب المدينة',allCities:'كل المدن',seeMenu:'عرض القائمة',
+   distanceNear:'أقل من كيلومتر',distanceKm:'{km} كم',priceFrom:'ابتداءً من {price}',ratingCount:'{n} تقييم',
+   restaurantsEmpty:'لا توجد مطاعم هنا بعد',
+   restaurantsEmptyHint:'يظهر المطعم هنا عندما تكون قائمته على هذا الجهاز.',
+   restaurantsNoMatch:'لا شيء يطابق بحثك',restaurantsNoMatchHint:'جرّب اسماً آخر أو أزل تصفية المدينة.',
+   restaurantUnavailable:'تعذّر فتح هذا المطعم.',
+  },
+  fr: {
+   homeKicker:'Près de vous',homeTitle:'Où mangez-vous ?',homeSubtitle:'Choisissez un restaurant pour ouvrir sa carte.',
+   searchRestaurants:'Chercher un restaurant ou une ville',nearMe:'Près de moi',nearBusy:'Localisation…',
+   nearSorted:'Trié par distance depuis votre position.',
+   nearDenied:'La localisation est désactivée : la liste est par nom. La recherche et la ville restent disponibles.',
+   nearFailed:'Position introuvable : la liste est par nom.',
+   nearUnavailable:'Ce navigateur n’a pas de localisation : la liste est par nom.',
+   cityFilter:'Filtrer par ville',allCities:'Toutes les villes',seeMenu:'Voir la carte',
+   distanceNear:'Moins d’1 km',distanceKm:'{km} km',priceFrom:'dès {price}',ratingCount:'{n} avis',
+   restaurantsEmpty:'Aucun restaurant ici pour l’instant',
+   restaurantsEmptyHint:'Un restaurant apparaît ici quand sa carte existe sur cet appareil.',
+   restaurantsNoMatch:'Aucun résultat',restaurantsNoMatchHint:'Essayez un autre nom ou retirez le filtre de ville.',
+   restaurantUnavailable:'Impossible d’ouvrir ce restaurant.',
+  },
+  es: {
+   homeKicker:'Cerca de ti',homeTitle:'¿Dónde vas a comer?',homeSubtitle:'Elige un restaurante para abrir su carta.',
+   searchRestaurants:'Buscar restaurante o ciudad',nearMe:'Cerca de mí',nearBusy:'Ubicando…',
+   nearSorted:'Ordenado por distancia desde tu posición.',
+   nearDenied:'La ubicación está desactivada, así que la lista va por nombre. Puedes buscar y filtrar por ciudad.',
+   nearFailed:'No se pudo obtener tu posición, así que la lista va por nombre.',
+   nearUnavailable:'Este navegador no tiene ubicación, así que la lista va por nombre.',
+   cityFilter:'Filtrar por ciudad',allCities:'Todas las ciudades',seeMenu:'Ver la carta',
+   distanceNear:'Menos de 1 km',distanceKm:'{km} km',priceFrom:'desde {price}',ratingCount:'{n} valoraciones',
+   restaurantsEmpty:'Aún no hay restaurantes aquí',
+   restaurantsEmptyHint:'Un restaurante aparece aquí cuando su carta existe en este dispositivo.',
+   restaurantsNoMatch:'Nada coincide',restaurantsNoMatchHint:'Prueba otro nombre o quita el filtro de ciudad.',
+   restaurantUnavailable:'No se pudo abrir ese restaurante.',
+  },
+ };
+ for (const code of Object.keys(R11)) Object.assign(STRINGS[code], R11[code]);
  const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
   const table = STRINGS[lang] || STRINGS.en; let text = table[key];
   if (text === undefined || text === '') text = STRINGS.en[key]; if (text === undefined) text = key; if (vars) {

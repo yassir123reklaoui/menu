@@ -1,0 +1,66 @@
+# Platform layer (round 11)
+
+The backend foundation from `PLATFORM-BRIEF.md`, built to run and be tested
+without a Cloudflare account. No credentials this round: the demo owner is
+seeded locally.
+
+## What is here
+
+| File | What it owns |
+|---|---|
+| `schema.sql` | The D1 (SQLite) schema: owners, sessions, restaurants (city + lat/lng), categories, items (price in integer minor units, focal point, alt text per language), orders + order_lines, bookings, service_requests, feedback. Indexes for city, owner, menu and order reads. |
+| `schema.js` | The same schema in JavaScript: types, required columns, enums, ranges, unique keys, foreign keys. The in-memory adapter enforces it, and `tests/platform.test.js` fails if it drifts from the SQL. |
+| `memory-store.js` | The in-memory adapter the tests and the local server use. Same interface as the D1 adapter. |
+| `d1-store.js` | The same interface over a D1 binding (`env.DB`). Thin: column names come from `schema.js`, never from a request. |
+| `api.js` | The REST API: sessions, restaurants, menus, orders, bookings, service, feedback; haversine near-me and city filter; owner-only writes. |
+| `geo.js` | Haversine, city folding, search, near-me ordering with an honest no-origin fallback. |
+| `auth.js` | PBKDF2-SHA256 password hashing (WebCrypto, Node fallback), session records, the public owner shape. |
+| `migrate.js` | The map from every `menu.v1.*` localStorage key to a table, a previewable plan, and an apply step. |
+| `seed.js` | One owner + the Café Atlas demo restaurant taken from `js/data.js`. |
+| `worker.js` | The Cloudflare Worker entry (`fetch(request, env)` over D1). |
+| `dev-server.mjs` | `npm run platform`: the API on `127.0.0.1:8787` over the in-memory store. |
+
+## Run it locally
+
+```sh
+npm run platform
+curl http://127.0.0.1:8787/api/restaurants
+curl -X POST http://127.0.0.1:8787/api/sessions \
+  -H 'content-type: application/json' \
+  -d '{"email":"owner@cafe-atlas.test","password":"atlas-demo-2026"}'
+```
+
+The demo credentials are printed by the server. They are seed data for a local
+server on loopback, not a production account.
+
+## Test it
+
+```sh
+node --test tests/platform.test.js
+```
+
+Covers: schema parity with the SQL, constraint enforcement (ranges, enums,
+unique slug, cascade), haversine distances and ordering, city filter with
+accents, sign-in, near-me and city filter through the API, owner-only writes
+(401 without a session, 403 for another owner, 403 for a staff account),
+order placement and status transitions, bookings/service/feedback, and the
+migration plan + apply round-trip.
+
+## Deploy (when the account exists)
+
+1. `wrangler d1 create menu` and put the returned id in `wrangler.toml`.
+2. `wrangler d1 execute menu --file platform/schema.sql --local` (and `--remote`).
+3. `main = "platform/worker.js"`, `[[d1_databases]] binding = "DB"`.
+4. `wrangler deploy`.
+5. Migrate a device's data with `migrate.plan(localStorage)` / `migrate.apply`,
+   or POST the menu from the console once the client writes to the API.
+
+## What is deliberately missing
+
+- No credentials, no secrets, no live Cloudflare resources in this round.
+- No photo upload to R2 yet: `items.photo` holds a reference or a data URI, and
+  the R2 adapter is the next step (round-12 task 3).
+- No realtime: the guest and the owner read on demand. Polling and websockets
+  are round-12.
+- `ingredients` and recipes stay in the menu document; the costing tables land
+  with the platform menu import.

@@ -1,0 +1,144 @@
+-- Menu platform — D1 (SQLite) schema, round 11.
+-- One database per platform (free tier), one owner per restaurant for now.
+-- Money is always an integer in the currency's minor unit; localized text is
+-- JSON keyed by locale ({en, ar, fr, es}) so a new language needs no column.
+-- Apply with: wrangler d1 execute menu --file platform/schema.sql --local
+-- The JS mirror in platform/schema.js is what the in-memory adapter enforces;
+-- tests/platform-schema.test.js fails when the two drift apart.
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS owners (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  salt          TEXT NOT NULL,
+  iterations    INTEGER NOT NULL DEFAULT 60000 CHECK (iterations >= 1000),
+  role          TEXT NOT NULL DEFAULT 'owner' CHECK (role IN ('owner', 'staff')),
+  created_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id         TEXT PRIMARY KEY,
+  owner_id   TEXT NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+  token      TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
+);
+
+CREATE TABLE IF NOT EXISTS restaurants (
+  id           TEXT PRIMARY KEY,
+  owner_id     TEXT NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+  slug         TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 2 AND 60),
+  name_json    TEXT NOT NULL CHECK (json_valid(name_json)),
+  city         TEXT NOT NULL CHECK (length(city) BETWEEN 1 AND 60),
+  country      TEXT NOT NULL DEFAULT 'MA' CHECK (length(country) = 2),
+  lat          REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+  lng          REAL NOT NULL CHECK (lng BETWEEN -180 AND 180),
+  currency     TEXT NOT NULL DEFAULT 'MAD' CHECK (length(currency) = 3),
+  timezone     TEXT NOT NULL DEFAULT 'Africa/Casablanca',
+  whatsapp     TEXT NOT NULL DEFAULT '',
+  hours_json   TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(hours_json)),
+  hero_item_id TEXT,
+  photo        TEXT NOT NULL DEFAULT '',
+  published    INTEGER NOT NULL DEFAULT 1 CHECK (published IN (0, 1)),
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  name_json     TEXT NOT NULL CHECK (json_valid(name_json)),
+  sort          INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS items (
+  id             TEXT PRIMARY KEY,
+  restaurant_id  TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  category_id    TEXT NOT NULL REFERENCES categories (id) ON DELETE CASCADE,
+  name_json      TEXT NOT NULL CHECK (json_valid(name_json)),
+  desc_json      TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(desc_json)),
+  price_minor    INTEGER NOT NULL CHECK (price_minor >= 0),
+  available      INTEGER NOT NULL DEFAULT 1 CHECK (available IN (0, 1)),
+  special        INTEGER NOT NULL DEFAULT 0 CHECK (special IN (0, 1)),
+  photo          TEXT NOT NULL DEFAULT '',
+  focal_x        REAL CHECK (focal_x IS NULL OR (focal_x >= 0 AND focal_x <= 1)),
+  focal_y        REAL CHECK (focal_y IS NULL OR (focal_y >= 0 AND focal_y <= 1)),
+  alt_json       TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(alt_json)),
+  allergens_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(allergens_json)),
+  sort           INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id             TEXT PRIMARY KEY,
+  restaurant_id  TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  table_label    TEXT NOT NULL DEFAULT '',
+  guest_name     TEXT NOT NULL DEFAULT '',
+  guest_phone    TEXT NOT NULL DEFAULT '',
+  mode           TEXT NOT NULL DEFAULT 'dine-in' CHECK (mode IN ('dine-in', 'pickup', 'delivery')),
+  status         TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'preparing', 'ready', 'done', 'cancelled')),
+  subtotal_minor INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_minor >= 0),
+  discount_minor INTEGER NOT NULL DEFAULT 0 CHECK (discount_minor >= 0),
+  tax_minor      INTEGER NOT NULL DEFAULT 0 CHECK (tax_minor >= 0),
+  service_minor  INTEGER NOT NULL DEFAULT 0 CHECK (service_minor >= 0),
+  delivery_minor INTEGER NOT NULL DEFAULT 0 CHECK (delivery_minor >= 0),
+  total_minor    INTEGER NOT NULL CHECK (total_minor >= 0),
+  currency       TEXT NOT NULL DEFAULT 'MAD' CHECK (length(currency) = 3),
+  note           TEXT NOT NULL DEFAULT '',
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS order_lines (
+  id         TEXT PRIMARY KEY,
+  order_id   TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  item_id    TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  qty        INTEGER NOT NULL CHECK (qty > 0),
+  unit_minor INTEGER NOT NULL CHECK (unit_minor >= 0),
+  line_minor INTEGER NOT NULL CHECK (line_minor >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  guest_name    TEXT NOT NULL,
+  guest_phone   TEXT NOT NULL,
+  party         INTEGER NOT NULL CHECK (party BETWEEN 1 AND 20),
+  at_ms         INTEGER NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'declined')),
+  note          TEXT NOT NULL DEFAULT '',
+  created_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS service_requests (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  table_label   TEXT NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('waiter', 'bill', 'water', 'other')),
+  status        TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'acknowledged', 'done')),
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  order_id      TEXT NOT NULL DEFAULT '',
+  stars         INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  comment       TEXT NOT NULL DEFAULT '',
+  created_at    INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_restaurants_city ON restaurants (city);
+CREATE INDEX IF NOT EXISTS idx_restaurants_owner ON restaurants (owner_id);
+CREATE INDEX IF NOT EXISTS idx_categories_restaurant ON categories (restaurant_id, sort);
+CREATE INDEX IF NOT EXISTS idx_items_restaurant ON items (restaurant_id, category_id);
+CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders (restaurant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_order_lines_order ON order_lines (order_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_restaurant ON bookings (restaurant_id, at_ms);
+CREATE INDEX IF NOT EXISTS idx_service_restaurant ON service_requests (restaurant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_feedback_restaurant ON feedback (restaurant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions (token);

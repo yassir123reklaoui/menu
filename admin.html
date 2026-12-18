@@ -31,7 +31,8 @@
   <section id="health-warnings" class="health-warnings no-print" aria-label="Health warnings"></section>
 
   <nav class="tabs no-print" role="tablist" id="tabs">
-    <button class="tab" role="tab" data-panel="settings" aria-selected="true" type="button">Restaurant</button>
+    <button class="tab" role="tab" data-panel="inbox" aria-selected="true" type="button">Inbox</button>
+    <button class="tab" role="tab" data-panel="settings" aria-selected="false" type="button">Restaurant</button>
     <button class="tab" role="tab" data-panel="categories" aria-selected="false" type="button">Categories</button>
     <button class="tab" role="tab" data-panel="items" aria-selected="false" type="button">Items</button>
     <button class="tab" role="tab" data-panel="tables" aria-selected="false" type="button">Tables &amp; QR</button>
@@ -56,7 +57,8 @@
   <div id="ticket-sheet" class="ticket-sheet"></div>
   <div id="print-sheet" class="print-sheet"></div>
 
-  <section class="panel is-active" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings"></section>
+  <section class="panel is-active" id="panel-inbox" role="tabpanel" aria-label="Inbox"></section>
+  <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings"></section>
   <section class="panel" id="panel-categories" role="tabpanel"></section>
   <section class="panel" id="panel-items" role="tabpanel"></section>
   <section class="panel" id="panel-tables" role="tabpanel"></section>
@@ -82,6 +84,7 @@
   <script src="js/store.js"></script>
   <script src="js/data.js"></script>
   <script src="js/tags.js"></script>
+  <script src="js/photos.js"></script>
   <script src="js/options.js"></script>
   <script src="js/cart.js"></script>
   <script src="js/order.js"></script>
@@ -121,6 +124,7 @@
   <script src="js/tracking.js"></script>
   <script src="js/digest.js"></script>
   <script src="js/illustrations.js"></script>
+  <script src="js/inbox.js"></script>
   <script src="js/analytics.js"></script>
   <script src="js/today.js"></script>
   <script src="js/print.js"></script>

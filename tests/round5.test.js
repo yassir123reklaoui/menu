@@ -49,13 +49,13 @@ test('every module on disk is precached by the service worker', () => {
   const sw = read('sw.js');
   const modules = fs.readdirSync(path.join(root, 'js')).filter((name) => name.endsWith('.js'));
   for (const name of modules) assert.ok(sw.includes("'" + name.replace(/\.js$/, '') + "'"), 'sw.js precaches js/' + name);
-  assert.match(sw, /VERSION = '10\.1\.1'/);
+  assert.match(sw, /VERSION = '11\.0\.0'/);
 });
 
-test('the version is 10.1.1 everywhere', () => {
-  assert.equal(JSON.parse(read('version.json')).version, '10.1.1');
-  assert.equal(JSON.parse(read('package.json')).version, '10.1.1');
-  assert.match(read('js/app.js'), /const VERSION = '10\.1\.1'/);
+test('the version is 11.0.0 everywhere', () => {
+  assert.equal(JSON.parse(read('version.json')).version, '11.0.0');
+  assert.equal(JSON.parse(read('package.json')).version, '11.0.0');
+  assert.match(read('js/app.js'), /const VERSION = '11\.0\.0'/);
 });
 
 test('closures, special hours, delivery and stock survive export and import', () => {

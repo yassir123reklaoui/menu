@@ -566,3 +566,75 @@ revision.
   dayparts/backup/pin in `admin.html`; analytics/close daypart splits;
   saved splits in `js/split.js`; plum/gold visual layer in `styles.css`.
   Platform direction: see PLATFORM-BRIEF.md (round 11 foundation task).
+
+## Round 11 modules
+
+| Module | File | Owns | Contract |
+|---|---|---|---|
+| platform-schema | `platform/schema.sql`, `platform/schema.js` | The D1 tables and their constraints | `TABLES`, `TABLES_LIST`, `rowProblem(table,row)`, `withDefaults(table,row)` — the SQL file is the deployed shape, the JS mirror is what the in-memory adapter enforces (parity-tested) |
+| platform-store | `platform/memory-store.js`, `platform/d1-store.js` | Persistence behind the API | `createMemoryStore({now})` / `createD1Store(db)` → `insert`, `get`, `all`, `first`, `update`, `remove`, `count`, `nextId` (both async-aware; the API awaits) |
+| platform-api | `platform/api.js` | The REST surface and its authorization | `createApi({store, now, seeded})` → `handle({method, path, body, headers})` → `{status, body}`; `VERSION`, `slugify`, `localized`, `parseQuery` |
+| platform-geo | `platform/geo.js` | Distance, city folding, near-me | `haversineKm`, `validCoord`, `cityKey`, `filterCity`, `search`, `sortByDistance`, `nearMe` (pure) |
+| platform-auth | `platform/auth.js` | Password hashing and sessions | `createPassword`, `verifyPassword`, `sessionRecord`, `publicOwner` (PBKDF2-SHA256 via WebCrypto, Node fallback) |
+| platform-migrate | `platform/migrate.js` | The localStorage → tables map | `MAP`, `plan(dump, {nowMs})`, `apply(store, plan, {email,password})` |
+| platform-seed | `platform/seed.js` | The demo owner + Café Atlas | `seedDemo(store, {nowMs})`, `DEMO` |
+| discovery | `js/discovery.js` | The guest home's restaurant list | `cardFrom`, `restaurants`, `cities`, `filter`, `sort`, `nearMe`, `view`, `ratingOf`, `priceFrom`, `haversineKm` (pure) |
+| photos | `js/photos.js` | The bundled generated set, focal points, alt text, the hero | `BUNDLED`, `suggestionsFor`, `validFocal`, `focalOf`, `objectPosition`, `cropBox`, `altFor`, `altGaps`, `altParity`, `heroCandidates`, `setHero`, `applyPhoto`, `problems` (pure) |
+| inbox | `js/inbox.js` | One list over orders, bookings and service | `build`, `counts`, `filter`, `markSeen`, `unreadCount`, `daypartAt`, `orderStatus` (pure apart from the injected clock) |
+
+Rules these modules follow:
+
+- **The platform is a seam, not a second app.** `api.js` speaks to a store
+  interface; the in-memory store and D1 implement it. Nothing in `js/` imports
+  `platform/`, and the static app keeps working from `file://`.
+- **Owner-only means owner-only.** Every write resolves a session, then the
+  restaurant, then compares `owner_id`. A missing session is 401, another
+  owner is 403, a staff account is 403 for restaurant creation and for another
+  owner's logs.
+- **Money stays integer minor units** in every platform column, request and
+  response; the API never formats.
+- **One distance rule.** `platform/geo.haversineKm` and
+  `js/discovery.haversineKm` are the same formula on the same radius
+  (6371.0088 km); a card with no point is last with `distanceKm: null`, never
+  0 km.
+- **A card is real data.** Name, city, photo, open state (the closure
+  resolver), rating (saved feedback only), distance (a real origin only) and
+  price-from all come from the document; a missing piece stays missing.
+- **Alt text describes the photo**, per language, with the dish name as the
+  fallback; the gaps are named so the console can ask.
+- **Unread is a marker, not a log.** `menu.v1.inboxSeen` maps item id → the
+  moment it was read; a status move after that moment re-opens the item, and
+  the map is capped at 300 ids.
+
+## Contract additions in v11
+
+- New modules: `discovery`, `photos`, `inbox`, and the `platform/` package.
+- `menu.validateMenu` also validates `restaurant.city`, `country`, `lat`,
+  `lng` (both coordinates or neither, in range), `heroItemId` (an existing
+  dish) and every item's `focal` (0..1) and `alt` (localized text), through
+  `photos.problems`.
+- Data model: `restaurant.city`, `country`, `lat`, `lng`, `heroItemId`,
+  `photo`; `item.focal = {x, y}` and `item.alt = {locale: text}`. The seed
+  restaurant carries Tétouan's coordinates.
+- Storage keys added: `menu.v1.inboxSeen` (the console's read marker).
+- Guest strings: 22 new keys in all four locales (328 → 350).
+- `sw.js` precache extended; `VERSION`, `version.json`, `package.json` bumped
+  to 11.0.0. Both pages load every module in dependency order, and
+  `photos.js` must precede `menu.js` (the validator reads it at load time).
+
+## Guest flow in v11
+
+The bare link opens the discovery home: search, city chips, near-me with an
+honest fallback, photo cards with open/closed, real ratings and distance. A
+table QR (`?table=N`) and `?view=menu` still go straight to the menu. Tapping a
+restaurant switches to its profile and opens its menu; the app bar's home
+button returns to the list.
+
+## Owner flow in v11
+
+The console opens on **Inbox**: orders, bookings and service requests in one
+list with unread counts, kind filters and daypart tags, and a jump to the owning
+panel. Items gain the photo studio (bundled set with prompts, upload, focal
+point, alt text per language, hero picker); Restaurant gains **Location &
+discovery** (city, country, coordinates, "use my location"). The platform
+layer lives beside the app and runs with `npm run platform`.
