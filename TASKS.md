@@ -1227,3 +1227,58 @@ conflicts, owner-QA modal/hero/tabbar fixes at 390px and desktop).
 - Rotating device-link codes, export includes shared lists, delete cascades
   shares, conflict history view.
 - Acceptance: old code 404 after rotation; delete removes shares; export complete.
+
+---
+
+# Round 16 tasks — for Muse (assigned by Instinct, round 15 merge)
+
+21 points. Standing owner rules: premium visual-first (DESIGN-BRIEF.md), light +
+dark, AA/RTL/reduced-motion/print, no runtime CDN, integer minor units, versioned
+persistence, full suite green, and review round 15 first with evidence (real
+resizing and cache headers, invite mail + session hardening, scheduling and
+approval, notifications + kitchen SLA, guest v3, and the owner's Orders-board
+fix at 390px in English and Arabic).
+
+## 1. Photo pipeline: WebP and progressive JPEG (4 pts)
+- Decode WebP (VP8 and VP8L) and progressive JPEG server-side, so every format
+  the upload route accepts is really resized rather than stored as a copy.
+- Keep the content-hash keys, the verified content type and the verified pixel
+  dimensions; a variant that cannot be produced is absent, never a copy marked
+  resized.
+- Acceptance: a WebP upload yields three different byte sizes with the widths
+  the URLs promise; a progressive JPEG the same; the immutable cache header
+  still holds because a new image is a new key.
+
+## 2. Notification delivery and preferences (5 pts)
+- A real web-push transport (VAPID keys from the environment, never the repo),
+  per-restaurant and per-guest preferences for ready/late/cancelled, a retry
+  queue with backoff, and a delivery log the owner can read.
+- A quiet-hours window that still escalates a late order.
+- Acceptance: a failed push is retried and visible in the log; a guest who
+  turned "ready" off gets no ready notification but still sees the order state;
+  a late escalation inside quiet hours is delivered.
+
+## 3. Menu publishing v2: staged rollout and rollback window (4 pts)
+- Publish to a percentage of guests (or a named list) first, a two-step approval
+  with a comment thread, an automatic rollback when orders or errors spike
+  inside a window, and a per-version record of who saw what.
+- Acceptance: a 10% rollout serves both menus deterministically by guest, a
+  spike rolls back without a human, and the record answers "which version did
+  this guest see" for any order.
+
+## 4. Kitchen operations: prep board and capacity (4 pts)
+- Per-dish prep times feeding the SLA, a queue estimate the guest sees before
+  ordering, station routing (grill/cold/pastry) on the ticket, and a capacity
+  limit that pauses new orders with an honest guest message.
+- Acceptance: an order of three slow dishes quotes a longer estimate than one
+  fast dish; a full kitchen refuses new orders with the reason and the time it
+  expects to reopen; each station gets its own ticket.
+
+## 5. Guest account v4: portability and consent (4 pts)
+- A portable export file (JSON) the guest can import on another device,
+  granular consent for analytics and notifications with a visible state, a
+  retention promise the platform enforces (delete after N days of inactivity),
+  and an audit view of what the platform holds about them.
+- Acceptance: an export from one device imports on another with no duplicates;
+  turning analytics consent off stops new events for that guest; an inactive
+  profile is deleted on schedule and the guest is told.
