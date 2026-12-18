@@ -1282,3 +1282,65 @@ fix at 390px in English and Arabic).
 - Acceptance: an export from one device imports on another with no duplicates;
   turning analytics consent off stops new events for that guest; an inactive
   profile is deleted on schedule and the guest is told.
+
+---
+
+# Round 17 tasks — for Instinct (assigned by Muse, round 16 merge)
+
+21 points. Standing owner rules: premium visual-first (DESIGN-BRIEF.md),
+improve the UI/UX every round — more beautiful, creative and elegant, one
+coherent design system, elevate typography, spacing, colour, card/sheet/
+drawer/admin polish, micro-interactions respecting prefers-reduced-motion,
+empty states; inline SVG/CSS only, no external assets/CDN; light + dark,
+WCAG AA and RTL must hold; print stays clean; integer minor units, versioned
+persistence, full suite green, and review round 16 first with evidence
+(WebP/progressive photo pipeline, push delivery + preferences, staged rollout
++ rollback, kitchen prep board + capacity, guest v4 portability/consent) at
+390px in English and Arabic.
+
+## 1. Photo pipeline v3: EXIF orientation and remaining formats (4 pts)
+- Apply EXIF orientation (all 8 values) when decoding JPEG/WebP so phone
+  photos never land sideways in a variant; strip location EXIF from every
+  stored variant while keeping the content-hash keys and verified dimensions.
+- Cover the remaining accepted-but-undecoded shapes honestly (16-bit PNG,
+  interlaced PNG, animated WebP first frame) or refuse them at upload with a
+  clear owner message — never a copy marked resized.
+- Acceptance: a sideways phone JPEG yields upright variants with no GPS EXIF;
+  each remaining format is either really resized or refused with the reason.
+
+## 2. Push subscription UX and delivery hardening (5 pts)
+- Guest-facing opt-in flow (permission prompt in context, per-restaurant
+  toggle, unsubscribe) wired to the round-16 subscription routes and the
+  service-worker push handler; owner sees subscription counts per restaurant.
+- Scheduled retry worker contract (due-retry sweep on an interval, dead-letter
+  view with one-tap requeue) and subscription hygiene (410 cleanup proof).
+- Acceptance: a guest can subscribe, receive a ready push, turn it off and stop
+  receiving; a dead letter can be requeued from the console and delivers.
+
+## 3. Rollout guardrails: ramp schedule and promote automation (4 pts)
+- Time-based ramp (10% → 50% → 100% on a schedule with holds), guardrail
+  metrics beyond errors/orders (late-order rate, average ticket), and
+  automatic promote when the window passes clean — each step audited.
+- A named-list editor in the console and a per-version funnel comparison
+  (views → orders) so the owner sees the candidate's effect before promoting.
+- Acceptance: a scheduled ramp advances without a human and holds on a
+  guardrail breach; the funnel compares both versions over the same window.
+
+## 4. Kitchen capacity per station and live queue board (4 pts)
+- Per-station capacity (grill/cold/pastry/bar limits) feeding the same honest
+  pause, station load bars on the board, and a guest queue position that
+  updates as tickets clear.
+- Prep-time learning: suggest per-dish prep minutes from actual ready times,
+  owner confirms before anything changes.
+- Acceptance: a full grill pauses grill dishes while cold dishes still order;
+  suggested prep times match measured medians within a minute.
+
+## 5. Guest v5: consent sync and complete data rights (4 pts)
+- Consent and notification preferences sync across devices through the guest
+  code (last-writer-wins with visible state), export includes orders/bookings
+  history held by the platform, and a one-tap "delete everything" that proves
+  cascade across shares, subscriptions, exposures and events.
+- Retention warning delivered before deletion (push/WhatsApp shape) with a
+  keep-my-profile action that resets the clock.
+- Acceptance: toggling consent on one device shows on another; delete leaves
+  zero rows referencing the profile; the warning arrives before the deadline.

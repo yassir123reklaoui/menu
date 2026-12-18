@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS restaurants (
   published    INTEGER NOT NULL DEFAULT 1 CHECK (published IN (0, 1)),
   -- Round 15: the kitchen's promise, from order placed to ready, in minutes.
   prep_sla_minutes INTEGER NOT NULL DEFAULT 15 CHECK (prep_sla_minutes BETWEEN 1 AND 240),
+  notification_prefs_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(notification_prefs_json)),
+  quiet_hours_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(quiet_hours_json)),
+  kitchen_capacity_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(kitchen_capacity_json)),
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL
 );
@@ -86,6 +89,8 @@ CREATE TABLE IF NOT EXISTS items (
   focal_y        REAL CHECK (focal_y IS NULL OR (focal_y >= 0 AND focal_y <= 1)),
   alt_json       TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(alt_json)),
   allergens_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(allergens_json)),
+  prep_minutes INTEGER NOT NULL DEFAULT 0 CHECK (prep_minutes BETWEEN 0 AND 240),
+  station TEXT NOT NULL DEFAULT '' CHECK (length(station) <= 24),
   sort           INTEGER NOT NULL DEFAULT 0
 );
 
@@ -110,6 +115,12 @@ CREATE TABLE IF NOT EXISTS orders (
   ready_at        INTEGER,
   sla_minutes     INTEGER CHECK (sla_minutes IS NULL OR (sla_minutes BETWEEN 1 AND 240)),
   late_flagged_at INTEGER,
+  guest_key_hash TEXT CHECK (guest_key_hash IS NULL OR length(guest_key_hash) <= 64),
+  guest_profile_id TEXT,
+  menu_version_id TEXT,
+  prep_estimate_minutes INTEGER CHECK (prep_estimate_minutes IS NULL OR (prep_estimate_minutes BETWEEN 0 AND 1440)),
+  estimated_ready_at INTEGER,
+  station_tickets_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(station_tickets_json)),
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL
 );
@@ -180,6 +191,9 @@ CREATE TABLE IF NOT EXISTS guest_profiles (
   id         TEXT PRIMARY KEY,
   code_hash  TEXT NOT NULL UNIQUE CHECK (length(code_hash) BETWEEN 32 AND 64),
   data_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data_json)),
+  consent_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(consent_json)),
+  last_active_at INTEGER,
+  retention_days INTEGER NOT NULL DEFAULT 365 CHECK (retention_days BETWEEN 1 AND 3650),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -312,11 +326,17 @@ CREATE TABLE IF NOT EXISTS notifications (
   order_id      TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
   kind          TEXT NOT NULL CHECK (kind IN ('order-ready', 'order-late', 'order-cancelled')),
   channel       TEXT NOT NULL DEFAULT 'push' CHECK (channel IN ('whatsapp', 'push', 'none')),
-  status        TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'skipped', 'failed')),
+  status        TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'skipped', 'failed', 'suppressed', 'dead')),
   dedupe_key    TEXT NOT NULL UNIQUE,
   to_label      TEXT NOT NULL DEFAULT '',
   payload_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(payload_json)),
-  created_at    INTEGER NOT NULL
+  attempts      INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  next_attempt_at INTEGER,
+  last_error    TEXT NOT NULL DEFAULT '',
+  delivered_at  INTEGER,
+  suppressed_reason TEXT NOT NULL DEFAULT '',
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS guest_conflicts (
@@ -332,6 +352,76 @@ CREATE TABLE IF NOT EXISTS guest_conflicts (
   at_ms       INTEGER NOT NULL,
   created_at  INTEGER NOT NULL
 );
+
+-- Round 16: push subscriptions, the delivery log, staged rollouts and the
+-- who-saw-what exposure record.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id TEXT PRIMARY KEY,
+  restaurant_id TEXT REFERENCES restaurants (id) ON DELETE CASCADE,
+  guest_profile_id TEXT REFERENCES guest_profiles (id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL CHECK (length(endpoint) BETWEEN 8 AND 1024),
+  endpoint_hash TEXT NOT NULL UNIQUE CHECK (length(endpoint_hash) BETWEEN 16 AND 64),
+  keys_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(keys_json)),
+  prefs_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(prefs_json)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  last_seen_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS notification_attempts (
+  id TEXT PRIMARY KEY,
+  notification_id TEXT NOT NULL REFERENCES notifications (id) ON DELETE CASCADE,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  attempt INTEGER NOT NULL CHECK (attempt >= 1),
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('sent', 'failed', 'suppressed', 'queued', 'dead')),
+  channel TEXT NOT NULL DEFAULT 'push',
+  error TEXT NOT NULL DEFAULT '',
+  next_attempt_at INTEGER,
+  at_ms INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS menu_rollouts (
+  id TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  version_id TEXT NOT NULL REFERENCES menu_versions (id) ON DELETE CASCADE,
+  previous_version_id TEXT,
+  percent INTEGER NOT NULL DEFAULT 10 CHECK (percent BETWEEN 0 AND 100),
+  guest_list_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(guest_list_json)),
+  status TEXT NOT NULL DEFAULT 'proposed'
+    CHECK (status IN ('draft', 'proposed', 'step1-approved', 'approved', 'rolling-out', 'promoted', 'rolled-back', 'cancelled', 'rejected')),
+  approvals_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(approvals_json)),
+  comments_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(comments_json)),
+  window_minutes INTEGER NOT NULL DEFAULT 120 CHECK (window_minutes BETWEEN 5 AND 10080),
+  spike_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(spike_json)),
+  started_at INTEGER,
+  ends_at INTEGER,
+  rolled_back_at INTEGER,
+  rollback_reason TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS menu_exposures (
+  id TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  version_id TEXT,
+  rollout_id TEXT,
+  guest_key_hash TEXT NOT NULL CHECK (length(guest_key_hash) BETWEEN 16 AND 64),
+  order_id TEXT,
+  source TEXT NOT NULL DEFAULT 'menu' CHECK (source IN ('menu', 'order')),
+  seen_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_push_subs_restaurant ON push_subscriptions (restaurant_id);
+CREATE INDEX IF NOT EXISTS idx_push_subs_guest ON push_subscriptions (guest_profile_id);
+CREATE INDEX IF NOT EXISTS idx_notif_attempts_notification ON notification_attempts (notification_id, at_ms);
+CREATE INDEX IF NOT EXISTS idx_notif_attempts_restaurant ON notification_attempts (restaurant_id, at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_retry ON notifications (status, next_attempt_at);
+CREATE INDEX IF NOT EXISTS idx_rollouts_restaurant ON menu_rollouts (restaurant_id, status);
+CREATE INDEX IF NOT EXISTS idx_exposures_guest ON menu_exposures (restaurant_id, guest_key_hash, seen_at DESC);
+CREATE INDEX IF NOT EXISTS idx_exposures_order ON menu_exposures (order_id);
 
 CREATE INDEX IF NOT EXISTS idx_menu_schedules_restaurant ON menu_schedules (restaurant_id, scheduled_for);
 CREATE INDEX IF NOT EXISTS idx_menu_schedules_status ON menu_schedules (status, scheduled_for);
@@ -384,3 +474,29 @@ CREATE INDEX IF NOT EXISTS idx_password_resets_owner ON password_resets (owner_i
 --   ALTER TABLE sessions ADD COLUMN token_hash TEXT;
 --   (then `node platform/migrations.js --hash-sessions` and, once every row
 --    has a hash, the table is rebuilt with token_hash NOT NULL UNIQUE)
+
+--
+-- Round 16 upgrades for an existing database (DDL; migrations.js v3 backfills
+-- guest last_active_at from updated_at):
+--   ALTER TABLE restaurants ADD COLUMN notification_prefs_json TEXT NOT NULL DEFAULT '{}';
+--   ALTER TABLE restaurants ADD COLUMN quiet_hours_json TEXT NOT NULL DEFAULT '{}';
+--   ALTER TABLE restaurants ADD COLUMN kitchen_capacity_json TEXT NOT NULL DEFAULT '{}';
+--   ALTER TABLE items ADD COLUMN prep_minutes INTEGER NOT NULL DEFAULT 0;
+--   ALTER TABLE items ADD COLUMN station TEXT NOT NULL DEFAULT '';
+--   ALTER TABLE orders ADD COLUMN guest_key_hash TEXT;
+--   ALTER TABLE orders ADD COLUMN guest_profile_id TEXT;
+--   ALTER TABLE orders ADD COLUMN menu_version_id TEXT;
+--   ALTER TABLE orders ADD COLUMN prep_estimate_minutes INTEGER;
+--   ALTER TABLE orders ADD COLUMN estimated_ready_at INTEGER;
+--   ALTER TABLE orders ADD COLUMN station_tickets_json TEXT NOT NULL DEFAULT '{}';
+--   ALTER TABLE guest_profiles ADD COLUMN consent_json TEXT NOT NULL DEFAULT '{}';
+--   ALTER TABLE guest_profiles ADD COLUMN last_active_at INTEGER;
+--   ALTER TABLE guest_profiles ADD COLUMN retention_days INTEGER NOT NULL DEFAULT 365;
+--   ALTER TABLE notifications ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+--   ALTER TABLE notifications ADD COLUMN next_attempt_at INTEGER;
+--   ALTER TABLE notifications ADD COLUMN last_error TEXT NOT NULL DEFAULT '';
+--   ALTER TABLE notifications ADD COLUMN delivered_at INTEGER;
+--   ALTER TABLE notifications ADD COLUMN suppressed_reason TEXT NOT NULL DEFAULT '';
+--   ALTER TABLE notifications ADD COLUMN updated_at INTEGER;
+--   (notifications.status CHECK gains 'suppressed'/'dead' on table rebuild;
+--    the four CREATE TABLEs above are new.)

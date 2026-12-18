@@ -729,13 +729,58 @@
    return await request('/api/guest/' + encodeURIComponent(wanted),
     { method: 'DELETE', body: { confirm: true } });
   }
+  // Round 15 (fixed round 16: these lived outside createClient and threw
+  // ReferenceError on the bare `request` — reproduced before the fix).
+  async function guestConflicts(code) {
+   const wanted = text(code).toUpperCase();
+   if (!wanted) return { ok: false, reason: 'no-code' };
+   return await request('/api/guest/' + encodeURIComponent(wanted) + '/conflicts');
+  }
+  async function rotateGuestCode(code) {
+   const wanted = text(code).toUpperCase();
+   if (!wanted) return { ok: false, reason: 'no-code' };
+   return await request('/api/guest/code/rotate', { method: 'POST', body: { code: wanted } });
+  }
+  // Round 16 guest v4 + push subscription (guest-scoped, no session).
+  async function guestConsent(code, patch) {
+   const wanted = text(code);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
+   if (patch === undefined) return await request('/api/guest/' + encodeURIComponent(wanted) + '/consent');
+   return await request('/api/guest/' + encodeURIComponent(wanted) + '/consent',
+    { method: 'PUT', body: patch });
+  }
+  async function guestExportFile(code) {
+   const wanted = text(code);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
+   return await request('/api/guest/' + encodeURIComponent(wanted) + '/export-file');
+  }
+  async function guestImport(code, file) {
+   const wanted = text(code);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
+   return await request('/api/guest/' + encodeURIComponent(wanted) + '/import',
+    { method: 'POST', body: { file } });
+  }
+  async function guestAudit(code) {
+   const wanted = text(code);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
+   return await request('/api/guest/' + encodeURIComponent(wanted) + '/audit');
+  }
+  async function pushSubscribe(subscription, extra) {
+   return await request('/api/push/subscriptions',
+    { method: 'POST', body: { ...(extra || {}), endpoint: subscription && subscription.endpoint,
+      keys: subscription && subscription.keys } });
+  }
+  async function vapidPublicKey() {
+   return await request('/api/push/vapid-public-key');
+  }
   return {
    configured, baseUrl, config, refresh, pushOrder, listOrders,
    session, setSession, clearSession, signedIn,
    register, signIn, signOut, refreshSession, requestReset, confirmReset,
    publishMenu, uploadPhoto, postEvent, analytics, serverRestaurants, serverMenu,
    guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, guestConflicts,
-   rotateGuestCode, orderStatus,
+   rotateGuestCode, orderStatus, guestConsent, guestExportFile, guestImport, guestAudit,
+   pushSubscribe, vapidPublicKey,
    mergeOrders, mergeOrderPoll: mergeOrders, normalizeOrderStatus,
    CONFIG_KEY, SESSION_KEY,
   };
@@ -744,19 +789,6 @@
  // The default instance is built lazily so a config written after this script
  // loads is still honoured on first use (and refresh() re-reads it after).
  let fallback = null;
- // Round 15: the conflict history the platform keeps for this profile, and a
- // fresh device-link code. Both are guest-scoped and need no session.
- async function guestConflicts(code) {
-  const wanted = cleanCodeValue(code);
-  if (!wanted) return { ok: false, reason: 'no-code' };
-  return request('/api/guest/' + encodeURIComponent(wanted) + '/conflicts');
- }
- async function rotateGuestCode(code) {
-  const wanted = cleanCodeValue(code);
-  if (!wanted) return { ok: false, reason: 'no-code' };
-  return request('/api/guest/code/rotate', { method: 'POST', body: { code: wanted } });
- }
- function cleanCodeValue(value) { return String(value === undefined || value === null ? '' : value).trim().toUpperCase(); }
 
  function instance() {
   if (!fallback) fallback = createClient();
@@ -796,6 +828,12 @@
   guestDelete: (code, opts) => instance().guestDelete(code, opts),
   guestConflicts: (code) => instance().guestConflicts(code),
   rotateGuestCode: (code) => instance().rotateGuestCode(code),
+  guestConsent: (code, patch) => instance().guestConsent(code, patch),
+  guestExportFile: (code) => instance().guestExportFile(code),
+  guestImport: (code, file) => instance().guestImport(code, file),
+  guestAudit: (code) => instance().guestAudit(code),
+  pushSubscribe: (sub, extra) => instance().pushSubscribe(sub, extra),
+  vapidPublicKey: () => instance().vapidPublicKey(),
   orderStatus: (orderId) => instance().orderStatus(orderId),
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;

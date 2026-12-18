@@ -843,3 +843,27 @@ Contract changes in v15:
   `restaurantView` carries `prepSlaMinutes`.
 - i18n: 37 new keys in all four locales (737 → 774: `admin.r15.*`,
   `guest.r15.*`, `admin.tab.publishing`).
+
+## Round 16 modules (additive over v5)
+
+| Module | File | Owns | Contract |
+|---|---|---|---|
+| push | `platform/push.js` | Web-push transport and delivery policy | `createPushTransport({env, fetch, crypto, random})`, `shouldDeliver({kind, restaurantPrefs, guestPrefs, nowMs, tzOffsetMinutes})`, `backoffMs`, `createRetryQueue`, `createDeliveryLog` (VAPID ES256 + RFC 8291 aes128gcm; keys from env, never repo; unconfigured → `delivery:'none'`) |
+| rollout | `platform/rollout.js` | Staged menu rollout state machine | `createRollout`, `transition`, `approve`, `assignVersion`, `evaluateSpike`, `autoRollback`, `recordExposure`, `versionForOrder` (deterministic salted buckets, two distinct approvers, immutable helpers, injected clock) |
+| kitchen-ops | `platform/kitchen-ops.js` | Prep estimates, station routing, capacity | `estimateOrder`, `queueEstimate`, `stationTickets`, `admitOrder`, `capacityState` (parallel station makespan, honest refusal with reopen time) |
+| guest-portability | `platform/guest-portability.js` | Portable export, consent, retention, audit | `buildExport`, `parseExport`, `mergeImport`, `normalizeConsent`, `gateEvent`, `sweepDecision`, `auditView` (checksum integrity, whitelisted fields, codes/tokens never exported) |
+| webp | `platform/webp.js` | WebP decoding for the photo pipeline | See `ROUND-16.md` for the exact VP8/VP8L coverage landed |
+
+Rules these modules follow:
+
+- `push` never invents delivery: no VAPID keys or no subscriptions means the
+  notification stays queued with the reason in the delivery log; a late-order
+  escalation crosses quiet hours but never an explicit opt-out.
+- `rollout` decides version assignment purely from the guest key, so the same
+  guest always sees the same menu; exposures are recorded per order, so "which
+  version did this guest see" is answered from the record, not re-derived.
+- `kitchen-ops` quotes the slowest station's makespan, not the sum of dishes;
+  capacity refusal always carries the expected reopen time.
+- `guest-portability` exports a whitelist only; consent is opt-in, analytics
+  consent is separate from notification kinds, and a missing last-active
+  timestamp never triggers deletion.

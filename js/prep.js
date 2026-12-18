@@ -2,8 +2,10 @@
 // clock, the timezone and the order log arrive as arguments.
 //
 // The rule, stated once and used everywhere (guest cart, item sheet, board):
-//   base    = the longest `prepMinutes` among the cart's categories (a dish
-//             inherits its category's minutes; 0 when none is set)
+//   base    = the longest prep time in the cart: a dish's own `prepMinutes`
+//             (round 16) wins, else it inherits its category's; 0 when
+//             neither is set. Dishes at different stations cook in parallel,
+//             so the base is the longest station chain, not the sum.
 //   volume  = one extra minute per pair of plates beyond the first two:
 //             ceil(qty / 2) - 1
 //   load    = for every order still in New or Preparing, the minutes it still
@@ -44,7 +46,9 @@ function baseMinutes(menu, lines) {
    const count = Number.isInteger(line && line.qty) && line.qty > 0 ? line.qty : 1;
    qty += count;
    const item = items.get(line && line.itemId);
-   const minutes = prepOfCategory(item && categories.get(item.categoryId));
+   const own = item && Number.isInteger(item.prepMinutes) && item.prepMinutes >= MIN_PREP
+    ? Math.min(item.prepMinutes, MAX_PREP) : 0;
+   const minutes = own || prepOfCategory(item && categories.get(item.categoryId));
    if (minutes > 0) configured = true;
    if (minutes > longest) { longest = minutes; longestId = line.itemId; }
   }

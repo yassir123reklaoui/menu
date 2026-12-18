@@ -19,16 +19,18 @@
 // (tests, idempotent re-uploads), otherwise a random one is minted.
 //
 // Round 15 variants: putVariants now resizes. `platform/image.js` decodes the
-// upload (PNG or baseline JPEG, pure JS, no native library) and re-encodes
-// each variant at its own width, so thumb320 / card640 / hero1280 hold
-// genuinely different bytes and the width in the URL is the width of the
-// image. Keys carry a content hash (`<id>-card640-<hash>.<ext>`), which is
-// what makes the immutable cache header honest: a new upload writes a NEW key
-// instead of overwriting a URL that every cache already holds for a year.
-// A format the codec cannot decode (WebP, progressive JPEG, 16-bit PNG) keeps
-// the old behaviour — the same bytes under each key, `resized: false` and a
-// `codec: 'copy'` note the API and the console both surface — so nothing is
-// ever labelled resized that is not.
+// upload (pure JS, no native library) and re-encodes each variant at its own
+// width, so thumb320 / card640 / hero1280 hold genuinely different bytes and
+// the width in the URL is the width of the image. Keys carry a content hash
+// (`<id>-card640-<hash>.<ext>`), which is what makes the immutable cache
+// header honest: a new upload writes a NEW key instead of overwriting a URL
+// that every cache already holds for a year.
+// Round 16: WebP (VP8/VP8L) and progressive JPEG decode too, so every format
+// the upload route accepts is really resized. A variant that cannot be
+// produced is ABSENT, never a copy: if the bytes cannot be decoded at all,
+// the original is stored once under its own content-hash key, `variants` is
+// empty, `resized: false` and a `codec: 'copy'` note the API and the console
+// both surface — so nothing is ever labelled resized that is not.
 (function (root) {
  const isNode = typeof require === 'function' && typeof module !== 'undefined' && module.exports;
  const imageModule = isNode ? require('./image.js') : root.MenuPlatformImage;
@@ -187,14 +189,18 @@
   const out = [];
   for (const variant of VARIANTS) {
    const width = Math.min(variant.width, source.width);
-   const encoded = await imageModule.resizeTo(bytes, width, { quality: given.quality || 72 });
+   const encoded = typeof imageModule.resizeDecoded === 'function'
+    ? await imageModule.resizeDecoded(source, width, { quality: given.quality || 72 })
+    : await imageModule.resizeTo(bytes, width, { quality: given.quality || 72 });
    if (encoded.error) return { ok: false, codec: 'copy', reason: encoded.reason || encoded.error };
    let result = encoded;
    // A PNG source stays PNG (alpha, crisp edges) but a photographic PNG at
    // hero width can pass the 1MB cap; re-encoding that variant as JPEG keeps
    // it inside the cap when it has no transparency.
    if (result.bytes.length > MAX_BYTES && !imageModule.hasAlpha(source)) {
-    const jpeg = await imageModule.resizeTo(bytes, width, { quality: 55, contentType: 'image/jpeg' });
+    const jpeg = typeof imageModule.resizeDecoded === 'function'
+     ? await imageModule.resizeDecoded(source, width, { quality: 55, contentType: 'image/jpeg' })
+     : await imageModule.resizeTo(bytes, width, { quality: 55, contentType: 'image/jpeg' });
     if (!jpeg.error && jpeg.bytes.length < result.bytes.length) result = jpeg;
    }
    // Verify what we are about to store: the encoded bytes must sniff as the
@@ -220,31 +226,47 @@
   if (!ready.ok) return ready;
   const bytes = bytesOf(ready.data);
   const resized = bytes ? await resizeVariants(bytes, ready.contentType, opts) : { ok: false, codec: 'copy' };
+  if (!resized.ok) {
+   // No variant could be produced: store the original once, under its own
+   // content-hash key, and leave every variant absent rather than copying
+   // the same bytes under variant keys. `resized: false` / `codec: 'copy'`
+   // say plainly that the photo is stored as supplied.
+   const hash = contentHash(bytes || new Uint8Array(0));
+   const key = hashedKey(ready.key, 'original', ready.contentType, hash);
+   const stored = await put({ key, contentType: ready.contentType, data: ready.data });
+   if (!stored.ok) return stored;
+   return {
+    ok: true, key: stored.key, url: stored.url, contentType: stored.contentType,
+    byteLength: stored.byteLength, variants: {}, resized: false,
+    codec: 'copy', source: null,
+    resizeNote: 'stored as supplied: ' + (resized.reason || 'codec') +
+     '; no variants produced',
+   };
+  }
   const variants = {};
   for (const variant of VARIANTS) {
-   const produced = resized.ok ? resized.variants.find((entry) => entry.name === variant.name) : null;
-   const data = produced ? produced.bytes : ready.data;
-   const contentType = produced ? produced.contentType : ready.contentType;
-   const hash = contentHash(bytesOf(data) || bytes || new Uint8Array(0));
-   const key = hashedKey(ready.key, variant.name, contentType, hash);
-   const stored = await put({ key, contentType, data });
+   const produced = resized.variants.find((entry) => entry.name === variant.name);
+   if (!produced) continue;
+   const hash = contentHash(bytesOf(produced.bytes) || new Uint8Array(0));
+   const key = hashedKey(ready.key, variant.name, produced.contentType, hash);
+   const stored = await put({ key, contentType: produced.contentType, data: produced.bytes });
    if (!stored.ok) return stored;
    variants[variant.name] = {
     name: variant.name,
-    width: produced ? produced.width : variant.width,
-    height: produced ? produced.height : null,
+    width: produced.width,
+    height: produced.height,
     key: stored.key, url: stored.url, contentType: stored.contentType,
-    byteLength: stored.byteLength, resized: !!produced,
-    codec: produced ? resized.codec : 'copy',
+    byteLength: stored.byteLength, resized: true,
+    codec: resized.codec,
    };
   }
-  const card = variants.card640;
+  const card = variants.card640 || variants.thumb320 || variants.hero1280;
   return {
    ok: true, key: card.key, url: card.url, contentType: card.contentType,
-   byteLength: card.byteLength, variants, resized: !!resized.ok,
-   codec: resized.ok ? resized.codec : 'copy',
-   source: resized.ok ? resized.source : null,
-   resizeNote: resized.ok ? '' : 'stored as supplied: ' + (resized.reason || 'codec'),
+   byteLength: card.byteLength, variants, resized: true,
+   codec: resized.codec,
+   source: resized.source,
+   resizeNote: '',
   };
  }
  function createMemoryUploads(opts) {

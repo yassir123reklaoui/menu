@@ -294,7 +294,7 @@ test('orders lifecycle: strict chain, cancel window, idempotent, tracking histor
  }
 });
 
-test('photos: three variant keys, item photo_variants, storage report, unused cleanup', async () => {
+test('photos: undecodable upload stores the original only, storage report, unused cleanup', async () => {
  const { call, signIn, restaurant } = await harness();
  const owner = await signIn();
  const rid = restaurant.id;
@@ -308,56 +308,42 @@ test('photos: three variant keys, item photo_variants, storage report, unused cl
  const uploaded = await call('POST', '/api/restaurants/' + rid + '/photos',
   { itemId: tagine.id, contentType: 'image/webp', dataUrl }, owner);
  assert.equal(uploaded.status, 201, JSON.stringify(uploaded.body));
- // Round 15: variant keys carry the content hash (`<id>-<variant>-<hash>.webp`)
- // so the immutable cache header is honest. A WebP cannot be decoded by the
- // resizer, so these variants are stored as supplied and say so.
- for (const name of ['thumb320', 'card640', 'hero1280']) {
-  assert.match(uploaded.body.variants[name].key, new RegExp('-' + name + '-[0-9a-f]{12}\\.webp$'), name + ' key');
-  assert.equal(uploaded.body.variants[name].resized, false, name + ' says it is a copy');
-  assert.equal(uploaded.body.variants[name].codec, 'copy');
-  assert.ok(uploaded.body.variants[name].url.indexOf('/api/photos/') !== -1, name + ' stable URL');
-  const served = await call('GET', uploaded.body.variants[name].url);
-  assert.equal(served.status, 200, name + ' served');
-  assert.equal(Buffer.from(served.body).length, bytes.length);
- }
- assert.equal(uploaded.body.item.photo, uploaded.body.variants.card640.url, 'card is the default photo');
- assert.equal(uploaded.body.item.photoVariant, 'card640');
- assert.ok(uploaded.body.item.photoVariants.hero1280.url, 'variants on the item');
-
- // Console variant choice through item patch.
- const picked = await call('PATCH', '/api/items/' + tagine.id, { photoVariant: 'hero1280' }, owner);
- assert.equal(picked.status, 200);
- assert.equal(picked.body.item.photo, uploaded.body.variants.hero1280.url);
- assert.equal(picked.body.item.photoVariant, 'hero1280');
+ // Round 16: a variant that cannot be produced is absent, never a copy
+ // marked resized. Fake WebP bytes decode to nothing, so only the original
+ // is stored and the item points at it.
+ assert.deepEqual(uploaded.body.variants, {}, 'no variant copies');
+ assert.match(uploaded.body.photo.key, /-original-[0-9a-f]{12}\.webp$/, 'original key carries the hash');
+ assert.equal(uploaded.body.photo.resized, false);
+ assert.equal(uploaded.body.item.photo, uploaded.body.photo.url, 'item points at the original');
+ const served = await call('GET', uploaded.body.photo.url);
+ assert.equal(served.status, 200, 'original served');
+ assert.equal(Buffer.from(served.body).length, bytes.length);
  assert.equal((await call('PATCH', '/api/items/' + tea.id, { photoVariant: 'hero1280' }, owner)).status, 400,
   'a variant the item does not have is refused');
 
  await call('POST', '/api/restaurants/' + rid + '/photos',
   { itemId: tea.id, contentType: 'image/webp', dataUrl }, owner);
  let storage = await call('GET', '/api/restaurants/' + rid + '/photos/storage', null, owner);
- assert.equal(storage.body.objectCount, 6);
- assert.equal(storage.body.totalBytes, bytes.length * 6);
+ assert.equal(storage.body.objectCount, 2, 'one original per item');
+ assert.equal(storage.body.totalBytes, bytes.length * 2);
  assert.equal(storage.body.unusedCount, 0);
 
- // Deleting a dish leaves its three objects unused; cleanup names exactly them.
+ // Deleting a dish leaves its object unused; cleanup names exactly it.
  assert.equal((await call('DELETE', '/api/items/' + tea.id, null, owner)).status, 200);
  storage = await call('GET', '/api/restaurants/' + rid + '/photos/storage', null, owner);
- assert.equal(storage.body.unusedCount, 3);
+ assert.equal(storage.body.unusedCount, 1);
  const unusedKeys = storage.body.unused.map((object) => object.key).sort();
  assert.ok(unusedKeys.every((key) => key.indexOf('tea-') !== -1));
- // Naming a used key deletes nothing of it.
- const usedKey = uploaded.body.variants.card640.key;
+ const usedKey = uploaded.body.photo.key;
  const partial = await call('POST', '/api/restaurants/' + rid + '/photos/cleanup',
   { keys: [usedKey, unusedKeys[0]] }, owner);
  assert.deepEqual(partial.body.deletedKeys, [unusedKeys[0]], 'exactly the unused named key');
  assert.deepEqual(partial.body.skipped, [usedKey]);
- const rest = await call('POST', '/api/restaurants/' + rid + '/photos/cleanup', {}, owner);
- assert.equal(rest.body.deletedKeys.length, 2);
  storage = await call('GET', '/api/restaurants/' + rid + '/photos/storage', null, owner);
- assert.equal(storage.body.objectCount, 3);
- assert.equal(storage.body.totalBytes, bytes.length * 3, 'storage figure drops to match');
+ assert.equal(storage.body.objectCount, 1);
+ assert.equal(storage.body.totalBytes, bytes.length, 'storage figure drops to match');
  assert.equal(storage.body.unusedCount, 0);
- assert.equal((await call('GET', uploaded.body.variants.thumb320.url)).status, 200, 'used variant survives');
+ assert.equal((await call('GET', uploaded.body.photo.url)).status, 200, 'used original survives');
 });
 
 test('guest: tombstone conflict is not resurrected, keep-list resolves, share/save-all/export/delete', async () => {
@@ -464,7 +450,8 @@ test('round-13 defects: register cannot self-assign a role, publish validates be
   null, { ...owner, 'content-type': 'image/png' },
   { rawBody: Buffer.from('89504e470d0a1a0a' + 'y'.repeat(32), 'hex') });
  assert.equal(raw.status, 201, 'rawBody reaches the upload handler');
- assert.match(raw.body.variants.thumb320.key, /-thumb320-[0-9a-f]{12}\.png$/);
+ assert.deepEqual(raw.body.variants, {}, 'fake PNG bytes produce no variant copies');
+ assert.match(raw.body.photo.key, /-original-[0-9a-f]{12}\.png$/);
 
  // Uploads adapter: variants are stable keys, refusal writes nothing.
  const memory = uploads.createMemoryUploads({ baseUrl: '/api/photos' });
