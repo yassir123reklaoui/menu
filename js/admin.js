@@ -36,6 +36,10 @@
  // Round 21: the console's older panels write their labels inline in English.
  // TT looks one up in the source-text table, so the label needs no invented key
  // and a missing entry keeps the English instead of showing a raw key.
+ // Round 21: a native date field formats itself from the browser, not the page.
+ // Morocco reads day first, so the field asks for a day-first locale with Latin
+ // digits instead of showing mm/dd/yyyy to an owner who never writes it that way.
+ const r21DateLang = () => (consoleLang === 'en' ? 'en-GB' : 'fr-MA');
  const TT = (source, vars) => {
   const table = (MenuI18n.SOURCE_TEXT && MenuI18n.SOURCE_TEXT[consoleLang]) || {};
   let text = table[source];
@@ -4998,7 +5002,7 @@ function renderPublishing() {
   el('p', { class: 'small muted', text: TX('admin.r15.scheduleHint',
    'A draft version can go live at a set time. A manager proposes; the owner approves.') }),
  ]);
- const when = el('input', { type: 'datetime-local', class: 'field', 'aria-label': TX('admin.r15.scheduleAt', 'Go live at') });
+ const when = el('input', { type: 'datetime-local', class: 'field', lang: r21DateLang(), 'aria-label': TX('admin.r15.scheduleAt', 'Go live at') });
  const row = el('div', { class: 'row-actions' }, [
   publishingAction(TX('admin.r15.draft', 'Save as draft version'), '', async () => {
    publishingState.busy = true;
@@ -5968,7 +5972,7 @@ function renderDishVersionsCard() {
   }
   // Round 19: pick several dishes and roll them forward as ONE version.
   const selected = new Set(publishingState.dishSelected || []);
-  const scheduleAt = el('input', { type: 'datetime-local', class: 'field dish-schedule-at',
+  const scheduleAt = el('input', { type: 'datetime-local', class: 'field dish-schedule-at', lang: r21DateLang(),
    'aria-label': TX('admin.r19.scheduleAt', 'Go live at') });
   const rows = [];
   for (const dish of dishes) {

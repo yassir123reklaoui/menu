@@ -241,3 +241,17 @@ test('round21: a list with nothing in it says so in the empty-state shape', () =
  assert.match(system, /\.empty \{/, 'and it is defined once in the design system');
  assert.match(system, /\.empty strong \{/, 'with a strong line over its hint');
 });
+
+test('round21: the Save buttons and the date field follow the console language', () => {
+ // common.save was one of four keys the console called that never existed, so
+ // three Save buttons read English in every language.
+ for (const lang of LANGS) {
+  assert.equal(typeof i18n.STRINGS[lang]['common.save'], 'string', lang + ' has common.save');
+ }
+ assert.match(admin, /publishingAction\(TX\('common\.save', 'Save'\)/, 'the buttons use the key');
+ // A native date field formats itself from the browser: ask for a day-first
+ // locale, so the owner sees dd/mm/yyyy and never mm/dd/yyyy.
+ assert.match(admin, /const r21DateLang = \(\) => \(consoleLang === 'en' \? 'en-GB' : 'fr-MA'\);/);
+ assert.equal((admin.match(/type: 'datetime-local'[^}]*lang: r21DateLang\(\)/g) || []).length, 2,
+  'both date fields carry the locale');
+});
