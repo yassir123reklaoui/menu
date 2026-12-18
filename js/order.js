@@ -14,13 +14,14 @@
    ? fulfilment.feeMinor : 0;
   const locale = lang || 'en'; const currency = restaurant.currency;
   const t = (key, vars) => i18n.t(locale, key, vars); const out = [];
+  const oneLine = (v) => String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
   const fmt = (minor) => money.formatMoney(minor, currency, locale);
   out.push('🍽️ ' + i18n.pickName(restaurant.name, locale));
   if (table) out.push(t('order.table') + ': ' + table);
-  if (guest && guest.name) out.push(t('order.guest') + ': ' + guest.name);
-  if (guest && guest.phone) out.push(t('order.phone') + ': ' + guest.phone);
+  if (guest && guest.name) out.push(t('order.guest') + ': ' + oneLine(guest.name));
+  if (guest && guest.phone) out.push(t('order.phone') + ': ' + oneLine(guest.phone));
   if (fulfilment && fulfilment.mode === 'delivery') {
-   out.push(t('order.modeDelivery') + (fulfilment.address ? ': ' + fulfilment.address : ''));
+   out.push(t('order.modeDelivery') + (fulfilment.address ? ': ' + oneLine(fulfilment.address) : ''));
   } else if (fulfilment && fulfilment.mode === 'pickup' && fulfilment.deliveryEnabled) {
    out.push(t('order.modePickup'));
   }
@@ -30,7 +31,7 @@
   out.push('—'); for (const l of lines) {
    const name = l.optionsLabel ? l.name + ' (' + l.optionsLabel + ')' : l.name; out.push(
     l.qty + ' × ' + name + ' — ' + fmt(l.priceMinor * l.qty)
-   ); if (l.note) out.push('   ↳ ' + l.note);
+   ); if (l.note) out.push('   ↳ ' + oneLine(l.note));
   }
   out.push('—');
   const hasDiscount = Number.isInteger(discountMinor) && discountMinor > 0;

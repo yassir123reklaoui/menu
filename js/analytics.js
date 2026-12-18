@@ -23,10 +23,14 @@
    const k = key(shift(today, -i)); window.push(k); buckets.set(k, { day: k, count: 0, revenueMinor: 0 });
   }
   const items = new Map(), perHour = new Array(24).fill(0);
-  let count = 0, revenueMinor = 0;
+  let count = 0, revenueMinor = 0, readyCount = 0, readyMinutes = 0;
   for (const order of all) {
    const bucket = buckets.get(dayKey(order.atMs, tz)); if (!bucket) continue;
    bucket.count += 1; bucket.revenueMinor += order.totalMinor; count += 1; revenueMinor += order.totalMinor;
+   const hist = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+   let readyAt = null;
+   for (const entry of hist) if (entry && entry.status === 'ready' && Number.isFinite(entry.atMs)) readyAt = entry.atMs;
+   if (readyAt !== null && readyAt >= order.atMs) { readyCount += 1; readyMinutes += (readyAt - order.atMs) / 60000; }
    perHour[Math.floor(hours.localParts(tz, order.atMs).minutes / 60) % 24] += 1;
    for (const line of Array.isArray(order.lines) ? order.lines : []) {
     const qty = Number.isInteger(line && line.qty) ? line.qty : 0; if (!qty) continue;
@@ -44,6 +48,7 @@
    total: { count, revenueMinor }, averageMinor: count ? Math.round(revenueMinor / count) : 0,
    topItems: list.slice().sort(byQty).slice(0, 5), topByRevenue: list.slice().sort(byRevenue).slice(0, 5),
    busiestHour, perHour, logCount: all.length,
+   ready: { count: readyCount, averageMinutes: readyCount ? Math.round((readyMinutes / readyCount) * 10) / 10 : null },
    // Capped means the log is at its retention cap, so older orders may have
    // been pruned; the caller passes the cap it enforces.
    capped: Number.isInteger(given.cap) && given.cap > 0 && all.length >= given.cap,

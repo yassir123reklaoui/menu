@@ -58,8 +58,11 @@
    ranges.forEach((range, i) => {
     const at = 'restaurant.hours.' + key + '[' + i + ']';
     if (!Array.isArray(range) || range.length !== 2) { E(at + ': must be [start, end]'); return; }
-    if (!isValidTime(range[0])) E(at + '[0]: time must look like 18:00');
+    if (!isValidTime(range[0]) || range[0].trim() === '24:00') E(at + '[0]: time must look like 18:00 (24:00 is only an end)');
     if (!isValidTime(range[1])) E(at + '[1]: time must look like 02:00');
+    if (isValidTime(range[0]) && isValidTime(range[1]) && range[0].trim() === range[1].trim()) {
+     E(at + ': start and end are the same (zero-length range)');
+    }
    });
   }
  }
@@ -234,11 +237,18 @@
   if (!Array.isArray(next.restaurant.offers)) next.restaurant.offers = [];
   if (!Array.isArray(next.restaurant.closures)) next.restaurant.closures = [];
   next.restaurant.closures = next.restaurant.closures.filter((closure) => closure && typeof closure === 'object');
+  next.restaurant.closures.forEach((closure) => {
+   if (typeof closure.reason === 'string') closure.reason = closure.reason ? { en: closure.reason } : {};
+  });
+  next.items.forEach((item) => {
+   if (item && Array.isArray(item.diet)) item.diet = [...new Set(item.diet)];
+   if (item && Array.isArray(item.allergens)) item.allergens = [...new Set(item.allergens)];
+  });
   if (!isPlainObject(next.restaurant.specialHours)) next.restaurant.specialHours = {};
   if (typeof next.restaurant.deliveryEnabled !== 'boolean') next.restaurant.deliveryEnabled = false;
-  if (!Number.isInteger(next.restaurant.deliveryFeeMinor)) next.restaurant.deliveryFeeMinor = 0;
-  if (!Number.isInteger(next.restaurant.deliveryFreeOverMinor)) next.restaurant.deliveryFreeOverMinor = 0;
-  if (!Number.isInteger(next.restaurant.lowStockThreshold)) next.restaurant.lowStockThreshold = stock.DEFAULT_LOW;
+  if (!Number.isInteger(next.restaurant.deliveryFeeMinor) || next.restaurant.deliveryFeeMinor < 0) next.restaurant.deliveryFeeMinor = 0;
+  if (!Number.isInteger(next.restaurant.deliveryFreeOverMinor) || next.restaurant.deliveryFreeOverMinor < 0) next.restaurant.deliveryFreeOverMinor = 0;
+  if (!Number.isInteger(next.restaurant.lowStockThreshold) || next.restaurant.lowStockThreshold < 0) next.restaurant.lowStockThreshold = stock.DEFAULT_LOW;
   next.restaurant.offers.forEach((offer) => {
    if (!offer || typeof offer !== 'object') return;
    // An offer without a name used to crash the console's offer editor.

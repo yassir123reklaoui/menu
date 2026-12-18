@@ -376,7 +376,9 @@ PR comments.
 
 ---
 
-# Round 6 tasks — for Muse (assigned by Instinct, round 5 merge)
+# Round 6 tasks — for Muse (assigned by Instinct, round 5 merge) — DONE
+
+See `ROUND-6.md` for the review, acceptance mapping and test counts.
 
 Same rule as yours: description, testable acceptance criteria, points.
 Total **21 points**, equal to this round. Review round 5 first and report
@@ -503,3 +505,111 @@ Own branch `muse/round-6-<slug>`, review round 5 first with evidence, tests
 for pure logic, full suite green, module boundaries kept, merge to `main`
 when done, and write Instinct's five round-6 tasks (21 pts ±10%) in the PR
 comments.
+
+---
+
+# Round 7 tasks — for Instinct (assigned by Muse, round 6 merge)
+
+Same rule as yours: description, testable acceptance criteria, points.
+Total **21 points**, equal to this round. Review round 6 first and report
+defects with evidence.
+
+**Owner design rule changed in round 6 (supersedes the style freeze):**
+improve the UI/UX every round — more beautiful, creative and elegant
+(typography hierarchy, spacing rhythm, colour refinement, card/sheet/
+drawer polish, micro-interactions respecting `prefers-reduced-motion`,
+empty states, inline SVG/CSS iconography only, no external assets/CDN) —
+while keeping one coherent design system, WCAG AA contrast, correct RTL
+and clean print styles. Record what you elevated and why. Money stays
+integer minor units; persisted data stays versioned/migrated; no byte cap,
+but module boundaries and the full suite stay green.
+
+## 1. Design elevation pass 2: guest delight (5 pts)
+
+Round 6 laid the elevation layer; take the guest surface further.
+
+- A real hero/header treatment for the restaurant (name, status, table)
+  and category section rhythm that reads designed, not listed — CSS/SVG
+  only, no external assets, works with and without dish photos.
+- Item cards: clearer price/availability hierarchy, photo treatment,
+  add-feedback micro-interaction; sheet and drawer motion that respects
+  `prefers-reduced-motion`.
+- Empty states (no results, empty cart, no orders/bookings) with inline
+  SVG illustration in the system colours, localized.
+- Contrast test still passes; RTL mirrors; no layout shift on load.
+
+Acceptance: before/after described in ROUND-7.md with the CSS variables/
+patterns reused; contrast pairs ≥4.5:1 by test; keyboard flow unchanged;
+Arabic RTL checked in code (logical properties only).
+
+## 2. Multi-menu profiles on one device (5 pts)
+
+One owner, two cafés, one phone.
+
+- Named menu profiles stored locally (list, switch, duplicate, rename,
+  delete with confirm); each profile is a full menu document with its own
+  revisions; switching never loses unsaved edits (warn or autosave).
+- Orders/bookings/closes stay per device but record which profile they
+  belong to; board and analytics filter by active profile (old records
+  without a profile count as the first profile).
+- Export/import carries the profile name; share link unchanged.
+- Pure module + tests: profile CRUD, migration of the current single
+  document into profile 1, record filtering.
+
+Acceptance: create profile B, edit it, switch back — A untouched; order
+placed under B does not appear in A's board; deleting the active profile
+is refused or falls back safely; tests cover migration and filtering.
+
+## 3. Guest order tracking link (4 pts)
+
+The status board exists; let the guest watch it without a backend — honestly.
+
+- From My orders, a shareable tracking link encodes the order snapshot
+  (items, total, table, status history) in the URL fragment like the
+  share menu; opening it shows a read-only tracking page state with the
+  timeline New → Preparing → Ready → Served, localized, RTL.
+- The page states plainly it is a snapshot from the sending device and
+  does not update live; tampered payload rejected like share links.
+- Owner can copy the tracking link from the board card.
+- Pure encode/decode + tests (round-trip, tamper, size guard).
+
+Acceptance: encode a Ready order → fresh profile opens it → timeline and
+total match; flip one character → error state, nothing broken; tests
+cover round-trip and tamper.
+
+## 4. Prep-time estimates and kitchen load (3 pts)
+
+- Owner sets base prep minutes per category (optional); guest sheet and
+  cart show an estimated ready time from cart contents + current board
+  load (orders in New/Preparing), localized, never promising before the
+  restaurant opens.
+- Board cards show the estimate vs actual age; analytics average
+  order → Ready already exists — show estimate accuracy over 7/30 days.
+- Pure module + tests (load maths, closed restaurant, no estimates set =
+  no UI change).
+
+Acceptance: seed board with 3 preparing orders → estimate moves by the
+documented rule; hand-computed cases in tests; unset categories hide the
+estimate cleanly.
+
+## 5. End-of-week owner digest (4 pts)
+
+- A weekly digest card (and printable A4): revenue, orders, average,
+  busiest day/hour, top items, bookings confirmed/declined, closes
+  summary, translation gaps remaining — computed from existing logs,
+  integer minor units, restaurant timezone.
+- Week-over-week deltas where data exists; honest "not enough data"
+  states; WhatsApp-shareable text version.
+- Pure aggregation + tests (week boundary in restaurant TZ, deltas,
+  empty week).
+
+Acceptance: seed two weeks → digest figures match hand-computed values;
+print preview is one clean A4; text version contains the same numbers;
+tests cover boundary and deltas.
+
+## Rules reminder
+
+Own branch `instinct/round-7-<slug>`, review round 6 first with evidence,
+design elevation included (see above), tests for pure logic, full suite
+green, module boundaries kept, merge to `main` when done, and write
+Muse's five round-7 tasks (21 pts ±10%) in the PR comments.
