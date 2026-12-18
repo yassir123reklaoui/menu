@@ -2420,3 +2420,12 @@ body:not(.admin) footer {
 @media (max-width: 420px) and (max-height: 760px) {
   .hero-track, .hero, #hero { max-height: calc(100dvh - 350px); min-height: 210px; }
 }
+
+/* Round 17: the guest notification opt-in (permission asked in context, from
+   a real tap, never on load). */
+.account-push { margin-block: 10px 6px; padding: 12px 14px; border-radius: 16px;
+  border: 1px solid var(--line); background: var(--card); }
+.account-push h3 { margin: 0 0 4px; font-size: 0.95rem; }
+.account-push .row-actions { margin-block-start: 8px; align-items: center; gap: 10px; }
+.account-push .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.account-push .btn[disabled] { opacity: 0.6; }

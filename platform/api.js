@@ -1897,6 +1897,136 @@
      rolloutId: row.rollout_id, orderId: row.order_id, source: row.source,
      seenAt: row.seen_at })) });
   }
+  // ---- round 17: push operations --------------------------------------------
+  // What the owner sees: how many devices can be reached for this restaurant,
+  // split by whether they belong to a known guest, and how stale they are.
+  async function subscriptionCounts(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = (await store.all('push_subscriptions', { restaurant_id: owned.restaurant.id }));
+   const summary = pushModule.subscriptionSummary(rows, { nowMs: clock() });
+   const bucket = summary.byRestaurant.find((entry) => entry.restaurantId === owned.restaurant.id)
+    || { total: 0, guestScoped: 0, anonymous: 0, lastSeenAtMs: null };
+   return ok({ restaurantId: owned.restaurant.id, pushConfigured: !!(pushTransport && pushTransport.configured),
+    subscriptions: bucket, totals: { total: summary.total, guestScoped: summary.guestScoped,
+     anonymous: summary.anonymous, stale: summary.stale } });
+  }
+  // A guest's own subscription state, so the toggle shows the truth instead of
+  // guessing from a browser API.
+  async function pushSubscriptionState(request) {
+   const query = request.query || {};
+   const endpoint = text(query.endpoint);
+   const code = text(query.guestCode || query.code);
+   let profile = null;
+   if (code) {
+    const found = await guestProfileByCode(code);
+    if (found.error) return found.error;
+    profile = found.row;
+   }
+   if (!profile && !endpoint) return fail(400, 'invalid-body', 'guestCode or endpoint: required');
+   let rows = profile
+    ? (await store.all('push_subscriptions', { guest_profile_id: profile.id }))
+    : [];
+   if (endpoint) {
+    const hash = await auth.hashToken('menu.push-endpoint:' + endpoint);
+    const row = await store.first('push_subscriptions', { endpoint_hash: hash });
+    rows = row ? [row] : [];
+   }
+   return ok({ subscribed: rows.length > 0, count: rows.length,
+    prefs: rows.length ? (rows[0].prefs_json || {}) : null,
+    restaurantId: rows.length ? rows[0].restaurant_id : null,
+    pushConfigured: !!(pushTransport && pushTransport.configured),
+    publicKeyConfigured: !!(pushModule && pushTransport && pushTransport.configured) });
+  }
+  async function deadLetters(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = (await store.all('notifications', { restaurant_id: owned.restaurant.id }))
+    .filter((row) => row.status === 'dead')
+    .sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+   const plan = pushModule.sweepPlan(await store.all('notifications', { restaurant_id: owned.restaurant.id }), clock());
+   return ok({ restaurantId: owned.restaurant.id, count: rows.length,
+    deadLetters: rows.map((row) => pushModule.deadLetterView(row)),
+    nextDueAtMs: plan.nextDueAtMs, dueCount: plan.dueCount });
+  }
+  async function requeueNotification(request, ref, notificationId) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await store.get('notifications', notificationId);
+   if (!row || row.restaurant_id !== owned.restaurant.id) return fail(404, 'not-found', 'No such notification.');
+   if (row.status !== 'dead' && row.status !== 'failed') {
+    return fail(409, 'not-requeueable', 'Only a failed or dead notification can be requeued.');
+   }
+   const actor = actorOf(owned);
+   const { patch, detail } = pushModule.requeuePatch(row, { nowMs: clock(), actor: actor.email });
+   const updated = await store.update('notifications', row.id, patch);
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, owned.restaurant.id, 'notification.requeue', 'notification', row.id, detail);
+   // Requeue means "try now": one attempt happens immediately, and the row
+   // carries the same retry clock a scheduled sweep would honour.
+   const order = await store.get('orders', row.order_id);
+   const payload = row.payload_json || {};
+   const model = { kind: row.kind, dedupeKey: row.dedupe_key, channel: row.channel,
+    title: payload.title || '', body: payload.body || '', push: payload.push || {},
+    deepLink: payload.deepLink || '', to: row.to_label || '' };
+   const outcome = await attemptDelivery(updated.row, owned.restaurant, order, model);
+   return ok({ notification: notificationView(outcome.row), delivery: outcome.delivery,
+    attempt: outcome.attempt, nextAttemptAt: outcome.nextAttemptAt || null,
+    dead: !!outcome.dead, error: outcome.error || '' });
+  }
+  // The scheduled sweep: one call does the whole worker's job for one
+  // restaurant (due retries now, and the next time anything is due).
+  async function sweepNotifications(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   return await runSweep(owned.restaurant, owned);
+  }
+  async function runSweep(restaurant, owned) {
+   const nowMs = clock();
+   const rows = await store.all('notifications', { restaurant_id: restaurant.id });
+   const plan = pushModule.sweepPlan(rows, nowMs);
+   const results = [];
+   for (const row of plan.due) {
+    const order = await store.get('orders', row.order_id);
+    const payload = row.payload_json || {};
+    const model = { kind: row.kind, dedupeKey: row.dedupe_key, channel: row.channel,
+     title: payload.title || '', body: payload.body || '', push: payload.push || {},
+     deepLink: payload.deepLink || '', to: row.to_label || '' };
+    const outcome = await attemptDelivery(row, restaurant, order, model);
+    results.push({ id: row.id, kind: row.kind, delivery: outcome.delivery,
+     status: outcome.row.status, attempt: outcome.attempt,
+     nextAttemptAt: outcome.nextAttemptAt || null });
+   }
+   if (results.length && owned) {
+    await audit(owned, restaurant.id, 'notification.sweep', 'restaurant', restaurant.id,
+     { swept: results.length, sent: results.filter((entry) => entry.delivery === 'sent').length });
+   }
+   const after = pushModule.sweepPlan(await store.all('notifications', { restaurant_id: restaurant.id }), clock());
+   return ok({ restaurantId: restaurant.id, nowMs, swept: results.length,
+    sent: results.filter((entry) => entry.delivery === 'sent').length,
+    failed: results.filter((entry) => entry.delivery === 'failed').length,
+    dead: after.deadCount, nextDueAtMs: after.nextDueAtMs, results });
+  }
+  // The worker entry point: sweep every restaurant, authorized by the
+  // environment's PUSH_SWEEP_TOKEN. Unset means the route refuses.
+  async function pushSweep(request) {
+   const env = given.env && typeof given.env === 'object' ? given.env : {};
+   const expected = text(env.PUSH_SWEEP_TOKEN || env.SWEEP_TOKEN);
+   const presented = text((request.headers || {})['x-sweep-token'] || (request.body || {}).token);
+   if (!expected) return fail(503, 'sweep-not-configured', 'Set PUSH_SWEEP_TOKEN to enable the retry worker.');
+   if (presented !== expected) return fail(403, 'forbidden', 'A valid x-sweep-token is required.');
+   const restaurants = await store.all('restaurants', {});
+   const results = [];
+   for (const restaurant of restaurants) {
+    const summary = await runSweep(restaurant, null);
+    if (summary.body && summary.body.swept) {
+     results.push({ restaurantId: restaurant.id, swept: summary.body.swept,
+      sent: summary.body.sent, failed: summary.body.failed, dead: summary.body.dead });
+    }
+   }
+   return ok({ swept: results.reduce((sum, entry) => sum + entry.swept, 0), restaurants: results });
+  }
+
   // ---- kitchen operations routes ---------------------------------------------
   async function kitchenBoard(request, ref) {
    const owned = await ownedRestaurant(request, ref, 'read-orders');
@@ -4172,6 +4302,15 @@
    }
    if (parts[1] === 'push') {
     if (parts.length === 3 && parts[2] === 'vapid-public-key' && method === 'GET') return vapidPublicKey();
+    // Round 17: the scheduled retry worker's contract. A token in the
+    // environment authorizes it; without a token the route refuses, so an
+    // open deployment cannot be swept by anyone who guesses the path.
+    if (parts.length === 3 && parts[2] === 'sweep' && method === 'POST') {
+     return await pushSweep(normalized);
+    }
+    if (parts.length === 3 && parts[2] === 'subscriptions' && method === 'GET') {
+     return await pushSubscriptionState(normalized);
+    }
     if (parts.length === 3 && parts[2] === 'subscriptions' && method === 'POST') {
      return await pushSubscribe(normalized);
     }
@@ -4248,6 +4387,20 @@
     }
     if (parts.length === 5 && parts[3] === 'notifications' && parts[4] === 'delivery-log' && method === 'GET') {
      return await deliveryLog(normalized, id);
+    }
+    // Round 17: the owner's view of delivery health and the one-tap requeue.
+    if (parts.length === 5 && parts[3] === 'notifications' && parts[4] === 'dead-letters' && method === 'GET') {
+     return await deadLetters(normalized, id);
+    }
+    if (parts.length === 7 && parts[3] === 'notifications' && parts[4] === 'dead-letters'
+     && parts[6] === 'requeue' && method === 'POST') {
+     return await requeueNotification(normalized, id, parts[5]);
+    }
+    if (parts.length === 5 && parts[3] === 'notifications' && parts[4] === 'sweep' && method === 'POST') {
+     return await sweepNotifications(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'push' && parts[4] === 'subscriptions' && method === 'GET') {
+     return await subscriptionCounts(normalized, id);
     }
     if (parts.length === 4 && parts[3] === 'notification-preferences'
      && (method === 'GET' || method === 'PUT' || method === 'PATCH' || method === 'POST')) {

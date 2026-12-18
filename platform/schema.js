@@ -486,6 +486,9 @@
     // Round 16 delivery: retry queue state + why a send was suppressed.
     attempts: { type: 'int', required: true, default: 0, min: 0 },
     next_attempt_at: { type: 'int', required: false },
+    // Round 17: when an owner requeued a dead letter, and who asked.
+    requeued_at: { type: 'int', required: false },
+    requeued_by: { type: 'text', required: false, maxLength: 120 },
     last_error: { type: 'text', required: true, default: '' },
     delivered_at: { type: 'int', required: false },
     suppressed_reason: { type: 'text', required: true, default: '' },

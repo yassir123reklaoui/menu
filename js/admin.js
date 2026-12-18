@@ -4847,13 +4847,15 @@ function downloadText(filename, text, type) {
 const publishingState = { schedules: [], notifications: [], sla: null, rollouts: [], deliveryLog: [], kitchen: null, error: '', busy: false };
 async function loadPublishing() {
  if (!platformReadable()) return;
- const [schedules, notifications, sla, rollouts, deliveryLog, kitchen] = await Promise.all([
+ const [schedules, notifications, sla, rollouts, deliveryLog, kitchen, pushCounts, deadLetters] = await Promise.all([
   r14Api(r14Path('/menu/schedules')),
   r14Api(r14Path('/notifications?limit=8')),
   r14Api(r14Path('/sla')),
   r14Api(r14Path('/menu/rollouts')),
   r14Api(r14Path('/notifications/delivery-log?limit=8')),
   r14Api(r14Path('/kitchen')),
+  r14Api(r14Path('/push/subscriptions')),
+  r14Api(r14Path('/notifications/dead-letters')),
  ]);
  publishingState.error = '';
  if (schedules.ok) publishingState.schedules = schedules.payload.schedules || [];
@@ -4863,6 +4865,8 @@ async function loadPublishing() {
  if (rollouts.ok) publishingState.rollouts = rollouts.payload.rollouts || [];
  if (deliveryLog.ok) publishingState.deliveryLog = deliveryLog.payload.log || [];
  if (kitchen.ok) publishingState.kitchen = kitchen.payload;
+ if (pushCounts.ok) publishingState.pushCounts = pushCounts.payload;
+ if (deadLetters.ok) publishingState.deadLetters = deadLetters.payload;
 }
 function publishingAction(label, kind, onClick, extra) {
  return el('button', { class: 'btn' + (kind ? ' ' + kind : ''), text: label,
@@ -4991,6 +4995,7 @@ function renderPublishing() {
  panel.appendChild(notes);
  panel.appendChild(renderRolloutsCard());
  panel.appendChild(renderDeliveryCard());
+ panel.appendChild(renderPushOpsCard());
  panel.appendChild(renderCapacityCard());
  if (publishingState.error) panel.appendChild(el('p', { class: 'small', text: publishingState.error }));
 }
@@ -5073,6 +5078,59 @@ function renderDeliveryCard() {
   card.appendChild(el('p', { class: 'small delivery-row', text: (entry.kind || '') + ' · '
    + entry.status + ' · ' + TX('admin.r16.attempts', '{n} attempts', { n: entry.attempt })
    + (entry.error ? ' · ' + entry.error : '') }));
+ }
+ return card;
+}
+// Round 17 task 2: reach and delivery health in one place — how many devices
+// can be reached, what is due next, and every dead letter with a one-tap
+// requeue. The sweep button is the same call the scheduled worker makes.
+function renderPushOpsCard() {
+ const counts = publishingState.pushCounts || null;
+ const dead = publishingState.deadLetters || { deadLetters: [], count: 0 };
+ const card = el('div', { class: 'card push-ops-card' }, [
+  el('h2', { text: TX('admin.r17.pushTitle', 'Push notifications') }),
+ ]);
+ if (counts) {
+  const subs = counts.subscriptions || {};
+  card.appendChild(el('p', { class: 'small', text: TX('admin.r17.pushCounts',
+   '{total} devices · {guests} guests · {anonymous} anonymous', {
+    total: subs.total || 0, guests: subs.guestScoped || 0, anonymous: subs.anonymous || 0 }) }));
+  if (!counts.pushConfigured) {
+   card.appendChild(el('p', { class: 'small muted', text: TX('admin.r17.pushNotConfigured',
+    'Push keys are not configured, so nothing is sent — notifications stay queued with the reason logged.') }));
+  }
+ }
+ card.appendChild(el('div', { class: 'row-actions' }, [
+  publishingAction(TX('admin.r17.sweepNow', 'Retry due now'), '', async () => {
+   const result = await r14Api(r14Path('/notifications/sweep'), { method: 'POST', body: {} });
+   if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+   setStatus(TX('admin.r17.swept', 'Retried {n}', { n: result.payload.swept || 0 }));
+   await loadPublishing(); renderPublishing();
+  }),
+ ]));
+ if (!dead.count) {
+  card.appendChild(el('p', { class: 'small muted', text: TX('admin.r17.noDeadLetters', 'No dead letters.') }));
+  return card;
+ }
+ card.appendChild(el('h3', { text: TX('admin.r17.deadLetters', 'Dead letters ({n})', { n: dead.count }) }));
+ for (const letter of dead.deadLetters) {
+  const row = el('div', { class: 'dead-letter' }, [
+   el('p', { class: 'small', text: (letter.kind || '') + ' · ' + (letter.orderId || '')
+    + ' · ' + TX('admin.r16.attempts', '{n} attempts', { n: letter.attempts })
+    + (letter.lastError ? ' · ' + letter.lastError : '') }),
+  ]);
+  if (letter.canRequeue) {
+   row.appendChild(publishingAction(TX('admin.r17.requeue', 'Send again'), 'primary', async () => {
+    const result = await r14Api(r14Path('/notifications/dead-letters/' + encodeURIComponent(letter.id) + '/requeue'),
+     { method: 'POST', body: {} });
+    if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+    setStatus(result.payload.delivery === 'sent'
+     ? TX('admin.r17.requeuedSent', 'Sent again')
+     : TX('admin.r17.requeuedFailed', 'Tried again, still failing'));
+    await loadPublishing(); renderPublishing();
+   }));
+  }
+  card.appendChild(row);
  }
  return card;
 }

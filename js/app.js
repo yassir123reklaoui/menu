@@ -2584,6 +2584,107 @@ async function openSharedList(value) {
  if (box) box?.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
  return result;
 }
+// Round 17 task 2: the notification opt-in. The permission prompt happens
+// from a tap inside the account box (never on load), the subscription goes to
+// the platform's own route, and the toggle always shows what the server says
+// it holds — so "off" means the platform has nothing to push to.
+let pushState = { supported: false, subscribed: false, endpoint: '', busy: false, note: '' };
+function pushSupported() {
+ return typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+  && typeof window !== 'undefined' && 'PushManager' in window && 'Notification' in window;
+}
+async function currentPushEndpoint() {
+ if (!pushSupported()) return '';
+ try {
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = registration && await registration.pushManager.getSubscription();
+  return subscription ? subscription.endpoint : '';
+ } catch (error) { return ''; }
+}
+function base64UrlToBytes(value) {
+ const padded = (value + '='.repeat((4 - (value.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+ const raw = atob(padded); const out = new Uint8Array(raw.length);
+ for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+ return out;
+}
+async function enablePush() {
+ const note = $('account-push-state');
+ const keyResult = await MenuPlatformClient.vapidPublicKey();
+ const publicKey = keyResult && keyResult.ok && keyResult.payload ? keyResult.payload.publicKey : '';
+ if (!publicKey) {
+  pushState.note = t('guest.r17.pushUnavailable');
+  renderPushOptIn();
+  return;
+ }
+ const permission = await Notification.requestPermission();
+ if (permission !== 'granted') {
+  pushState.note = t('guest.r17.pushBlocked');
+  renderPushOptIn();
+  return;
+ }
+ const registration = await navigator.serviceWorker.register('sw.js');
+ await navigator.serviceWorker.ready;
+ const subscription = await registration.pushManager.subscribe({
+  userVisibleOnly: true, applicationServerKey: base64UrlToBytes(publicKey),
+ });
+ const json = subscription.toJSON();
+ const result = await MenuPlatformClient.pushSubscribe({
+  endpoint: json.endpoint, keys: json.keys,
+  restaurantId: (menu.restaurant && menu.restaurant.slug) || profileId(),
+  guestCode: guestAccount ? guestAccount.code : undefined,
+ });
+ if (!result || !result.ok) {
+  pushState.note = t('guest.r17.pushFailed');
+  renderPushOptIn();
+  return;
+ }
+ pushState = { ...pushState, subscribed: true, endpoint: json.endpoint, note: '' };
+ renderPushOptIn();
+}
+async function disablePush() {
+ const endpoint = pushState.endpoint || await currentPushEndpoint();
+ try {
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = registration && await registration.pushManager.getSubscription();
+  if (subscription) await subscription.unsubscribe();
+ } catch (error) { /* the server removal below is what matters */ }
+ if (endpoint) await MenuPlatformClient.pushUnsubscribe({ endpoint });
+ pushState = { ...pushState, subscribed: false, endpoint: '', note: '' };
+ renderPushOptIn();
+}
+function renderPushOptIn() {
+ const box = $('account-push'); if (!box) return;
+ const supported = pushSupported();
+ box.hidden = !supported;
+ if (!supported) return;
+ setText('account-push-title', 'guest.r17.pushTitle');
+ setText('account-push-note', 'guest.r17.pushNote');
+ const button = $('account-push-toggle');
+ const state = $('account-push-state');
+ if (!button || !state) return;
+ button.textContent = pushState.subscribed ? t('guest.r17.pushOff') : t('guest.r17.pushOn');
+ button.setAttribute('aria-pressed', String(pushState.subscribed));
+ button.disabled = pushState.busy;
+ state.textContent = pushState.note || (pushState.subscribed ? t('guest.r17.pushOnState') : '');
+}
+function initPushOptIn() {
+ const button = $('account-push-toggle'); if (!button) return;
+ button.addEventListener('click', async () => {
+  if (pushState.busy) return;
+  pushState = { ...pushState, busy: true, note: '' };
+  renderPushOptIn();
+  try { if (pushState.subscribed) await disablePush(); else await enablePush(); }
+  catch (error) { pushState.note = t('guest.r17.pushFailed'); }
+  pushState = { ...pushState, busy: false };
+  renderPushOptIn();
+ });
+ currentPushEndpoint().then((endpoint) => {
+  if (!endpoint) { renderPushOptIn(); return; }
+  pushState = { ...pushState, subscribed: true, endpoint };
+  renderPushOptIn();
+ });
+ renderPushOptIn();
+}
 // Round 16 guest v4: consent switches, portable file, audit summary. The
 // switches write through to the platform when configured and always reflect
 // the stored state, so what the guest sees is what the platform enforces.
@@ -2789,7 +2890,7 @@ async function deleteGuestData() {
   renderSearch();
   if (serverMenuView) { renderServerMenu(); } else { renderCatNav(); renderMenu(); renderSpecials(); renderHeroSpecial(); }
   renderCart(); renderFab();
-  renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery(); renderAccountBox();
+  renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery(); renderAccountBox(); renderPushOptIn();
   if (trackingView && !$('tracking').hidden) renderTracking();
  }
  $('lang-select').addEventListener('change', (event) => {

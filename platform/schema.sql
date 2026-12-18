@@ -340,6 +340,9 @@ CREATE TABLE IF NOT EXISTS notifications (
   payload_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(payload_json)),
   attempts      INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   next_attempt_at INTEGER,
+  -- Round 17: requeue bookkeeping for a dead letter the owner re-sent.
+  requeued_at   INTEGER,
+  requeued_by   TEXT,
   last_error    TEXT NOT NULL DEFAULT '',
   delivered_at  INTEGER,
   suppressed_reason TEXT NOT NULL DEFAULT '',

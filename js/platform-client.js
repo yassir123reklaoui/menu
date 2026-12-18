@@ -770,9 +770,23 @@
    return await request('/api/guest/' + encodeURIComponent(wanted) + '/audit');
   }
   async function pushSubscribe(subscription, extra) {
+   // Round 17: the whole object is the body, so restaurantId / guestCode /
+   // prefs travel with the endpoint and keys instead of being dropped.
+   const given = subscription || {};
    return await request('/api/push/subscriptions',
-    { method: 'POST', body: { ...(extra || {}), endpoint: subscription && subscription.endpoint,
-      keys: subscription && subscription.keys } });
+    { method: 'POST', body: { ...given, ...(extra || {}),
+      endpoint: given.endpoint, keys: given.keys } });
+  }
+  async function pushUnsubscribe(input) {
+   const given = input || {};
+   return await request('/api/push/subscriptions',
+    { method: 'DELETE', body: { endpoint: given.endpoint || given } });
+  }
+  async function pushState(query) {
+   const params = [];
+   if (query && query.guestCode) params.push('guestCode=' + encodeURIComponent(query.guestCode));
+   if (query && query.endpoint) params.push('endpoint=' + encodeURIComponent(query.endpoint));
+   return await request('/api/push/subscriptions' + (params.length ? '?' + params.join('&') : ''));
   }
   async function vapidPublicKey() {
    return await request('/api/push/vapid-public-key');
@@ -784,7 +798,7 @@
    publishMenu, uploadPhoto, postEvent, analytics, serverRestaurants, serverMenu,
    guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, guestConflicts,
    rotateGuestCode, orderStatus, guestConsent, guestExportFile, guestImport, guestAudit,
-   pushSubscribe, vapidPublicKey,
+   pushSubscribe, pushUnsubscribe, pushState, vapidPublicKey,
    mergeOrders, mergeOrderPoll: mergeOrders, normalizeOrderStatus,
    CONFIG_KEY, SESSION_KEY,
   };
@@ -837,6 +851,8 @@
   guestImport: (code, file) => instance().guestImport(code, file),
   guestAudit: (code) => instance().guestAudit(code),
   pushSubscribe: (sub, extra) => instance().pushSubscribe(sub, extra),
+  pushUnsubscribe: (input) => instance().pushUnsubscribe(input),
+  pushState: (query) => instance().pushState(query),
   vapidPublicKey: () => instance().vapidPublicKey(),
   orderStatus: (orderId) => instance().orderStatus(orderId),
  };

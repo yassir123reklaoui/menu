@@ -17,8 +17,8 @@ test('owner QA: drawer foot scrolls internally, hero is one clean card',()=>{
  assert.match(css,/body:not\(\.has-panel\) \.tabbar \{ transform: none; visibility: visible/);
  assert.match(css,/\.tabbar-item\.is-active/);
 });
-test('round14 i18n parity 831 and version',()=>{
+test('round14 i18n parity 849 and version',()=>{
  const i=require('../js/i18n.js');
- assert.deepEqual(Object.values(i.STRINGS).map(v=>Object.keys(v).length),[831,831,831,831]);
+ assert.deepEqual(Object.values(i.STRINGS).map(v=>Object.keys(v).length),[849,849,849,849]);
  assert.equal(JSON.parse(read('version.json')).version,'17.0.0');
 });
