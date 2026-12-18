@@ -599,7 +599,7 @@ test('migrations: a pre-round-15 session row is hashed in place and keeps workin
  // exactly why the pass reads raw rows.
  const legacy = [{ id: 'ses_2', owner_id: 'own_1', token: 'legacy-token', created_at: 1, expires_at: 2 }];
  const result = await migrations.run(store, { rawSessions: async () => legacy });
- assert.equal(result.count, 4, 'round 16 added v3, round 17 added v4 and v5');
+ assert.equal(result.count, 5, 'round 16 added v3, round 17 added v4, v5 and v6');
  assert.equal(result.results[0].migrated, 1);
  const rows = store.all('sessions');
  assert.equal(rows.length, 2, 'the legacy row is replaced, not duplicated');
@@ -610,6 +610,6 @@ test('migrations: a pre-round-15 session row is hashed in place and keeps workin
  const found = await store.first('sessions', { token_hash: await auth.hashToken('legacy-token') });
  assert.ok(found, 'the migrated session still resolves');
  const plan = await migrations.plan(store);
- assert.equal(plan.to, 5);
- assert.equal(plan.count, 4);
+ assert.equal(plan.to, 6);
+ assert.equal(plan.count, 5);
 });

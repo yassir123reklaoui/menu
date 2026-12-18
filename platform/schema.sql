@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
   notification_prefs_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(notification_prefs_json)),
   quiet_hours_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(quiet_hours_json)),
   kitchen_capacity_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(kitchen_capacity_json)),
+  station_capacity_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(station_capacity_json)),
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL
 );

@@ -18,7 +18,7 @@
  const isNode = typeof module !== 'undefined' && module.exports;
  const auth = isNode ? require('./auth.js') : root.MenuPlatformAuth;
 
- const VERSION = 5;
+ const VERSION = 6;
  const MIGRATIONS = [{
   version: 2,
   name: 'round-15-session-token-hash',
@@ -99,6 +99,20 @@
     if (result.ok) migrated += 1; else skipped += 1;
    }
    return { version: 5, migrated, skipped, total: rows.length };
+  },
+ }, {
+  version: 6,
+  name: 'round-17-station-capacity',
+  description: 'Give every restaurant an empty per-station capacity map so a station ceiling can be set without a migration later.',
+  async apply(store) {
+   const rows = await store.all('restaurants');
+   let migrated = 0; let skipped = 0;
+   for (const row of rows) {
+    if (row.station_capacity_json && typeof row.station_capacity_json === 'object') { skipped += 1; continue; }
+    const result = await store.update('restaurants', row.id, { station_capacity_json: {} });
+    if (result.ok) migrated += 1; else skipped += 1;
+   }
+   return { version: 6, migrated, skipped, total: rows.length };
   },
  }];
 

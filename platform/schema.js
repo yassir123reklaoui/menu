@@ -88,6 +88,9 @@
     notification_prefs_json: { type: 'json', required: true, default: {} },
     quiet_hours_json: { type: 'json', required: true, default: {} },
     kitchen_capacity_json: { type: 'json', required: true, default: {} },
+    // Round 17: per-station ceilings, so one station can pause new orders
+    // without the whole kitchen stopping.
+    station_capacity_json: { type: 'json', required: true, default: {} },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },

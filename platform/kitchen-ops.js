@@ -428,6 +428,14 @@
   }
   const active = Array.isArray(input) ? input.filter(isActive) : activeOrdersOf(given, given);
   const model = capacityModel(active, given);
+  // Round 17: a station at its own ceiling pauses new orders just as the
+  // whole-kitchen caps do, and the reason names the station.
+  const stations = stationLoad(active, { ...given, nowMs: model.nowMs });
+  if (stations.paused) {
+   model.paused = true;
+   model.reasons = model.reasons.concat(stations.reasons);
+   model.stationFull = stations.full;
+  }
   const { config, backlog } = model;
   const reason = model.paused
    ? model.reasons.join(' ') + ' New orders are paused; expected to reopen in about '
@@ -448,6 +456,8 @@
    },
    reason,
    reasons: model.reasons,
+   stations: stations.rows,
+   stationFull: stations.full,
    reopenAtMs: model.reopenAtMs,
    expectedReopenAtMs: model.reopenAtMs,
    retryAfterMinutes: model.retryAfterMinutes,
@@ -509,11 +519,156 @@
   };
  }
 
+ // ---------------------------------------------------------------- round 17 --
+ // Per-station limits. A station is full when its queued work passes its own
+ // ceiling or its tickets pass its own slot count; that feeds the same honest
+ // pause as the whole-kitchen caps, and names the station in the reason.
+ const DEFAULT_STATION_WORK_MINUTES = 45;
+ function stationCapacity(opts) {
+  const given = opts || {};
+  const restaurant = restaurantOf(given);
+  const configured = given.stationCapacity || restaurant.stationCapacity
+   || restaurant.stationLimits || {};
+  const out = {};
+  for (const station of STATIONS) {
+   const entry = isObj(configured[station]) ? configured[station] : {};
+   // A station with no configured ceiling is uncapped, not silently capped at
+   // a default: a restaurant that never set a limit must not start pausing.
+   const work = Number.isFinite(entry.maxWorkMinutes) ? entry.maxWorkMinutes
+    : Number.isFinite(entry.maxQueuePrepMinutes) ? entry.maxQueuePrepMinutes
+     : (Number.isFinite(entry.workMinutes) ? entry.workMinutes : null);
+   out[station] = {
+    station,
+    slots: slotsFor(station, given),
+    maxWorkMinutes: Number.isFinite(work) && work > 0 ? Math.round(work) : null,
+    maxTickets: Number.isFinite(entry.maxTickets) && entry.maxTickets > 0
+     ? Math.floor(entry.maxTickets) : null,
+   };
+  }
+  return out;
+ }
+ // stationLoad(activeOrders, opts) -> one row per station for the console's
+ // load bars: how much work is queued, against what ceiling, and how full it is.
+ function stationLoad(activeInput, opts) {
+  const given = opts || {};
+  const nowMs = nowOf(given);
+  const capacity = stationCapacity(given);
+  const active = list(activeInput).filter(isObj);
+  const rows = STATIONS.map((station) => {
+   const limit = capacity[station];
+   let workMinutes = 0; let tickets = 0; let qty = 0;
+   const orders = [];
+   for (const order of active) {
+    const estimate = estimateOrder(order, { ...given, nowMs });
+    const bucket = estimate.stations[station];
+    if (!bucket) continue;
+    const placedAt = Number.isFinite(order.placedAtMs) ? order.placedAtMs
+     : (Number.isFinite(order.created_at) ? order.created_at : nowMs);
+    const elapsed = Math.max(0, (nowMs - placedAt) / 60000);
+    const remaining = Math.max(1, bucket.minutes - elapsed);
+    workMinutes += remaining;
+    tickets += 1; qty += bucket.qty;
+    orders.push({ orderId: order.id || order.orderId || null, minutes: Math.round(remaining) });
+   }
+   workMinutes = Math.round(workMinutes);
+   const ratio = limit.maxWorkMinutes ? Math.min(1, workMinutes / limit.maxWorkMinutes) : 0;
+   const overWork = limit.maxWorkMinutes !== null && workMinutes >= limit.maxWorkMinutes;
+   const overTickets = limit.maxTickets !== null && tickets >= limit.maxTickets;
+   const state = (overWork || overTickets) ? 'full' : (ratio >= 0.7 ? 'busy' : 'free');
+   return { station, workMinutes, tickets, qty, slots: limit.slots,
+    maxWorkMinutes: limit.maxWorkMinutes, maxTickets: limit.maxTickets,
+    ratio: Math.round(ratio * 100) / 100, state, orders };
+  });
+  const full = rows.filter((row) => row.state === 'full');
+  return { rows, full: full.map((row) => row.station), paused: full.length > 0,
+   reasons: full.map((row) => row.station + ' is full: ' + row.workMinutes
+    + ' prep-minutes queued (limit ' + row.maxWorkMinutes + ').') };
+ }
+ // queuePosition(activeOrders, orderId, opts) -> where the guest stands right
+ // now, plus the numbers the app needs to move the bar without guessing.
+ function queuePosition(activeInput, orderId, opts) {
+  const given = opts || {};
+  const nowMs = nowOf(given);
+  const active = list(activeInput).filter(isObj);
+  const index = active.findIndex((order) => (order.id || order.orderId) === orderId);
+  if (index === -1) return { found: false, position: null, ahead: 0, total: active.length };
+  const mine = active[index];
+  const estimate = estimateOrder(mine, { ...given, nowMs });
+  const aheadOrders = active.slice(0, index);
+  let aheadMinutes = 0;
+  const aheadStations = {};
+  for (const order of aheadOrders) {
+   const other = estimateOrder(order, { ...given, nowMs });
+   const placedAt = Number.isFinite(order.placedAtMs) ? order.placedAtMs
+    : (Number.isFinite(order.created_at) ? order.created_at : nowMs);
+   const elapsed = Math.max(0, (nowMs - placedAt) / 60000);
+   for (const station of Object.keys(estimate.stations)) {
+    if (!other.stations[station]) continue;
+    const remaining = Math.max(1, other.stations[station].minutes - elapsed);
+    aheadStations[station] = (aheadStations[station] || 0) + remaining;
+    aheadMinutes = Math.max(aheadMinutes, aheadStations[station]);
+   }
+  }
+  const wait = Math.round(aheadMinutes);
+  const readyIn = Math.round(wait + estimate.minutes);
+  return {
+   found: true, position: index + 1, ahead: index, total: active.length,
+   waitMinutes: wait, ownMinutes: estimate.minutes, readyInMinutes: readyIn,
+   readyAtMs: nowMs + readyIn * 60000,
+   byStation: Object.keys(aheadStations).map((station) => ({ station,
+    minutes: Math.round(aheadStations[station]) })),
+  };
+ }
+ // prepLearning(samples, opts) -> what measured ready times say about each
+ // dish's configured prep time. A suggestion is offered, never applied: the
+ // owner confirms, and a thin sample stays quiet.
+ const DEFAULT_LEARN_SAMPLE = 5;
+ function prepLearning(samplesInput, opts) {
+  const given = opts || {};
+  const minSamples = Number.isFinite(given.minSamples) ? Math.max(1, given.minSamples)
+   : DEFAULT_LEARN_SAMPLE;
+  const items = {};
+  for (const sample of list(samplesInput)) {
+   if (!isObj(sample)) continue;
+   const id = sample.itemId || sample.item_id;
+   if (!id) continue;
+   const measured = Number.isFinite(sample.minutes) ? sample.minutes
+    : (Number.isFinite(sample.measuredMinutes) ? sample.measuredMinutes : null);
+   if (measured === null || measured <= 0) continue;
+   const bucket = items[id] || (items[id] = { itemId: id, name: sample.name || '',
+    configured: clampPrep(sample.configuredMinutes) || null, samples: [] });
+   if (bucket.configured === null && clampPrep(sample.configuredMinutes)) {
+    bucket.configured = clampPrep(sample.configuredMinutes);
+   }
+   bucket.samples.push(measured);
+  }
+  const rows = Object.values(items).map((bucket) => {
+   const sorted = bucket.samples.slice().sort((a, b) => a - b);
+   const median = sorted.length % 2 ? sorted[(sorted.length - 1) / 2]
+    : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+   const measured = clampPrep(median);
+   const configured = bucket.configured || DEFAULT_PREP_MINUTES;
+   const delta = measured - configured;
+   const enough = bucket.samples.length >= minSamples;
+   return {
+    itemId: bucket.itemId, name: bucket.name, samples: bucket.samples.length,
+    configuredMinutes: configured, measuredMinutes: measured,
+    suggestedMinutes: measured, deltaMinutes: delta,
+    // Only a real move earns a prompt: two minutes either way is noise.
+    needsConfirmation: enough && Math.abs(delta) >= 3,
+    confident: enough,
+   };
+  }).sort((a, b) => Math.abs(b.deltaMinutes) - Math.abs(a.deltaMinutes));
+  return { rows, pending: rows.filter((row) => row.needsConfirmation), minSamples };
+ }
+
  const api = {
   MIN_PREP_MINUTES, MAX_PREP_MINUTES, DEFAULT_PREP_MINUTES,
   DEFAULT_SLOTS_PER_STATION, DEFAULT_MAX_ACTIVE_ORDERS, DEFAULT_MAX_QUEUE_PREP_MINUTES,
   STATIONS, prepMinutesFor, prepDetail, estimateOrder, queueEstimate,
   stationFor, stationTickets, capacityState, admitOrder, isActive,
+  stationCapacity, stationLoad, queuePosition, prepLearning,
+  DEFAULT_STATION_WORK_MINUTES, DEFAULT_LEARN_SAMPLE,
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuPlatformKitchenOps = api;

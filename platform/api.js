@@ -919,6 +919,28 @@
     }
     patch.kitchen_capacity_json = cap;
    }
+   if (body.stationCapacity !== undefined) {
+    if (!body.stationCapacity || typeof body.stationCapacity !== 'object' || Array.isArray(body.stationCapacity)) {
+     return fail(400, 'invalid-body', 'stationCapacity: must be an object keyed by station');
+    }
+    const stations = {};
+    for (const key of Object.keys(body.stationCapacity)) {
+     if (kitchenOps.STATIONS.indexOf(key) === -1) continue;
+     const entry = body.stationCapacity[key] || {};
+     const next = {};
+     for (const field of ['maxWorkMinutes', 'maxQueuePrepMinutes', 'maxTickets', 'slots']) {
+      const value = entry[field];
+      if (value === null) continue;
+      if (value === undefined) continue;
+      if (!Number.isInteger(value) || value <= 0) {
+       return fail(400, 'invalid-body', 'stationCapacity.' + key + '.' + field + ': a positive whole number');
+      }
+      next[field === 'maxQueuePrepMinutes' ? 'maxWorkMinutes' : field] = value;
+     }
+     if (Object.keys(next).length) stations[key] = next;
+    }
+    patch.station_capacity_json = stations;
+   }
    if (body.published !== undefined) {
     // Publishing/unpublishing is the owner's call, even for a manager.
     if (owned.role !== 'owner') return fail(403, 'forbidden', 'Only the owner can publish or unpublish.');
@@ -1486,6 +1508,8 @@
    return {
     maxActiveOrders: cap.maxActiveOrders === undefined ? undefined : cap.maxActiveOrders,
     maxQueuePrepMinutes: cap.maxQueuePrepMinutes === undefined ? undefined : cap.maxQueuePrepMinutes,
+    // Round 17: per-station ceilings live beside the kitchen caps.
+    stationCapacity: restaurant.station_capacity_json || cap.stations || {},
    };
   }
   // ---- notification delivery (round 16) ------------------------------------
@@ -2205,6 +2229,99 @@
    }
    return ok({ restaurantId: owned.restaurant.id, nowMs, capacity,
     activeOrders: active.length, stations: Object.values(stations), tickets });
+  }
+  // The board the kitchen watches: active orders per station, each station's
+  // queued work against its own ceiling, and every waiting order's place.
+  async function kitchenQueueBoard(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const nowMs = clock();
+   const menu = await kitchenMenu(owned.restaurant);
+   const orders = await activeKitchenOrders(owned.restaurant.id);
+   const capacity = kitchenOps.capacityState(orders, { menu, nowMs,
+    ...capacityOf(owned.restaurant) });
+   const queue = orders.map((order) => kitchenOps.queuePosition(orders, order.id, { menu, nowMs }));
+   const active = orders.map((order, index) => ({ id: order.id, table: order.table || null,
+    status: order.status, placedAtMs: order.created_at,
+    waitMinutes: queue[index].waitMinutes, readyInMinutes: queue[index].readyInMinutes,
+    position: queue[index].position, lines: (order.lines_json || []).length }));
+   return ok({ restaurantId: owned.restaurant.id, nowMs, paused: capacity.paused,
+    reason: capacity.reason, retryAfterMinutes: capacity.retryAfterMinutes,
+    stations: capacity.stations, stationFull: capacity.stationFull,
+    active, activeCount: active.length, queuedPrepMinutes: capacity.queuedPrepMinutes });
+  }
+  // Where a guest's own order stands right now: position, minutes ahead and a
+  // ready time that moves as the kitchen catches up.
+  async function orderQueuePosition(request, orderId) {
+   const order = await store.get('orders', orderId);
+   if (!order) return fail(404, 'not-found', 'No such order.');
+   const restaurant = await store.get('restaurants', order.restaurant_id);
+   if (!restaurant) return fail(404, 'not-found', 'No such order.');
+   const nowMs = clock();
+   const menu = await kitchenMenu(restaurant);
+   const active = (await store.all('orders', { restaurant_id: restaurant.id }))
+    .filter((row) => kitchenOps.isActive(row))
+    .sort((a, b) => a.created_at - b.created_at);
+   const place = kitchenOps.queuePosition(active, order.id, { menu, nowMs });
+   return ok({ orderId: order.id, status: order.status, nowMs,
+    position: place.position, ahead: place.ahead, total: place.total,
+    waitMinutes: place.waitMinutes, readyInMinutes: place.readyInMinutes,
+    readyAtMs: place.readyAtMs, byStation: place.byStation || [],
+    ready: order.status === 'ready' || order.status === 'served' });
+  }
+  // Measured ready times against configured prep, per dish. A suggestion only:
+  // the owner confirms before a number changes.
+  async function prepLearningView(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const menu = await kitchenMenu(owned.restaurant);
+   const items = (menu.items || []).reduce((map, item) => {
+    map[item.id] = item; map[String(item.id).split(':').pop()] = item; return map;
+   }, {});
+   const orders = await store.all('orders', { restaurant_id: owned.restaurant.id });
+   const samples = [];
+   for (const order of orders) {
+    if (!order.ready_at || !order.created_at) continue;
+    const minutes = (order.ready_at - order.created_at) / 60000;
+    if (!(minutes > 0) || minutes > 240) continue;
+    const lines = order.lines_json || [];
+    const totalQty = lines.reduce((sum, line) => sum + (line.qty || 1), 0) || 1;
+    for (const line of lines) {
+     const item = items[line.itemId] || items[String(line.itemId || '').split(':').pop()];
+     if (!item) continue;
+     samples.push({ itemId: item.id, name: item.name, configuredMinutes: item.prepMinutes,
+      minutes: minutes / Math.max(1, totalQty) * (line.qty || 1) });
+    }
+   }
+   const learned = kitchenOps.prepLearning(samples, {});
+   const applied = (await store.all('audit_log', { action: 'menu.prep-time.apply' }))
+    .filter((row) => row.restaurant_id === owned.restaurant.id).length;
+   return ok({ restaurantId: owned.restaurant.id, samples: samples.length,
+    rows: learned.rows, pending: learned.pending, minSamples: learned.minSamples,
+    appliedCount: applied });
+  }
+  async function prepLearningApply(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const changes = Array.isArray(body.items) ? body.items : [];
+   if (!changes.length) return fail(400, 'invalid-body', 'items: at least one dish to update');
+   const menu = await kitchenMenu(owned.restaurant);
+   const byId = (menu.items || []).reduce((map, item) => { map[item.id] = item; return map; }, {});
+   const applied = [];
+   for (const change of changes) {
+    const item = byId[change.itemId];
+    if (!item) continue;
+    const minutes = Math.max(1, Math.min(240, Math.round(Number(change.minutes))));
+    if (!Number.isFinite(minutes)) continue;
+    const result = await store.update('items', item.rowId || item.id, { prep_minutes: minutes });
+    if (result.ok) applied.push({ itemId: item.id, from: item.prepMinutes, to: minutes });
+   }
+   if (!applied.length) return fail(400, 'invalid-body', 'items: no dish matched');
+   const actor = actorOf(owned);
+   await audit(owned, owned.restaurant.id, 'menu.prep-time.apply', 'restaurant',
+    owned.restaurant.id, { applied, actorId: actor.id });
+   return ok({ restaurantId: owned.restaurant.id, applied, count: applied.length });
   }
   async function kitchenEstimate(request, ref) {
    const restaurant = await restaurantByRef(ref);
@@ -4570,6 +4687,18 @@
     if (parts.length === 5 && parts[3] === 'kitchen' && parts[4] === 'estimate' && method === 'POST') {
      return await kitchenEstimate(normalized, id);
     }
+    // Round 17 task 4: the live queue board, the guest's own place in it, and
+    // the prep-time suggestions measured ready times earn.
+    if (parts.length === 5 && parts[3] === 'kitchen' && parts[4] === 'board' && method === 'GET') {
+     return await kitchenQueueBoard(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'kitchen' && parts[4] === 'prep-learning' && method === 'GET') {
+     return await prepLearningView(normalized, id);
+    }
+    if (parts.length === 6 && parts[3] === 'kitchen' && parts[4] === 'prep-learning'
+     && parts[5] === 'apply' && method === 'POST') {
+     return await prepLearningApply(normalized, id);
+    }
     if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'rollouts' && method === 'POST') {
      return await createRollout(normalized, id);
     }
@@ -4681,6 +4810,10 @@
    if (parts[1] === 'items' && parts.length === 3 && method === 'DELETE') return await deleteItem(normalized, parts[2]);
    if (parts[1] === 'categories' && parts.length === 3 && method === 'DELETE') return await deleteCategory(normalized, parts[2]);
    if (parts[1] === 'orders' && parts.length === 3 && method === 'GET') return await trackOrder(normalized, parts[2]);
+   // Round 17: the guest's own place in the queue, moving as the kitchen works.
+   if (parts[1] === 'orders' && parts.length === 4 && parts[3] === 'queue' && method === 'GET') {
+    return await orderQueuePosition(normalized, parts[2]);
+   }
    if (parts[1] === 'orders' && parts.length === 4 &&
     (parts[3] === 'tracking' || parts[3] === 'status') && method === 'GET') return await trackOrder(normalized, parts[2]);
    if (parts[1] === 'orders' && parts.length === 3 && method === 'PATCH') return await patchOrder(normalized, parts[2]);
