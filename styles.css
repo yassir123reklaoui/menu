@@ -2393,3 +2393,30 @@ html[data-theme="dark"] .tabbar-item.is-active { color: var(--accent-ink); }
   .tabbar-item > span:last-child, .tabbar-center > span:last-child { font-size: 0.6rem; }
   .tabbar { inset-inline: 8px; padding: 8px 6px 9px; }
 }
+
+/* ---------- round 17 layout fix: the rail clears the floating bar ----------
+   First paint at 390px used to put the bar on top of the category rail (the
+   hero was 564px tall in an 844px viewport, so the rail landed under the
+   bar). The hero now sizes itself from the space the rest of the first
+   screen needs, and every scrolling surface reserves the bar's height plus
+   its gap, so nothing can come to rest underneath it. */
+body:not(.admin) {
+  /* measured: bar 73px + 10px gap + the safe area, rounded up */
+  --nav-clear: calc(96px + env(safe-area-inset-bottom));
+  padding-block-end: var(--nav-clear);
+}
+body:not(.admin) main,
+body:not(.admin) .app,
+body:not(.admin) #my-orders,
+body:not(.admin) footer {
+  padding-block-end: calc(var(--nav-clear) + 8px);
+}
+@media (max-width: 700px) {
+  /* appbar 61 + search 74 + rail 123 + bar 73 + gaps 30 ≈ 361 */
+  .hero-track { max-height: calc(100dvh - 380px); min-height: 240px; }
+  .hero, #hero { max-height: calc(100dvh - 380px); }
+  .hero-photo, .hero-slide img { height: 100%; object-fit: cover; }
+}
+@media (max-width: 420px) and (max-height: 760px) {
+  .hero-track, .hero, #hero { max-height: calc(100dvh - 350px); min-height: 210px; }
+}
