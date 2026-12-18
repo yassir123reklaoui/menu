@@ -3509,10 +3509,15 @@ async function deleteGuestData() {
   $('tracking-queue-detail').textContent = queue.ahead
    ? t('guest.r19.queueAhead', { ahead: queue.ahead, ready: queue.readyInMinutes })
    : t('guest.r19.queueFirst', { ready: queue.readyInMinutes });
+  // The bar measures how much of the queue is still ahead of this guest, the
+  // same number the line above states, so "#1 of 5 · you are next" draws an
+  // empty bar and it empties as the guest reaches the front.
   const bar = $('tracking-queue-bar');
+  const ahead = Math.max(0, Math.min(total, queue.position - 1));
   bar.setAttribute('aria-valuemax', String(total));
-  bar.setAttribute('aria-valuenow', String(Math.min(total, Math.max(1, queue.position))));
-  const done = Math.round(((total - queue.position + 1) / total) * 100);
+  bar.setAttribute('aria-valuenow', String(ahead));
+  bar.setAttribute('aria-valuetext', t('guest.r19.queueBarLabel', { ahead, total }));
+  const done = Math.round((ahead / total) * 100);
   bar.style.setProperty('--done', done + '%');
   const stations = (queue.byStation || []).filter((row) => row && row.minutes > 0);
   $('tracking-queue-stations').textContent = stations.length
