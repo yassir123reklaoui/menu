@@ -4481,8 +4481,8 @@ function downloadText(filename, text, type) {
   const shelf = el('div', { class: 'card console-card' }, [
    el('h2', { text: TT('Stock & purchase') }),
    el('p', { class: 'small muted', text: TT('On-hand, reorder level and supplier per ingredient, in its purchase unit. ') +
-    'Empty on-hand means "not counted" and the purchase list says so instead of guessing zero. ' +
-    'Ingredient names, units and prices live in Costs & margin.' }),
+    TT('Empty on-hand means "not counted" and the purchase list says so instead of guessing zero. ') +
+    TT('Ingredient names, units and prices live in Costs & margin.') }),
   ]);
   if (stockErrors.length) {
    const list = el('ul', { class: 'error-list inline-errors' });
@@ -4823,8 +4823,8 @@ function downloadText(filename, text, type) {
   const intro = el('div', { class: 'card console-card' }, [
    el('h2', { text: TT('Dayparts') }),
    el('p', { class: 'small muted', text: TT('Named windows (breakfast, lunch, late night) that hide categories or dishes ') +
-    'and can reprice them for guests. Start is inclusive, end exclusive; an end before the start runs past midnight. ' +
-    'Overlapping windows are refused.' }),
+    TT('and can reprice them for guests. Start is inclusive, end exclusive; an end before the start runs past midnight. ') +
+    TT('Overlapping windows are refused.') }),
   ]);
   if (daypartErrors.length) {
    const list = el('ul', { class: 'error-list inline-errors' });
@@ -4902,10 +4902,10 @@ function downloadText(filename, text, type) {
    el('h2', { text: TT('Guest preview') }),
    el('p', { class: 'small muted', text: TT('What a guest sees at the chosen moment (') + tz + '). ' +
     (view.daypart
-     ? 'Active: ' + MenuDayparts.nameOf(view.daypart, 'en') + ' (' + view.daypart.from + '–' + view.daypart.to + '), ' +
-       view.priced + ' price(s) changed, ' + view.hiddenCategories.length + ' categor(ies) and ' +
-       view.hiddenItems.length + ' item(s) hidden.'
-     : 'No daypart is active then: the full menu at base prices.') }),
+     ? TT('Active: ') + MenuDayparts.nameOf(view.daypart, consoleLang) + ' (' + view.daypart.from + '–' + view.daypart.to + '), ' +
+       view.priced + TT(' price(s) changed, ') + view.hiddenCategories.length + TT(' categor(ies) and ') +
+       view.hiddenItems.length + TT(' item(s) hidden.')
+     : TT('No daypart is active then: the full menu at base prices.')) }),
    el('div', { class: 'grid' }, [field(TT('Date'), dateInput), field(TT('Time'), timeInput)]),
   ]);
   const list = el('div', { class: 'preview-list' });
