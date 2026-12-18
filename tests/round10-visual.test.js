@@ -167,9 +167,16 @@ test('photo-first cards, glowing category tiles, print and motion guards', () =>
   }
 });
 
-test('hotfix 10.0.1: guest renders before async start view, SW precache is resilient', () => {
+test('hotfix 10.1.0: guest renders before async start view, SW precache is resilient', () => {
   const app = read('js/app.js'); const sw = read('sw.js');
   assert.match(app, /renderAll\(\); \$\('offline-banner'\)/);
   assert.match(app, /\.catch\(\(\) => \{ renderAll\(\); \}\)/);
   assert.match(sw, /Promise\.allSettled\(SHELL\.map/);
+});
+
+test('light/dark theme toggle overrides system and persists', () => {
+  assert.match(read('index.html'), /id="theme-btn"/);
+  assert.match(read('js/app.js'), /MenuStore\.save\('theme', next\)/);
+  assert.match(read('styles.css'), /html\[data-theme="light"\] body/);
+  assert.match(read('styles.css'), /html\[data-theme="dark"\] body/);
 });

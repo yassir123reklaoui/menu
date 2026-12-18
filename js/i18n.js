@@ -2,7 +2,7 @@
 (function (root) {
  const STRINGS = {
   en: {
-   lang:'Language',menu: 'Menu',table: 'Table', open:'Open now',closed: 'Closed now',
+   lang:'Language',themeLight:'Switch to light mode',themeDark:'Switch to dark mode',menu: 'Menu',table: 'Table', open:'Open now',closed: 'Closed now',
    closesAt:'Closes {time}',opensAt: 'Opens {time}',opensDay: 'Opens {day} at {time}',
    closedNotice:'The restaurant is closed right now. Orders resume {when}.',
    filterAllergens:'Filter allergens',clear: 'Clear',hiddenCount: '{n} hidden',
@@ -24,7 +24,7 @@
    'allergen.dairy':'Dairy','allergen.eggs':'Eggs','allergen.fish':'Fish',
    'allergen.shellfish':'Shellfish','allergen.soy':'Soy','allergen.celery':'Celery', 'allergen.mustard':'Mustard',
   }, ar: {
-   lang:'اللغة',menu: 'القائمة',table: 'طاولة', open:'مفتوح الآن',closed: 'مغلق الآن',
+   lang:'اللغة',themeLight:'التبديل إلى الوضع الفاتح',themeDark:'التبديل إلى الوضع الداكن',menu: 'القائمة',table: 'طاولة', open:'مفتوح الآن',closed: 'مغلق الآن',
    closesAt:'يُغلق {time}',opensAt: 'يفتح {time}',opensDay: 'يفتح {day} {time}', closedNotice:'المطعم مغلق الآن. نستقبل الطلبات {when}.',
    filterAllergens:'تصفية مسببات الحساسية',clear: 'مسح',hiddenCount: 'مخفي: {n}',
    add:'أضف',unavailable: 'غير متوفر',customize: 'تخصيص', options:'الخيارات',note: 'ملاحظة (اختياري)',
@@ -44,7 +44,7 @@
    'allergen.dairy':'الحليب ومشتقاته','allergen.eggs':'البيض','allergen.fish':'السمك',
    'allergen.shellfish':'المحار','allergen.soy':'الصويا','allergen.celery':'الكرفس', 'allergen.mustard':'الخردل',
   }, fr: {
-   lang:'Langue',menu: 'Carte',table: 'Table', open:'Ouvert',closed: 'Fermé',
+   lang:'Langue',themeLight:'Passer en mode clair',themeDark:'Passer en mode sombre',menu: 'Carte',table: 'Table', open:'Ouvert',closed: 'Fermé',
    closesAt:'Ferme à {time}',opensAt: 'Ouvre à {time}',opensDay: 'Ouvre {day} à {time}',
    closedNotice:'Le restaurant est fermé. Les commandes reprennent {when}.',
    filterAllergens:'Filtrer les allergènes',clear: 'Effacer',hiddenCount: 'masqués : {n}',
@@ -65,7 +65,7 @@
    'allergen.dairy':'Laitier','allergen.eggs':'Œufs','allergen.fish':'Poisson',
    'allergen.shellfish':'Crustacés','allergen.soy':'Soja','allergen.celery':'Céleri', 'allergen.mustard':'Moutarde',
   }, es: {
-   lang:'Idioma',menu: 'Carta',table: 'Mesa', open:'Abierto',closed: 'Cerrado',
+   lang:'Idioma',themeLight:'Cambiar a modo claro',themeDark:'Cambiar a modo oscuro',menu: 'Carta',table: 'Mesa', open:'Abierto',closed: 'Cerrado',
    closesAt:'Cierra a las {time}',opensAt: 'Abre a las {time}',opensDay: 'Abre {day} a las {time}',
    closedNotice:'El restaurante está cerrado. Los pedidos se reanudan {when}.',
    filterAllergens:'Filtrar alérgenos',clear: 'Borrar',hiddenCount: 'ocultos: {n}',

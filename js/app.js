@@ -14,7 +14,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '10.0.1';
+ let slots = [], lastFocus = null; const VERSION = '10.1.0';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let view = { daypart: null, categories: menu.categories, items: menu.items, priced: 0, hiddenItems: [], hiddenCategories: [] };
@@ -1416,6 +1416,17 @@
   }
  }
 
+ function currentTheme() {
+  const saved = MenuStore.load('theme', '');
+  if (saved === 'light' || saved === 'dark') return saved;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+ }
+ function applyTheme(theme) {
+  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+  else delete document.documentElement.dataset.theme;
+  const btn = $('theme-btn');
+  if (btn) btn.setAttribute('aria-label', t(currentTheme() === 'dark' ? 'themeLight' : 'themeDark'));
+ }
  function renderAll() {
   refreshDaypart();
   renderHeader(); renderLangSelect(); renderStatus(); renderClosure(); renderAllergens(); renderDiet();
@@ -1618,6 +1629,11 @@
   });
  }
  const startView = MenuTracking.readHash(location.hash) ? openTracking() : openSharedMenu();
+ applyTheme(MenuStore.load('theme', ''));
+ $('theme-btn').addEventListener('click', () => {
+  const next = currentTheme() === 'dark' ? 'light' : 'dark';
+  MenuStore.save('theme', next); applyTheme(next);
+ });
  renderAll(); $('offline-banner').hidden = navigator.onLine;
  Promise.resolve(startView).then(() => { renderAll(); }).catch(() => { renderAll(); });
 })();

@@ -1403,6 +1403,26 @@ body.has-panel .cart-fab { opacity: 0; pointer-events: none; }
   .special-add:active, .tabbar-item:active { transform: none; }
 }
 
+/* Theme toggle: explicit light/dark overrides system preference */
+.theme-btn { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; }
+html[data-theme="light"] { color-scheme: light; background: #fbf4e8; }
+html[data-theme="light"] body:not(.admin) {
+  --bg: #fbf4e8; --card: #fffdf8; --ink: #2b1533; --muted: #6b5468;
+  --accent: #71204f; --accent-ink: #ffffff; --accent-deep: #4a1236;
+  --accent-soft: #f7e3ee; --line: #e9d9c9; --gold-ink: #8a5a08;
+  --ok: #14663a; --ok-soft: #e2f2e6; --warn: #8a4b08; --warn-soft: #fdeed3; --danger: #b91c1c;
+}
+html[data-theme="dark"] { color-scheme: dark; background: #17101f; }
+html[data-theme="dark"] body:not(.admin) {
+  --bg: #17101f; --card: #241631; --ink: #f7ecd9; --muted: #cdb8d6;
+  --accent: #e8b44a; --accent-ink: #2a0f33; --accent-deep: #c98f2e;
+  --accent-soft: #3a2145; --line: #453058; --gold-ink: #e8b44a;
+  --ok: #7ee2a8; --ok-soft: #173b2a; --warn: #ffc46b; --warn-soft: #3d2c12; --danger: #ff9d9d;
+}
+html[data-theme="dark"] .item.unavailable .add-hint { background: #3a2a44; color: #e6d7ef; }
+html[data-theme="light"] .item.unavailable .add-hint { background: #efe4d8; color: #6b5468; }
+
 /* ---------- round 10: plum and gold guest slice ----------
    Creative premium pass: deep plum surfaces, gold accents, cream ground,
    photo-first cards, floating pill nav. Dark is the Lumina treatment
@@ -1695,3 +1715,4 @@ body.admin { --accent: #71204f; --accent-deep: #3d1745; }
 .print-split-row, .print-split-total { display: flex; justify-content: space-between; gap: 12px; }
 .print-split-total { font-weight: 700; border-block-start: 1px solid currentColor; padding-block-start: 6px; }
 @media print { .lock-screen, .backup-reminder, .role-switch { display: none !important; } }
+
