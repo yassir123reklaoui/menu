@@ -302,9 +302,14 @@ test('applyPhoto files references in photoUrl and uploads in photo', () => {
  assert.equal(upload.item.photo, 'data:image/webp;base64,UklGRg==');
  assert.equal(upload.item.photoUrl, undefined);
 
+ // Round 13 accepts a root-relative path the platform itself serves
+ // (/api/photos/<key>.webp), so '/photos/...' is now a usable address too.
+ const served = photos.applyPhoto(item, { src: '/api/photos/rst_1/items/tagine.webp' });
+ assert.equal(served.ok, true);
+ assert.equal(served.item.photoUrl, '/api/photos/rst_1/items/tagine.webp');
  for (const bad of ['javascript:alert(1)', 'data:image/png;base64,iVBORw0KGgo=',
   'data:image/svg+xml;base64,PHN2Zz4=', 'http://cdn.example.com/tagine.webp',
-  '//cdn.example.com/tagine.webp', '/photos/dish-tagine.webp', '../secret.webp',
+  '//cdn.example.com/tagine.webp', '../secret.webp',
   'photos/dish-tagine', 'blob:https://example.com/1234']) {
   assert.equal(photos.applyPhoto(item, { src: bad }).ok, false, bad + ' is refused');
  }

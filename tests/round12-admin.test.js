@@ -108,7 +108,9 @@ test('photo studio: focalHero sliders/preview toggle, prompt export, upload fall
  assert.ok(admin.includes("T('admin.photo.cardCrop')") && admin.includes("T('admin.photo.heroCrop')"));
  assert.ok(admin.includes("MenuPhotos.promptExport('json')"), 'prompt JSON download');
  assert.ok(admin.includes("MenuPhotos.promptExport('csv')"), 'prompt CSV download');
- assert.ok(admin.includes("'/api/restaurants/' + encodeURIComponent(platformRef()) + '/photos'"), 'platform upload attempt');
+ // Round 13: the upload goes through the platform client (which owns the
+ // session and the 401 refresh) instead of a hand-rolled fetch.
+ assert.ok(admin.includes('MenuPlatformClient.uploadPhoto(platformRef()'), 'platform upload attempt');
  assert.ok(admin.includes("T('admin.photo.platformFallback')"), 'local fallback note');
  assert.ok(admin.includes('set.indexOf(entry) !== -1'), 'suggestions marked');
  const csv = photos.promptExport('csv');
