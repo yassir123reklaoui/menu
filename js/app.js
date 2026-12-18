@@ -1122,6 +1122,12 @@ function renderMenu() {
   if (!Number.isFinite(ms) || ms <= 0) return '';
   return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(ms);
  }
+ // A formatted date glued after a label is a mixed-direction run: in Arabic the
+ // day-period marker ("م") is pulled to the front of the line. First-strong
+ // isolation keeps the date one run so it reads left to right where it sits.
+ function isolateText(text) {
+  return text ? '\u2068' + text + '\u2069' : '';
+ }
  // Poll the platform for this device's recent orders and merge by id
  // (platform-client mergeOrders): local-only rows are never dropped, a
  // status the kitchen moved lands in the device log, nothing duplicates.
@@ -1165,7 +1171,7 @@ function renderMenu() {
    }
    if (note) {
     note.textContent = answered
-     ? t('ordersRefreshedAt', { time: formatWhen(ordersRefreshAtMs) })
+     ? t('ordersRefreshedAt', { time: isolateText(formatWhen(ordersRefreshAtMs)) })
      : t('trackingUnreachableLocal');
    }
    renderMyOrders();
@@ -1198,7 +1204,7 @@ function renderMenu() {
    const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(o.atMs);
    const li = el('li', '', when + (o.table ? ' · ' + t('table') + ' ' + o.table : '') +
     ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent') + ' · ' + t('status.' + kitchenStatusOf(o)) +
-    (o.platformUpdatedAtMs ? ' · ' + t('trackingLastUpdated', { time: formatWhen(o.platformUpdatedAtMs) }) : '') +
+    (o.platformUpdatedAtMs ? ' · ' + t('trackingLastUpdated', { time: isolateText(formatWhen(o.platformUpdatedAtMs)) }) : '') +
     ' · ' + t(orderIsSynced(o) ? 'orderSynced' : platformConfigured() ? 'orderSyncPending' : 'orderLocalOnly'));
    const print = el('button', 'btn', t('printTicket')); print.addEventListener('click', () => printTicket(o));
    li.appendChild(print);
@@ -3432,7 +3438,7 @@ async function deleteGuestData() {
   const updatedEl = $('tracking-updated');
   if (updatedEl) {
    updatedEl.textContent = updatedMs
-    ? t('trackingLastUpdated', { time: formatWhen(updatedMs) }) : '';
+    ? t('trackingLastUpdated', { time: isolateText(formatWhen(updatedMs)) }) : '';
    updatedEl.hidden = !updatedMs;
   }
   const sourceEl = $('tracking-source');
@@ -3445,8 +3451,8 @@ async function deleteGuestData() {
   }
   $('tracking-table').textContent = snap.b ? t('trackingTable') + ' ' + snap.b : '';
   $('tracking-placed').textContent = snap.t ? t('trackingPlaced') + ' · ' +
-   new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn', timeZone: zone })
-    .format(snap.t) : '';
+   isolateText(new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short',
+    numberingSystem: 'latn', timeZone: zone }).format(snap.t)) : '';
   $('tracking-total').textContent = t('trackingTotal') + ' · ' + MenuMoney.formatMoney(snap.m, snap.c, lang);
   const list = $('tracking-timeline'); list.innerHTML = '';
   list.setAttribute('aria-label', t('trackingTitle'));
@@ -3485,9 +3491,14 @@ async function deleteGuestData() {
   const lines = $('tracking-lines'); lines.innerHTML = '';
   for (const [qty, name] of snap.l || []) lines.appendChild(el('li', '', qty + '× ' + name));
   if (snap.x) lines.appendChild(el('li', 'muted', t('trackingMoreLines')));
+  // The source line above already says the status is live, so the note only
+  // speaks when it has something of its own: the device fallback, or the queue
+  // remark. Painting the same sentence twice was a real defect at 390.
   const note = $('tracking-note');
-  note.textContent = (live ? t('trackingLiveNote') : t('trackingNote')) +
-   (snap.s === 'queued' ? ' ' + t('trackingQueued') : '');
+  const noteText = ((live ? '' : t('trackingNote')) +
+   (snap.s === 'queued' ? ' ' + t('trackingQueued') : '')).trim();
+  note.textContent = noteText;
+  note.hidden = !noteText;
  }
  // Round 19: the guest's own place in the kitchen queue. Round 17 built the
  // route and round 18 never read it, so the guest saw a status and never a

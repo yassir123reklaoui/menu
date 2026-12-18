@@ -5614,10 +5614,10 @@ function renderKitchenAnalyticsCard() {
  const targetInput = el('input', { type: 'number', min: '0', max: '100', step: '0.5',
   class: 'field target-input', inputmode: 'decimal',
   value: target.targetPct === null ? '' : String(target.targetPct),
-  'aria-label': TX('admin.r19.targetLabel', 'Late-rate target (%)') });
+  'aria-label': TX('admin.r19.targetFieldLabel', 'Target (%)') });
  card.appendChild(el('h3', { text: TX('admin.r19.targetTitle', 'Late-rate target') }));
  card.appendChild(el('div', { class: 'field-inline' }, [
-  el('span', { text: TX('admin.r19.targetLabel', 'Late-rate target (%)') }), targetInput,
+  el('span', { text: TX('admin.r19.targetFieldLabel', 'Target (%)') }), targetInput,
  ]));
  card.appendChild(el('div', { class: 'row-actions' }, [
   publishingAction(TX('common.save', 'Save'), '', async () => {

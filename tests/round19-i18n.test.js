@@ -178,3 +178,110 @@ test('the queue bar draws the share of the queue still ahead', () => {
   assert.equal(widthFor(3, 5), 40);
   assert.equal(widthFor(5, 5), 80);
 });
+
+// ---------------------------------------------------------------------------
+// Two lines that say the same thing, one above the other, are a defect the eye
+// catches before any test does: the tracking panel printed "Live status from
+// the restaurant." twice, and the analytics card printed "Late-rate target" as
+// a heading and again as the field label. The walk below reads the two panel
+// renderers in source order, resolves each painted line to the English words a
+// guest or owner would read, and fails when one panel paints the same line
+// twice.
+const PANELS = [
+  { file: 'js/app.js', name: 'renderTracking' },
+  { file: 'js/admin.js', name: 'renderKitchenAnalyticsCard' },
+];
+
+function functionOf(source, index) {
+  const starts = [...source.matchAll(/^\s*function\s+(\w+)\s*\(/gm)];
+  let name = null;
+  for (const start of starts) {
+    if (start.index > index) break;
+    name = start[1];
+  }
+  return name;
+}
+
+function resolve(key, fallback) {
+  const words = STRINGS.en[key] !== undefined ? STRINGS.en[key] : (fallback || '');
+  return String(words);
+}
+
+// Each painted line, in source order, resolved to the words it shows.
+function paintedLines(source) {
+  const lines = [];
+  // A `.textContent = ...` assignment may be a whole ternary across several
+  // lines, so read its expression up to the semicolon and take every key in it.
+  const assign = /\.textContent\s*=\s*([^;]*);/g;
+  let assigned;
+  while ((assigned = assign.exec(source))) {
+    const expression = assigned[1];
+    const seen = new Set();
+    for (const call of expression.matchAll(/(?:\bt|\bTX)\(\s*'([^']+)'(?:\s*,\s*'([^']*)')?/g)) {
+      // A ternary may name the same key twice and render it once.
+      if (seen.has(call[1])) continue;
+      seen.add(call[1]);
+      lines.push({ at: assigned.index, fn: functionOf(source, assigned.index),
+        key: call[1], words: resolve(call[1], call[2]) });
+    }
+  }
+  const patterns = [
+    /\bsetText\(\s*'[^']*'\s*,\s*'([^']+)'/g,
+    /\btext:\s*(?:t|TX)\(\s*'([^']+)'(?:\s*,\s*'([^']*)')?/g,
+    /\btext:\s*'([^']{3,})'/g,
+  ];
+  for (const pattern of patterns) {
+    let match;
+    while ((match = pattern.exec(source))) {
+      const key = match[1];
+      lines.push({ at: match.index, fn: functionOf(source, match.index),
+        key, words: resolve(key, match[2]) });
+    }
+  }
+  return lines.sort((a, b) => a.at - b.at);
+}
+
+// "Late-rate target (%)" and "Late-rate target" are the same label to a reader.
+function readableForm(words) {
+  return words.toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[.:·—–-]+$/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+test('no panel paints the same line twice', () => {
+  const repeated = [];
+  for (const panel of PANELS) {
+    const source = fs.readFileSync(path.join(root, panel.file), 'utf8');
+    const seen = new Map();
+    for (const line of paintedLines(source)) {
+      if (line.fn !== panel.name) continue;
+      const form = readableForm(line.words);
+      if (form.length < 3) continue;
+      if (seen.has(form)) repeated.push(`${panel.name}: "${form}" painted as ${seen.get(form)} and ${line.key}`);
+      else seen.set(form, line.key);
+    }
+  }
+  assert.deepEqual(repeated, []);
+});
+
+test('the tracking note does not repeat the live sentence', () => {
+  const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
+  assert.ok(!/note\.textContent\s*=\s*\(live \? t\('trackingLiveNote'\)/.test(app),
+    'the note still paints trackingLiveNote, which the source line above already states');
+  assert.match(app, /const noteText = \(\(live \? '' : t\('trackingNote'\)\)/);
+});
+
+test('a formatted date glued after a label is bidi isolated', () => {
+  const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
+  assert.match(app, /function isolateText\(text\) \{\s*\n\s*return text \? '\\u2068' \+ text \+ '\\u2069' : '';/);
+  // every place a formatted time is interpolated into a label goes through it
+  const glued = [...app.matchAll(/t\('(?:trackingLastUpdated|ordersRefreshedAt)', \{ time: ([^}]+)\}/g)]
+    .map((match) => match[1].trim());
+  assert.ok(glued.length >= 3, 'the three time labels are still there');
+  for (const expression of glued) {
+    assert.match(expression, /isolateText\(/, `time label not isolated: ${expression}`);
+  }
+  assert.match(app, /isolateText\(new Intl\.DateTimeFormat/);
+});

@@ -2605,6 +2605,7 @@ a:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
 .staffing-hint { margin-block: 8px; padding: 8px 10px; border-radius: 10px;
   background: var(--accent-soft); font-weight: 600; }
 .target-input { inline-size: 6rem; }
+.field.target-input { inline-size: 6rem; max-inline-size: 6rem; }
 .dish-pick-label { display: flex; align-items: start; gap: 8px; }
 .dish-pick { inline-size: 1.1rem; block-size: 1.1rem; margin-block-start: 2px; }
 .dish-pick-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
