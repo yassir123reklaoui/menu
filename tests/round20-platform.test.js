@@ -153,14 +153,16 @@ test('roster: saved plan compares against measured station load', async () => {
   id: 'line-r20', order_id: 'ord-r20', item_id: h.restaurant.id + ':tagine',
   name: 'Tagine', qty: 4, unit_minor: 6500, line_minor: 26000 });
  assert.equal(line.ok, true, JSON.stringify(line));
+ // Review fix 2: a tagine is grill work by the same routing the board uses,
+ // so the plan that meets it is a grill plan, not an "other" one.
  const patched = await h.call('PATCH', h.base,
-  { staffingRoster: { hours: { 17: { other: 1 } } } }, h.owner);
+  { staffingRoster: { hours: { 17: { grill: 1 } } } }, h.owner);
  assert.equal(patched.status, 200, JSON.stringify(patched.body));
- assert.equal(patched.body.restaurant.staffingRoster.hours['17'].other, 1);
+ assert.equal(patched.body.restaurant.staffingRoster.hours['17'].grill, 1);
  const analytics = await h.call('GET', h.base + '/kitchen/analytics', null, h.owner);
  const rows = analytics.body.roster.comparison.rows;
  assert.ok(rows.length >= 1, JSON.stringify(rows));
- const row = rows.find((r) => r.hour === 17);
+ const row = rows.find((r) => r.hour === 17 && r.station === 'grill');
  assert.ok(row, 'measured hour present: ' + JSON.stringify(rows));
  assert.ok(row.measuredPrepMinutes > 0, JSON.stringify(rows));
  assert.ok(row.neededHands >= 1);

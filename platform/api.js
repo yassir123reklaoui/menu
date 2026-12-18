@@ -2425,25 +2425,25 @@
   // Round 20: measured station load per kitchen hour (prep-minutes that
   // arrived, from dish prep times x qty) against the owner's saved roster,
   // plus the digest delivery plan with its honest reason.
+  //
+  // The station comes from kitchenOps.stationFor, the same routing the board
+  // and the order estimate use: a dish with no explicit station still lands on
+  // grill/cold/pastry/bar by its category and wording. Reading item.station
+  // directly put every dish with no explicit station on 'other', so a grill
+  // plan was compared against zero grill minutes while the board showed the
+  // grill carrying the work.
   function measuredStationLoad(orders, menu, nowMs, offset, days) {
-   const items = {};
-   for (const item of menu.items || []) { items[item.id] = item; items[String(item.id).split(':').pop()] = item; }
    const since = nowMs - (days || 7) * 86400000;
    const buckets = {};
    for (const order of orders) {
     if (!order.created_at || order.created_at < since || order.created_at > nowMs) continue;
     if (order.status === 'cancelled') continue;
     const hour = new Date(order.created_at + offset * 60000).getUTCHours();
-    const seenStations = new Set();
-    for (const line of order.lines || []) {
-     const item = items[line.itemId] || items[String(line.itemId || '').split(':').pop()];
-     const station = (item && item.station) || 'other';
-     const prep = item && Number.isInteger(item.prepMinutes) && item.prepMinutes > 0
-      ? item.prepMinutes : 10;
-     const key = hour + '|' + station;
-     if (!buckets[key]) buckets[key] = { hour, station, orders: 0, prepMinutes: 0 };
-     buckets[key].prepMinutes += prep * (line.qty || 1);
-     if (!seenStations.has(station)) { buckets[key].orders += 1; seenStations.add(station); }
+    for (const ticket of kitchenOps.stationTickets(order, { menu, nowMs })) {
+     const key = hour + '|' + ticket.station;
+     if (!buckets[key]) buckets[key] = { hour, station: ticket.station, orders: 0, prepMinutes: 0 };
+     buckets[key].prepMinutes += ticket.workMinutes || 0;
+     buckets[key].orders += 1;
     }
    }
    return Object.values(buckets);
