@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '16.0.0';
+ let slots = [], lastFocus = null; const VERSION = '17.0.0';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let priceSnapshots = MenuStore.load('cartPrices', {});
@@ -54,6 +54,15 @@ let serverMenuView = null, guestAccount = null;
  function money(minor) { return MenuMoney.formatMoney(minor, menu.restaurant.currency, lang); }
  function itemsById() { const map = {}; for (const item of view.items) map[item.id] = item; return map; }
  function categories() { return view.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)); }
+ // The tile photo for a category: its own thumb320 variant when the platform
+ // produced one, otherwise the stored photo URL, otherwise nothing.
+ function categoryPhotoOf(category) {
+  if (!category) return '';
+  const variants = category.photoVariants || category.variants || {};
+  const thumb = variants.thumb320 || variants.card640;
+  if (thumb && thumb.url) return thumb.url;
+  return typeof category.photo === 'string' ? category.photo : '';
+ }
  function allergensList() {
   const seen = new Set(); for (const item of view.items) for (const allergen of item.allergens || []) seen.add(allergen);
   return MenuMenu.ALLERGENS.filter((allergen) => seen.has(allergen));
@@ -273,12 +282,26 @@ let serverMenuView = null, guestAccount = null;
    const tile = el('button', 'rail-tile'); tile.type = 'button';
    tile.setAttribute('aria-pressed', String(activeCat === entry.id));
    const icon = el('span', 'rail-icon'); icon.setAttribute('aria-hidden', 'true');
-   const tileItem = entry.id && entry.id !== '__fav'
+   // Round 17: a category carries its own tile photo (the owner's pick), and
+   // falls back to a dish photo in that category, then to the inline icon —
+   // so a category without a photo still looks deliberate.
+   const categoryEntry = entry.id && entry.id !== '__fav'
+    ? categories().find((category) => category.id === entry.id) : null;
+   const categoryPhoto = categoryPhotoOf(categoryEntry);
+   const tileItem = entry.id && entry.id !== '__fav' && !categoryPhoto
     ? view.items.find((item) => item.categoryId === entry.id && photoOf(item)) : null;
-   const tilePhoto = photoOf(tileItem, 'thumb');
+   const tilePhoto = categoryPhoto || photoOf(tileItem, 'thumb');
    if (tilePhoto) {
-    const img = el('img', 'rail-photo'); setPhoto(img, tileItem, 'thumb', '64px'); img.alt = '';
-    img.style.objectPosition = MenuPhotos.objectPosition(MenuPhotos.focalOf(tileItem));
+    const img = el('img', 'rail-photo');
+    if (categoryPhoto) {
+     img.src = categoryPhoto; img.width = 64; img.height = 64;
+     const focal = categoryEntry && categoryEntry.focal;
+     img.style.objectPosition = focal ? (focal.x * 100) + '% ' + (focal.y * 100) + '%' : '50% 50%';
+    } else {
+     setPhoto(img, tileItem, 'thumb', '64px');
+     img.style.objectPosition = MenuPhotos.objectPosition(MenuPhotos.focalOf(tileItem));
+    }
+    img.alt = '';
     img.loading = 'lazy'; img.decoding = 'async'; icon.appendChild(img);
     tile.classList.add('has-photo');
    } else icon.innerHTML = entry.id === '__fav' ? STAR_ICON : RAIL_ICONS[index % RAIL_ICONS.length];
@@ -1731,6 +1754,9 @@ let serverMenuView = null, guestAccount = null;
  }
  function initTabbar() {
   const tab = $('tabbar'); if (!tab) return;
+  // Round 17: the bar always shows where you are — a freshly opened menu is
+  // the Menu tab, not five identical muted items.
+  if (!document.querySelector('#tabbar .is-active')) setActiveTab('menu');
   tab.addEventListener('click', (event) => {
    const item = event.target.closest('[data-tab]');
    const centre = event.target.closest('#tab-order');

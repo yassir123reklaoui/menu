@@ -24,3 +24,12 @@ Each file was cropped to 3:4 (heroes, 1100×1466) or 4:3 (dishes, 800×600) and
 encoded as WebP; every file is under 120 KB and the folder totals under
 900 KB. File pages: `https://commons.wikimedia.org/wiki/File:...` with the
 name above. The attribution above must stay with the files if they ship.
+
+## Round 17: category tiles (generated locally)
+
+`photos/categories/*.webp` — coffee, breakfast, mains, drinks, desserts,
+pizza, salads, tagine, pastries. Generated for this repository with a
+scripted PIL draw (deep-plum ground, amber glow, cream plate, one simple
+glyph per category), 320×320, WebP quality 80, 1.6–3.7 KB each. No external
+asset, no stock photo, no attribution owed; the same generator produces the
+PNG set delivered with the round-17 report.

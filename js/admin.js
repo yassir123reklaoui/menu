@@ -1469,6 +1469,81 @@
    doc.restaurant.hours[day].push(['18:00', '23:00']); commit(); renderSettings();
   } })); row.appendChild(list); return row;
  }
+ // The category tile photo studio: a compact version of the dish studio —
+ // bundled generated tiles, an upload through the same photo endpoint (with
+ // categoryId), a focal point and alt text.
+ const R17_CATEGORY_TILES = ['coffee', 'breakfast', 'mains', 'drinks', 'desserts', 'pizza', 'salads', 'tagine', 'pastries'];
+ function categoryPhotoRow(category) {
+  const current = (category.photoVariants && (category.photoVariants.thumb320 || category.photoVariants.card640) || {}).url
+   || (typeof category.photo === 'string' ? category.photo : '');
+  const row = el('div', { class: 'photo-row r17-category-photo' }, [
+   el('span', { class: 'small muted', text: T('admin.r17.categoryPhoto', 'Category photo') }),
+  ]);
+  const preview = el('span', { class: 'r17-cat-preview' + (current ? ' has-photo' : '') });
+  if (current) {
+   const img = el('img', { src: current, alt: '', width: '44', height: '44', loading: 'lazy' });
+   preview.appendChild(img);
+  } else preview.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg>';
+  row.appendChild(preview);
+  const strip = el('div', { class: 'r17-tile-strip' });
+  for (const name of R17_CATEGORY_TILES) {
+   const button = el('button', { class: 'r17-tile', type: 'button' });
+   button.setAttribute('aria-label', T('admin.r17.useTile', 'Use the {name} tile', { name }));
+   button.appendChild(el('img', { src: 'photos/categories/' + name + '.webp', alt: '', width: '40', height: '40', loading: 'lazy' }));
+   button.addEventListener('click', () => {
+    category.photo = 'photos/categories/' + name + '.webp';
+    delete category.photoVariants;
+    if (commit(T('admin.r17.tileChosen', 'Category photo set'))) renderCategories();
+   });
+   strip.appendChild(button);
+  }
+  row.appendChild(strip);
+  const input = el('input', { type: 'file', accept: 'image/*' });
+  input.addEventListener('change', () => {
+   const file = input.files && input.files[0]; if (!file) return;
+   Promise.all([processPhoto(file), processPhotoVariants(file).catch(() => null)])
+    .then(([{ dataUrl, kb }, variants]) => uploadCategoryPhoto(category, dataUrl, kb, variants))
+    .catch((error) => setStatus(error.message.startsWith('over-cap')
+     ? T('admin.r17.photoTooBig', 'Photo refused: over the size cap after downscaling')
+     : T('admin.r17.photoUnreadable', 'Could not read that image file'), 'error'));
+  });
+  row.appendChild(input);
+  if (current) {
+   row.appendChild(el('button', { class: 'btn danger', text: T('admin.r17.clearPhoto', 'Clear photo'), onclick: () => {
+    delete category.photo; delete category.photoVariants; delete category.focal;
+    if (commit(T('admin.r17.photoCleared', 'Category photo cleared'))) renderCategories();
+   } }));
+  }
+  return row;
+ }
+ function uploadCategoryPhoto(category, dataUrl, kb, variants) {
+  const keepLocal = (note) => {
+   category.photo = dataUrl;
+   if (commit(T('admin.r17.tileChosen', 'Category photo set'))) {
+    if (note) setStatus(note, 'error');
+    renderCategories();
+   }
+  };
+  if (!platformReadable()) { keepLocal(''); return; }
+  const contentType = (dataUrl.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
+  MenuPlatformClient.uploadPhoto(platformRef(), { categoryId: category.id, contentType, dataUrl,
+   variants: variants || undefined, focal: category.focal || undefined })
+   .then((result) => {
+    const photo = result && result.ok && result.payload ? result.payload.photo : null;
+    if (photo && photo.url) {
+     category.photo = photo.url;
+     const clean = {};
+     for (const name of R14_VARIANTS) {
+      const value = photo.variants && photo.variants[name] && photo.variants[name].url;
+      if (typeof value === 'string' && value.trim()) clean[name] = value.trim();
+     }
+     if (Object.keys(clean).length) category.photoVariants = clean;
+     if (commit(T('admin.r17.tileUploaded', 'Category photo uploaded'))) renderCategories();
+     return;
+    }
+    keepLocal(result && result.error ? T('admin.r17.photoFallback', 'Saved on this device only') + ' (' + result.error + ')' : '');
+   }).catch(() => keepLocal(T('admin.r17.photoFallback', 'Saved on this device only')));
+ }
  function renderCategories() {
   const panel = $('panel-categories'); panel.innerHTML = ''; doc.categories.forEach((category, index) => {
    const card = el('div', { class: 'card' }, [
@@ -1480,6 +1555,31 @@
       const parsed = Number(value); if (!Number.isFinite(parsed)) return; category.sort = parsed; commit();
      }, { inputmode: 'numeric' })),
     ]), localizedInputs(category.name, () => commit()),
+    // Round 17: the category's own tile photo (bundled set or upload), the
+    // focal point that must survive the round crop, alt text per language,
+    // and the visibility switch that hides it from guests without deleting
+    // a single dish.
+    categoryPhotoRow(category),
+    el('div', { class: 'field-inline' }, [
+     el('label', { class: 'switch-row' }, [
+      (() => {
+       const box = el('input', { type: 'checkbox' });
+       box.checked = !category.hidden;
+       box.addEventListener('change', () => {
+        if (box.checked) delete category.hidden; else category.hidden = true;
+        commit(box.checked
+         ? T('admin.r17.categoryShown', { name: category.name.en || category.id })
+         : T('admin.r17.categoryHidden', { name: category.name.en || category.id }));
+        renderCategories();
+       });
+       return box;
+      })(),
+      el('span', { text: T('admin.r17.categoryVisible', 'Show this category to guests') }),
+     ]),
+     el('span', { class: 'small muted', text: category.hidden
+      ? T('admin.r17.categoryHiddenNote', 'Hidden: guests do not see this category or its dishes.')
+      : '' }),
+    ]),
     el('div', { class: 'grid' }, [
      (() => {
       const input = el('input', {

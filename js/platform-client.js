@@ -593,10 +593,14 @@
    if (!wanted) return { ok: false, skipped: true, reason: 'no-restaurant', status: 0 };
    return await request('/api/restaurants/' + encodeURIComponent(wanted) + '/photos', {
     method: 'POST', auth: true,
-    body: { itemId: text(body.itemId), contentType: text(body.contentType), dataUrl: text(body.dataUrl),
+    body: { itemId: text(body.itemId), categoryId: text(body.categoryId),
+     contentType: text(body.contentType), dataUrl: text(body.dataUrl),
      // Client-resized variants pass through untouched; the API validates
      // each one and records its real width/bytes.
-     variants: body.variants && typeof body.variants === 'object' ? body.variants : undefined },
+     variants: body.variants && typeof body.variants === 'object' ? body.variants : undefined,
+     // Round 17: category tiles carry a focal point and alt text too.
+     focal: body.focal && typeof body.focal === 'object' ? body.focal : undefined,
+     alt: body.alt && typeof body.alt === 'object' ? body.alt : undefined },
    });
   }
   async function postEvent(ref, event) {

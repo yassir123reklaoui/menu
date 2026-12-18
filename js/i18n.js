@@ -2097,6 +2097,78 @@ const R16 = {
 };
 for (const code of Object.keys(R16)) Object.assign(STRINGS[code], R16[code]);
 
+const R17 = {
+ "en": {
+  "admin.r17.categoryPhoto": "Category photo",
+  "admin.r17.useTile": "Use the {name} tile",
+  "admin.r17.tileChosen": "Category photo set",
+  "admin.r17.tileUploaded": "Category photo uploaded",
+  "admin.r17.photoFallback": "Saved on this device only",
+  "admin.r17.photoTooBig": "Photo refused: over the size cap after downscaling",
+  "admin.r17.photoUnreadable": "Could not read that image file",
+  "admin.r17.clearPhoto": "Clear photo",
+  "admin.r17.photoCleared": "Category photo cleared",
+  "admin.r17.categoryVisible": "Show this category to guests",
+  "admin.r17.categoryShown": "{name} is visible to guests again",
+  "admin.r17.categoryHidden": "{name} is hidden from guests",
+  "admin.r17.categoryHiddenNote": "Hidden: guests do not see this category or its dishes.",
+  "guest.r17.railHint": "Tap a category photo to jump to it",
+  "guest.r17.hiddenCategory": "This category is hidden right now."
+ },
+ "ar": {
+  "admin.r17.categoryPhoto": "صورة القسم",
+  "admin.r17.useTile": "استخدم صورة {name}",
+  "admin.r17.tileChosen": "تم تعيين صورة القسم",
+  "admin.r17.tileUploaded": "تم رفع صورة القسم",
+  "admin.r17.photoFallback": "تم الحفظ على هذا الجهاز فقط",
+  "admin.r17.photoTooBig": "تم رفض الصورة: تتجاوز الحد بعد التصغير",
+  "admin.r17.photoUnreadable": "تعذر قراءة ملف الصورة",
+  "admin.r17.clearPhoto": "إزالة الصورة",
+  "admin.r17.photoCleared": "تمت إزالة صورة القسم",
+  "admin.r17.categoryVisible": "إظهار هذا القسم للزوار",
+  "admin.r17.categoryShown": "{name} ظاهر للزوار مرة أخرى",
+  "admin.r17.categoryHidden": "{name} مخفي عن الزوار",
+  "admin.r17.categoryHiddenNote": "مخفي: لا يرى الزوار هذا القسم ولا أطباقه.",
+  "guest.r17.railHint": "اضغط على صورة القسم للانتقال إليه",
+  "guest.r17.hiddenCategory": "هذا القسم مخفي حالياً."
+ },
+ "fr": {
+  "admin.r17.categoryPhoto": "Photo de la catégorie",
+  "admin.r17.useTile": "Utiliser la vignette {name}",
+  "admin.r17.tileChosen": "Photo de catégorie définie",
+  "admin.r17.tileUploaded": "Photo de catégorie téléversée",
+  "admin.r17.photoFallback": "Enregistrée sur cet appareil seulement",
+  "admin.r17.photoTooBig": "Photo refusée : dépasse la limite après réduction",
+  "admin.r17.photoUnreadable": "Impossible de lire ce fichier image",
+  "admin.r17.clearPhoto": "Retirer la photo",
+  "admin.r17.photoCleared": "Photo de catégorie retirée",
+  "admin.r17.categoryVisible": "Afficher cette catégorie aux clients",
+  "admin.r17.categoryShown": "{name} est de nouveau visible",
+  "admin.r17.categoryHidden": "{name} est masquée aux clients",
+  "admin.r17.categoryHiddenNote": "Masquée : les clients ne voient ni cette catégorie ni ses plats.",
+  "guest.r17.railHint": "Touchez la photo d'une catégorie pour y aller",
+  "guest.r17.hiddenCategory": "Cette catégorie est masquée pour le moment."
+ },
+ "es": {
+  "admin.r17.categoryPhoto": "Foto de la categoría",
+  "admin.r17.useTile": "Usar la imagen {name}",
+  "admin.r17.tileChosen": "Foto de categoría definida",
+  "admin.r17.tileUploaded": "Foto de categoría subida",
+  "admin.r17.photoFallback": "Guardada solo en este dispositivo",
+  "admin.r17.photoTooBig": "Foto rechazada: supera el límite tras reducirla",
+  "admin.r17.photoUnreadable": "No se pudo leer ese archivo de imagen",
+  "admin.r17.clearPhoto": "Quitar la foto",
+  "admin.r17.photoCleared": "Foto de categoría quitada",
+  "admin.r17.categoryVisible": "Mostrar esta categoría a los clientes",
+  "admin.r17.categoryShown": "{name} vuelve a ser visible",
+  "admin.r17.categoryHidden": "{name} está oculta a los clientes",
+  "admin.r17.categoryHiddenNote": "Oculta: los clientes no ven esta categoría ni sus platos.",
+  "guest.r17.railHint": "Toca la foto de una categoría para ir a ella",
+  "guest.r17.hiddenCategory": "Esta categoría está oculta ahora mismo."
+ }
+};
+for (const code of Object.keys(R17)) Object.assign(STRINGS[code], R17[code]);
+
  const LOCALES = ['en', 'ar', 'fr', 'es']; function t(lang, key, vars) {
   const table = STRINGS[lang] || STRINGS.en; let text = table[key];
   if (text === undefined || text === '') text = STRINGS.en[key]; if (text === undefined) text = key; if (vars) {

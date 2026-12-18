@@ -98,7 +98,7 @@
  const kitchenOps = isNode ? require('./kitchen-ops.js') : root.MenuPlatformKitchenOps;
  const guestPortability = isNode ? require('./guest-portability.js') : root.MenuPlatformGuestPortability;
 
- const VERSION = '16.0.0';
+ const VERSION = '17.0.0';
  const PHOTO_PREFIX = '/api/photos/';
  const ORDER_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
  const ORDER_TRANSITIONS = orderSync && orderSync.ORDER_TRANSITIONS ? orderSync.ORDER_TRANSITIONS : {
@@ -3364,11 +3364,80 @@
    return ok({ deleted: deletedKeys, deletedKeys, skipped, count: deletedKeys.length,
     storage: after, ...after });
   }
+  // Category tile photo: one image per category, stored with the same
+  // variant discipline as a dish photo (thumb320 is what the rail shows).
+  async function uploadCategoryPhoto(request, owned, restaurant, categoryRef) {
+   const body = request.body && typeof request.body === 'object' ? request.body : {};
+   const query = request.query || {};
+   const headers = request.headers || {};
+   let category = await store.get('categories', categoryRef);
+   if (!category) category = await store.get('categories', platformId(restaurant.id, categoryRef));
+   if (!category || category.restaurant_id !== restaurant.id) {
+    return fail(400, 'invalid-body', 'categoryId: name a category of this restaurant');
+   }
+   const parsed = dataUrlParts(body.dataUrl);
+   const contentType = text(body.contentType) || (parsed && parsed.contentType)
+    || text(headers['content-type']) || '';
+   const data = parsed ? base64Bytes(parsed.base64)
+    : (body.data !== undefined ? body.data : (request.rawBody !== undefined ? request.rawBody : request.body));
+   const checked = uploadsModule.validateUpload({ contentType, data,
+    byteLength: Number.isInteger(body.byteLength) ? body.byteLength : undefined });
+   if (!checked.ok) {
+    return fail(checked.code === 'too-large' ? 413 : (checked.code === 'bad-type' ? 415 : 400),
+     checked.code, checked.message,
+     checked.maxBytes ? { maxBytes: checked.maxBytes, byteLength: checked.byteLength } : null);
+   }
+   const stored = typeof uploads.putVariants === 'function'
+    ? await uploads.putVariants({ prefix: restaurant.id + '/categories',
+     id: localIdOf(restaurant.id, category.id), contentType: checked.contentType, data })
+    : await uploads.put({ prefix: restaurant.id + '/categories',
+     id: localIdOf(restaurant.id, category.id), contentType: checked.contentType, data });
+   if (!stored.ok) {
+    return fail(stored.code === 'metadata' ? 415 : 400, stored.code || 'upload-failed',
+     stored.message || stored.ownerMessage || 'The photo could not be stored.');
+   }
+   const variants = {};
+   const sourceVariants = stored.variants && Object.keys(stored.variants).length ? stored.variants
+    : { card640: { name: 'card640', width: 0, height: 0, key: stored.key, url: stored.url,
+     contentType: stored.contentType, byteLength: stored.byteLength, resized: false } };
+   for (const [name, variant] of Object.entries(sourceVariants)) {
+    variants[name] = { ...variant, url: absolutePhotoUrl(variant.url, request) };
+   }
+   const tile = variants.thumb320 || variants.card640;
+   const focal = body.focal && typeof body.focal === 'object' ? body.focal : null;
+   const patch = { photo: tile ? tile.url : absolutePhotoUrl(stored.url, request),
+    photo_variants_json: variants };
+   if (focal) {
+    patch.focal_x = Math.max(0, Math.min(1, Number(focal.x)));
+    patch.focal_y = Math.max(0, Math.min(1, Number(focal.y)));
+   }
+   if (body.alt && typeof body.alt === 'object') patch.alt_json = localized(body.alt) || {};
+   const updated = await store.update('categories', category.id, patch);
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, restaurant.id, 'category.photo', 'category', category.id,
+    { keys: Object.values(variants).map((variant) => variant.key),
+     orientation: stored.orientation || 1,
+     metadataStripped: !!(stored.metadata && stored.metadata.stripped) });
+   return ok({
+    category: categoryView(updated.row),
+    photo: { url: patch.photo, key: tile ? tile.key : stored.key,
+     contentType: stored.contentType, byteLength: stored.byteLength, variants,
+     resized: stored.resized !== false, codec: stored.codec || '',
+     orientation: stored.orientation || 1, metadata: stored.metadata || null },
+    resized: stored.resized !== false, ownerMessage: stored.ownerMessage || '',
+    variants, photoVariant: variants.thumb320 ? 'thumb320' : 'card640',
+   }, 201);
+  }
   async function uploadItemPhoto(request, restaurantRef) {
    const restaurant = await restaurantByRef(restaurantRef);
    if (!restaurant) return fail(404, 'not-found', 'No such restaurant.');
    const owned = await ownedRestaurant(request, restaurant.id, 'menu-edit');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
+   // Round 17: the same studio uploads a category tile photo. `categoryId`
+   // selects that target; everything downstream (validation, variants,
+   // metadata stripping, content-hash keys) is the identical pipeline.
+   const wantedCategory = text((request.body || {}).categoryId || (request.query || {}).categoryId);
+   if (wantedCategory) return await uploadCategoryPhoto(request, owned, restaurant, wantedCategory);
    const body = request.body && typeof request.body === 'object' && !Array.isArray(request.body)
     && !(request.body instanceof Uint8Array) && !(typeof ArrayBuffer !== 'undefined' && request.body instanceof ArrayBuffer)
     ? request.body : {};
