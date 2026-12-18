@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '18.0.0';
+ let slots = [], lastFocus = null; const VERSION = '18.0.1';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let priceSnapshots = MenuStore.load('cartPrices', {});

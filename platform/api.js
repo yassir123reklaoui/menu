@@ -102,7 +102,7 @@
  const guestPortability = isNode ? require('./guest-portability.js') : root.MenuPlatformGuestPortability;
  const kitchenAnalytics = isNode ? require('./kitchen-analytics.js') : root.MenuPlatformKitchenAnalytics;
 
- const VERSION = '18.0.0';
+ const VERSION = '18.0.1';
  const PHOTO_PREFIX = '/api/photos/';
  const ORDER_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
  const ORDER_TRANSITIONS = orderSync && orderSync.ORDER_TRANSITIONS ? orderSync.ORDER_TRANSITIONS : {
