@@ -23,6 +23,14 @@ owners are the paying customers.
   taking easy ones.
 - A feature counts only when its acceptance criteria pass in full.
 
+## Design discipline (owner rule, round 2)
+
+- Respect the existing style/UI. New surfaces reuse the design system in
+  `styles.css`: same colours and CSS variables, typography, spacing, and
+  card/button/chip/drawer/sheet/admin tab-and-panel patterns. No new visual
+  language, and no restyling existing screens beyond what an accessibility
+  fix requires (keep the hue, adjust lightness only as needed for AA).
+
 ## Architecture discipline
 
 - Modules are isolated with clear contracts (see `ARCHITECTURE.md`). No
