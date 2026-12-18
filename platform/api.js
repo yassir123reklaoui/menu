@@ -2348,6 +2348,53 @@
   function guestConsentOf(row) {
    return guestPortability.normalizeConsent(row.consent_json || {});
   }
+  // Orders and bookings the platform holds for this guest, in export shape:
+  // the facts a person would want back, not internal columns.
+  async function guestOrdersOf(found) {
+   // Orders are tied to the profile row (guest_profile_id) and to a hashed key;
+   // both are the same guest, so an export reads whichever it finds.
+   const rows = (await store.all('orders', { guest_profile_id: found.row.id }))
+    .sort((a, b) => a.created_at - b.created_at);
+   // Lines live in their own table; lines_json is only the legacy mirror.
+   const lineRows = await store.all('order_lines', {});
+   return rows.map((row) => {
+    const own = lineRows.filter((line) => line.order_id === row.id);
+    const lines = own.length ? own.map((line) => ({ itemId: line.item_id,
+     name: line.name || null, qty: line.qty || 1, priceMinor: line.price_minor || 0 }))
+     : (row.lines_json || []).map((line) => ({ itemId: line.itemId || line.item_id,
+      name: line.name || null, qty: line.qty || 1, priceMinor: line.priceMinor || 0 }));
+    return { id: row.id, restaurantId: row.restaurant_id,
+     status: row.status, table: row.table_label || row.table || null, createdAtMs: row.created_at,
+     readyAtMs: row.ready_at || null, totalMinor: row.total_minor || 0,
+     currency: row.currency || null, lines };
+   });
+  }
+  async function guestBookingsOf(found) {
+   const all = await store.all('bookings', {});
+   return all.filter((row) => row.guest_profile_id === found.row.id
+    || row.guest_code === found.code || row.code === found.code)
+    .sort((a, b) => (a.starts_at || 0) - (b.starts_at || 0))
+    .map((row) => ({ id: row.id, restaurantId: row.restaurant_id, partySize: row.party_size || null,
+     startsAtMs: row.starts_at || null, status: row.status || null,
+     name: row.name || null, note: row.note || '' }));
+  }
+  // Keep my profile: the guest answers the retention warning by touching their
+  // record, which restarts the clock and says when it now runs out.
+  async function guestKeepProfile(request, rawCode) {
+   const body = request.body || {};
+   const found = await guestProfileByCode(rawCode || body.code);
+   if (found.error) return found.error;
+   const days = Number.isInteger(body.retentionDays) ? Math.max(1, Math.min(3650, body.retentionDays)) : null;
+   const patch = { last_active_at: clock(), updated_at: clock() };
+   if (days) patch.retention_days = days;
+   const updated = await store.update('guest_profiles', found.row.id, patch);
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(null, null, 'guest.keep-profile', 'guest_profile', found.row.id, { retentionDays: days });
+   const retention = guestPortability.retentionState({
+    lastActiveAt: updated.row.last_active_at || updated.row.updated_at,
+    retentionDays: updated.row.retention_days || 365 }, { nowMs: clock() });
+   return ok({ code: found.code, kept: true, retention });
+  }
   async function guestExportFile(request, rawCode) {
    const body = request.body || {};
    const found = await guestProfileByCode(rawCode || body.code);
@@ -2355,6 +2402,10 @@
    await touchGuest(found.row);
    const shares = await store.all('guest_shares', { profile_id: found.row.id });
    const conflicts = await store.all('guest_conflicts', { profile_id: found.row.id });
+   // The platform holds orders and bookings this guest made with their code;
+   // an export that left them out was not an export of their record.
+   const orders = await guestOrdersOf(found);
+   const bookings = await guestBookingsOf(found);
    const file = guestPortability.buildExport({
     state: guestSync.cleanState(found.row.data_json),
     consent: guestConsentOf(found.row),
@@ -2362,6 +2413,7 @@
     lastActiveAt: found.row.last_active_at || found.row.updated_at,
     retentionDays: found.row.retention_days || 365,
     shares: shares.length, conflicts: conflicts.length,
+    orders, bookings,
    }, { nowMs: clock() });
    return ok({ file, export: file, filename: guestPortability.exportFileName(file),
     contentType: 'application/json' });
@@ -4571,6 +4623,11 @@
     }
     if (parts.length === 4 && parts[3] === 'audit' && method === 'GET') {
      return await guestAudit(normalized, parts[2]);
+    }
+    // Round 17 guest v5: answering the retention warning, and the platform-held
+    // orders and bookings travelling in the export.
+    if (parts.length === 4 && (parts[3] === 'keep' || parts[3] === 'keep-profile') && method === 'POST') {
+     return await guestKeepProfile(normalized, parts[2]);
     }
     if (parts.length === 3 && method === 'GET') return await guestState(normalized, parts[2]);
     if (parts.length === 3 && method === 'DELETE') return await guestDelete(normalized, parts[2]);
