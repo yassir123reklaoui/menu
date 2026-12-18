@@ -1,5 +1,5 @@
 // SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
-const VERSION = '6.0.0'; const CACHE = 'menu-v' + VERSION;
+const VERSION = '6.0.1'; const CACHE = 'menu-v' + VERSION;
 const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg']
  .concat(['money','i18n','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','bookings','translations','matrix','close','app','qr','admin'].map((n) => 'js/' + n + '.js'));
 self.addEventListener('install', (e) => {
@@ -13,9 +13,9 @@ self.addEventListener('install', (e) => {
 }); self.addEventListener('fetch', (e) => {
  const url = new URL(e.request.url);
  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('version.json')) return;
- e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => {
-  const network = fetch(e.request).then((res) => {
-   if (res.ok) caches.open(CACHE).then((c) => c.put(e.request, res.clone())); return res;
-  }).catch(() => hit || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error())); return hit || network;
- }));
+ e.respondWith(fetch(e.request).then((res) => {
+  if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+  return res;
+ }).catch(() => caches.match(e.request, { ignoreSearch: true })
+  .then((hit) => hit || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
 });
