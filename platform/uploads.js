@@ -18,14 +18,20 @@
 // Keys are caller-prefixed and sanitized; pass `id` to pin the file name
 // (tests, idempotent re-uploads), otherwise a random one is minted.
 //
-// Round 14 variants: putVariants stores thumb320 / card640 / hero1280 under
-// their own stable keys (`<id>-thumb320.ext`, ...). There is no image
-// library in this runtime (no canvas/sharp in a Worker or in node --test),
-// so each variant key currently holds the SAME bytes as the upload and is
-// marked resized:false — the URL contract, storage accounting and console
-// choice are real today, and a future resizer (Cloudflare Images / a WASM
-// codec) can overwrite the variant keys in place without any URL changing.
+// Round 15 variants: putVariants now resizes. `platform/image.js` decodes the
+// upload (PNG or baseline JPEG, pure JS, no native library) and re-encodes
+// each variant at its own width, so thumb320 / card640 / hero1280 hold
+// genuinely different bytes and the width in the URL is the width of the
+// image. Keys carry a content hash (`<id>-card640-<hash>.<ext>`), which is
+// what makes the immutable cache header honest: a new upload writes a NEW key
+// instead of overwriting a URL that every cache already holds for a year.
+// A format the codec cannot decode (WebP, progressive JPEG, 16-bit PNG) keeps
+// the old behaviour — the same bytes under each key, `resized: false` and a
+// `codec: 'copy'` note the API and the console both surface — so nothing is
+// ever labelled resized that is not.
 (function (root) {
+ const isNode = typeof require === 'function' && typeof module !== 'undefined' && module.exports;
+ const imageModule = isNode ? require('./image.js') : root.MenuPlatformImage;
  const MAX_BYTES = 1000000;
  const ALLOWED_TYPES = {
   'image/jpeg': '.jpg',
@@ -137,25 +143,108 @@
   const match = String(key || '').match(/-(thumb320|card640|hero1280)\.[a-z0-9]+$/i);
   return match ? match[1].toLowerCase() : 'original';
  }
+ // contentHash(bytes) -> 16 hex characters. Two FNV-1a passes with different
+ // offsets give 64 bits, which is plenty to make a key unique per distinct
+ // image and stable for the same bytes (a re-upload of the same file reuses
+ // its keys and writes nothing new).
+ function contentHash(bytes) {
+  let a = 0x811c9dc5, b = 0x01000193;
+  for (let i = 0; i < bytes.length; i += 1) {
+   const byte = bytes[i];
+   a ^= byte; a = Math.imul(a, 0x01000193) >>> 0;
+   b = (b + byte) >>> 0; b = Math.imul(b ^ (b >>> 13), 0x85ebca6b) >>> 0;
+  }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+ }
+ function bytesOf(data) {
+  if (!data) return null;
+  if (data instanceof Uint8Array) return data;
+  if (typeof data === 'string') {
+   if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(data);
+   return new Uint8Array(data.split('').map((c) => c.charCodeAt(0) & 0xff));
+  }
+  if (typeof ArrayBuffer !== 'undefined' && data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (typeof data.byteLength === 'number') return new Uint8Array(data.buffer || data, data.byteOffset || 0, data.byteLength);
+  if (typeof data.length === 'number') return Uint8Array.from(data);
+  return null;
+ }
+ function extFor(contentType) { return ALLOWED_TYPES[normalizeContentType(contentType)] || '.img'; }
+ function hashedKey(baseKey, variantName, contentType, hash) {
+  const ext = extFor(contentType);
+  const stem = String(baseKey || '').replace(/\.(jpe?g|png|webp)$/i, '')
+   .replace(/-(thumb320|card640|hero1280)$/i, '');
+  return stem + '-' + variantName + '-' + hash.slice(0, 12) + ext;
+ }
+ // resizeVariants(bytes, contentType, opts) -> {ok, variants:[{name,width,
+ // height,bytes,contentType}], resized, codec, source}
+ // One decode, three re-encodes. A codec this runtime cannot read returns
+ // {ok:false, codec:'copy'} and the caller keeps the bytes it has.
+ async function resizeVariants(bytes, contentType, opts) {
+  const given = opts || {};
+  if (!imageModule || typeof imageModule.resizeTo !== 'function') return { ok: false, codec: 'copy', reason: 'no-resizer' };
+  const source = await imageModule.decode(bytes);
+  if (source.error) return { ok: false, codec: 'copy', reason: source.reason || source.error };
+  const out = [];
+  for (const variant of VARIANTS) {
+   const width = Math.min(variant.width, source.width);
+   const encoded = await imageModule.resizeTo(bytes, width, { quality: given.quality || 72 });
+   if (encoded.error) return { ok: false, codec: 'copy', reason: encoded.reason || encoded.error };
+   let result = encoded;
+   // A PNG source stays PNG (alpha, crisp edges) but a photographic PNG at
+   // hero width can pass the 1MB cap; re-encoding that variant as JPEG keeps
+   // it inside the cap when it has no transparency.
+   if (result.bytes.length > MAX_BYTES && !imageModule.hasAlpha(source)) {
+    const jpeg = await imageModule.resizeTo(bytes, width, { quality: 55, contentType: 'image/jpeg' });
+    if (!jpeg.error && jpeg.bytes.length < result.bytes.length) result = jpeg;
+   }
+   // Verify what we are about to store: the encoded bytes must sniff as the
+   // content type we claim and report the width the variant URL promises.
+   // A mismatch is a bug in the codec, and it must not become a stored photo.
+   const described = imageModule.describe(result.bytes);
+   if (!described || described.contentType !== result.contentType ||
+    described.width !== result.width || described.height !== result.height) {
+    return { ok: false, codec: 'copy', reason: 'verify-failed' };
+   }
+   out.push({ name: variant.name, width: result.width, height: result.height,
+    bytes: result.bytes, contentType: result.contentType, verified: true });
+  }
+  return { ok: true, resized: true, codec: source.format, variants: out,
+   source: { width: source.width, height: source.height, format: source.format } };
+ }
  // Shared putVariants over any adapter with put(): validate once (a refused
- // upload writes nothing), then write the same bytes under each variant key.
+ // upload writes nothing), resize, then write each variant under its own
+ // content-addressed key. When the codec cannot read the bytes, the same
+ // bytes go under each key and every variant says resized:false.
  async function putVariantsWith(put, input, opts) {
   const ready = prepare(input, opts);
   if (!ready.ok) return ready;
+  const bytes = bytesOf(ready.data);
+  const resized = bytes ? await resizeVariants(bytes, ready.contentType, opts) : { ok: false, codec: 'copy' };
   const variants = {};
   for (const variant of VARIANTS) {
-   const key = variantKey(ready.key, variant.name);
-   const stored = await put({ key, contentType: ready.contentType, data: ready.data, byteLength: ready.byteLength });
+   const produced = resized.ok ? resized.variants.find((entry) => entry.name === variant.name) : null;
+   const data = produced ? produced.bytes : ready.data;
+   const contentType = produced ? produced.contentType : ready.contentType;
+   const hash = contentHash(bytesOf(data) || bytes || new Uint8Array(0));
+   const key = hashedKey(ready.key, variant.name, contentType, hash);
+   const stored = await put({ key, contentType, data });
    if (!stored.ok) return stored;
    variants[variant.name] = {
-    name: variant.name, width: variant.width, key: stored.key, url: stored.url,
-    contentType: stored.contentType, byteLength: stored.byteLength, resized: false,
+    name: variant.name,
+    width: produced ? produced.width : variant.width,
+    height: produced ? produced.height : null,
+    key: stored.key, url: stored.url, contentType: stored.contentType,
+    byteLength: stored.byteLength, resized: !!produced,
+    codec: produced ? resized.codec : 'copy',
    };
   }
   const card = variants.card640;
   return {
-   ok: true, key: card.key, url: card.url, contentType: ready.contentType,
-   byteLength: ready.byteLength, variants, resized: false,
+   ok: true, key: card.key, url: card.url, contentType: card.contentType,
+   byteLength: card.byteLength, variants, resized: !!resized.ok,
+   codec: resized.ok ? resized.codec : 'copy',
+   source: resized.ok ? resized.source : null,
+   resizeNote: resized.ok ? '' : 'stored as supplied: ' + (resized.reason || 'codec'),
   };
  }
  function createMemoryUploads(opts) {
@@ -253,8 +342,8 @@
 
  const api = {
   MAX_BYTES, ALLOWED_TYPES, VARIANTS, VARIANT_NAMES, normalizeContentType, byteLengthOf,
-  validateUpload, makeKey, publicUrl, variantKey, variantNameOfKey,
-  createMemoryUploads, createR2Uploads, createUploads,
+  validateUpload, makeKey, publicUrl, variantKey, variantNameOfKey, contentHash, hashedKey,
+  resizeVariants, createMemoryUploads, createR2Uploads, createUploads,
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuPlatformUploads = api;

@@ -31,12 +31,16 @@
     // both stay null for an ordinary owner session.
     restaurant_id: { type: 'text', required: false },
     role: { type: 'text', required: false, oneOf: ['owner', 'manager', 'kitchen', 'staff'] },
-    token: { type: 'text', required: true },
+    // Round 15: the bearer token itself is never stored. `token_hash` is its
+    // SHA-256, so a stolen sessions table cannot be replayed (a token is high
+    // entropy, so a fast hash is the right primitive here). Migration:
+    // platform/migrations.js hashes any pre-round-15 row in place.
+    token_hash: { type: 'text', required: true, minLength: 32, maxLength: 64 },
     created_at: { type: 'int', required: true },
     expires_at: { type: 'int', required: true },
    },
    primary: 'id',
-   unique: [['token']],
+   unique: [['token_hash']],
    foreign: [{ column: 'owner_id', table: 'owners' }, { column: 'restaurant_id', table: 'restaurants' }],
    checks: [{ name: 'session_window', sql: 'expires_at > created_at',
     test: (row) => row.expires_at > row.created_at }],
@@ -78,6 +82,8 @@
     hero_item_id: { type: 'text', required: false },
     photo: { type: 'text', required: true, default: '' },
     published: { type: 'bool', required: true, default: 1 },
+    // Round 15: the kitchen's promise, in minutes, from order placed to ready.
+    prep_sla_minutes: { type: 'int', required: true, default: 15, range: [1, 240] },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },
@@ -181,6 +187,12 @@
     total_minor: { type: 'int', required: true, min: 0 },
     currency: { type: 'text', required: true, length: 3, default: 'MAD' },
     note: { type: 'text', required: true, default: '' },
+    // Round 15 kitchen SLA: when the kitchen actually started, when it was
+    // ready, the promise that applied, and when the board last escalated it.
+    prep_started_at: { type: 'int', required: false },
+    ready_at: { type: 'int', required: false },
+    sla_minutes: { type: 'int', required: false, range: [1, 240] },
+    late_flagged_at: { type: 'int', required: false },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },
    },
@@ -315,7 +327,9 @@
     id: { type: 'text', required: true },
     restaurant_id: { type: 'text', required: true },
     version_no: { type: 'int', required: true, min: 1 },
-    source: { type: 'text', required: true, oneOf: ['publish', 'rollback'], default: 'publish' },
+    // 'draft' (round 15) is a validated snapshot that is NOT live: what a
+    // scheduled publish waits on. 'publish' is live, 'rollback' restored one.
+    source: { type: 'text', required: true, oneOf: ['publish', 'rollback', 'draft'], default: 'publish' },
     rolled_back_from: { type: 'text', required: false },
     summary_json: { type: 'json', required: true, default: {} },
     snapshot_json: { type: 'json', required: true, default: {} },
@@ -351,6 +365,11 @@
     item_id: { type: 'text', required: false },
     variant: { type: 'text', required: true, oneOf: ['thumb320', 'card640', 'hero1280', 'original'], default: 'original' },
     width: { type: 'int', required: true, min: 0, default: 0 },
+    // Round 15: the real pixel height, and which codec produced the bytes
+    // ('png' | 'jpeg' for a real resize, 'copy' when the bytes were stored as
+    // supplied because the resizer cannot read that format).
+    height: { type: 'int', required: true, min: 0, default: 0 },
+    codec: { type: 'text', required: true, default: '' },
     byte_length: { type: 'int', required: true, min: 0, default: 0 },
     content_type: { type: 'text', required: true, default: '' },
     url: { type: 'text', required: true, default: '' },
@@ -376,11 +395,100 @@
    unique: [['token_hash']],
    foreign: [{ column: 'profile_id', table: 'guest_profiles' }],
   },
+  auth_throttle: {
+   // Round 15: one counter per (rule, hashed key). The key can contain an
+   // email address, so only its hash is stored; `blocked_until` is set when
+   // the cap is reached so a caller can answer 429 without recomputing.
+   columns: {
+    id: { type: 'text', required: true },
+    count: { type: 'int', required: true, min: 0, default: 0 },
+    window_start: { type: 'int', required: true },
+    blocked_until: { type: 'int', required: true, min: 0, default: 0 },
+    updated_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [],
+  },
+  menu_schedules: {
+   // Round 15: a version scheduled to go live. A manager may propose one; only
+   // the owner may approve it; the scheduled publish runs once and stamps
+   // published_at, so a second run is a no-op.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    version_id: { type: 'text', required: true },
+    scheduled_for: { type: 'int', required: true },
+    status: { type: 'text', required: true,
+     oneOf: ['proposed', 'approved', 'published', 'cancelled', 'rejected'], default: 'proposed' },
+    note: { type: 'text', required: true, default: '' },
+    proposed_by: { type: 'text', required: true, default: '' },
+    proposed_by_email: { type: 'text', required: true, default: '' },
+    approved_by: { type: 'text', required: false },
+    approved_by_email: { type: 'text', required: false },
+    approved_at: { type: 'int', required: false },
+    published_at: { type: 'int', required: false },
+    cancelled_at: { type: 'int', required: false },
+    diff_json: { type: 'json', required: true, default: {} },
+    created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [
+    { column: 'restaurant_id', table: 'restaurants' },
+    { column: 'version_id', table: 'menu_versions' },
+   ],
+  },
+  notifications: {
+   // Round 15: one row per notification an order produced. `dedupe_key` is
+   // `<orderId>:<kind>`, unique, so a double tap cannot buzz a guest twice.
+   // The payload keeps the push shape and the deep link, never a secret.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    order_id: { type: 'text', required: true },
+    kind: { type: 'text', required: true, oneOf: ['order-ready', 'order-late', 'order-cancelled'] },
+    channel: { type: 'text', required: true, oneOf: ['whatsapp', 'push', 'none'], default: 'push' },
+    status: { type: 'text', required: true, oneOf: ['queued', 'sent', 'skipped', 'failed'], default: 'queued' },
+    dedupe_key: { type: 'text', required: true },
+    to_label: { type: 'text', required: true, default: '' },
+    payload_json: { type: 'json', required: true, default: {} },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [['dedupe_key']],
+   foreign: [
+    { column: 'restaurant_id', table: 'restaurants' },
+    { column: 'order_id', table: 'orders' },
+   ],
+  },
+  guest_conflicts: {
+   // Round 15: the history of a guest's sync conflicts, so the app can show
+   // what clashed and how it was settled instead of losing it on the next sync.
+   columns: {
+    id: { type: 'text', required: true },
+    profile_id: { type: 'text', required: true },
+    type: { type: 'text', required: true, oneOf: ['saved', 'favourite'] },
+    item_id: { type: 'text', required: true },
+    removed_at: { type: 'int', required: true, min: 0, default: 0 },
+    kept_by: { type: 'text', required: true, default: '' },
+    removed_by: { type: 'text', required: true, default: '' },
+    resolution: { type: 'text', required: true, default: '' },
+    resolved: { type: 'bool', required: true, default: 0 },
+    at_ms: { type: 'int', required: true },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'profile_id', table: 'guest_profiles' }],
+  },
  };
 
  const TABLES_LIST = Object.keys(TABLES);
  // Insertion order matters for cascades: children go before parents.
- const DELETE_ORDER = ['guest_shares', 'guest_profiles', 'photo_objects', 'menu_versions',
+ const DELETE_ORDER = ['guest_conflicts', 'guest_shares', 'guest_profiles', 'photo_objects',
+  'notifications', 'menu_schedules', 'menu_versions',
   'staff_invites', 'staff_memberships', 'order_status_history', 'events', 'order_lines', 'orders',
   'items', 'categories', 'bookings', 'service_requests', 'feedback', 'sessions',
   'password_resets', 'restaurants', 'owners', 'audit_log'];

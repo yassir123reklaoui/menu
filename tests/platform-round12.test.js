@@ -150,17 +150,23 @@ test('auth: reset token record shape, hashing, expiry and single-use', async () 
 
 test('auth: session refresh extends, rotates, and refuses the expired', () => {
  const session = auth.sessionRecord('own_1', { nowMs: 1000, ttlMs: 10000 });
- const extended = auth.refreshSession(session, { nowMs: 5000, ttlMs: 10000 });
+ // Round 15: a session row carries the token's SHA-256, never the token, so
+ // refresh takes the presented token explicitly instead of reading it off the
+ // record. `{rotate:false}` echoes that token back; rotation mints a new one.
+ const extended = auth.refreshSession(session, { nowMs: 5000, ttlMs: 10000, token: session.token });
  assert.equal(extended.ok, true);
  assert.equal(extended.session.token, session.token, 'extend keeps the token');
  assert.equal(extended.session.expiresAt, 15000);
  assert.equal(extended.rotated, false);
- const rotated = auth.refreshSession(session, { nowMs: 5000, rotate: true, token: 'fresh' });
- assert.equal(rotated.session.token, 'fresh');
+ const rotated = auth.refreshSession(session, { nowMs: 5000, rotate: true });
+ assert.ok(rotated.session.token && rotated.session.token !== session.token, 'rotation mints a new token');
  assert.equal(rotated.rotated, true);
  assert.ok(rotated.session.expiresAt > session.expiresAt, 'rotation also extends');
- const row = auth.sessionRow(session);
- assert.equal(auth.refreshSession(row, { nowMs: 5000 }).ok, true, 'snake_case rows accepted');
+ const row = auth.sessionRow(session, 'a'.repeat(64));
+ assert.equal(row.token, undefined, 'the row never carries the token');
+ assert.equal(row.token_hash, 'a'.repeat(64));
+ assert.equal(auth.refreshSession(row, { nowMs: 5000, token: session.token }).ok, true, 'snake_case rows accepted');
+ assert.equal(auth.refreshSession(row, { nowMs: 5000 }).ok, false, 'no token means nothing to echo');
  assert.deepEqual(auth.refreshSession(session, { nowMs: 11000 }), { ok: false, reason: 'expired' });
  assert.deepEqual(auth.refreshSession(null, {}), { ok: false, reason: 'missing' });
 });

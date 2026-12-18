@@ -71,8 +71,13 @@
  const funnel = isNode ? require('./funnel.js') : root.MenuPlatformFunnel;
  const guestSync = isNode ? require('./guest-sync.js') : root.MenuPlatformGuestSync;
  const orderSync = isNode ? require('./order-sync.js') : root.MenuPlatformOrderSync;
+ const mailModule = isNode ? require('./mail.js') : root.MenuPlatformMail;
+ const throttleModule = isNode ? require('./throttle.js') : root.MenuPlatformThrottle;
+ const notifyModule = isNode ? require('./notify.js') : root.MenuPlatformNotify;
+ const slaModule = isNode ? require('./sla.js') : root.MenuPlatformSla;
+ const imageModule = isNode ? require('./image.js') : root.MenuPlatformImage;
 
- const VERSION = '14.0.0';
+ const VERSION = '15.0.0';
  const PHOTO_PREFIX = '/api/photos/';
  const ORDER_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
  const ORDER_TRANSITIONS = orderSync && orderSync.ORDER_TRANSITIONS ? orderSync.ORDER_TRANSITIONS : {
@@ -151,6 +156,12 @@
   // CORS: this API carries bearer tokens, never cookies, so a wildcard origin
   // is safe and lets the static console (another origin) call it.
   const corsOrigin = given.cors === false ? '' : (text(given.corsOrigin) || '*');
+  // Round 15: outbound mail and notifications go through seams. A caller (or
+  // the Worker) may inject a transport; without one the seam records what it
+  // would have sent and reports delivery:'none', which is also what keeps the
+  // invite/reset token printable in the local/dev shape.
+  const mailer = given.mailer || mailModule.createMailerFromEnv(given.env, { now: clock });
+  const notifier = given.notifier || notifyModule.createNotifier({ now: clock, deliver: given.deliverNotification });
   // A reset token is returned in the response ONLY in a local/dev shape:
   // there is no email sender yet, so production must never echo the secret
   // to whoever asked. createApi({env:'local'|'dev'}) or {local:true}.
@@ -159,12 +170,17 @@
    given.exposeResetToken === true || envName === 'local' || envName === 'dev' ||
    envName === 'development';
 
-  async function sessionOf(request) {
+  // A session row carries the token's SHA-256, never the token: this is the
+  // one place a presented bearer value is turned back into a row (round 15).
+  function bearerOf(request) {
    const headers = (request && request.headers) || {};
    const raw = headers.authorization || headers.Authorization || headers['x-session'] || '';
-   const token = String(raw).replace(/^Bearer\s+/i, '').trim();
+   return String(raw).replace(/^Bearer\s+/i, '').trim();
+  }
+  async function sessionOf(request) {
+   const token = bearerOf(request);
    if (!token) return null;
-   const session = await store.first('sessions', { token });
+   const session = await store.first('sessions', { token_hash: await auth.hashToken(token) });
    if (!session) return null;
    if (session.expires_at <= clock()) return null;
    const owner = await store.get('owners', session.owner_id);
@@ -178,11 +194,9 @@
   // grace window is dead for good and needs a password.
   const REFRESH_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
   async function sessionOfAny(request) {
-   const headers = (request && request.headers) || {};
-   const raw = headers.authorization || headers.Authorization || headers['x-session'] || '';
-   const token = String(raw).replace(/^Bearer\s+/i, '').trim();
+   const token = bearerOf(request);
    if (!token) return null;
-   const session = await store.first('sessions', { token });
+   const session = await store.first('sessions', { token_hash: await auth.hashToken(token) });
    if (!session) return null;
    const owner = await store.get('owners', session.owner_id);
    if (!owner) return null;
@@ -281,7 +295,9 @@
     id: row.id, slug: row.slug, name, city: row.city, country: row.country,
     lat: row.lat, lng: row.lng, currency: row.currency, timezone: row.timezone,
     whatsapp: row.whatsapp, hours: row.hours_json || {}, heroItemId: row.hero_item_id || '',
-    photo: row.photo || '', cuisines: Array.isArray(row.cuisines_json) ? row.cuisines_json : [], published: row.published === 1 || row.published === true,
+    photo: row.photo || '', cuisines: Array.isArray(row.cuisines_json) ? row.cuisines_json : [],
+    prepSlaMinutes: Number.isFinite(row.prep_sla_minutes) ? row.prep_sla_minutes : 15,
+    published: row.published === 1 || row.published === true,
     distanceKm: distanceKm === null ? null : Math.round(distanceKm * 10) / 10,
     updatedAt: row.updated_at,
    };
@@ -363,6 +379,9 @@
     },
     note: row.note, createdAt: row.created_at, updatedAt: row.updated_at,
     lastUpdated: row.updated_at, lastUpdatedAt: row.updated_at,
+    prepStartedAt: row.prep_started_at || null, readyAt: row.ready_at || null,
+    slaMinutes: Number.isFinite(row.sla_minutes) ? row.sla_minutes : null,
+    lateFlaggedAt: row.late_flagged_at || null,
     history, statusHistory: history,
     lines: lines.map((line) => ({
      itemId: line.item_id, name: line.name, qty: line.qty,
@@ -374,6 +393,44 @@
    const result = await store.insert(table, row);
    if (!result.ok) return { error: fail(400, 'invalid-row', result.errors.join('; '), { fields: result.errors }) };
    return { row: result.row };
+  }
+  // ---- round 15: auth rate limits ------------------------------------------
+  // One counter row per (rule, hashed key). The key may contain an email
+  // address, so it is hashed before it is stored, and the row's id IS that
+  // hash (no separate index to keep in step).
+  function clientAddress(request) {
+   const headers = (request && request.headers) || {};
+   const raw = headers['cf-connecting-ip'] || headers['x-forwarded-for'] || headers['x-real-ip'] || 'local';
+   return String(raw).split(',')[0].trim().slice(0, 60) || 'local';
+  }
+  async function throttleRow(name, parts) {
+   const key = await auth.hashToken('menu.throttle:' + name + ':' + parts.join('|'));
+   return { key, row: await store.get('auth_throttle', key) };
+  }
+  async function throttleState(name, parts) {
+   const found = await throttleRow(name, parts);
+   const decision = throttleModule.check(name, found.key, { nowMs: clock(), row: found.row });
+   return { key: found.key, decision, row: found.row };
+  }
+  async function throttleRecord(state) {
+   const next = throttleModule.record(state.decision, { nowMs: clock() });
+   const existing = await store.get('auth_throttle', next.id);
+   const row = { ...next, updated_at: clock() };
+   if (existing) await store.update('auth_throttle', next.id, row);
+   else await store.insert('auth_throttle', row);
+   return row;
+  }
+  async function throttleClear(state) {
+   if (!state || !state.key) return;
+   const existing = await store.get('auth_throttle', state.key);
+   const row = { ...throttleModule.clear(state.key, clock()), updated_at: clock() };
+   if (existing) await store.update('auth_throttle', state.key, row);
+  }
+  function throttled(decision, message) {
+   return fail(429, 'rate-limited', message, {
+    retryAfterSeconds: throttleModule.retryAfterSeconds(decision),
+    retryAfterMs: decision.retryAfterMs, limit: decision.name ? throttleModule.rule(decision.name).limit : null,
+   });
   }
   // ---- handlers -----------------------------------------------------------
   async function health() {
@@ -388,7 +445,7 @@
   async function createSession(owner, scope) {
    const record = auth.sessionRecord(owner.id, { nowMs: clock(),
     restaurantId: scope && scope.restaurantId, role: scope && scope.role });
-   const inserted = await insertRow('sessions', auth.sessionRow(record));
+   const inserted = await insertRow('sessions', auth.sessionRow(record, await auth.hashToken(record.token)));
    if (inserted.error) return inserted;
    return { record };
   }
@@ -405,12 +462,32 @@
    const email = text(body.email).toLowerCase();
    const password = typeof body.password === 'string' ? body.password : '';
    if (!email || !password) return fail(400, 'invalid-body', 'email and password are required');
+   const address = clientAddress(request);
+   // Round 15: 5 failures per email+address per 15 minutes, 30 per address.
+   const limit = await throttleState('sign-in', [email, address]);
+   const byAddress = await throttleState('sign-in-ip', [address]);
+   if (!limit.decision.allowed || !byAddress.decision.allowed) {
+    const decision = !limit.decision.allowed ? limit.decision : byAddress.decision;
+    await audit(null, null, 'auth.throttled', 'auth', email,
+     { rule: decision.name, retryAfterSeconds: throttleModule.retryAfterSeconds(decision) });
+    return throttled(decision, 'Too many sign-in attempts. Try again in ' +
+     throttleModule.retryAfterSeconds(decision) + ' seconds.');
+   }
    const owner = await store.first('owners', { email });
-   if (!owner) return fail(401, 'bad-credentials', 'Email or password is wrong.');
+   if (!owner) {
+    await throttleRecord(limit); await throttleRecord(byAddress);
+    return fail(401, 'bad-credentials', 'Email or password is wrong.');
+   }
    const matches = await auth.verifyPassword(password, {
     salt: owner.salt, iterations: owner.iterations, passwordHash: owner.password_hash,
    });
-   if (!matches) return fail(401, 'bad-credentials', 'Email or password is wrong.');
+   if (!matches) {
+    const hit = await throttleRecord(limit);
+    await throttleRecord(byAddress);
+    const left = Math.max(0, throttleModule.rule('sign-in').limit - hit.count);
+    return fail(401, 'bad-credentials', 'Email or password is wrong.', { attemptsLeft: left });
+   }
+   await throttleClear(limit);
    // Scope: an explicit restaurant the account belongs to, else a staff
    // account with exactly one membership lands scoped to it. An owner
    // account stays unscoped (its own restaurants are its scope).
@@ -439,7 +516,7 @@
    const session = await sessionOf(request);
    if (!session) return fail(401, 'unauthenticated', 'Sign in first.');
    return ok(await sessionPayload(
-    { token: session.session.token, expiresAt: session.session.expires_at }, session.owner,
+    { token: bearerOf(request), expiresAt: session.session.expires_at }, session.owner,
     session.scoped ? { restaurantId: session.restaurantId, role: session.role } : null));
   }
   async function scopeSession(request) {
@@ -462,7 +539,7 @@
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
    await audit({ owner: session.owner, role }, restaurant.id, 'session.scope', 'session', session.session.id, { role });
    return ok(await sessionPayload(
-    { token: session.session.token, expiresAt: session.session.expires_at }, session.owner,
+    { token: bearerOf(request), expiresAt: session.session.expires_at }, session.owner,
     { restaurantId: restaurant.id, role }));
   }
   async function signOut(request) {
@@ -482,9 +559,10 @@
     }
     // Expired inside the grace window: one rotation brings it back, and the
     // old token stops working the moment the new one is stored.
-    const record = auth.sessionRecord(session.owner.id, { nowMs: clock() });
+    const record = auth.sessionRecord(session.owner.id, { nowMs: clock(),
+     restaurantId: session.restaurantId, role: session.role });
     const result = await store.update('sessions', session.session.id, {
-     token: record.token, expires_at: record.expiresAt,
+     token_hash: await auth.hashToken(record.token), expires_at: record.expiresAt,
     });
     if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
     return ok(await sessionPayload(record, session.owner,
@@ -495,11 +573,11 @@
    // Rotate by default: the old bearer token stops working immediately.
    // {rotate:false} only slides the expiry.
    const refreshed = auth.refreshSession(session.session, {
-    nowMs: clock(), rotate: body.rotate !== false,
+    nowMs: clock(), rotate: body.rotate !== false, token: bearerOf(request),
    });
    if (!refreshed.ok) return fail(401, 'unauthenticated', 'That session has expired. Sign in again.');
    const result = await store.update('sessions', session.session.id, {
-    token: refreshed.session.token, expires_at: refreshed.session.expiresAt,
+    token_hash: await auth.hashToken(refreshed.session.token), expires_at: refreshed.session.expiresAt,
    });
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '), { fields: result.errors });
    return ok(await sessionPayload(
@@ -511,11 +589,23 @@
    const body = request.body || {};
    const email = text(body.email).toLowerCase();
    if (!email) return fail(400, 'invalid-body', 'email is required');
+   const address = clientAddress(request);
+   // Round 15: 5 reset requests per email per hour, whether or not the address
+   // exists (the limit itself must not become an account oracle, so the answer
+   // to a throttled unknown address is the same 429 a real one gets).
+   const limit = await throttleState('reset', [email]);
+   if (!limit.decision.allowed) {
+    await audit(null, null, 'auth.throttled', 'auth', email, { rule: 'reset' });
+    return throttled(limit.decision, 'Too many reset requests. Try again later.');
+   }
+   await throttleRecord(limit);
    // One generic answer whether or not the email exists: no account oracle.
    const answer = {
     ok: true, delivery: 'none',
-    message: 'If that email has an account, a password reset can be completed with a reset token.',
-    note: 'No email is sent by this platform yet.',
+    message: 'If that email has an account, a password reset link is on its way.',
+    note: mailer.kind === 'provider'
+     ? 'A reset link is sent when the address has an account.'
+     : 'No mail provider is configured, so no email is sent.',
    };
    const owner = await store.first('owners', { email });
    if (!owner) return ok(answer);
@@ -529,13 +619,24 @@
    const created = await auth.createResetToken(owner.id, { nowMs: clock() });
    const inserted = await insertRow('password_resets', auth.resetTokenRow(created.record));
    if (inserted.error) return inserted.error;
+   // Round 15: the reset link goes through the mail seam. Delivery is
+   // best-effort: a provider failure is audited, never turned into a failed
+   // request (which would leak whether the address exists).
+   const message = mailModule.resetEmail({ email, resetToken: created.token,
+    expiresAtMs: created.record.expiresAt, nowMs: clock(), resetUrl: text(body.resetUrl) });
+   const delivery = await mailer.send(message);
+   await audit({ owner, role: owner.role }, null, 'password-reset.request', 'owner', owner.id,
+    { delivery: delivery.delivery, address });
    if (exposeResetToken) {
     // Local/dev shape only: hand the token back so the flow can be tested
     // end to end without a mailbox. Production never sees this branch.
-    return ok({ ...answer, resetToken: created.token, expiresAt: created.record.expiresAt,
-     note: 'Local/dev only: no email is sent, so the reset token is returned here.' });
+    return ok({ ...answer, delivery: delivery.delivery, resetToken: created.token,
+     expiresAt: created.record.expiresAt,
+     note: mailer.kind === 'provider'
+      ? 'A reset link was also sent by email; this local/dev shape echoes the token.'
+      : 'Local/dev only: no email is sent, so the reset token is returned here.' });
    }
-   return ok(answer);
+   return ok({ ...answer, delivery: delivery.delivery });
   }
   async function confirmPasswordReset(request) {
    const body = request.body || {};
@@ -692,6 +793,15 @@
    if (body.cuisines !== undefined) {
     if (!Array.isArray(body.cuisines)) return fail(400, 'invalid-body', 'cuisines: must be an array of names');
     patch.cuisines_json = cuisineList(body.cuisines);
+   }
+   if (body.prepSlaMinutes !== undefined) {
+    // Round 15: the kitchen's promise, 1..240 minutes.
+    if (!Number.isInteger(body.prepSlaMinutes) || body.prepSlaMinutes < slaModule.MIN_MINUTES ||
+     body.prepSlaMinutes > slaModule.MAX_MINUTES) {
+     return fail(400, 'invalid-body', 'prepSlaMinutes: a whole number of minutes, ' +
+      slaModule.MIN_MINUTES + '..' + slaModule.MAX_MINUTES);
+    }
+    patch.prep_sla_minutes = body.prepSlaMinutes;
    }
    if (body.heroItemId !== undefined) patch.hero_item_id = text(body.heroItemId) || null;
    if (body.published !== undefined) {
@@ -856,6 +966,12 @@
    // route resolves either form.
    const restaurant = await restaurantByRef(restaurantId);
    if (!restaurant) return fail(404, 'not-found', 'No such restaurant.');
+   // Round 15 review fix: an order at a restaurant the owner has unpublished
+   // was accepted (the menu read already 404s it), so a stale link could still
+   // put a ticket on a kitchen that is not open for orders.
+   if (!(restaurant.published === 1 || restaurant.published === true)) {
+    return fail(409, 'not-published', 'This restaurant is not taking orders right now.');
+   }
    const restaurantKey = restaurant.id;
    const body = request.body || {};
    // Idempotent create (round 12): a client order id names the order, so a
@@ -884,8 +1000,17 @@
     if (!item || item.restaurant_id !== restaurantKey) return fail(400, 'invalid-body', 'lines: unknown item "' + text(line && line.itemId) + '"');
     if (!Number.isInteger(line.qty) || line.qty < 1 || line.qty > 99) return fail(400, 'invalid-body', 'lines: qty must be 1..99');
     if (!(item.available === 1 || item.available === true)) return fail(409, 'item-unavailable', item.id + ' is not available');
+    // Round 15 review fix: `unitMinor` came from the client and was trusted, so
+    // a guest could post unitMinor:0 with a 2200-minor dish and the stored order,
+    // the receipt and the analytics all believed it. A line can carry options
+    // (which only add), never a unit price below the dish's own price.
     const unit = Number.isInteger(line.unitMinor) ? line.unitMinor : item.price_minor;
     if (!Number.isInteger(unit) || unit < 0) return fail(400, 'invalid-body', 'lines: unitMinor must be a whole amount');
+    if (unit < item.price_minor) {
+     return fail(400, 'price-mismatch',
+      'lines: unitMinor ' + unit + ' is below the dish price (' + item.price_minor + ')',
+      { itemId: item.id, priceMinor: item.price_minor });
+    }
     clean.push({ itemId: item.id, name: text(line.name) || (item.name_json && (item.name_json.en || Object.values(item.name_json)[0])) || item.id,
      qty: line.qty, unitMinor: unit, lineMinor: unit * line.qty });
    }
@@ -917,7 +1042,8 @@
     mode, status: 'new', subtotal_minor: subtotal, discount_minor: discount.value,
     tax_minor: tax.value, service_minor: service.value, delivery_minor: delivery.value,
     total_minor: total, currency: text(body.currency) || restaurant.currency,
-    note: text(body.note), created_at: nowMs, updated_at: nowMs,
+    note: text(body.note), sla_minutes: slaModule.clampMinutes(restaurant.prep_sla_minutes),
+    created_at: nowMs, updated_at: nowMs,
    });
    if (inserted.error) {
     // Lost a race against a simultaneous push of the same client id: the
@@ -1005,7 +1131,16 @@
      { from: order.status, to: body.status, allowed });
    }
    const nowMs = clock();
-   const result = await store.update('orders', id, { status: body.status, updated_at: nowMs });
+   const stamps = { status: body.status, updated_at: nowMs };
+   // Round 15 SLA: the kitchen's clock starts when the order does. `preparing`
+   // records the moment the kitchen picked it up; `ready` records the finish,
+   // which is what makes a late order late forever after.
+   if (body.status === 'preparing' && !Number.isFinite(order.prep_started_at)) stamps.prep_started_at = nowMs;
+   if (body.status === 'ready' && !Number.isFinite(order.ready_at)) stamps.ready_at = nowMs;
+   if (!Number.isFinite(order.sla_minutes)) {
+    stamps.sla_minutes = slaModule.clampMinutes(owned.restaurant.prep_sla_minutes);
+   }
+   const result = await store.update('orders', id, stamps);
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
    const actor = actorOf(owned);
    await insertRow('order_status_history', {
@@ -1014,7 +1149,124 @@
    });
    await audit(owned, order.restaurant_id, 'order.status', 'order', id,
     { from: order.status, to: body.status });
-   return ok({ order: await orderView(result.row) });
+   // Round 15: one notification record per (order, kind). A ready order tells
+   // the guest; the record is written whether or not a transport is
+   // configured, so "did the guest hear?" is a fact, not a guess.
+   let notification = null;
+   if (body.status === 'ready' || body.status === 'cancelled') {
+    notification = await raiseNotification(result.row, owned.restaurant,
+     body.status === 'ready' ? 'order-ready' : 'order-cancelled');
+   }
+   return ok({ order: await orderView(result.row), notification });
+  }
+  // ---- round 15: notifications + kitchen SLA ------------------------------
+  // raiseNotification(order, restaurant, kind): build the message, write one
+  // row keyed by `<orderId>:<kind>` (unique, so a second call is a duplicate),
+  // then hand it to the notifier seam. The row is the record; the seam is the
+  // delivery.
+  async function raiseNotification(order, restaurant, kind, extra) {
+   const model = notifyModule.build({ kind, order: { ...order, table: order.table_label },
+    restaurant: { id: restaurant.id, name: restaurant.name_json, whatsapp: restaurant.whatsapp },
+    lang: (extra && extra.lang) || 'en', lateByMinutes: extra && extra.lateByMinutes,
+    slaMinutes: extra && extra.slaMinutes });
+   const existing = await store.first('notifications', { dedupe_key: model.dedupeKey });
+   if (existing) {
+    return { id: existing.id, duplicate: true, kind: existing.kind, channel: existing.channel,
+     status: existing.status, dedupeKey: existing.dedupe_key, payload: existing.payload_json };
+   }
+   const delivered = await notifier.send(model);
+   const row = { id: store.nextId('ntf'), restaurant_id: restaurant.id, order_id: order.id,
+    kind, channel: model.channel, status: delivered.delivery === 'sent' ? 'sent'
+     : (delivered.delivery === 'none' ? 'queued' : (delivered.ok ? 'sent' : 'failed')),
+    dedupe_key: model.dedupeKey, to_label: model.to ? model.to.slice(0, 24) : '',
+    payload_json: { title: model.title, body: model.body, text: model.text, deepLink: model.deepLink,
+     push: model.push, channel: model.channel, delivery: delivered.delivery },
+    created_at: clock() };
+   const inserted = await insertRow('notifications', row);
+   if (inserted.error) return { error: inserted.error };
+   await audit(null, restaurant.id, 'order.notify', 'order', order.id,
+    { kind, channel: model.channel, delivery: delivered.delivery });
+   return { id: inserted.row.id, kind, channel: model.channel, status: inserted.row.status,
+    dedupeKey: model.dedupeKey, duplicate: false, deepLink: model.deepLink,
+    payload: inserted.row.payload_json };
+  }
+  function slaMinutesOf(restaurant) { return slaModule.clampMinutes(restaurant && restaurant.prep_sla_minutes); }
+  async function ordersWithSla(restaurant, rows, nowMs) {
+   const minutes = slaMinutesOf(restaurant);
+   return rows.map((row) => {
+    const model = slaModule.of({ ...row, status: row.status }, { nowMs, minutes });
+    return { ...orderViewSync(row), sla: model, late: model.late };
+   });
+  }
+  // A synchronous view for the SLA list: orderView is async (it reads lines),
+  // so the SLA summary carries the fields the board needs and nothing else.
+  function orderViewSync(row) {
+   return { id: row.id, status: row.status, table: row.table_label, mode: row.mode,
+    totalMinor: row.total_minor, currency: row.currency, createdAt: row.created_at,
+    updatedAt: row.updated_at, slaMinutes: Number.isFinite(row.sla_minutes) ? row.sla_minutes : null,
+    prepStartedAt: row.prep_started_at || null, readyAt: row.ready_at || null,
+    lateFlaggedAt: row.late_flagged_at || null, guest: { name: row.guest_name, phone: row.guest_phone } };
+  }
+  async function kitchenSla(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const query = request.query || {};
+   const nowMs = numberOrNull(query.nowMs);
+   const at = nowMs === null ? clock() : Math.round(nowMs);
+   const minutes = slaMinutesOf(owned.restaurant);
+   const rows = (await store.all('orders', { restaurant_id: owned.restaurant.id }))
+    .filter((row) => ['new', 'preparing', 'ready', 'done', 'cancelled'].indexOf(row.status) !== -1)
+    .filter((row) => (query.includeFinished === 'true' ? true : ['done', 'cancelled'].indexOf(row.status) === -1))
+    .sort((a, b) => a.created_at - b.created_at);
+   const orders = await ordersWithSla(owned.restaurant, rows, at);
+   const summary = slaModule.summary(rows, { nowMs: at, minutes });
+   return ok({ restaurantId: owned.restaurant.id, nowMs: at, minutes,
+    summary, late: orders.filter((entry) => entry.late), orders });
+  }
+  // The escalation pass: whatever is late and has not been flagged yet gets one
+  // audit row (and one owner notification), stamped so a second pass over the
+  // same order writes nothing. This is the note the owner reads the morning
+  // after a bad service, which is why it is an audit row and not a toast.
+  async function escalateLateOrders(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const nowMs = Number.isFinite(body.nowMs) ? Math.round(body.nowMs) : clock();
+   const minutes = slaMinutesOf(owned.restaurant);
+   const rows = (await store.all('orders', { restaurant_id: owned.restaurant.id }))
+    .filter((row) => ['new', 'preparing'].indexOf(row.status) !== -1);
+   const escalated = [];
+   for (const row of rows) {
+    const model = slaModule.of({ ...row, status: row.status }, { nowMs, minutes });
+    if (!model.late) continue;
+    if (Number.isFinite(row.late_flagged_at)) continue;
+    const updated = await store.update('orders', row.id, { late_flagged_at: nowMs, updated_at: nowMs });
+    if (!updated.ok) continue;
+    const notification = await raiseNotification(updated.row, owned.restaurant, 'order-late',
+     { lateByMinutes: model.lateByMinutes, slaMinutes: minutes });
+    await audit(owned, owned.restaurant.id, 'order.sla.late', 'order', row.id,
+     { lateByMinutes: model.lateByMinutes, minutes, dueAtMs: model.dueAtMs,
+      notified: !!(notification && !notification.error) });
+    escalated.push({ id: row.id, lateByMinutes: model.lateByMinutes, dueAtMs: model.dueAtMs,
+     notification: notification && !notification.error ? notification.dedupeKey : null });
+   }
+   return ok({ restaurantId: owned.restaurant.id, nowMs, minutes, escalated,
+    count: escalated.length });
+  }
+  async function listNotifications(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const query = request.query || {};
+   const limitRaw = numberOrNull(query.limit);
+   const limit = limitRaw === null ? 50 : Math.max(1, Math.min(200, Math.round(limitRaw)));
+   const rows = (await store.all('notifications', { restaurant_id: owned.restaurant.id }))
+    .filter((row) => (!query.kind || row.kind === query.kind))
+    .filter((row) => (!query.orderId || row.order_id === query.orderId))
+    .sort((a, b) => b.created_at - a.created_at).slice(0, limit);
+   return ok({ restaurantId: owned.restaurant.id, count: rows.length, limit,
+    notifications: rows.map((row) => ({ id: row.id, orderId: row.order_id, kind: row.kind,
+     channel: row.channel, status: row.status, dedupeKey: row.dedupe_key,
+     to: row.to_label, payload: row.payload_json || {}, createdAt: row.created_at })) });
   }
   async function createBooking(request, restaurantId) {
    const restaurant = await restaurantByRef(restaurantId);
@@ -1533,8 +1785,22 @@
     .sort((a, b) => b.version_no - a.version_no);
    const includeSnapshot = !(request.query && (request.query.includeSnapshot === 'false' || request.query.snapshot === 'false'));
    const currentId = rows.length ? rows[0].id : null;
-   return ok({ restaurantId: owned.restaurant.id, count: rows.length,
-    versions: rows.map((row) => versionView(row, currentId, includeSnapshot)) });
+   // Round 15 review fix: the newest version was labelled `current` even after
+   // a direct edit (PATCH /api/items/:id) moved the live menu away from it, so
+   // the publish history claimed a version was live when it was not. The live
+   // snapshot is fingerprinted and compared, and the answer says so.
+   const live = await snapshotFromDb(owned.restaurant);
+   const livePrint = await fingerprint(live);
+   const versions = [];
+   for (const row of rows) {
+    const view = versionView(row, currentId, includeSnapshot);
+    view.liveMatches = row.id === currentId ? (await fingerprint(row.snapshot_json)) === livePrint : false;
+    versions.push(view);
+   }
+   const liveMatches = versions.length ? versions[0].liveMatches : false;
+   return ok({ restaurantId: owned.restaurant.id, count: rows.length, versions,
+    liveMatches, liveDiverged: versions.length ? !liveMatches : false,
+    live: { items: live.items.length, categories: live.categories.length } });
   }
   async function getMenuVersion(request, ref, versionRef) {
    const owned = await ownedRestaurant(request, ref, 'versions');
@@ -1563,6 +1829,17 @@
    const normalized = await normalizeMenuDoc(doc, owned.restaurant, owned.restaurant.slug, owned.restaurant.id);
    if (normalized.error) return normalized.error;
    const latestBefore = await latestVersion(owned.restaurant.id);
+   // Round 15 review fix: rolling back to the version that is already live
+   // wrote a redundant version and an audit row claiming a change. If the live
+   // menu already matches the target, this is a no-op that says so.
+   const livePrint = await fingerprint(await snapshotFromDb(owned.restaurant));
+   if ((await fingerprint(normalized.snapshot)) === livePrint) {
+    return ok({ restaurant: restaurantView(owned.restaurant, null), menu: await menuOf(owned.restaurant.id),
+     version: latestBefore ? versionView(latestBefore, latestBefore.id) : null,
+     published: { restaurant: 'unchanged', slug: owned.restaurant.slug, atMs: clock(),
+      versionCreated: false, version: latestBefore ? versionView(latestBefore, latestBefore.id) : null },
+     unchanged: true, alreadyLive: true });
+   }
    const applied = await applyMenu(owned.restaurant, owned.restaurant.owner_id,
     owned.restaurant.slug, normalized, clock());
    if (applied.error) return applied.error;
@@ -1580,6 +1857,198 @@
     published: { restaurant: 'updated', slug: owned.restaurant.slug, atMs: created.row.created_at,
      versionCreated: true, version: versionView(created.row, created.row.id) },
    });
+  }
+  // ---- round 15: scheduled publishes with approval -----------------------
+  // A scheduled publish needs a version that is NOT live yet, so a manager can
+  // prepare tomorrow's menu today. `createDraftVersion` validates a whole
+  // document and stores it immutably with source:'draft'; nothing is applied.
+  async function createDraftVersion(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const doc = body.menu && typeof body.menu === 'object' ? body.menu
+    : (body.working && typeof body.working === 'object' ? body.working : body);
+   if (!Array.isArray(doc.items) && !Array.isArray(doc.categories)) {
+    return fail(400, 'invalid-body', 'items/categories: a whole menu document is required');
+   }
+   const normalized = await normalizeMenuDoc(
+    { restaurant: doc.restaurant || {}, categories: doc.categories, items: doc.items },
+    owned.restaurant, owned.restaurant.slug, owned.restaurant.id);
+   if (normalized.error) return normalized.error;
+   const live = await snapshotFromDb(owned.restaurant);
+   const summary = diffMenus(live, normalized.snapshot);
+   const created = await createVersion(owned.restaurant.id, normalized.snapshot, summary, 'draft', null, actorOf(owned));
+   if (created.error) return created.error;
+   await audit(owned, owned.restaurant.id, 'menu.draft', 'menu_version', created.row.id,
+    { version: created.row.version_no, summary: summary.text });
+   return ok({ version: versionView(created.row, null), diff: summary, counts: summary.counts,
+    live: true, applied: false }, 201);
+  }
+  function scheduleView(row, extra) {
+   return { id: row.id, scheduleId: row.id, restaurantId: row.restaurant_id,
+    versionId: row.version_id, scheduledFor: row.scheduled_for, status: row.status,
+    note: row.note, proposedBy: row.proposed_by, proposedByEmail: row.proposed_by_email,
+    approvedBy: row.approved_by || '', approvedByEmail: row.approved_by_email || '',
+    approvedAt: row.approved_at || null, publishedAt: row.published_at || null,
+    cancelledAt: row.cancelled_at || null, createdAt: row.created_at, updatedAt: row.updated_at,
+    diff: row.diff_json || {}, due: row.scheduled_for <= clock(),
+    awaitingApproval: row.status === 'proposed',
+    ...(extra || {}) };
+  }
+  async function createSchedule(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const wanted = text(body.versionId || body.version);
+   if (!wanted) return fail(400, 'invalid-body', 'versionId: required (create a draft version first)');
+   const rows = await store.all('menu_versions', { restaurant_id: owned.restaurant.id });
+   const target = rows.find((entry) => entry.id === wanted || String(entry.version_no) === wanted);
+   if (!target) return fail(404, 'not-found', 'No such menu version.');
+   const when = Number.isFinite(body.scheduledFor) ? Math.round(body.scheduledFor)
+    : (Number.isFinite(Date.parse(text(body.scheduledFor))) ? Date.parse(text(body.scheduledFor)) : null);
+   if (when === null) return fail(400, 'invalid-body', 'scheduledFor: an instant (ms) or an ISO date is required');
+   if (when <= clock()) return fail(400, 'invalid-body', 'scheduledFor: must be in the future');
+   const live = await latestVersion(owned.restaurant.id);
+   if (live && live.id === target.id) {
+    return fail(409, 'already-live', 'That version is already the live menu.');
+   }
+   const liveSnapshot = await snapshotFromDb(owned.restaurant);
+   const diff = diffMenus(liveSnapshot, target.snapshot_json || {});
+   const nowMs = clock();
+   const actor = actorOf(owned);
+   // The owner's own schedule is approved by them on the spot; a manager's
+   // waits for the owner. That is the whole approval rule, in one line.
+   const approved = owned.role === 'owner';
+   const inserted = await insertRow('menu_schedules', {
+    id: store.nextId('sch'), restaurant_id: owned.restaurant.id, version_id: target.id,
+    scheduled_for: when, status: approved ? 'approved' : 'proposed', note: text(body.note),
+    proposed_by: actor.id || '', proposed_by_email: actor.email || '',
+    approved_by: approved ? actor.id : null, approved_by_email: approved ? actor.email : null,
+    approved_at: approved ? nowMs : null, diff_json: { counts: diff.counts, text: diff.text,
+     dishes: diff.dishes },
+    created_at: nowMs, updated_at: nowMs,
+   });
+   if (inserted.error) return inserted.error;
+   await audit(owned, owned.restaurant.id, approved ? 'menu.schedule.approve' : 'menu.schedule.propose',
+    'menu_schedule', inserted.row.id, { version: target.version_no, scheduledFor: when,
+     summary: diff.text });
+   return ok({ schedule: scheduleView(inserted.row, { version: versionView(target, live && live.id, false) }),
+    diff, requiresApproval: !approved }, 201);
+  }
+  async function listSchedules(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const rows = (await store.all('menu_schedules', { restaurant_id: owned.restaurant.id }))
+    .sort((a, b) => a.scheduled_for - b.scheduled_for);
+   const versions = new Map((await store.all('menu_versions', { restaurant_id: owned.restaurant.id }))
+    .map((row) => [row.id, row]));
+   return ok({ restaurantId: owned.restaurant.id, count: rows.length,
+    pending: rows.filter((row) => row.status === 'proposed' || row.status === 'approved').length,
+    schedules: rows.map((row) => scheduleView(row, {
+     version: versions.has(row.version_id) ? versionView(versions.get(row.version_id), null, false) : null })) });
+  }
+  async function scheduleDiff(request, ref, scheduleId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await store.get('menu_schedules', scheduleId);
+   if (!row || row.restaurant_id !== owned.restaurant.id) return fail(404, 'not-found', 'No such schedule.');
+   const version = await store.get('menu_versions', row.version_id);
+   if (!version) return fail(404, 'not-found', 'That version no longer exists.');
+   const live = await snapshotFromDb(owned.restaurant);
+   const diff = diffMenus(live, version.snapshot_json || {});
+   return ok({ schedule: scheduleView(row), version: versionView(version, null),
+    published: { items: live.items.length, categories: live.categories.length },
+    diff, counts: diff.counts, dishes: diff.dishes, approvalView: true });
+  }
+  async function approveSchedule(request, ref, scheduleId) {
+   const owned = await ownedRestaurant(request, ref, 'owner-only');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await store.get('menu_schedules', scheduleId);
+   if (!row || row.restaurant_id !== owned.restaurant.id) return fail(404, 'not-found', 'No such schedule.');
+   if (row.status === 'approved') return ok({ schedule: scheduleView(row), idempotent: true });
+   if (row.status !== 'proposed') {
+    return fail(409, 'invalid-state', 'A ' + row.status + ' schedule cannot be approved.');
+   }
+   const actor = actorOf(owned);
+   const updated = await store.update('menu_schedules', scheduleId, { status: 'approved',
+    approved_by: actor.id || '', approved_by_email: actor.email || '', approved_at: clock(),
+    updated_at: clock() });
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, owned.restaurant.id, 'menu.schedule.approve', 'menu_schedule', scheduleId,
+    { versionId: row.version_id, scheduledFor: row.scheduled_for });
+   return ok({ schedule: scheduleView(updated.row) });
+  }
+  async function cancelSchedule(request, ref, scheduleId) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const row = await store.get('menu_schedules', scheduleId);
+   if (!row || row.restaurant_id !== owned.restaurant.id) return fail(404, 'not-found', 'No such schedule.');
+   if (row.status === 'cancelled') return ok({ schedule: scheduleView(row), idempotent: true });
+   if (row.status === 'published') return fail(409, 'invalid-state', 'That schedule already published.');
+   const updated = await store.update('menu_schedules', scheduleId,
+    { status: 'cancelled', cancelled_at: clock(), updated_at: clock() });
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(owned, owned.restaurant.id, 'menu.schedule.cancel', 'menu_schedule', scheduleId,
+    { versionId: row.version_id });
+   return ok({ schedule: scheduleView(updated.row) });
+  }
+  // runSchedules: publish every due, approved schedule exactly once. The status
+  // guard plus the published_at stamp is what makes a second run (a poll, a
+  // retry, two workers racing) a no-op instead of a second publish.
+  async function runSchedules(request, ref) {
+   const owned = await ownedRestaurant(request, ref, 'versions');
+   if (owned.status) return fail(owned.status, owned.code, owned.message);
+   const body = request.body || {};
+   const nowMs = Number.isFinite(body.nowMs) ? Math.round(body.nowMs) : clock();
+   const rows = (await store.all('menu_schedules', { restaurant_id: owned.restaurant.id }))
+    .filter((row) => row.status === 'approved' && row.scheduled_for <= nowMs)
+    .sort((a, b) => a.scheduled_for - b.scheduled_for);
+   const published = []; const skipped = [];
+   for (const row of rows) {
+    // Re-read: another run may have published it between the list and here.
+    const current = await store.get('menu_schedules', row.id);
+    if (!current || current.status !== 'approved' || current.published_at) {
+     skipped.push({ id: row.id, reason: 'already-handled' });
+     continue;
+    }
+    const version = await store.get('menu_versions', current.version_id);
+    if (!version) { skipped.push({ id: row.id, reason: 'missing-version' }); continue; }
+    const snapshot = version.snapshot_json || {};
+    const normalized = await normalizeMenuDoc({ restaurant: { ...(snapshot.restaurant || {}),
+     slug: owned.restaurant.slug }, categories: snapshot.categories || [], items: snapshot.items || [] },
+     owned.restaurant, owned.restaurant.slug, owned.restaurant.id);
+    if (normalized.error) {
+     await store.update('menu_schedules', row.id, { status: 'rejected', updated_at: nowMs });
+     await audit(owned, owned.restaurant.id, 'menu.schedule.reject', 'menu_schedule', row.id,
+      { reason: 'invalid-snapshot' });
+     skipped.push({ id: row.id, reason: 'invalid-snapshot' });
+     continue;
+    }
+    const applied = await applyMenu(owned.restaurant, owned.restaurant.owner_id,
+     owned.restaurant.slug, normalized, nowMs);
+    if (applied.error) { skipped.push({ id: row.id, reason: 'apply-failed' }); continue; }
+    const liveBefore = await latestVersion(owned.restaurant.id);
+    const summary = diffMenus(liveBefore ? liveBefore.snapshot_json : { categories: [], items: [] },
+     normalized.snapshot);
+    summary.scheduledFrom = version.id;
+    const created = await createVersion(owned.restaurant.id, normalized.snapshot, summary,
+     'publish', null, { id: current.approved_by || '', email: current.approved_by_email || '' });
+    if (created.error) { skipped.push({ id: row.id, reason: 'version-failed' }); continue; }
+    // Claim the schedule BEFORE the audit row: a crash between the two leaves a
+    // published schedule with no audit line (visible, repairable), never two
+    // publishes of the same menu.
+    const claimed = await store.update('menu_schedules', row.id,
+     { status: 'published', published_at: nowMs, updated_at: nowMs });
+    if (!claimed.ok) { skipped.push({ id: row.id, reason: 'claim-failed' }); continue; }
+    await audit(owned, owned.restaurant.id, 'menu.schedule.publish', 'menu_schedule', row.id,
+     { versionId: version.id, newVersion: created.row.version_no, scheduledFor: current.scheduled_for,
+      lateByMinutes: Math.max(0, Math.floor((nowMs - current.scheduled_for) / 60000)) });
+    published.push({ id: row.id, versionId: version.id, versionNo: created.row.version_no,
+     scheduledFor: current.scheduled_for, publishedAt: nowMs });
+   }
+   return ok({ restaurantId: owned.restaurant.id, nowMs, published, skipped,
+    count: published.length,
+    menu: published.length ? await menuOf(owned.restaurant.id) : undefined });
   }
   async function menuDiff(request, ref) {
    const owned = await ownedRestaurant(request, ref, 'versions');
@@ -1691,6 +2160,12 @@
      await store.update('staff_invites', prior.id, { revoked_at: nowMs });
     }
    }
+   const limit = await throttleState('invite', [owned.session.owner.id, owned.restaurant.id]);
+   if (!limit.decision.allowed) {
+    await audit(owned, owned.restaurant.id, 'auth.throttled', 'auth', email, { rule: 'invite' });
+    return throttled(limit.decision, 'Too many invites from this account. Try again later.');
+   }
+   await throttleRecord(limit);
    const token = auth.randomHex(32);
    const inserted = await insertRow('staff_invites', {
     id: store.nextId('inv'), restaurant_id: owned.restaurant.id, email, role,
@@ -1698,10 +2173,22 @@
     created_at: nowMs, expires_at: nowMs + INVITE_TTL_MS, accepted_at: null, revoked_at: null,
    });
    if (inserted.error) return inserted.error;
-   await audit(owned, owned.restaurant.id, 'staff.invite', 'staff_invite', inserted.row.id, { email, role });
-   // The token is shown once, to the owner who created it (there is no mail
-   // sender yet); only its hash is stored and it never reaches the audit log.
-   return ok({ invite: inviteView(inserted.row), token, inviteToken: token }, 201);
+   // Round 15: the invite is emailed through the seam. The token is only
+   // returned in the response when no provider is configured (the local/dev
+   // shape), because otherwise the link has already gone to the invitee.
+   const restaurantName = (owned.restaurant.name_json && (owned.restaurant.name_json.en ||
+    Object.values(owned.restaurant.name_json)[0])) || owned.restaurant.slug;
+   const message = mailModule.inviteEmail({ email, role, inviteToken: token,
+    restaurantName, inviterName: owned.session.owner.name,
+    expiresAtMs: inserted.row.expires_at, nowMs,
+    inviteUrl: text(body.inviteUrl) });
+   const delivery = await mailer.send(message);
+   await audit(owned, owned.restaurant.id, 'staff.invite', 'staff_invite', inserted.row.id,
+    { email, role, delivery: delivery.delivery });
+   const payload = { invite: inviteView(inserted.row), delivery: delivery.delivery,
+    emailed: delivery.delivery === 'sent', expiresAt: inserted.row.expires_at };
+   if (mailer.kind !== 'provider') { payload.token = token; payload.inviteToken = token; }
+   return ok(payload, 201);
   }
   async function revokeInvite(request, ref, inviteId) {
    const owned = await ownedRestaurant(request, ref, 'staff');
@@ -1739,6 +2226,12 @@
    const token = typeof body.token === 'string' ? body.token.trim()
     : (typeof body.inviteToken === 'string' ? body.inviteToken.trim() : '');
    if (!token) return fail(400, 'invalid-body', 'token: required');
+   const limit = await throttleState('invite-accept', [clientAddress(request)]);
+   if (!limit.decision.allowed) {
+    await audit(null, null, 'auth.throttled', 'auth', 'invite-accept', { rule: 'invite-accept' });
+    return throttled(limit.decision, 'Too many invite attempts. Try again later.');
+   }
+   await throttleRecord(limit);
    const invite = await store.first('staff_invites', { token_hash: await auth.hashToken(token) });
    if (!invite) return fail(400, 'invalid-invite', 'That invite is invalid.');
    if (invite.revoked_at) return fail(409, 'invite-revoked', 'That invite was revoked.');
@@ -2071,7 +2564,8 @@
    for (const variant of Object.values(variants)) {
     if (!variant || typeof variant !== 'object' || !variant.key) continue;
     const row = { id: variant.key, restaurant_id: restaurant.id, item_id: item.id,
-     variant: variant.name, width: variant.width || 0, byte_length: variant.byteLength || 0,
+     variant: variant.name, width: variant.width || 0, height: variant.height || 0,
+     codec: variant.codec || (ready.codec || ''), byte_length: variant.byteLength || 0,
      content_type: variant.contentType || ready.contentType, url: variant.url,
      resized: variant.resized ? 1 : 0, updated_at: nowMs };
     const existing = await store.get('photo_objects', variant.key);
@@ -2098,10 +2592,14 @@
     if (removed) removedKeys.push(oldKey);
    }
    await audit(owned, restaurant.id, 'photo.upload', 'item', item.id,
-    { variantKeys: [...newKeys], selected, byteLength: ready.byteLength });
+    { variantKeys: [...newKeys], selected, byteLength: ready.byteLength,
+     resized: ready.resized !== false, codec: ready.codec || '' });
    return ok({
     photo: { url: storedUrl, key: variants[selected] ? variants[selected].key : ready.key,
-     contentType: ready.contentType, byteLength: ready.byteLength, variants },
+     contentType: ready.contentType, byteLength: ready.byteLength, variants,
+     resized: ready.resized !== false, codec: ready.codec || '',
+     source: ready.source || null, note: ready.resizeNote || '' },
+    resized: ready.resized !== false, codec: ready.codec || '', resizeNote: ready.resizeNote || '',
     variants, photoVariants: variants, photoVariant: selected,
     item: itemView(patched.row),
     replaced: !!previous, sameKey: !!previous && previous === storedUrl,
@@ -2112,6 +2610,11 @@
   // Serving: a stored key comes back with its content type and an immutable
   // cache header. The key is the whole path after /api/photos/, so a nested
   // prefix (restaurant/items/file.webp) survives.
+  // Round 15: a stored variant is immutable because its KEY contains the hash
+  // of its own bytes (platform/uploads.js), so a year-long immutable cache is
+  // honest: new bytes get a new URL. The answer carries the length, a strong
+  // ETag derived from that hash, nosniff, and a 304 for a matching
+  // If-None-Match, which is what a CDN and a browser both want.
   async function servePhoto(request, key) {
    const wanted = decodeURIComponent(String(key || '')).replace(/^\/+/, '');
    if (!wanted) return fail(404, 'not-found', 'No photo key.');
@@ -2119,13 +2622,32 @@
    const found = await uploads.get(wanted);
    if (!found) return fail(404, 'not-found', 'No photo at that key.');
    const payload = found.object !== undefined ? found.object : found.data;
-   return {
-    status: 200, body: payload, binary: true,
-    headers: {
-     'content-type': found.contentType || 'application/octet-stream',
-     'cache-control': 'public, max-age=31536000, immutable',
-    },
+   const bytes = payload && typeof payload.length === 'number' ? payload : null;
+   const headers = (request && request.headers) || {};
+   const hashMatch = wanted.match(/-([0-9a-f]{12})\.[a-z0-9]+$/i);
+   const etag = '"' + (hashMatch ? hashMatch[1] : uploadsModule.contentHash
+    ? uploadsModule.contentHash(bytes || new Uint8Array(0)) : wanted.replace(/[^a-z0-9]/gi, '').slice(-16)) + '"';
+   const ifNoneMatch = text(headers['if-none-match']);
+   const base = {
+    'content-type': found.contentType || 'application/octet-stream',
+    'cache-control': 'public, max-age=31536000, immutable',
+    etag,
+    'x-content-type-options': 'nosniff',
+    'access-control-expose-headers': 'etag, content-length, x-image-width, x-image-height',
    };
+   if (bytes) base['content-length'] = String(bytes.length);
+   // The dimensions travel with the image, so a client can reserve the box
+   // (and a test can prove the width the URL promises) without decoding it.
+   const described = bytes ? imageModule.describe(bytes) : null;
+   if (described) {
+    base['x-image-width'] = String(described.width);
+    base['x-image-height'] = String(described.height);
+   }
+   if (Number.isInteger(found.byteLength) && !bytes) base['content-length'] = String(found.byteLength);
+   if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch.indexOf(etag) !== -1)) {
+    return { status: 304, body: null, binary: true, headers: base };
+   }
+   return { status: 200, body: payload, binary: true, headers: base };
   }
   // One funnel event. The phone is hashed here and only the hash is stored, so
   // no analytics row can carry a phone number; `source` says whether the row
@@ -2261,6 +2783,9 @@
     : (body.conflictResolutions !== undefined ? body.conflictResolutions : body.resolution);
    const merged = guestSync.merge(state, row ? row.data_json : null, { resolutions });
    const data = { ...merged.state, updatedAt: Math.max(merged.state.updatedAt, nowMs) };
+   // Round 15: every conflict is written to a history row, so the app can show
+   // what clashed and how it was settled instead of losing it on the next sync.
+   if (row && merged.conflicts.length) await recordConflicts(row.id, merged.conflicts, nowMs);
    if (row) {
     const updated = await store.update('guest_profiles', row.id, { data_json: data, updated_at: nowMs });
     if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
@@ -2374,6 +2899,59 @@
    return ok({ code, state: data, savedRestaurants: data.savedRestaurants,
     saved: saved.length, conflicts: merged.conflicts, created: false });
   }
+  // One row per conflict, deduped on (profile, type, item, removedAt,
+  // resolution): a device that keeps re-sending the same stale list does not
+  // grow the history without bound.
+  async function recordConflicts(profileId, conflicts, nowMs) {
+   const existing = await store.all('guest_conflicts', { profile_id: profileId });
+   const seen = new Set(existing.map((row) => [row.type, row.item_id, row.removed_at, row.resolution, row.resolved ? 1 : 0].join('|')));
+   for (const conflict of conflicts) {
+    const key = [conflict.type, conflict.id, conflict.removedAt, conflict.resolution || '', conflict.resolved ? 1 : 0].join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    await insertRow('guest_conflicts', {
+     id: store.nextId('gcf'), profile_id: profileId, type: conflict.type,
+     item_id: text(conflict.id).slice(0, 120), removed_at: Number.isFinite(conflict.removedAt) ? conflict.removedAt : 0,
+     kept_by: text(conflict.keptBy), removed_by: text(conflict.removedBy),
+     resolution: text(conflict.resolution) || 'removed', resolved: conflict.resolved ? 1 : 0,
+     at_ms: nowMs, created_at: nowMs,
+    });
+   }
+  }
+  function conflictView(row) {
+   return { id: row.id, type: row.type, itemId: row.item_id, removedAt: row.removed_at,
+    keptBy: row.kept_by, removedBy: row.removed_by, resolution: row.resolution,
+    resolved: row.resolved === 1 || row.resolved === true, atMs: row.at_ms,
+    summary: (row.type === 'favourite' ? 'Favourite ' : 'Saved place ') + row.item_id +
+     (row.resolved ? ' kept (' + row.resolution + ')' : ' removed on another device') };
+  }
+  async function guestConflicts(request, rawCode) {
+   const body = request.body || {};
+   const found = await guestProfileByCode(rawCode || body.code);
+   if (found.error) return found.error;
+   const rows = (await store.all('guest_conflicts', { profile_id: found.row.id }))
+    .sort((a, b) => b.at_ms - a.at_ms || (a.id < b.id ? 1 : -1));
+   return ok({ code: found.code, profileId: found.row.id, count: rows.length,
+    conflicts: rows.map(conflictView),
+    unresolved: rows.filter((row) => !(row.resolved === 1 || row.resolved === true)).length });
+  }
+  // Rotate: a new device-link code replaces the old one, which stops resolving
+  // immediately (the old code's hash is overwritten, so a screenshot of the
+  // old code is useless). The profile, its saved places and its shared links
+  // survive: only the key changes.
+  async function guestRotate(request, rawCode) {
+   const body = request.body || {};
+   const found = await guestProfileByCode(rawCode || body.code);
+   if (found.error) return found.error;
+   const next = guestSync.randomCode();
+   if (!next) return fail(500, 'internal', 'No crypto source available to mint a device-link code.');
+   const updated = await store.update('guest_profiles', found.row.id,
+    { code_hash: await guestCodeHash(next), updated_at: clock() });
+   if (!updated.ok) return fail(400, 'invalid-row', updated.errors.join('; '));
+   await audit(null, null, 'guest.code.rotate', 'guest_profile', found.row.id, {});
+   return ok({ code: next, rotated: true, previousCodeInvalid: true,
+    state: guestSync.cleanState(updated.row.data_json), updatedAt: updated.row.updated_at });
+  }
   async function guestExport(request, rawCode) {
    const body = request.body || {};
    const found = await guestProfileByCode(rawCode || body.code);
@@ -2381,9 +2959,20 @@
    const shares = (await store.all('guest_shares', { profile_id: found.row.id }))
     .map((row) => ({ id: row.id, savedRestaurants: row.saved_json || [],
      readOnly: true, createdAt: row.created_at }));
+   // Round 15: the export is everything the platform holds for this guest —
+   // the state, the shared lists (with their saved entries) and the conflict
+   // history — so "export my data" means all of it.
+   const conflicts = (await store.all('guest_conflicts', { profile_id: found.row.id }))
+    .sort((a, b) => b.at_ms - a.at_ms).map(conflictView);
    const exported = {
     profileId: found.row.id, createdAt: found.row.created_at, updatedAt: found.row.updated_at,
     state: guestSync.cleanState(found.row.data_json), sharedLists: shares,
+    sharedListCount: shares.length,
+    sharedRestaurants: [...new Set(shares.flatMap((share) => share.savedRestaurants || []))],
+    conflicts, conflictCount: conflicts.length,
+    counts: { saved: guestSync.cleanState(found.row.data_json).savedRestaurants.length,
+     favourites: guestSync.cleanState(found.row.data_json).favourites.length,
+     sharedLists: shares.length, conflicts: conflicts.length },
    };
    return ok({ export: exported, ...exported });
   }
@@ -2399,14 +2988,19 @@
    }
    const found = await guestProfileByCode(rawCode || body.code);
    if (found.error) return found.error;
+   let removedShares = 0; let removedConflicts = 0;
    for (const share of await store.all('guest_shares', { profile_id: found.row.id })) {
-    await store.remove('guest_shares', share.id);
+    if ((await store.remove('guest_shares', share.id)).ok) removedShares += 1;
+   }
+   for (const conflict of await store.all('guest_conflicts', { profile_id: found.row.id })) {
+    if ((await store.remove('guest_conflicts', conflict.id)).ok) removedConflicts += 1;
    }
    const result = await store.remove('guest_profiles', found.row.id);
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
-   await audit(null, null, 'guest.delete', 'guest_profile', found.row.id, {});
-   return ok({ deleted: true, profileId: found.row.id,
-    message: 'Your guest profile and its shared lists were deleted. The code no longer works.' });
+   await audit(null, null, 'guest.delete', 'guest_profile', found.row.id,
+    { removedShares, removedConflicts });
+   return ok({ deleted: true, profileId: found.row.id, removedShares, removedConflicts,
+    message: 'Your guest profile, its shared lists and its conflict history were deleted. The code no longer works.' });
   }
 
   async function route(request) {
@@ -2448,6 +3042,10 @@
      (parts[4] === 'save-all' || parts[4] === 'save') && method === 'POST') {
      return await guestShareSaveAll(normalized, parts[3]);
     }
+    if (parts.length === 3 && parts[2] === 'rotate' && method === 'POST') return await guestRotate(normalized, null);
+    if (parts.length === 4 && parts[3] === 'rotate' && method === 'POST') return await guestRotate(normalized, parts[2]);
+    if (parts.length === 3 && parts[2] === 'conflicts' && method === 'POST') return await guestConflicts(normalized, null);
+    if (parts.length === 4 && parts[3] === 'conflicts' && method === 'GET') return await guestConflicts(normalized, parts[2]);
     if (parts.length === 3 && parts[2] === 'export' && method === 'POST') return await guestExport(normalized, null);
     if (parts.length === 3 && parts[2] === 'delete' && method === 'POST') return await guestDelete(normalized, null);
     if (parts.length === 4 && parts[3] === 'export' && method === 'GET') return await guestExport(normalized, parts[2]);
@@ -2480,6 +3078,40 @@
     if (parts.length === 3 && method === 'PATCH') return await patchRestaurant(normalized, id);
     if (parts.length === 3 && method === 'DELETE') return await deleteRestaurant(normalized, id);
     if (parts.length === 4 && parts[3] === 'menu' && method === 'PUT') return await publishMenu(normalized, id);
+    // Round 15: drafts, schedules, approval and the scheduled run.
+    if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'versions' && method === 'POST') {
+     return await createDraftVersion(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'schedules' && method === 'GET') {
+     return await listSchedules(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'schedules' && method === 'POST') {
+     return await createSchedule(normalized, id);
+    }
+    if (parts.length === 5 && parts[3] === 'menu' && (parts[4] === 'schedules/run' || parts[4] === 'run-schedules') && method === 'POST') {
+     return await runSchedules(normalized, id);
+    }
+    if (parts.length === 6 && parts[3] === 'menu' && parts[4] === 'schedules' && method === 'GET') {
+     return await scheduleDiff(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'schedules' && parts[6] === 'approve' && method === 'POST') {
+     return await approveSchedule(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'schedules' && parts[6] === 'cancel' && method === 'POST') {
+     return await cancelSchedule(normalized, id, parts[5]);
+    }
+    if (parts.length === 7 && parts[3] === 'menu' && parts[4] === 'schedules' && parts[6] === 'diff' && method === 'GET') {
+     return await scheduleDiff(normalized, id, parts[5]);
+    }
+    // Round 15: kitchen SLA + notifications.
+    if (parts.length === 4 && parts[3] === 'sla' && method === 'GET') return await kitchenSla(normalized, id);
+    if (parts.length === 4 && parts[3] === 'sla' && method === 'POST') return await escalateLateOrders(normalized, id);
+    if (parts.length === 5 && parts[3] === 'sla' && parts[4] === 'check' && method === 'POST') {
+     return await escalateLateOrders(normalized, id);
+    }
+    if (parts.length === 4 && parts[3] === 'notifications' && method === 'GET') {
+     return await listNotifications(normalized, id);
+    }
     if (parts.length === 5 && parts[3] === 'menu' && parts[4] === 'versions' && method === 'GET') {
      return await listMenuVersions(normalized, id);
     }
@@ -2578,10 +3210,11 @@
     return withCors(fail(500, 'internal', 'The platform hit an unexpected error: ' + (error && error.message ? error.message : String(error))));
    }
   }
-  return { handle, route, store, sessionOf, uploads, VERSION };
+  return { handle, route, store, sessionOf, uploads, mailer, notifier, VERSION };
 }
 
-const api = { createApi, VERSION, slugify, localized, parseQuery, ORDER_STATUSES, BOOKING_STATUSES, SERVICE_STATUSES };
+const api = { createApi, VERSION, slugify, localized, parseQuery, ORDER_STATUSES, BOOKING_STATUSES,
+ SERVICE_STATUSES, SCHEDULE_STATUSES: ['proposed', 'approved', 'published', 'cancelled', 'rejected'] };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 root.MenuPlatformApi = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
