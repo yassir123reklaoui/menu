@@ -160,3 +160,25 @@ test('round21: the orders panel and its log speak the console language', () => {
   assert.ok(!body.includes(english), 'no hardcoded ' + english + ' is left');
  }
 });
+
+test('round21: numerals are Latin digits in every language, on both sides', () => {
+ // One decision, applied once: Arabic text, Latin digits, on the console and
+ // on the guest side. Morocco writes prices with Latin digits, and mixing the
+ // two systems inside one figure is the defect this guards against.
+ const money = require('../js/money.js');
+ const arabicIndic = /[\u0660-\u0669\u06F0-\u06F9]/;
+ for (const value of [0, 1250, 123450]) {
+  const text = money.formatMoney(value, 'MAD', 'ar');
+  assert.ok(!arabicIndic.test(text), 'Arabic money keeps Latin digits: ' + text);
+ }
+ assert.ok(!arabicIndic.test(money.formatMoney(123450, 'EUR', 'ar')), 'and so does another currency');
+ assert.match(read('js/money.js'), /opts\.numberingSystem = 'latn'/, 'money formatter');
+ assert.match(read('js/bookings.js'), /opts\.numberingSystem = 'latn'/, 'booking formatter');
+ const app = read('js/app.js');
+ const dateFormatters = app.match(/new Intl\.DateTimeFormat\([^)]*\)/g) || [];
+ const withLang = dateFormatters.filter((call) => /\(lang\b/.test(call));
+ assert.ok(withLang.length > 0, 'the guest side formats dates with the guest language');
+ for (const call of withLang) {
+  assert.match(call, /numberingSystem: 'latn'/, 'guest date formatter keeps Latin digits: ' + call);
+ }
+});
