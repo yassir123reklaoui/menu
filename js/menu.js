@@ -11,6 +11,8 @@
  const profilesModule = isNode ? require('./profiles.js') : root.MenuProfiles;
  const prep = isNode ? require('./prep.js') : root.MenuPrep;
  const costs = isNode ? require('./costs.js') : root.MenuCosts;
+const pantry = isNode ? require('./pantry.js') : root.MenuPantry;
+const dayparts = isNode ? require('./dayparts.js') : root.MenuDayparts;
  const health = isNode ? require('./health.js') : root.MenuHealth;
  const STORAGE_KEY = 'menu'; const SCHEMA_VERSION = 1;
  const PROFILES_KEY = 'profiles';
@@ -209,6 +211,9 @@
   }
   for (const problem of prep.problems(menu)) E(problem);
   for (const problem of costs.validateIngredients(menu.ingredients)) E(problem);
+  // Round 9: stock fields and daypart windows are part of the document now.
+  for (const problem of pantry.validateStock(menu.ingredients)) E(problem);
+  for (const problem of dayparts.validateDayparts(menu.dayparts)) E(problem);
   if (Array.isArray(menu.items)) menu.items.forEach((item, i) => {
    if (item && item.recipe !== undefined) {
     for (const problem of costs.validateRecipe(item.recipe, menu.ingredients || [], 'items[' + i + '].recipe')) E(problem);
