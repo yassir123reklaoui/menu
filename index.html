@@ -248,6 +248,15 @@
           <label class="consent-row"><input type="checkbox" id="consent-late"> <span id="consent-late-label"></span></label>
           <label class="consent-row"><input type="checkbox" id="consent-cancelled"> <span id="consent-cancelled-label"></span></label>
           <p id="account-retention-note" class="muted small"></p>
+          <div class="account-retention" id="account-retention">
+            <h3 id="account-retention-title"></h3>
+            <p id="account-retention-state" class="muted small"></p>
+            <div class="row-actions">
+              <button id="account-keep-profile" class="btn" type="button"></button>
+              <span id="account-keep-state" class="small muted" role="status"></span>
+            </div>
+          </div>
+          <p id="offline-queue-note" class="muted small" role="status" hidden></p>
           <div class="row-actions">
             <button id="account-export-file" class="btn" type="button"></button>
             <label class="btn account-import-label" for="account-import-file" id="account-import-label"></label>
@@ -533,6 +542,8 @@
   <script src="platform/guest-sync.js"></script>
   <script src="js/platform-client.js"></script>
   <script src="js/guest-account.js"></script>
+  <script src="js/offline-queue.js"></script>
+  <script src="js/focus-trap.js"></script>
   <script src="js/reorder.js"></script>
   <script src="js/app.js"></script>
 </body>

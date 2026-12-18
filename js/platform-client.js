@@ -769,6 +769,13 @@
    if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
    return await request('/api/guest/' + encodeURIComponent(wanted) + '/audit');
   }
+  // Round 18: answer the retention warning — restart the inactivity clock.
+  async function guestKeepProfile(code) {
+   const wanted = text(code);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-code', status: 0 };
+   return await request('/api/guest/' + encodeURIComponent(wanted) + '/keep',
+    { method: 'POST', body: {} });
+  }
   async function pushSubscribe(subscription, extra) {
    // Round 17: the whole object is the body, so restaurantId / guestCode /
    // prefs travel with the endpoint and keys instead of being dropped.
@@ -797,7 +804,7 @@
    register, signIn, signOut, refreshSession, requestReset, confirmReset,
    publishMenu, uploadPhoto, postEvent, analytics, serverRestaurants, serverMenu,
    guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, guestConflicts,
-   rotateGuestCode, orderStatus, guestConsent, guestExportFile, guestImport, guestAudit,
+   rotateGuestCode, orderStatus, guestConsent, guestExportFile, guestImport, guestAudit, guestKeepProfile,
    pushSubscribe, pushUnsubscribe, pushState, vapidPublicKey,
    mergeOrders, mergeOrderPoll: mergeOrders, normalizeOrderStatus,
    CONFIG_KEY, SESSION_KEY,
@@ -850,6 +857,7 @@
   guestExportFile: (code) => instance().guestExportFile(code),
   guestImport: (code, file) => instance().guestImport(code, file),
   guestAudit: (code) => instance().guestAudit(code),
+  guestKeepProfile: (code) => instance().guestKeepProfile(code),
   pushSubscribe: (sub, extra) => instance().pushSubscribe(sub, extra),
   pushUnsubscribe: (input) => instance().pushUnsubscribe(input),
   pushState: (query) => instance().pushState(query),

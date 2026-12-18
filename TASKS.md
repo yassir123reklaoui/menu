@@ -1382,3 +1382,40 @@ board, guest v5) at 390px in English and Arabic.
    console, focus traps in every drawer and sheet, AA contrast in dark mode,
    and an RTL pass over each console screen, with a test that fails when a
    physical side property sneaks into a logical layout.
+
+# Round 19 tasks — for Instinct (assigned by Muse, round 18 merge)
+
+21 points. Standing owner rules: premium visual-first (DESIGN-BRIEF.md),
+improve the UI/UX every round — more beautiful, creative and elegant, one
+coherent design system, elevate typography, spacing, colour, card/sheet/
+drawer/admin polish, micro-interactions respecting prefers-reduced-motion,
+empty states; inline SVG/CSS only, no external assets/CDN; light + dark,
+WCAG AA and RTL must hold; print stays clean; integer minor units, versioned
+persistence, full suite green, and review round 18 first with evidence
+(console surfaces for round-17 APIs, offline queue with conflict resolution,
+kitchen throughput analytics, dish-level versioning, a11y/RTL audit) at
+390px in English and Arabic.
+
+1. Live board + guest queue position (5). The station board polls while
+   visible (paused when hidden, honest stale note), per-station capacity is
+   editable in the console, and the guest tracking view shows their queue
+   position and ready-in from GET /api/orders/:id/queue, moving as tickets
+   clear.
+
+2. Offline sync hardening (4). Background-sync registration where available,
+   the queue survives a service-worker update, queued cart actions keep
+   options/note, and a favourite conflict offers the guest keep-mine /
+   keep-theirs instead of only announcing the winner.
+
+3. Analytics depth (4). Printable/CSV weekly digest, a per-day trend (inline
+   SVG sparkline, no CDN), a target late-rate with an alert note when
+   breached, and a staffing hint from the busiest hour's station load.
+
+4. Dish versioning depth (4). Schedule a single-dish roll-forward for a set
+   time, roll forward several selected dishes as one version, and a per-dish
+   history timeline across versions.
+
+5. Performance and PWA audit with fixes (4). A precache/bundle budget test
+   that fails when the shell grows past it, image lazy/decoding audit,
+   chunked menu rendering so a long menu never blocks, and an
+   install/offline-fallback proof.
