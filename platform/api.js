@@ -1509,11 +1509,18 @@
     await logAttempt(row, attempt, 'suppressed', row.channel, verdict.reason, null);
     return { row: updated.ok ? updated.row : row, delivery: 'suppressed', reason: verdict.reason, attempt };
    }
-   // Push subscriptions for this guest / restaurant, when a transport exists.
+   // Push subscriptions for THIS guest, when a transport exists. Round 17
+   // review fix: a restaurant-scoped subscription (no guest profile) used to
+   // be treated as a recipient, so one anonymous subscription received every
+   // guest's "your order is ready" push. A subscription is only ever a
+   // recipient for the guest profile it was created for.
    let outcome = null;
-   const subscriptions = (await store.all('push_subscriptions', {}))
-    .filter((sub) => (order && order.guest_profile_id && sub.guest_profile_id === order.guest_profile_id)
-     || (sub.restaurant_id === restaurant.id && !sub.guest_profile_id));
+   const allSubscriptions = await store.all('push_subscriptions', {});
+   const guestProfileId = order && order.guest_profile_id ? order.guest_profile_id : null;
+   const subscriptions = guestProfileId
+    ? allSubscriptions.filter((sub) => sub.guest_profile_id === guestProfileId)
+    : [];
+   const skippedBroadSubscriptions = allSubscriptions.filter((sub) => !sub.guest_profile_id).length;
    if (pushTransport && pushTransport.configured && subscriptions.length) {
     let sent = 0; let lastError = ''; let retryAt = null; let gone = 0;
     for (const sub of subscriptions) {
@@ -1532,11 +1539,15 @@
     else if (gone === subscriptions.length) outcome = { delivery: 'failed', channel: 'push', error: 'subscription-gone', dead: true };
     else outcome = { delivery: 'failed', channel: 'push', error: lastError || 'push-failed', retryAtMs: retryAt };
    } else {
+    // No subscription for this guest: the notifier (WhatsApp seam) is the
+    // channel that can still reach them. Restaurant-wide subscriptions are
+    // not a fallback — that is how the leak happened.
     const delivered = await notifier.send(model);
     if (delivered.delivery === 'sent' || delivered.delivery === 'duplicate') {
      outcome = { delivery: 'sent', channel: model.channel };
     } else if (delivered.delivery === 'none') {
-     outcome = { delivery: 'none', channel: model.channel };
+     outcome = { delivery: 'none', channel: model.channel,
+      skippedBroadSubscriptions };
     } else {
      outcome = { delivery: 'failed', channel: model.channel, error: delivered.error || 'delivery-failed' };
     }
@@ -1604,11 +1615,18 @@
    const query = request.query || {};
    const limitRaw = numberOrNull(query.limit);
    const limit = limitRaw === null ? 50 : Math.max(1, Math.min(200, Math.round(limitRaw)));
-   const rows = (await store.all('notification_attempts', { restaurant_id: owned.restaurant.id }))
-    .filter((row) => !query.orderId || true)
-    .sort((a, b) => b.at_ms - a.at_ms).slice(0, limit);
    const notifications = new Map((await store.all('notifications',
     { restaurant_id: owned.restaurant.id })).map((row) => [row.id, row]));
+   // Round 17 review fix: `?orderId=` used to be a no-op (`|| true`), so the
+   // console's "what happened to THIS order" view showed every order's rows.
+   const wantedOrder = text(query.orderId);
+   const rows = (await store.all('notification_attempts', { restaurant_id: owned.restaurant.id }))
+    .filter((row) => {
+     if (!wantedOrder) return true;
+     const parent = notifications.get(row.notification_id);
+     return !!parent && parent.order_id === wantedOrder;
+    })
+    .sort((a, b) => b.at_ms - a.at_ms).slice(0, limit);
    return ok({ restaurantId: owned.restaurant.id, count: rows.length,
     log: rows.map((row) => ({ id: row.id, notificationId: row.notification_id,
      orderId: notifications.has(row.notification_id) ? notifications.get(row.notification_id).order_id : null,
@@ -3899,22 +3917,58 @@
    }
    const found = await guestProfileByCode(rawCode || body.code);
    if (found.error) return found.error;
-   let removedShares = 0; let removedConflicts = 0;
-   for (const sub of await store.all('push_subscriptions', { guest_profile_id: found.row.id })) {
-    await store.remove('push_subscriptions', sub.id);
+   const profileId = found.row.id;
+   // Round 17 review fix: deletion used to leave orders pointing at the
+   // deleted profile. Now every reference is cleared or removed and the
+   // answer reports the cascade table by table, so "delete everything" can
+   // be checked instead of believed.
+   const cascade = { shares: 0, conflicts: 0, subscriptions: 0, exposures: 0,
+    ordersDetached: 0 };
+   const guestHash = await hashGuestKey(found.code);
+   const ownOrders = (await store.all('orders', {})).filter((row) => row.guest_profile_id === profileId);
+   const ownOrderIds = new Set(ownOrders.map((row) => row.id));
+   for (const sub of await store.all('push_subscriptions', { guest_profile_id: profileId })) {
+    if ((await store.remove('push_subscriptions', sub.id)).ok) cascade.subscriptions += 1;
    }
-   for (const share of await store.all('guest_shares', { profile_id: found.row.id })) {
-    if ((await store.remove('guest_shares', share.id)).ok) removedShares += 1;
+   for (const share of await store.all('guest_shares', { profile_id: profileId })) {
+    if ((await store.remove('guest_shares', share.id)).ok) cascade.shares += 1;
    }
-   for (const conflict of await store.all('guest_conflicts', { profile_id: found.row.id })) {
-    if ((await store.remove('guest_conflicts', conflict.id)).ok) removedConflicts += 1;
+   for (const conflict of await store.all('guest_conflicts', { profile_id: profileId })) {
+    if ((await store.remove('guest_conflicts', conflict.id)).ok) cascade.conflicts += 1;
    }
-   const result = await store.remove('guest_profiles', found.row.id);
+   // Exposures are keyed by a hash of the guest key, and by order id: both
+   // are followed so a menu-view record does not outlive the guest.
+   for (const exposure of await store.all('menu_exposures', {})) {
+    const mine = (exposure.guest_key_hash && exposure.guest_key_hash === guestHash)
+     || (exposure.order_id && ownOrderIds.has(exposure.order_id));
+    if (mine && (await store.remove('menu_exposures', exposure.id)).ok) cascade.exposures += 1;
+   }
+   // Orders belong to the restaurant's books: the reference to the guest is
+   // cleared, the order itself is not destroyed.
+   for (const order of ownOrders) {
+    const cleared = await store.update('orders', order.id, { guest_profile_id: null, guest_key_hash: null });
+    if (cleared.ok) cascade.ordersDetached += 1;
+   }
+   const result = await store.remove('guest_profiles', profileId);
    if (!result.ok) return fail(400, 'invalid-row', result.errors.join('; '));
-   await audit(null, null, 'guest.delete', 'guest_profile', found.row.id,
-    { removedShares, removedConflicts });
-   return ok({ deleted: true, profileId: found.row.id, removedShares, removedConflicts,
-    message: 'Your guest profile, its shared lists and its conflict history were deleted. The code no longer works.' });
+   // Prove it: re-read every table that can reference a profile.
+   const remaining = {
+    shares: (await store.all('guest_shares', {})).filter((row) => row.profile_id === profileId).length,
+    conflicts: (await store.all('guest_conflicts', {})).filter((row) => row.profile_id === profileId).length,
+    subscriptions: (await store.all('push_subscriptions', {}))
+     .filter((row) => row.guest_profile_id === profileId).length,
+    exposures: (await store.all('menu_exposures', {}))
+     .filter((row) => (row.guest_key_hash && row.guest_key_hash === guestHash)
+      || (row.order_id && ownOrderIds.has(row.order_id))).length,
+    orders: (await store.all('orders', {})).filter((row) => row.guest_profile_id === profileId).length,
+    profile: (await store.get('guest_profiles', profileId)) ? 1 : 0,
+   };
+   const remainingReferences = Object.values(remaining).reduce((sum, value) => sum + value, 0);
+   await audit(null, null, 'guest.delete', 'guest_profile', profileId,
+    { cascade, remainingReferences });
+   return ok({ deleted: true, profileId, removedShares: cascade.shares,
+    removedConflicts: cascade.conflicts, cascade, remaining, remainingReferences,
+    message: 'Your guest profile, its shared lists, its notification subscription and its order history links were deleted. The code no longer works.' });
   }
 
   async function route(request) {
