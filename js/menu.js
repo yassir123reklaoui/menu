@@ -318,6 +318,17 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
   // edits per-language objects, so normalize strings on the way in.
   return typeof value === 'string' ? { en: value } : value;
  }
+ // The bundled category tiles, matched for a menu that predates them.
+ function bundledCategoryTile(cat) {
+  if (!cat || typeof cat.id !== 'string') return null;
+  const list = Array.isArray(seed.CATEGORIES) ? seed.CATEGORIES : [];
+  const byId = list.find((c) => c && c.id === cat.id && c.photo);
+  if (byId) return byId;
+  const name = cat.name && typeof cat.name === 'object' ? cat.name : {};
+  const english = typeof name.en === 'string' ? name.en.trim().toLowerCase() : '';
+  if (!english) return null;
+  return list.find((c) => c && c.photo && c.name && typeof c.name.en === 'string' && c.name.en.trim().toLowerCase() === english) || null;
+ }
  function migrate(menu) {
   if (!isPlainObject(menu)) return null;
   if (Number.isInteger(menu.schemaVersion) && menu.schemaVersion > SCHEMA_VERSION) return null;
@@ -339,6 +350,18 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
   }); next.categories.forEach((cat, i) => {
    if (typeof cat.sort !== 'number') cat.sort = i + 1;
    cat.name = localized(cat.name);
+   // Round 17 hotfix: a menu saved before the category tiles existed carries no
+   // photo, so the guest rail fell back to a dish photo or an icon and the owner
+   // never saw the new tiles. Fill the bundled tile only when the owner has not
+   // chosen one, matched by id first and then by the English name.
+   if (!cat.photo && !cat.photoUrl) {
+    const bundled = bundledCategoryTile(cat);
+    if (bundled) {
+     cat.photo = bundled.photo;
+     if (!cat.focal) cat.focal = bundled.focal;
+     if (!cat.alt) cat.alt = bundled.alt;
+    }
+   }
   });
   if (!Array.isArray(next.restaurant.locales)) next.restaurant.locales = ['en', 'ar', 'fr', 'es'];
   if (typeof next.restaurant.whatsapp !== 'string') next.restaurant.whatsapp = '';
