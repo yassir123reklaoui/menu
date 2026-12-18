@@ -230,3 +230,14 @@ test('round21: every label the console looks up has a translation', () => {
  }
  assert.deepEqual(missing, [], 'untranslated console labels');
 });
+
+test('round21: a list with nothing in it says so in the empty-state shape', () => {
+ // The design system has one empty state; the console had 21 bare muted
+ // paragraphs standing in for it, which read as blank boxes on a phone.
+ const muted = admin.match(/el\('p', \{ class: 'muted', text:/g) || [];
+ assert.equal(muted.length, 0, 'no list falls back to a bare muted paragraph');
+ const empty = admin.match(/el\('p', \{ class: 'empty', text:/g) || [];
+ assert.ok(empty.length >= 20, 'the console uses the empty-state component, found ' + empty.length);
+ assert.match(system, /\.empty \{/, 'and it is defined once in the design system');
+ assert.match(system, /\.empty strong \{/, 'with a strong line over its hint');
+});

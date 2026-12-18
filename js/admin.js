@@ -924,7 +924,7 @@
   card.appendChild(chipRow);
   if (!rows.length) {
    card.appendChild(el('div', { class: 'empty-state' }, [
-    el('p', { class: 'muted', text: counts.all ? T('admin.inbox.noMatch') : T('admin.inbox.empty') }),
+    el('p', { class: 'empty', text: counts.all ? T('admin.inbox.noMatch') : T('admin.inbox.empty') }),
    ]));
   }
   for (const item of rows) {
@@ -1438,7 +1438,7 @@
     'the reason and the reopening day, order slots skip those days, and checkout is blocked. Special hours replace ' +
     'the weekly hours for one date (an empty list closes that day).' }),
   ]);
-  if (!restaurant.closures.length) card.appendChild(el('p', { class: 'muted', text: TT('No closures yet.') }));
+  if (!restaurant.closures.length) card.appendChild(el('p', { class: 'empty', text: TT('No closures yet.') }));
   restaurant.closures.forEach((closure, index) => {
    const from = el('input', { type: 'date', value: closure.from || '' });
    from.addEventListener('change', () => { closure.from = from.value; commit('Closure saved'); renderToday(); });
@@ -1464,7 +1464,7 @@
   } }));
   card.appendChild(el('h3', { class: 'small muted', style: 'margin:16px 0 4px', text: TT('Special hours for one date') }));
   const dates = Object.keys(restaurant.specialHours).sort();
-  if (!dates.length) card.appendChild(el('p', { class: 'muted', text: TT('No special hours yet.') }));
+  if (!dates.length) card.appendChild(el('p', { class: 'empty', text: TT('No special hours yet.') }));
   for (const date of dates) {
    const ranges = restaurant.specialHours[date];
    const dateInput = el('input', { type: 'date', value: date });
@@ -2180,7 +2180,7 @@
     el('button', { class: 'btn primary', text: TT('Print cards (A4, 2 per row)'), onclick: () => window.print() }),
    ]),
   ])); const area = el('div', { class: 'print-area' }); if (!tables.length) {
-   area.appendChild(el('p', { class: 'muted', text: TT('No tables yet. Add table numbers in Restaurant.') }));
+   area.appendChild(el('p', { class: 'empty', text: TT('No tables yet. Add table numbers in Restaurant.') }));
   }
   for (const tableValue of tables) {
    const url = menuUrlFor(tableValue); const card = el('div', { class: 'table-card' }); const qrBox = el('div', { class: 'qr' }); try {
@@ -2227,7 +2227,7 @@
     } }),
    ]),
   ])); const list = el('div', { class: 'card' }, [el('h2', { text: TX('admin.r21.ordersRecent', 'Recent orders') })]); const recent = log.orders.slice(-30).reverse();
-  if (!recent.length) list.appendChild(el('p', { class: 'muted', text: TX('admin.r21.ordersNone', 'No orders yet.') })); for (const o of recent) {
+  if (!recent.length) list.appendChild(el('p', { class: 'empty', text: TX('admin.r21.ordersNone', 'No orders yet.') })); for (const o of recent) {
    list.appendChild(el('div', { class: 'order-row' }, [
     el('p', { class: 'small', text: MenuHours.formatDayTime(consoleZone(), o.atMs, 'en') +
      (o.table ? ' · ' + T('order.table') + ' ' + o.table : '') + ' · ' + o.lines.map((l) => l.qty + '× ' + l.name).join(', ') +
@@ -2553,7 +2553,7 @@
   if (log.notice) card.appendChild(el('p', { class: 'status-line error', text: TT('Saved bookings were corrupt or oversized and have been discarded.') }));
   const section = (title, items) => {
    card.appendChild(el('h3', { class: 'small muted', text: title }));
-   if (!items.length) card.appendChild(el('p', { class: 'muted', text: TT('None.') }));
+   if (!items.length) card.appendChild(el('p', { class: 'empty', text: TT('None.') }));
    for (const b of items) {
     const actions = [];
     if (b.status !== 'confirmed') actions.push(el('button', { class: 'btn primary', text: TT('Confirm'), onclick: () => { MenuBookings.setStatus(b.id, 'confirmed'); renderBookings(); } }));
@@ -2629,7 +2629,7 @@
     'A fixed amount is in ' + doc.restaurant.currency + '. One discount per order: the best valid offer, or the code the guest typed. ' +
     'Leave the code empty for an offer that applies automatically.' }),
   ]);
-  if (!list.length) card.appendChild(el('p', { class: 'muted', text: TT('No offers yet.') }));
+  if (!list.length) card.appendChild(el('p', { class: 'empty', text: TT('No offers yet.') }));
   list.forEach((offer, index) => card.appendChild(renderOffer(offer, index)));
   card.appendChild(el('button', { class: 'btn primary', text: TT('+ Add offer'), onclick: () => {
    const n = list.length + 1;
@@ -2686,7 +2686,7 @@
  function bars(title, rows) {
   const box = el('div', { class: 'card' }, [el('h2', { text: title })]);
   const max = rows.reduce((top, row) => Math.max(top, row.value), 0);
-  if (!max) { box.appendChild(el('p', { class: 'muted', text: TT('No orders in this period.') })); return box; }
+  if (!max) { box.appendChild(el('p', { class: 'empty', text: TT('No orders in this period.') })); return box; }
   const list = el('div', { class: 'bars' });
   for (const row of rows) {
    list.appendChild(el('div', { class: 'bar-row' }, [
@@ -2699,7 +2699,7 @@
  }
  function ranked(title, items, value) {
   const box = el('div', { class: 'card' }, [el('h2', { text: title })]);
-  if (!items.length) { box.appendChild(el('p', { class: 'muted', text: TT('No orders in this period.') })); return box; }
+  if (!items.length) { box.appendChild(el('p', { class: 'empty', text: TT('No orders in this period.') })); return box; }
   const list = el('ol', { class: 'ranked' });
   for (const item of items) list.appendChild(el('li', {}, [el('span', { text: item.name }), el('b', { text: value(item) })]));
   box.appendChild(list); return box;
@@ -3511,9 +3511,9 @@ function r14MaybeLoad() {
     'Days and hours are in ' + doc.restaurant.timezone + '. ' +
     'Revenue is the order total the guest owed: after discount, including tax and service, queued orders included. ' +
     'Top items by revenue use line totals before discount, tax and service.' }),
-   report.total.count ? null : el('p', { class: 'muted', text: TT('No orders in this period.') }),
+   report.total.count ? null : el('p', { class: 'empty', text: TT('No orders in this period.') }),
    report.total.count && report.byDay.filter((day) => day.count > 0).length < 2
-    ? el('p', { class: 'muted', text: TT('Only one day of data so far.') }) : null,
+    ? el('p', { class: 'empty', text: TT('Only one day of data so far.') }) : null,
    el('div', { class: 'grid' }, [
     stat(T('orders'), String(report.total.count)), stat(T('revenue'), fmt(report.total.revenueMinor)),
     stat(T('averageOrder'), fmt(report.averageMinor)),
@@ -3548,7 +3548,7 @@ function r14MaybeLoad() {
    closedCard.appendChild(el('p', { class: 'small', text: row.day + ' · live ' + row.liveCount + ' orders · ' + fmt(row.liveTotalMinor) +
     (row.closed ? ' · closed ' + row.closed.count + ' · ' + fmt(row.closed.totalMinor) + (row.matches ? ' · matches' : ' · differs') : ' · not closed') }));
   }
-  if (closedCard.children.length === 1) closedCard.appendChild(el('p', { class: 'muted', text: TT('No closed days in this window.') }));
+  if (closedCard.children.length === 1) closedCard.appendChild(el('p', { class: 'empty', text: TT('No closed days in this window.') }));
   panel.appendChild(closedCard);
  }
  let digestWeeksAgo = 0;
@@ -3588,7 +3588,7 @@ function r14MaybeLoad() {
    el('div', { class: 'row-actions' }, weekSwitch),
   ]);
   if (digest.empty) {
-   card.appendChild(el('p', { class: 'muted', text: label('digestNoData') }));
+   card.appendChild(el('p', { class: 'empty', text: label('digestNoData') }));
   } else {
    card.appendChild(el('p', { class: 'small', text: digest.from + ' → ' + digest.to }));
    card.appendChild(el('div', { class: 'grid' }, [
@@ -3769,7 +3769,7 @@ function r14MaybeLoad() {
   const revs = MenuMenu.listRevisions(); const card = el('div', { class: 'card' }, [
    el('h2', { text: TT('Menu revisions') }),
    el('p', { class: 'small muted', text: TT('Every committed change, last ') + MenuMenu.REV_MAX + ' kept. Restoring records a new revision.' }),
-  ]); if (!revs.length) card.appendChild(el('p', { class: 'muted', text: TT('No revisions yet.') }));
+  ]); if (!revs.length) card.appendChild(el('p', { class: 'empty', text: TT('No revisions yet.') }));
   revs.forEach((rev, index) => {
    const previous = revs[index + 1];
    const healthText = Number.isInteger(rev.health)
@@ -3993,7 +3993,7 @@ function r14MaybeLoad() {
     ' acknowledged · ' + board.counts.done + ' done. Requests are logged on the guest device and sent by WhatsApp; this board shows this device.' }),
   ]);
   if (loaded.notice) card.appendChild(el('p', { class: 'status-line error', text: TT('Saved service requests were corrupt and have been discarded.') }));
-  if (!board.rows.length) card.appendChild(el('p', { class: 'muted', text: TT('No service requests today.') }));
+  if (!board.rows.length) card.appendChild(el('p', { class: 'empty', text: TT('No service requests today.') }));
   for (const row of board.rows) {
    const actions = [];
    if (row.state === 'waiting') actions.push(el('button', { class: 'btn primary', text: TT('Acknowledge'), onclick: () => { MenuService.transitionById(row.id, 'ack'); renderService(); renderToday(); } }));
@@ -4021,7 +4021,7 @@ function r14MaybeLoad() {
     onclick: () => { feedbackDays = d; renderFeedback(); },
    }))),
   ]);
-  if (!agg.count) card.appendChild(el('p', { class: 'muted', text: TT('No ratings in this period.') }));
+  if (!agg.count) card.appendChild(el('p', { class: 'empty', text: TT('No ratings in this period.') }));
   else {
    card.appendChild(el('div', { class: 'grid' }, [
     stat('Average', agg.average.toFixed(1) + ' ★'), stat('Ratings', String(agg.count)),
@@ -4482,7 +4482,7 @@ function downloadText(filename, text, type) {
    shelf.appendChild(list);
   }
   if (!doc.ingredients.length) {
-   shelf.appendChild(el('p', { class: 'muted', text: TT('No ingredients yet — add them in Costs & margin, then count the shelf here.') }));
+   shelf.appendChild(el('p', { class: 'empty', text: TT('No ingredients yet — add them in Costs & margin, then count the shelf here.') }));
   }
   for (const ing of doc.ingredients) {
    shelf.appendChild(el('div', { class: 'ingredient-row stock-row' }, [
@@ -4530,7 +4530,7 @@ function downloadText(filename, text, type) {
     MenuI18n.pickName(row.name, 'en') + ' (' + row.problems.join(', ') + ')').join('; ') +
     '. Their quantities are real; their costs are not counted in the total.' }));
   }
-  if (!rows.length) run.appendChild(el('p', { class: 'muted', text: TT('Nothing to buy: stock covers the run and sits above every reorder level.') }));
+  if (!rows.length) run.appendChild(el('p', { class: 'empty', text: TT('Nothing to buy: stock covers the run and sits above every reorder level.') }));
   for (const group of purchase.groups) {
    const groupNode = el('div', { class: 'purchase-group' }, [
     el('h3', { class: 'small muted', text: (group.supplier || 'No supplier') + ' · ' + fmtMinor(group.totalMinor) +
@@ -4616,7 +4616,7 @@ function downloadText(filename, text, type) {
     'cancelling changes nothing.' }),
   ]);
   if (!buyRows.length) {
-   card.appendChild(el('p', { class: 'muted', text: TT('Nothing on the purchase list to receive against.') }));
+   card.appendChild(el('p', { class: 'empty', text: TT('Nothing on the purchase list to receive against.') }));
    return card;
   }
   for (const row of buyRows) {
@@ -4823,7 +4823,7 @@ function downloadText(filename, text, type) {
    for (const message of daypartErrors) list.appendChild(el('li', { text: message }));
    intro.appendChild(list);
   }
-  if (!doc.dayparts.length) intro.appendChild(el('p', { class: 'muted', text: TT('No dayparts: guests always see the full menu at base prices.') }));
+  if (!doc.dayparts.length) intro.appendChild(el('p', { class: 'empty', text: TT('No dayparts: guests always see the full menu at base prices.') }));
   intro.appendChild(el('button', { class: 'btn primary', text: TT('+ Add daypart'), onclick: () => {
    let n = doc.dayparts.length + 1;
    while (doc.dayparts.some((dp) => dp.id === 'daypart-' + n)) n += 1;
@@ -4912,7 +4912,7 @@ function downloadText(filename, text, type) {
       ? ' (was ' + fmtMinor(item.basePriceMinor) + ')' : '') }));
    }
   }
-  if (!view.categories.length) list.appendChild(el('p', { class: 'muted', text: TT('The guest menu is empty at that moment.') }));
+  if (!view.categories.length) list.appendChild(el('p', { class: 'empty', text: TT('The guest menu is empty at that moment.') }));
   card.appendChild(list);
   return card;
  }
