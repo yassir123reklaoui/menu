@@ -48,8 +48,8 @@ credited here anyway):
 | breakfast | 16991275 — fried egg on toast |
 | mains | 6542792 — sliced grilled steak |
 | drinks | 13307546 — orange juice on a wooden board |
-| desserts | 34345088 — chocolate cake slice |
-| pizza | 25695601 — pizza slices on a white plate |
+| desserts | 19526811 — layered cake slice on a white plate |
+| pizza | 35760004 — pizza slice on a pale surface |
 | salads | 3743537 — salad bowl, overhead |
 | tagine | 36984667 — vegetable tagine, overhead |
 | pastries | 28869021 — croissant on parchment |
