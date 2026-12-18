@@ -14,7 +14,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '10.1.0';
+ let slots = [], lastFocus = null; const VERSION = '10.1.1';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
  let view = { daypart: null, categories: menu.categories, items: menu.items, priced: 0, hiddenItems: [], hiddenCategories: [] };
@@ -1535,12 +1535,18 @@
  }
  window.addEventListener('online', () => { updateOnline(); renderOutbox(); }); window.addEventListener('offline', updateOnline);
  let swReg = null;
- $('update-reload').addEventListener('click', () => {
-  if (swReg && swReg.waiting) {
-   navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-   swReg.waiting.postMessage('skip-waiting');
-  } else if (swReg) { swReg.update().catch(() => {}).finally(() => setTimeout(() => location.reload(), 600)); }
-  else location.reload();
+ $('update-reload').addEventListener('click', async () => {
+  $('update-banner').hidden = true;
+  try { sessionStorage.setItem('menu.updateDismissed', VERSION); } catch (e) {}
+  try {
+   if (swReg && swReg.waiting) swReg.waiting.postMessage('skip-waiting');
+   if ('caches' in window) {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((k) => caches.delete(k)));
+   }
+   if (swReg) await swReg.unregister();
+  } catch (e) {}
+  location.reload();
  }); if (/^https?:$/.test(location.protocol)) {
   if ('serviceWorker' in navigator) {
    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { swReg = reg; reg.update().catch(() => {});
@@ -1552,7 +1558,9 @@
    }).catch(() => {});
   }
   fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((v) => {
-   if (v && v.version && v.version !== VERSION) $('update-banner').hidden = false;
+   let dismissed = '';
+   try { dismissed = sessionStorage.getItem('menu.updateDismissed') || ''; } catch (e) {}
+   if (v && v.version && v.version !== VERSION && dismissed !== VERSION) $('update-banner').hidden = false;
   }).catch(() => {});
  }
  initTabbar();
