@@ -1,9 +1,19 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuStore } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
+ // Round 10 console state: the PIN record and lockout counter live in the
+ // store (menu.v1.pin / menu.v1.pinAttempts); the unlocked session does not,
+ // so a reload with a PIN set always lands on the lock screen.
+ let pinRecord = MenuPin.load(MenuStore.load('pin', null)).record;
+ let pinAttempts = MenuPin.normalizeState(MenuStore.load('pinAttempts', null));
+ let role = 'owner';
+ let consoleLocked = !!pinRecord;
+ let ownerUnlocked = !pinRecord;
+ let lockMessage = '';
+ let lockTimer = null;
  function clone(value) { return JSON.parse(JSON.stringify(value)); }
  function el(tag, props, children) {
   const node = document.createElement(tag); if (tag === 'button') node.type = 'button'; if (props) {
@@ -60,7 +70,7 @@
  }
  function commit(message) {
   const result = MenuMenu.setMenu(doc, message ? { summary: message } : undefined); if (!result.ok) { showErrors(result.errors); return false; }
-  setStatus(message || 'Saved', 'ok'); updateSubtitle(); renderToday(); return true;
+  setStatus(message || 'Saved', 'ok'); updateSubtitle(); renderToday(); renderBackupReminder(); return true;
  }
  // Everything the console shows about orders, bookings and closes belongs to
  // the active menu profile: one owner, two cafés, one phone. A record logged
@@ -80,10 +90,12 @@
  }
  function savedDoc() {
   const json = JSON.parse(MenuMenu.exportJSON());
-  return { restaurant: json.restaurant, categories: json.categories, items: json.items, ingredients: json.ingredients || [] };
+  return { restaurant: json.restaurant, categories: json.categories, items: json.items,
+   ingredients: json.ingredients || [], dayparts: MenuMenu.getMenu().dayparts || [] };
  }
  function docIsSaved() {
-  return JSON.stringify(savedDoc()) === JSON.stringify({ restaurant: doc.restaurant, categories: doc.categories, items: doc.items, ingredients: doc.ingredients || [] });
+  return JSON.stringify(savedDoc()) === JSON.stringify({ restaurant: doc.restaurant, categories: doc.categories,
+   items: doc.items, ingredients: doc.ingredients || [], dayparts: doc.dayparts || [] });
  }
  // Switching profiles never silently drops a working copy: every edit is
  // committed immediately, but a refused write leaves doc ahead of storage.
@@ -93,6 +105,8 @@
  }
  function renderProfiles() {
   const box = $('profile-bar'); if (!box) return;
+  if (consoleLocked || role === 'staff') { box.innerHTML = ''; box.hidden = true; return; }
+  box.hidden = false;
   const registry = MenuMenu.profiles();
   box.innerHTML = '';
   const select = el('select', { 'aria-label': 'Active menu profile' }, registry.profiles.map((profile) =>
@@ -141,13 +155,32 @@
    el('span', { class: 'small muted profile-note', text: 'Each profile is a full menu with its own revisions. Orders, bookings and closes are tagged with the profile that took them.' }),
   );
  }
+ const ALL_PANELS = ['settings', 'categories', 'items', 'tables', 'orders', 'bookings',
+  'service', 'costs', 'stock', 'dayparts', 'feedback', 'offers', 'analytics', 'digest',
+  'share', 'print', 'revisions', 'backup', 'lock', 'data'];
+ function hashPanel() {
+  const name = String(window.location.hash || '').replace(/^#/, '');
+  return ALL_PANELS.indexOf(name) !== -1 ? name : null;
+ }
+ // Every tab change goes through here, clicks, today-strip chips, health
+ // warnings and the URL hash alike, so staff view cannot open an owner tab
+ // (items, costs, data, ...) by any route: it lands on Orders instead and
+ // the hash is rewritten to match what is actually on screen.
  function activateTab(panel) {
+  if (consoleLocked) return false;
+  let target = ALL_PANELS.indexOf(panel) !== -1 ? panel : (role === 'staff' ? 'orders' : 'settings');
+  if (!MenuPin.canAccess(role, target)) {
+   setStatus('Staff view cannot open "' + target + '" — Orders, Service and Bookings only.', 'error');
+   target = 'orders';
+  }
   for (const tab of document.querySelectorAll('.tab')) {
-   tab.setAttribute('aria-selected', String(tab.dataset.panel === panel));
+   tab.setAttribute('aria-selected', String(tab.dataset.panel === target));
   }
   for (const section of document.querySelectorAll('.panel')) {
-   section.classList.toggle('is-active', section.id === 'panel-' + panel);
+   section.classList.toggle('is-active', section.id === 'panel-' + target);
   }
+  try { window.history.replaceState(null, '', '#' + target); } catch (e) { /* file:// */ }
+  return true;
  }
  let lastShareLength = null;
  function storageBytes() {
@@ -165,6 +198,11 @@
  function renderToday() {
   const stripBox = $('today-strip'); const warnBox = $('health-warnings');
   if (!stripBox || !warnBox) return;
+  if (consoleLocked || role === 'staff') {
+   stripBox.innerHTML = ''; warnBox.innerHTML = '';
+   stripBox.hidden = true; warnBox.hidden = true; return;
+  }
+  stripBox.hidden = false; warnBox.hidden = false;
   const result = MenuToday.select({
    menu: doc, orders: scopedOrders(), revisions: MenuMenu.listRevisions(),
    nowMs: Date.now(), storageBytes: storageBytes(), shareLength: lastShareLength,
@@ -903,13 +941,20 @@
   } else {
    card.appendChild(el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: 'Close the day', onclick: () => {
-     const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur, profileId: activeId() });
+     const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur, profileId: activeId(), dayparts: doc.dayparts || [] });
      if (!result.ok) { setStatus('Already closed today — reopen first', 'error'); return; }
      saveScopedCloses(result.closes);
      setStatus('Day closed: ' + result.close.count + ' orders · ' + fmt(result.close.totalMinor), 'ok');
      renderOrders();
     } }),
    ]));
+  }
+  if (active && Array.isArray(active.byDaypart) && active.byDaypart.length) {
+   card.appendChild(el('h3', { class: 'small muted', text: 'Today by daypart' }));
+   for (const row of active.byDaypart) {
+    card.appendChild(el('p', { class: 'small', text: (row.daypartId ? MenuDayparts.nameOf({ name: row.name }, 'en') : 'Outside dayparts') +
+     ' · ' + row.count + ' orders · ' + fmt(row.totalMinor) }));
+   }
   }
   const past = closes.slice(-7).reverse();
   if (past.length) {
@@ -1091,7 +1136,7 @@
  function renderAnalytics() {
   const panel = $('panel-analytics'); panel.innerHTML = '';
   const report = MenuAnalytics.report(scopedOrders(), {
-   days: analyticsDays, nowMs: Date.now(), tz: doc.restaurant.timezone, cap: MenuOrders.cap(),
+   days: analyticsDays, nowMs: Date.now(), tz: doc.restaurant.timezone, cap: MenuOrders.cap(), dayparts: doc.dayparts || [],
   });
   const fmt = (n) => MenuMoney.formatMoney(n, doc.restaurant.currency, 'en');
   const dayLabel = (day) => day.slice(8) + '/' + day.slice(5, 7);
@@ -1127,6 +1172,16 @@
    const m = dish ? MenuCosts.margin(dish, doc.ingredients || []) : null;
    return fmt(item.revenueMinor) + (m && m.complete ? ' · margin ' + fmt(m.marginMinor) + ' (' + m.marginPct + '%)' : ' · cost incomplete');
   }));
+  if (report.byDaypart && report.byDaypart.length) {
+   const dpCard = el('div', { class: 'card' }, [el('h2', { text: 'Revenue by daypart' }),
+    el('p', { class: 'small muted', text: 'Each order is attributed to the daypart active when it was placed, at the price the guest paid.' })]);
+   for (const row of report.byDaypart) {
+    const name = row.daypartId ? MenuDayparts.nameOf({ name: row.name }, 'en') : 'Outside dayparts';
+    const prices = (row.topItems || []).flatMap((i) => (i.prices || []).map((p) => i.name + ' @ ' + (p.unitMinor === null ? '—' : fmt(p.unitMinor)) + ' ×' + p.qty)).join(' · ');
+    dpCard.appendChild(el('p', { class: 'small', text: name + ' · ' + row.count + ' orders · ' + fmt(row.revenueMinor) + (prices ? ' · ' + prices : '') }));
+   }
+   panel.appendChild(dpCard);
+  }
   const closedRows = MenuClose.compare(scopedCloses(), scopedOrders(),
    { nowMs: Date.now(), days: analyticsDays, tz: doc.restaurant.timezone });
   const closedCard = el('div', { class: 'card' }, [el('h2', { text: 'Closed days vs live log' })]);
@@ -1371,7 +1426,7 @@
   // The export must be what the owner is looking at: the working copy, not the
   // last saved document. A commit the browser refused leaves them different.
   return JSON.stringify({
-   schemaVersion: MenuMenu.SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items, ingredients: doc.ingredients || [],
+   schemaVersion: MenuMenu.SCHEMA_VERSION, restaurant: doc.restaurant, categories: doc.categories, items: doc.items, ingredients: doc.ingredients || [], dayparts: doc.dayparts || [],
   }, null, 2);
  }
  function renderData() {
@@ -1514,11 +1569,8 @@
     'Food cost ' + (fc.pct === null ? '—' : fc.pct + '%') + ' over ' + fc.completeCount + ' costed dish(es); ' +
     fc.incompleteCount + ' incomplete (excluded). Menu health ' + health.score + ' / 100.' }),
   ]);
-  for (const d of health.deductions) {
-   summary.appendChild(el('button', { class: 'health-warning', onclick: () => activateTab(d.tab) },
-    [el('span', { text: 'Health −' + d.points + ' · ' + d.key + ' (' + d.count + (d.total ? '/' + d.total : '') + ')' }),
-     el('span', { text: 'Fix →' })]));
-  }
+  if (health.deductions.length) summary.appendChild(el('p', { class: 'small muted',
+   text: health.deductions.length + ' health fix(es) listed above the tabs — each jumps to the tab that fixes it.' }));
   panel.appendChild(summary);
   const card = el('div', { class: 'card' }, [el('h2', { text: 'Ingredients' })]);
   doc.ingredients.forEach((ing, index) => {
@@ -1617,21 +1669,928 @@
   }
   panel.appendChild(card);
  }
+ // ---- Round 10: lock & staff, backup & restore, backup reminder ----
+ function downloadText(filename, text, type) {
+  const blob = new Blob([text], { type: type || 'application/json' });
+  const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
+  link.download = filename; document.body.appendChild(link); link.click();
+  setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0);
+ }
+ function lockoutText(ms) {
+  const seconds = Math.max(1, Math.ceil(ms / 1000));
+  if (seconds < 60) return seconds + ' second' + (seconds === 1 ? '' : 's');
+  const minutes = Math.ceil(seconds / 60);
+  return minutes + ' minute' + (minutes === 1 ? '' : 's');
+ }
+ function savePinAttempts() { MenuStore.save('pinAttempts', pinAttempts); }
+ // Chrome that follows the role: owner tabs (and the profile bar, today
+ // strip, health warnings, backup banner and Save) are hidden from staff,
+ // and everything is hidden behind the lock screen.
+ function applyRoleChrome() {
+  document.body.classList.toggle('staff-view', role === 'staff' && !consoleLocked);
+  document.body.classList.toggle('console-locked', consoleLocked);
+  for (const tab of document.querySelectorAll('.tab')) {
+   const allowed = !consoleLocked && MenuPin.canAccess(role, tab.dataset.panel);
+   tab.hidden = !allowed;
+   tab.classList.toggle('staff-hidden', !allowed);
+  }
+  const save = $('save-button'); if (save) save.hidden = consoleLocked || role === 'staff';
+  const switcher = $('role-switch');
+  if (switcher) {
+   switcher.hidden = consoleLocked;
+   switcher.textContent = role === 'staff' ? 'Owner view' : 'Staff view';
+  }
+  const tabs = $('tabs'); if (tabs) tabs.hidden = consoleLocked;
+ }
+ function renderLockScreen() {
+  const box = $('lock-screen'); if (!box) return;
+  if (lockTimer) { clearInterval(lockTimer); lockTimer = null; }
+  box.hidden = !consoleLocked;
+  box.innerHTML = '';
+  if (!consoleLocked) return;
+  const pinInput = el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password',
+   'aria-label': 'Owner PIN', placeholder: 'PIN (4–8 digits)', class: 'lock-pin' });
+  const message = el('p', { class: 'small lock-message', role: 'alert', text: lockMessage });
+  const tick = () => {
+   const remaining = pinAttempts.lockedUntilMs - Date.now();
+   if (remaining > 0) {
+    message.textContent = 'Too many wrong PINs. Try again in ' + lockoutText(remaining) + '.';
+   } else if (lockTimer) {
+    clearInterval(lockTimer); lockTimer = null;
+    message.textContent = 'You can try again now.';
+   }
+  };
+  if (pinAttempts.lockedUntilMs > Date.now()) {
+   tick();
+   lockTimer = setInterval(tick, 500);
+  }
+  const unlock = () => {
+   const result = MenuPin.attempt(pinRecord, pinInput.value, pinAttempts, Date.now());
+   pinAttempts = result.state; savePinAttempts();
+   if (result.ok) {
+    consoleLocked = false; ownerUnlocked = true; role = 'owner'; lockMessage = '';
+    renderAll();
+    activateTab(hashPanel() || 'settings');
+    setStatus('Unlocked', 'ok');
+    return;
+   }
+   lockMessage = result.retryInMs > 0
+    ? 'Too many wrong PINs. Try again in ' + lockoutText(result.retryInMs) + '.'
+    : 'Wrong PIN.';
+   renderLockScreen();
+  };
+  pinInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') unlock(); });
+  box.appendChild(el('div', { class: 'card console-card lock-card' }, [
+   el('h2', { text: 'Owner console locked' }),
+   el('p', { class: 'small muted', text: 'Enter the owner PIN to open the full console, or continue as staff ' +
+    '(Orders, Service and Bookings only). This is a convenience lock for a shared device, not account security.' }),
+   el('div', { class: 'row-actions' }, [
+    pinInput,
+    el('button', { class: 'btn primary', text: 'Unlock', onclick: unlock }),
+    el('button', { class: 'btn', text: 'Continue as staff', onclick: () => enterStaff() }),
+   ]),
+   message,
+  ]));
+  pinInput.focus();
+ }
+ function enterStaff() {
+  role = 'staff'; consoleLocked = false; lockMessage = '';
+  renderAll(); activateTab('orders');
+  setStatus('Staff view: Orders, Service and Bookings only.', 'ok');
+ }
+ function exitStaff() {
+  if (pinRecord && !ownerUnlocked) {
+   // Staff came in without the PIN, so going back to the owner console
+   // needs it: the lock screen is the way back.
+   consoleLocked = true; role = 'owner';
+   renderAll();
+   return;
+  }
+  role = 'owner';
+  renderAll(); activateTab(hashPanel() && MenuPin.canAccess('owner', hashPanel()) ? hashPanel() : 'settings');
+ }
+ function lockNow() {
+  if (!pinRecord) { setStatus('Set a PIN first, then locking means something.', 'error'); return; }
+  consoleLocked = true; ownerUnlocked = false; role = 'owner'; lockMessage = '';
+  renderAll();
+ }
+ function pinField(label, autocomplete) {
+  const input = el('input', { type: 'password', inputmode: 'numeric', autocomplete,
+   placeholder: '4–8 digits', class: 'lock-pin' });
+  return { wrap: field(label, input), input };
+ }
+ function renderLock() {
+  const panel = $('panel-lock'); if (!panel) return; panel.innerHTML = '';
+  const card = el('div', { class: 'card console-card' }, [
+   el('h2', { text: 'Lock & staff' }),
+   el('p', { class: 'small muted', text: pinRecord
+    ? 'A PIN is set. Reloading the console shows the lock screen; staff can still open Orders, Service and Bookings without it.'
+    : 'No PIN is set, so the console opens straight into the owner view. Set one to get a lock screen on reload.' }),
+   el('p', { class: 'small muted', text: 'The PIN is a convenience lock for a shared device, stored only as a salted hash ' +
+    'on this device and never in a backup. Five wrong attempts lock unlocking for 30 seconds, then 1, 5 and 15 minutes. ' +
+    'Staff view hides every owner tab, including by URL hash.' }),
+  ]);
+  const error = el('p', { class: 'small lock-message', role: 'alert' });
+  const fail = (text) => { error.textContent = text; setStatus(text, 'error'); };
+  if (!pinRecord) {
+   const next = pinField('New PIN', 'new-password');
+   const again = pinField('Repeat PIN', 'new-password');
+   card.append(el('div', { class: 'grid console-grid' }, [next.wrap, again.wrap]),
+    el('div', { class: 'row-actions' }, [
+     el('button', { class: 'btn primary', text: 'Set PIN', onclick: () => {
+      if (next.input.value !== again.input.value) { fail('The two PINs do not match.'); return; }
+      const created = MenuPin.createRecord(next.input.value, { nowMs: Date.now() });
+      if (!created.ok) { fail('PIN must be 4–8 digits.'); return; }
+      pinRecord = created.record; ownerUnlocked = true;
+      MenuStore.save('pin', pinRecord);
+      setStatus('PIN set — the lock screen will show on reload.', 'ok'); renderLock();
+     } }),
+    ]));
+  } else {
+   const current = pinField('Current PIN', 'current-password');
+   const next = pinField('New PIN', 'new-password');
+   const again = pinField('Repeat new PIN', 'new-password');
+   card.append(el('div', { class: 'grid console-grid' }, [current.wrap, next.wrap, again.wrap]),
+    el('div', { class: 'row-actions' }, [
+     el('button', { class: 'btn primary', text: 'Change PIN', onclick: () => {
+      if (next.input.value !== again.input.value) { fail('The two new PINs do not match.'); return; }
+      const changed = MenuPin.change(pinRecord, current.input.value, next.input.value, { nowMs: Date.now() });
+      if (!changed.ok) {
+       fail(changed.reason === 'wrong-pin' ? 'Current PIN is wrong; nothing changed.' : 'New PIN must be 4–8 digits.');
+       return;
+      }
+      pinRecord = changed.record; MenuStore.save('pin', pinRecord);
+      setStatus('PIN changed.', 'ok'); renderLock();
+     } }),
+     el('button', { class: 'btn danger', text: 'Remove PIN', onclick: () => {
+      const removed = MenuPin.remove(pinRecord, current.input.value);
+      if (!removed.ok) { fail('Current PIN is wrong; the PIN stays.'); return; }
+      pinRecord = null; ownerUnlocked = true; consoleLocked = false;
+      MenuStore.remove('pin');
+      pinAttempts = MenuPin.normalizeState(null); savePinAttempts();
+      setStatus('PIN removed.', 'ok'); renderAll(); activateTab('lock');
+     } }),
+     el('button', { class: 'btn', text: 'Lock now', onclick: () => lockNow() }),
+    ]));
+  }
+  card.append(error, el('div', { class: 'row-actions' }, [
+   el('button', { class: 'btn', text: 'Switch to staff view', onclick: () => enterStaff() }),
+  ]));
+  panel.appendChild(card);
+ }
+ // The whole device in backup.js shape, read from the same store keys the
+ // rest of the console writes. The active profile's document is the working
+ // copy, so an export never silently drops what is on screen.
+ function gatherDevice() {
+  const registry = MenuMenu.profiles();
+  const documents = [], revisions = {};
+  for (const profile of registry.profiles) {
+   const stored = MenuStore.load(MenuProfiles.docKey(profile.id), null);
+   const documentFor = profile.id === registry.activeId ? clone(doc) : stored;
+   if (documentFor) documents.push({ profileId: profile.id, doc: documentFor });
+   const revs = MenuStore.load(MenuProfiles.revisionsKey(profile.id), []);
+   revisions[profile.id] = Array.isArray(revs) ? revs : [];
+  }
+  const outbox = MenuStore.load('outbox', []);
+  return {
+   profiles: registry, documents, revisions,
+   orders: MenuOrders.loadLog().orders,
+   bookings: MenuBookings.loadLog().bookings,
+   closes: MenuClose.loadCloses().closes,
+   service: MenuService.loadLog().requests,
+   feedback: loadFeedback(),
+   outbox: Array.isArray(outbox) ? outbox : [],
+  };
+ }
+ function renderBackupReminder() {
+  const box = $('backup-reminder'); if (!box) return;
+  if (consoleLocked || role === 'staff') { box.hidden = true; box.innerHTML = ''; return; }
+  const model = MenuBackupState.reminder(gatherDevice(), MenuBackupState.loadMarker(MenuStore));
+  box.hidden = !model.show;
+  box.innerHTML = '';
+  if (!model.show) return;
+  const parts = [];
+  if (model.unsavedOrders) parts.push(model.unsavedOrders + ' order' + (model.unsavedOrders === 1 ? '' : 's'));
+  if (model.unsavedRevisions) parts.push(model.unsavedRevisions + ' menu revision' + (model.unsavedRevisions === 1 ? '' : 's'));
+  const text = model.neverExported
+   ? 'No device backup yet: ' + parts.join(' and ') + ' live only on this device.'
+   : parts.join(' and ') + ' since the last backup export (' +
+     new Date(model.exportedAtMs).toLocaleString('en-GB') + ').';
+  box.appendChild(el('div', { class: 'backup-banner' }, [
+   el('span', { text: '⚠ ' + text }),
+   el('button', { class: 'btn', text: 'Back up now', onclick: () => activateTab('backup') }),
+  ]));
+ }
+ let pendingBackup = null; // { plan, diff, problems, counts }
+ let backupText = '';
+ function backupPreviewNode() {
+  const wrap = el('div', { class: 'backup-preview' });
+  if (!pendingBackup) return wrap;
+  const { plan, diff, problems } = pendingBackup;
+  if (problems.length) {
+   wrap.appendChild(el('p', { class: 'small', text: 'This file cannot be restored:' }));
+   const list = el('ul', { class: 'error-list inline-errors' });
+   for (const problem of problems) list.appendChild(el('li', { text: problem }));
+   wrap.appendChild(list);
+  }
+  if (plan && plan.preview) {
+   const counts = plan.preview.counts;
+   wrap.appendChild(el('p', { class: 'small', text: 'In the file: ' +
+    MenuBackup.SECTIONS.map((key) => counts[key] + ' ' + key).join(' · ') +
+    (plan.preview.createdAtMs ? ' · exported ' + new Date(plan.preview.createdAtMs).toLocaleString('en-GB') : '') }));
+   if (plan.preview.renamed.length) {
+    wrap.appendChild(el('p', { class: 'small', text: 'Profiles renamed to avoid clashing with this device: ' +
+     plan.preview.renamed.map((r) => r.from + ' → ' + r.to).join(', ') }));
+   }
+  }
+  if (diff) {
+   wrap.appendChild(el('h3', { class: 'small muted', text: 'What would change on this device' }));
+   for (const section of diff.sections) {
+    wrap.appendChild(el('p', { class: 'small diff-row', text: section.key + ': ' + section.current +
+     ' here → ' + section.incoming + ' in file · +' + section.added + ' added · ' +
+     section.replaced + ' replaced · ' + section.removed + ' removed' }));
+   }
+   wrap.appendChild(el('p', { class: 'small muted', text: 'Nothing is written until you confirm the restore below. ' +
+    'Restoring replaces every section above with the file\u2019s copy.' }));
+  }
+  const applyButton = el('button', {
+   class: 'btn primary', text: 'Restore this backup (replaces this device)',
+   disabled: !plan || !plan.ok || problems.length > 0,
+   onclick: () => {
+    if (!window.confirm('Replace this device\u2019s menus, orders and logs with the backup file? ' +
+     'Export a backup of this device first if you might want it back.')) return;
+    const result = MenuBackup.apply(plan, { write: writeBackupSection });
+    if (!result.ok) { setStatus('Restore refused: the plan did not pass.', 'error'); return; }
+    pendingBackup = null;
+    // The registry may point at a renamed profile and menu.js caches the
+    // active document: switching to the restored active profile reloads it.
+    MenuMenu.switchProfile(MenuMenu.profiles().activeId);
+    doc = clone(MenuMenu.getMenu());
+    setStatus('Backup restored: ' + result.written.join(', ') + '.', 'ok');
+    renderAll(); activateTab('backup');
+   },
+  });
+  wrap.appendChild(el('div', { class: 'row-actions' }, [applyButton]));
+  return wrap;
+ }
+ function writeBackupSection(key, value) {
+  if (key === 'profiles') { MenuStore.save('profiles', value); return; }
+  if (key === 'documents') {
+   for (const entry of value) {
+    if (entry && entry.profileId && entry.doc) MenuStore.save(MenuProfiles.docKey(entry.profileId), entry.doc);
+   }
+   return;
+  }
+  if (key === 'revisions') {
+   for (const id of Object.keys(value)) MenuStore.save(MenuProfiles.revisionsKey(id), value[id]);
+   return;
+  }
+  if (key === 'orders') { MenuStore.save('ordersSeen', 1); MenuStore.save('orders', { orders: value }); return; }
+  if (key === 'bookings') { MenuStore.save('bookingsSeen', 1); MenuStore.save('bookings', { bookings: value }); return; }
+  if (key === 'closes') { MenuStore.save('closesSeen', 1); MenuStore.save('closes', { closes: value }); return; }
+  if (key === 'service') { MenuStore.save('serviceRequestsSeen', 1); MenuStore.save('serviceRequests', { requests: value }); return; }
+  if (key === 'feedback') { MenuStore.save('feedback', value); return; }
+  if (key === 'outbox') { MenuStore.save('outbox', value); }
+ }
+ function previewBackupText(text) {
+  const parsed = MenuBackup.parse(text);
+  if (!parsed.ok) {
+   pendingBackup = { plan: null, diff: null, problems: ['not valid JSON'] };
+   return;
+  }
+  const kind = MenuBackup.detect(parsed.value);
+  if (kind === 'menu') {
+   pendingBackup = { plan: null, diff: null,
+    problems: ['this is a menu-only JSON file — import it in Import / export instead'] };
+   return;
+  }
+  if (kind !== 'backup') {
+   pendingBackup = { plan: null, diff: null, problems: ['not a device backup file'] };
+   return;
+  }
+  const current = gatherDevice();
+  const plan = MenuBackup.plan(parsed.value, {
+   existingProfileIds: current.profiles.profiles.map((profile) => profile.id),
+  });
+  const problems = plan.ok ? [] : plan.problems.slice();
+  if (plan.ok) {
+   if (!plan.writes.profiles.profiles.length || !plan.writes.documents.length) {
+    problems.push('the backup holds no menu profile, so restoring it would empty this device');
+   }
+   for (const entry of plan.writes.documents) {
+    const migrated = entry && entry.doc ? MenuMenu.migrate(entry.doc) : null;
+    const check = migrated ? MenuMenu.validateMenu(migrated) : { ok: false, errors: ['missing document'] };
+    if (!check.ok) problems.push('menu for profile ' + (entry.profileId || '?') + ': ' + check.errors[0]);
+   }
+  }
+  pendingBackup = {
+   plan, problems,
+   diff: MenuBackupState.diff(current, plan.ok ? plan.writes : parsed.value.data),
+  };
+ }
+ function renderBackup() {
+  const panel = $('panel-backup'); if (!panel) return; panel.innerHTML = '';
+  const device = gatherDevice();
+  const counts = MenuBackupState.countsOf(device);
+  const marker = MenuBackupState.loadMarker(MenuStore);
+  const model = MenuBackupState.reminder(device, marker);
+  panel.appendChild(el('div', { class: 'card console-card' }, [
+   el('h2', { text: 'Backup this device' }),
+   el('p', { class: 'small muted', text: 'One file with every profile, menu, revision, order, booking, close, ' +
+    'service request, rating and queued order on this device. The PIN is never in it. ' +
+    (marker ? 'Last exported ' + new Date(marker.exportedAtMs).toLocaleString('en-GB') + '.'
+     : 'Never exported from this device.') }),
+   el('p', { class: 'small', text: MenuBackup.SECTIONS.map((key) => counts[key] + ' ' + key).join(' · ') }),
+   model.show ? el('p', { class: 'small backup-banner', text: 'Unsaved since the last export: ' +
+    model.unsavedOrders + ' order(s), ' + model.unsavedRevisions + ' revision(s).' }) : null,
+   el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn primary', text: 'Download device backup', onclick: () => {
+     const fresh = gatherDevice();
+     const file = MenuBackup.build(fresh, { nowMs: Date.now() });
+     downloadText('menu-backup-' + new Date().toISOString().slice(0, 10) + '.json',
+      MenuBackup.toJSON(file), 'application/json');
+     MenuBackupState.recordExport(MenuStore, fresh, file.createdAtMs);
+     setStatus('Backup downloaded; the reminder is cleared until new orders or revisions land.', 'ok');
+     renderBackup(); renderBackupReminder();
+    } }),
+   ]),
+  ]));
+  const area = el('textarea', { rows: '8', placeholder: 'Paste a device backup JSON here, or choose the file',
+   style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
+  area.value = backupText;
+  area.addEventListener('input', () => { backupText = area.value; });
+  const fileInput = el('input', { type: 'file', accept: '.json,application/json' });
+  fileInput.addEventListener('change', () => {
+   const file = fileInput.files && fileInput.files[0]; if (!file) return;
+   const reader = new FileReader();
+   reader.onload = () => { backupText = String(reader.result || ''); previewBackupText(backupText); renderBackup(); };
+   reader.readAsText(file);
+  });
+  const restore = el('div', { class: 'card console-card' }, [
+   el('h2', { text: 'Restore a backup' }),
+   el('p', { class: 'small muted', text: 'The file is checked whole first (checksum, sections, counts) and previewed ' +
+    'against this device. A corrupt or newer file is refused with nothing written; a passing file replaces this ' +
+    'device only when you confirm.' }),
+   fileInput, area,
+   el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn', text: 'Preview restore', onclick: () => {
+     previewBackupText(area.value); renderBackup();
+    } }),
+    el('button', { class: 'btn', text: 'Clear', onclick: () => { pendingBackup = null; backupText = ''; renderBackup(); } }),
+   ]),
+   backupPreviewNode(),
+  ]);
+  panel.appendChild(restore);
+ }
+ // ---- Round 10: stock & purchase, receiving ----
+ let stockMode = 'covers'; // 'covers' | 'volume'
+ let stockCovers = 20;
+ let stockVolumeDays = 7;
+ let runOverrides = {}; // ingredientId -> buy qty for this run
+ let receivingInputs = {}; // ingredientId -> { qty, price } as typed
+ let lastReceiving = null; // MenuReceiving result kept for the variance card
+ let stockErrors = [];
+ function ingName(ing) { return MenuI18n.pickName(ing && ing.name, 'en') || (ing && ing.id) || '?'; }
+ function qtyInput(value, onChange, label) {
+  const input = el('input', { type: 'number', min: '0', step: 'any', class: 'qty-input',
+   value: value === undefined || value === null ? '' : String(value), 'aria-label': label || '' });
+  input.addEventListener('change', () => onChange(input.value));
+  return input;
+ }
+ // Stock edits go through pantry.validateStock on a candidate copy first:
+ // a bad value is named inline and the document is left untouched.
+ function commitStockField(ingredientId, fieldName, raw) {
+  const candidate = clone(doc.ingredients || []);
+  const target = candidate.find((ing) => ing.id === ingredientId);
+  if (!target) return;
+  if (fieldName === 'supplier') {
+   if (String(raw).trim()) target.supplier = String(raw).trim(); else delete target.supplier;
+  } else if (String(raw).trim() === '') {
+   delete target[fieldName];
+  } else {
+   target[fieldName] = Number(raw);
+  }
+  stockErrors = MenuPantry.validateStock(candidate);
+  if (stockErrors.length) {
+   setStatus('Stock not saved: ' + stockErrors[0], 'error');
+   renderStock();
+   return;
+  }
+  const before = doc.ingredients;
+  doc.ingredients = candidate;
+  if (!commit('Stock saved: ' + ingName(target))) { doc.ingredients = before; renderStock(); return; }
+  renderStock(); renderCosts();
+ }
+ function currentPurchase() {
+  const opts = stockMode === 'volume'
+   ? { orders: scopedOrders(), days: stockVolumeDays, nowMs: Date.now(), tz: doc.restaurant.timezone }
+   : { covers: stockCovers };
+  const list = MenuPantry.purchaseList(doc, opts);
+  const rows = MenuPantry.adjust(list.rows, runOverrides);
+  return { list, rows, groups: MenuPantry.groupRows(rows) };
+ }
+ function renderStock() {
+  const panel = $('panel-stock'); if (!panel) return; panel.innerHTML = '';
+  if (!Array.isArray(doc.ingredients)) doc.ingredients = [];
+  const purchase = currentPurchase();
+  const rows = purchase.rows;
+  const incomplete = rows.filter((row) => !row.complete || row.problems.length);
+  const totalMinor = rows.reduce((sum, row) => sum + (row.costMinor || 0), 0);
+  // -- shelf counts --
+  const shelf = el('div', { class: 'card console-card' }, [
+   el('h2', { text: 'Stock & purchase' }),
+   el('p', { class: 'small muted', text: 'On-hand, reorder level and supplier per ingredient, in its purchase unit. ' +
+    'Empty on-hand means "not counted" and the purchase list says so instead of guessing zero. ' +
+    'Ingredient names, units and prices live in Costs & margin.' }),
+  ]);
+  if (stockErrors.length) {
+   const list = el('ul', { class: 'error-list inline-errors' });
+   for (const message of stockErrors) list.appendChild(el('li', { text: message }));
+   shelf.appendChild(list);
+  }
+  if (!doc.ingredients.length) {
+   shelf.appendChild(el('p', { class: 'muted', text: 'No ingredients yet — add them in Costs & margin, then count the shelf here.' }));
+  }
+  for (const ing of doc.ingredients) {
+   shelf.appendChild(el('div', { class: 'ingredient-row stock-row' }, [
+    el('strong', { text: ingName(ing) + (ing.unit ? ' (' + ing.unit + ')' : '') }),
+    el('div', { class: 'grid' }, [
+     field('On hand', qtyInput(ing.onHand, (v) => commitStockField(ing.id, 'onHand', v), 'On hand ' + ingName(ing))),
+     field('Reorder level', qtyInput(ing.reorderLevel, (v) => commitStockField(ing.id, 'reorderLevel', v), 'Reorder level ' + ingName(ing))),
+     field('Supplier', textInput(ing.supplier || '', (v) => commitStockField(ing.id, 'supplier', v),
+      { maxlength: '40', placeholder: 'e.g. Souk wholesale' })),
+    ]),
+   ]));
+  }
+  panel.appendChild(shelf);
+  // -- purchase run --
+  const run = el('div', { class: 'card console-card' }, [
+   el('h2', { text: 'Purchase list' }),
+   el('div', { class: 'row-actions stock-mode' }, [
+    el('button', { class: 'btn' + (stockMode === 'covers' ? ' primary' : ''), text: 'By covers',
+     onclick: () => { stockMode = 'covers'; renderStock(); } }),
+    el('button', { class: 'btn' + (stockMode === 'volume' ? ' primary' : ''), text: 'By recent volume',
+     onclick: () => { stockMode = 'volume'; renderStock(); } }),
+    stockMode === 'covers'
+     ? field('Covers per dish', qtyInput(stockCovers, (v) => {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0) { setStatus('Covers must be 0 or more.', 'error'); return; }
+      stockCovers = n; renderStock();
+     }, 'Covers per dish'))
+     : field('Days of orders', (() => {
+      const select = el('select', { 'aria-label': 'Days of orders' },
+       [7, 14, 30].map((d) => el('option', { value: String(d), selected: stockVolumeDays === d, text: 'Last ' + d + ' days' })));
+      select.addEventListener('change', () => { stockVolumeDays = Number(select.value); renderStock(); });
+      return select;
+     })()),
+   ]),
+   el('p', { class: 'small muted', text: stockMode === 'volume'
+    ? 'Quantities come from dishes actually ordered on this device in the window, times their recipes.'
+    : 'Quantities are covers per dish times each recipe, minus what is on hand, topped up to the reorder level.' }),
+  ]);
+  if (purchase.list.unknown.length) {
+   run.appendChild(el('p', { class: 'small status-line error', text: 'Recipes name ingredients that do not exist: ' +
+    purchase.list.unknown.join(', ') }));
+  }
+  if (incomplete.length) {
+   run.appendChild(el('p', { class: 'small incomplete-list', text: 'Incomplete rows: ' + incomplete.map((row) =>
+    MenuI18n.pickName(row.name, 'en') + ' (' + row.problems.join(', ') + ')').join('; ') +
+    '. Their quantities are real; their costs are not counted in the total.' }));
+  }
+  if (!rows.length) run.appendChild(el('p', { class: 'muted', text: 'Nothing to buy: stock covers the run and sits above every reorder level.' }));
+  for (const group of purchase.groups) {
+   const groupNode = el('div', { class: 'purchase-group' }, [
+    el('h3', { class: 'small muted', text: (group.supplier || 'No supplier') + ' · ' + fmtMinor(group.totalMinor) +
+     (group.incompleteCount ? ' + ' + group.incompleteCount + ' incomplete' : '') }),
+   ]);
+   for (const row of group.rows) {
+    groupNode.appendChild(el('div', { class: 'purchase-row' }, [
+     el('span', { text: MenuI18n.pickName(row.name, 'en') + ': need ' + row.required + ' ' + row.unit +
+      ', on hand ' + (row.onHandKnown ? row.onHand : 'not counted') +
+      ', reorder at ' + row.reorderLevel + ' (' + row.reason + ')' }),
+     field('Buy', qtyInput(row.buyQty, (v) => {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0) { setStatus('Buy quantity must be 0 or more.', 'error'); renderStock(); return; }
+      runOverrides[row.ingredientId] = n; renderStock();
+     }, 'Buy quantity ' + MenuI18n.pickName(row.name, 'en'))),
+     el('span', { class: 'small', text: row.unit + ' · ' +
+      (row.costMinor === null ? 'cost incomplete' : fmtMinor(row.costMinor)) +
+      (row.adjusted ? ' · adjusted from ' + row.suggestedQty : '') }),
+    ]));
+   }
+   run.appendChild(groupNode);
+  }
+  run.appendChild(el('p', { class: 'small', text: 'Estimated total ' + fmtMinor(totalMinor) +
+   (incomplete.length ? ' (incomplete rows excluded)' : '') }));
+  const listText = () => MenuPantry.toText(rows, {
+   labels: { title: 'Purchase list — ' + (doc.restaurant.name.en || ''), supplier: 'No supplier',
+    total: 'Estimated total', incomplete: 'cost incomplete' },
+   format: (minor) => fmtMinor(minor),
+  });
+  run.appendChild(el('div', { class: 'row-actions' }, [
+   el('button', { class: 'btn', text: 'Copy list', onclick: () => {
+    if (!navigator.clipboard) { setStatus('Clipboard not available', 'error'); return; }
+    navigator.clipboard.writeText(listText()).then(
+     () => setStatus('Purchase list copied', 'ok'),
+     () => setStatus('Copy failed', 'error'));
+   } }),
+   el('button', { class: 'btn', text: 'Print list', onclick: () => {
+    const sheet = $('print-sheet'); sheet.innerHTML = '';
+    sheet.appendChild(el('pre', { class: 'purchase-print', text: listText() }));
+    document.body.classList.add('print-mode'); window.print();
+   } }),
+   el('button', { class: 'btn', text: 'Download CSV', onclick: () => {
+    downloadText('purchase-list-' + new Date().toISOString().slice(0, 10) + '.csv',
+     MenuPantry.toCSV(rows), 'text/csv');
+    setStatus('Purchase list CSV downloaded', 'ok');
+   } }),
+   el('button', { class: 'btn', text: 'Reset run quantities', onclick: () => {
+    runOverrides = {}; receivingInputs = {}; renderStock();
+   } }),
+  ]));
+  panel.appendChild(run);
+  panel.appendChild(renderReceiving(rows));
+  if (lastReceiving && lastReceiving.variance.length) panel.appendChild(varianceCard(lastReceiving));
+ }
+ function varianceCard(result) {
+  const card = el('div', { class: 'card console-card variance-card' }, [
+   el('h2', { text: 'Last delivery variance' }),
+   el('p', { class: 'small muted', text: result.summary }),
+  ]);
+  for (const row of result.variance) {
+   card.appendChild(el('p', { class: 'small variance-row', text: row.name + ': planned ' + row.plannedQty +
+    ' ' + row.unit + ', received ' + row.receivedQty + ' ' + row.unit +
+    (row.shortQty ? ' (short ' + row.shortQty + ')' : '') +
+    ' · stock now ' + row.onHandAfter + ' ' + row.unit +
+    ' · planned ' + (row.plannedCostMinor === null ? 'unpriced' : fmtMinor(row.plannedCostMinor)) +
+    ', actual ' + (row.actualCostMinor === null ? 'unpriced' : fmtMinor(row.actualCostMinor)) +
+    ', variance ' + (row.varianceMinor === null ? 'incomplete'
+     : (row.varianceMinor > 0 ? '+' : '') + fmtMinor(row.varianceMinor)) +
+    (row.problems.length ? ' (' + row.problems.join(', ') + ')' : '') }));
+  }
+  card.appendChild(el('p', { class: 'small', text: 'Planned ' + fmtMinor(result.totals.plannedMinor) +
+   ' · actual ' + fmtMinor(result.totals.actualMinor) + ' · variance ' +
+   (result.totals.varianceMinor > 0 ? '+' : '') + fmtMinor(result.totals.varianceMinor) +
+   (result.totals.incompleteCount ? ' · ' + result.totals.incompleteCount + ' row(s) incomplete' : '') }));
+  return card;
+ }
+ function renderReceiving(rows) {
+  const buyRows = rows.filter((row) => row.buyQty > 0);
+  const card = el('div', { class: 'card console-card receiving-card' }, [
+   el('h2', { text: 'Receive a delivery' }),
+   el('p', { class: 'small muted', text: 'Record what actually arrived against this purchase run: quantity received ' +
+    'and the actual unit price paid. Stock rises by what arrived and the revision names the delivery; ' +
+    'cancelling changes nothing.' }),
+  ]);
+  if (!buyRows.length) {
+   card.appendChild(el('p', { class: 'muted', text: 'Nothing on the purchase list to receive against.' }));
+   return card;
+  }
+  for (const row of buyRows) {
+   const typed = receivingInputs[row.ingredientId] || {};
+   const qty = qtyInput(typed.qty !== undefined ? typed.qty : row.buyQty, (v) => {
+    receivingInputs[row.ingredientId] = { ...(receivingInputs[row.ingredientId] || {}), qty: v };
+   }, 'Received quantity ' + MenuI18n.pickName(row.name, 'en'));
+   const price = el('input', { type: 'text', inputmode: 'decimal', class: 'qty-input',
+    'aria-label': 'Actual unit price ' + MenuI18n.pickName(row.name, 'en'),
+    value: typed.price !== undefined ? typed.price
+     : (row.unitCostMinor === null ? '' : MenuMoney.moneyInputValue(row.unitCostMinor, doc.restaurant.currency)) });
+   price.addEventListener('change', () => {
+    receivingInputs[row.ingredientId] = { ...(receivingInputs[row.ingredientId] || {}), price: price.value };
+   });
+   card.appendChild(el('div', { class: 'receiving-row' }, [
+    el('span', { text: MenuI18n.pickName(row.name, 'en') + ' — planned ' + row.buyQty + ' ' + row.unit }),
+    field('Received (' + row.unit + ')', qty),
+    field('Actual price per ' + row.perQty + ' ' + row.unit + ' (' + doc.restaurant.currency + ')', price),
+   ]));
+  }
+  card.appendChild(el('div', { class: 'row-actions' }, [
+   el('button', { class: 'btn primary', text: 'Record delivery', onclick: () => {
+    const entries = [];
+    for (const row of buyRows) {
+     const typed = receivingInputs[row.ingredientId] || {};
+     const qty = typed.qty !== undefined ? Number(typed.qty) : row.buyQty;
+     let actualUnitCostMinor;
+     const priceText = typed.price !== undefined ? typed.price
+      : (row.unitCostMinor === null ? '' : MenuMoney.moneyInputValue(row.unitCostMinor, doc.restaurant.currency));
+     if (String(priceText).trim() === '') actualUnitCostMinor = undefined;
+     else {
+      const parsed = MenuMoney.parseMoneyInput(priceText, doc.restaurant.currency);
+      if (!parsed.ok) {
+       setStatus('Actual price for ' + MenuI18n.pickName(row.name, 'en') + ' is not a price.', 'error');
+       return;
+      }
+      actualUnitCostMinor = parsed.minor;
+     }
+     entries.push({ ingredientId: row.ingredientId, qty, actualUnitCostMinor });
+    }
+    const result = MenuReceiving.receive({ ingredients: doc.ingredients, rows, received: entries });
+    if (!result.ok) {
+     setStatus('Delivery not recorded: ' + result.problems.map((p) => p.ingredientId + ' ' + p.code).join('; '), 'error');
+     return;
+    }
+    const before = doc.ingredients;
+    doc.ingredients = result.ingredients;
+    if (!commit(result.summary)) { doc.ingredients = before; return; }
+    lastReceiving = result;
+    runOverrides = {}; receivingInputs = {};
+    renderStock(); renderCosts();
+   } }),
+   el('button', { class: 'btn danger', text: 'Cancel delivery', onclick: () => {
+    const result = MenuReceiving.receive({ ingredients: doc.ingredients, rows, received: [], cancelled: true });
+    receivingInputs = {};
+    setStatus(result.summary + '.', 'ok');
+    renderStock();
+   } }),
+  ]));
+  return card;
+ }
+ // ---- Round 10: dayparts ----
+ let daypartErrors = [];
+ let previewDate = '';
+ let previewTime = '12:00';
+ const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+ // Every daypart edit validates the whole candidate list first: an overlap
+ // or a bad rule is shown inline and the saved document is left untouched.
+ function commitDayparts(candidate, message) {
+  const errors = MenuDayparts.validateDayparts(candidate);
+  candidate.forEach((daypart, i) => {
+   if (Array.isArray(daypart.days) && !daypart.days.length) {
+    errors.push('dayparts[' + i + '].days: pick at least one weekday');
+   }
+  });
+  daypartErrors = errors;
+  if (errors.length) {
+   setStatus('Dayparts not saved: ' + errors[0], 'error');
+   renderDayparts();
+   return false;
+  }
+  const before = doc.dayparts;
+  doc.dayparts = candidate;
+  if (!commit(message || 'Dayparts saved')) { doc.dayparts = before; renderDayparts(); return false; }
+  renderDayparts();
+  return true;
+ }
+ function editDaypart(index, mutate, message) {
+  const candidate = clone(doc.dayparts || []);
+  if (!candidate[index]) return;
+  mutate(candidate[index]);
+  commitDayparts(candidate, message);
+ }
+ function ruleValueInput(rule, onChange) {
+  if (rule.kind === 'percent') {
+   // No min: a negative percent is a discount, the common case.
+   const input = el('input', { type: 'number', step: '1', class: 'qty-input',
+    value: String(rule.value), 'aria-label': 'Percent change' });
+   input.addEventListener('change', () => {
+    const n = Number(input.value);
+    if (!Number.isInteger(n)) { setStatus('Percent must be a whole number, e.g. -20 or 15.', 'error'); renderDayparts(); return; }
+    onChange(n);
+   });
+   return input;
+  }
+  const input = el('input', { type: 'text', inputmode: 'decimal', class: 'qty-input',
+   value: MenuMoney.moneyInputValue(rule.value, doc.restaurant.currency),
+   'aria-label': rule.kind === 'set' ? 'Set price' : 'Price change' });
+  input.addEventListener('change', () => {
+   const raw = input.value.trim();
+   const negative = raw.startsWith('-');
+   const parsed = MenuMoney.parseMoneyInput(negative ? raw.slice(1) : raw, doc.restaurant.currency);
+   if (!parsed.ok || (negative && rule.kind === 'set')) {
+    setStatus('Enter a price such as 65 or 65.50' + (rule.kind === 'fixed' ? ' (a leading - lowers it).' : '.'), 'error');
+    renderDayparts(); return;
+   }
+   onChange(negative ? -parsed.minor : parsed.minor);
+  });
+  return input;
+ }
+ function renderDaypartRules(daypart, index) {
+  const wrap = el('div', { class: 'daypart-rules' }, [
+   el('h3', { class: 'small muted', text: 'Price rules (an item rule beats a category rule)' }),
+  ]);
+  const price = daypart.price || {};
+  const entries = [];
+  for (const id of Object.keys(price.categories || {})) entries.push(['categories', id, price.categories[id]]);
+  for (const id of Object.keys(price.items || {})) entries.push(['items', id, price.items[id]]);
+  if (!entries.length) wrap.appendChild(el('p', { class: 'small muted', text: 'No price rules: base prices apply.' }));
+  for (const [scope, targetId, rule] of entries) {
+   const target = scope === 'categories'
+    ? doc.categories.find((cat) => cat.id === targetId)
+    : doc.items.find((item) => item.id === targetId);
+   const kindSelect = el('select', { 'aria-label': 'Rule kind' },
+    [['percent', 'Percent %'], ['fixed', 'Fixed change'], ['set', 'Set price']].map(([value, label]) =>
+     el('option', { value, selected: rule.kind === value, text: label })));
+   kindSelect.addEventListener('change', () => editDaypart(index, (dp) => {
+    dp.price[scope][targetId] = { kind: kindSelect.value, value: 0 };
+   }, 'Daypart price rule saved'));
+   wrap.appendChild(el('div', { class: 'row-actions daypart-rule' }, [
+    el('span', { class: 'small', text: (scope === 'categories' ? 'Category ' : 'Item ') +
+     (target ? MenuI18n.pickName(target.name, 'en') : targetId) }),
+    kindSelect,
+    ruleValueInput(rule, (value) => editDaypart(index, (dp) => {
+     dp.price[scope][targetId] = { kind: rule.kind, value };
+    }, 'Daypart price rule saved')),
+    el('button', { class: 'btn danger', text: 'Remove rule', onclick: () => editDaypart(index, (dp) => {
+     delete dp.price[scope][targetId];
+    }, 'Daypart price rule removed') }),
+   ]));
+  }
+  const scopeSelect = el('select', { 'aria-label': 'New rule scope' }, [
+   el('option', { value: 'categories', text: 'Category' }),
+   el('option', { value: 'items', text: 'Item' }),
+  ]);
+  const targetSelect = el('select', { 'aria-label': 'New rule target' });
+  const fillTargets = () => {
+   targetSelect.innerHTML = '';
+   const source = scopeSelect.value === 'categories' ? doc.categories : doc.items;
+   for (const entry of source) {
+    targetSelect.appendChild(el('option', { value: entry.id, text: MenuI18n.pickName(entry.name, 'en') || entry.id }));
+   }
+  };
+  scopeSelect.addEventListener('change', fillTargets);
+  fillTargets();
+  wrap.appendChild(el('div', { class: 'row-actions' }, [
+   scopeSelect, targetSelect,
+   el('button', { class: 'btn', text: '+ Add price rule', onclick: () => {
+    if (!targetSelect.value) { setStatus('Nothing to price yet.', 'error'); return; }
+    editDaypart(index, (dp) => {
+     if (!dp.price) dp.price = {};
+     if (!dp.price[scopeSelect.value]) dp.price[scopeSelect.value] = {};
+     dp.price[scopeSelect.value][targetSelect.value] = { kind: 'percent', value: 0 };
+    }, 'Daypart price rule added');
+   } }),
+  ]));
+  return wrap;
+ }
+ function hidePicker(label, entries, hidden, onToggle) {
+  const details = el('details', { class: 'hide-picker' }, [
+   el('summary', { class: 'small', text: label + ' (' + hidden.length + ' hidden)' }),
+  ]);
+  if (!entries.length) details.appendChild(el('p', { class: 'small muted', text: 'Nothing here yet.' }));
+  for (const entry of entries) {
+   const box = el('input', { type: 'checkbox', checked: hidden.indexOf(entry.id) !== -1 });
+   box.addEventListener('change', () => onToggle(entry.id, box.checked));
+   details.appendChild(el('label', { class: 'field-inline' }, [
+    el('span', { text: MenuI18n.pickName(entry.name, 'en') || entry.id }), box,
+   ]));
+  }
+  return details;
+ }
+ function renderDayparts() {
+  const panel = $('panel-dayparts'); if (!panel) return; panel.innerHTML = '';
+  if (!Array.isArray(doc.dayparts)) doc.dayparts = [];
+  const intro = el('div', { class: 'card console-card' }, [
+   el('h2', { text: 'Dayparts' }),
+   el('p', { class: 'small muted', text: 'Named windows (breakfast, lunch, late night) that hide categories or dishes ' +
+    'and can reprice them for guests. Start is inclusive, end exclusive; an end before the start runs past midnight. ' +
+    'Overlapping windows are refused.' }),
+  ]);
+  if (daypartErrors.length) {
+   const list = el('ul', { class: 'error-list inline-errors' });
+   for (const message of daypartErrors) list.appendChild(el('li', { text: message }));
+   intro.appendChild(list);
+  }
+  if (!doc.dayparts.length) intro.appendChild(el('p', { class: 'muted', text: 'No dayparts: guests always see the full menu at base prices.' }));
+  intro.appendChild(el('button', { class: 'btn primary', text: '+ Add daypart', onclick: () => {
+   let n = doc.dayparts.length + 1;
+   while (doc.dayparts.some((dp) => dp.id === 'daypart-' + n)) n += 1;
+   commitDayparts(clone(doc.dayparts).concat([{
+    id: 'daypart-' + n,
+    name: { en: 'New daypart', ar: '', fr: '', es: '' },
+    days: WEEKDAYS.slice(), from: '12:00', to: '15:00',
+    hideCategories: [], hideItems: [], price: { categories: {}, items: {} },
+   }]), 'Daypart added');
+  } }));
+  panel.appendChild(intro);
+  doc.dayparts.forEach((daypart, index) => {
+   const card = el('div', { class: 'card console-card daypart-card' });
+   const nameCandidate = clone(daypart.name && typeof daypart.name === 'object' ? daypart.name : { en: daypart.name || '' });
+   card.appendChild(el('div', { class: 'field-inline' }, [el('span', { text: 'Name, per language' }),
+    localizedInputs(nameCandidate, () => editDaypart(index, (dp) => { dp.name = clone(nameCandidate); }, 'Daypart saved'))]));
+   const from = el('input', { type: 'time', value: daypart.from || '', 'aria-label': 'Starts at' });
+   from.addEventListener('change', () => editDaypart(index, (dp) => { dp.from = from.value; }, 'Daypart saved'));
+   const to = el('input', { type: 'time', value: daypart.to || '', 'aria-label': 'Ends at' });
+   to.addEventListener('change', () => editDaypart(index, (dp) => { dp.to = to.value; }, 'Daypart saved'));
+   card.appendChild(el('div', { class: 'grid console-grid' }, [field('From', from), field('To', to)]));
+   const days = Array.isArray(daypart.days) && daypart.days.length ? daypart.days : WEEKDAYS;
+   const picker = el('div', { class: 'weekday-picker row-actions' });
+   for (const day of WEEKDAYS) {
+    const box = el('input', { type: 'checkbox', checked: days.indexOf(day) !== -1 });
+    box.addEventListener('change', () => editDaypart(index, (dp) => {
+     const current = new Set(Array.isArray(dp.days) && dp.days.length ? dp.days : WEEKDAYS);
+     if (box.checked) current.add(day); else current.delete(day);
+     dp.days = WEEKDAYS.filter((d) => current.has(d));
+    }, 'Daypart saved'));
+    picker.appendChild(el('label', { class: 'field-inline weekday' }, [el('span', { text: DAY_LABELS[day].slice(0, 3) }), box]));
+   }
+   card.appendChild(picker);
+   card.appendChild(hidePicker('Hidden categories', doc.categories, daypart.hideCategories || [], (id, hide) =>
+    editDaypart(index, (dp) => {
+     const set = new Set(dp.hideCategories || []);
+     if (hide) set.add(id); else set.delete(id);
+     dp.hideCategories = [...set];
+    }, 'Daypart saved')));
+   card.appendChild(hidePicker('Hidden items', doc.items, daypart.hideItems || [], (id, hide) =>
+    editDaypart(index, (dp) => {
+     const set = new Set(dp.hideItems || []);
+     if (hide) set.add(id); else set.delete(id);
+     dp.hideItems = [...set];
+    }, 'Daypart saved')));
+   card.appendChild(renderDaypartRules(daypart, index));
+   card.appendChild(el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn danger', text: 'Delete daypart', onclick: () => {
+     const candidate = clone(doc.dayparts);
+     candidate.splice(index, 1);
+     commitDayparts(candidate, 'Daypart deleted');
+    } }),
+   ]));
+   panel.appendChild(card);
+  });
+  panel.appendChild(renderDaypartPreview());
+ }
+ function renderDaypartPreview() {
+  const tz = doc.restaurant.timezone;
+  if (!previewDate) previewDate = MenuDayparts.dayKeyFor(Date.now(), tz);
+  const dateInput = el('input', { type: 'date', value: previewDate, 'aria-label': 'Preview date' });
+  dateInput.addEventListener('change', () => { previewDate = dateInput.value; renderDayparts(); });
+  const timeInput = el('input', { type: 'time', value: previewTime, 'aria-label': 'Preview time' });
+  timeInput.addEventListener('change', () => { previewTime = timeInput.value; renderDayparts(); });
+  const minutes = MenuDayparts.minutesOf(previewTime);
+  const view = MenuDayparts.guestMenu(doc, { dayKey: previewDate, minutes: minutes === null ? 0 : minutes });
+  const card = el('div', { class: 'card console-card daypart-preview' }, [
+   el('h2', { text: 'Guest preview' }),
+   el('p', { class: 'small muted', text: 'What a guest sees at the chosen moment (' + tz + '). ' +
+    (view.daypart
+     ? 'Active: ' + MenuDayparts.nameOf(view.daypart, 'en') + ' (' + view.daypart.from + '–' + view.daypart.to + '), ' +
+       view.priced + ' price(s) changed, ' + view.hiddenCategories.length + ' categor(ies) and ' +
+       view.hiddenItems.length + ' item(s) hidden.'
+     : 'No daypart is active then: the full menu at base prices.') }),
+   el('div', { class: 'grid' }, [field('Date', dateInput), field('Time', timeInput)]),
+  ]);
+  const list = el('div', { class: 'preview-list' });
+  for (const category of view.categories) {
+   list.appendChild(el('h3', { class: 'small muted', text: MenuI18n.pickName(category.name, 'en') || category.id }));
+   const items = view.items.filter((item) => item.categoryId === category.id);
+   if (!items.length) list.appendChild(el('p', { class: 'small muted', text: 'No dishes visible.' }));
+   for (const item of items) {
+    list.appendChild(el('p', { class: 'small preview-row', text: (MenuI18n.pickName(item.name, 'en') || item.id) +
+     ' — ' + fmtMinor(item.priceMinor) +
+     (Number.isInteger(item.basePriceMinor) && item.basePriceMinor !== item.priceMinor
+      ? ' (was ' + fmtMinor(item.basePriceMinor) + ')' : '') }));
+   }
+  }
+  if (!view.categories.length) list.appendChild(el('p', { class: 'muted', text: 'The guest menu is empty at that moment.' }));
+  card.appendChild(list);
+  return card;
+ }
  function renderAll() {
   updateSubtitle(); $('view-menu').href = 'index.html';
+  applyRoleChrome();
+  renderLockScreen();
+  if (consoleLocked) {
+   // Nothing owner-side is rendered behind the lock screen.
+   for (const section of document.querySelectorAll('.panel')) section.innerHTML = '';
+   renderProfiles(); renderToday(); renderBackupReminder();
+   return;
+  }
+  if (role === 'staff') {
+   // Staff get their three boards only; owner panels are emptied, not just
+   // hidden, so prices and data are not sitting in the page.
+   for (const section of document.querySelectorAll('.panel')) {
+    if (!MenuPin.canAccess('staff', section.id.replace('panel-', ''))) section.innerHTML = '';
+   }
+   renderProfiles(); renderToday(); renderBackupReminder();
+   renderOrders(); renderBookings(); renderService();
+   return;
+  }
   renderToday();
   renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderOffers();
   renderProfiles(); renderBookings(); renderService(); renderCosts(); renderFeedback(); renderAnalytics(); renderDigest(); renderShare(); renderPrint();
+  renderStock(); renderDayparts(); renderBackup(); renderLock();
   renderRevisions(); renderData();
+  renderBackupReminder();
  }
  $('tabs').addEventListener('click', (event) => {
   const tab = event.target.closest('.tab'); if (!tab) return;
   activateTab(tab.dataset.panel);
  }); $('save-button').addEventListener('click', () => {
   if (commit('Saved')) renderAll();
- }); window.addEventListener('beforeunload', (event) => {
-  const stored = MenuMenu.exportJSON(); if (JSON.stringify(JSON.parse(stored)) !== JSON.stringify(JSON.parse(JSON.stringify(doc)))) {
+ });
+ const roleSwitch = $('role-switch');
+ if (roleSwitch) roleSwitch.addEventListener('click', () => {
+  if (role === 'staff') exitStaff(); else enterStaff();
+ });
+ // The hash is a route, not a back door: a staff hash naming an owner tab
+ // is redirected by activateTab, on load and on every later change.
+ window.addEventListener('hashchange', () => {
+  const panel = hashPanel();
+  if (panel) activateTab(panel);
+ });
+ window.addEventListener('beforeunload', (event) => {
+  if (!consoleLocked && role !== 'staff' && !docIsSaved()) {
    event.preventDefault(); event.returnValue = '';
   }
- }); renderAll();
+ });
+ renderAll();
+ if (!consoleLocked) activateTab(hashPanel() || 'settings');
 })();
