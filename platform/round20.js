@@ -390,6 +390,25 @@
  }
 
  // ------------------------------------------------------------- guest card --
+ // The digest's stable reason codes and the sentence key each one reads as in
+ // the console. Every code the delivery route can answer with is here; a code
+ // nobody has translated yet falls back to a plain sentence at the call site,
+ // never to the protocol string.
+ const DIGEST_REASON_KEYS = Object.freeze({
+  'disabled': 'admin.r20.reasonDisabled',
+  'missing-email': 'admin.r20.reasonMissingEmail',
+  'mail-not-configured': 'admin.r20.reasonMailNotConfigured',
+  'push-not-configured': 'admin.r20.reasonPushNotConfigured',
+  'no-subscription': 'admin.r20.reasonNoSubscription',
+  'not-due': 'admin.r20.reasonNotDue',
+  'sent': 'admin.r20.reasonSent',
+  'mail-failed': 'admin.r20.reasonMailFailed',
+  'push-failed': 'admin.r20.reasonPushFailed',
+ });
+ function digestReasonKey(code) {
+  return DIGEST_REASON_KEYS[text(code).toLowerCase()] || '';
+ }
+
  const STATUS_STATE = {
   new: 'queued', preparing: 'queued', queued: 'queued', pending: 'queued',
   waiting: 'queued', acknowledged: 'queued',
@@ -474,6 +493,7 @@
 
  const api = {
   ROSTER_VERSION, MAX_HANDS, DIGEST_CHANNELS, QUEUE_STATES, DISH_SAFETY_REASONS,
+  DIGEST_REASON_KEYS, digestReasonKey,
   dishScheduleSafety,
   normalizeRoster, rosterComparison,
   normalizeDigestSchedule, digestSchedule, nextDigestAt, digestSubject, digestDeliveryPlan,

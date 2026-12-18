@@ -5701,8 +5701,17 @@ function renderKitchenAnalyticsCard() {
  return card;
 }
 // Round 20 task 2: the digest leaves on a schedule. The form saves through
-// the restaurant PATCH; "send now" runs the same route the scheduler calls,
-// and a refusal (no transport, no address) is shown with its reason.
+// the restaurant PATCH; "send now" saves the same form and then runs the route
+// the scheduler calls, and a refusal (no transport, no address) is shown as a
+// sentence, never as the route's reason code.
+function digestReasonText(reason) {
+ const key = MenuRound20.digestReasonKey(reason);
+ if (key) {
+  const label = T(key);
+  if (label !== key) return label;
+ }
+ return TX('admin.r20.reasonUnknown', 'The digest did not go out. Check the delivery settings.');
+}
 function renderDigestDelivery(model) {
  const delivery = model.digestDelivery || {};
  const settings = delivery.settings || { enabled: false, channel: 'email', weekday: 1, hour: 8, minute: 0, email: '' };
@@ -5744,7 +5753,7 @@ function renderDigestDelivery(model) {
  }
  if (delivery.lastReason) {
   box.appendChild(el('p', { class: 'small muted', role: 'status',
-   text: TX('admin.r20.digestReason', 'Last result: {reason}', { reason: delivery.lastReason }) }));
+   text: TX('admin.r20.digestReason', 'Last result: {reason}', { reason: digestReasonText(delivery.lastReason) }) }));
  }
  // The form is the source of truth for both buttons: one PATCH shape, so
  // "save" and "send now" cannot drift apart.
@@ -5769,7 +5778,7 @@ function renderDigestDelivery(model) {
    if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
    setStatus(result.payload.delivered
     ? TX('admin.r20.digestSent', 'Digest sent.')
-    : TX('admin.r20.digestRefused', 'Not sent: {reason}', { reason: result.payload.reason }),
+    : TX('admin.r20.digestRefused', 'Not sent: {reason}', { reason: digestReasonText(result.payload.reason) }),
    result.payload.delivered ? 'ok' : 'error');
    await loadPublishing(); renderPublishing();
   }),

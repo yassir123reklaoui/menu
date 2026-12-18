@@ -142,3 +142,30 @@ test('review-04: "send now" sends the typed form, and works with the schedule of
     'the form is saved before the digest is sent');
   assert.match(admin, /const saveDigestForm = \(\) => r14Api\(r14Path\(''\)/);
 });
+
+test('review-05: every digest reason code reads as a sentence in all four languages', async () => {
+  const i18n = require('../js/i18n.js');
+  const round20 = require('../platform/round20.js');
+  const codes = Object.keys(round20.DIGEST_REASON_KEYS);
+  assert.deepEqual(codes.sort(), ['disabled', 'mail-failed', 'mail-not-configured',
+    'missing-email', 'no-subscription', 'not-due', 'push-failed', 'push-not-configured', 'sent']);
+  for (const code of codes) {
+    const key = round20.digestReasonKey(code);
+    assert.ok(key, code + ' has a key');
+    for (const lang of i18n.LOCALES) {
+      const text = i18n.t(lang, key);
+      assert.notEqual(text, key, lang + ' ' + key + ' is translated');
+      assert.ok(text.trim().length > 2, lang + ' ' + key + ' is a sentence');
+      assert.equal(/[-_]/.test(text) && /^[a-z-]+$/.test(text), false, lang + ' ' + key + ' is not a code');
+    }
+  }
+  // An unknown code never reaches the screen: the console falls back to words.
+  assert.equal(round20.digestReasonKey('something-new'), '');
+  assert.equal(i18n.t('ar', 'admin.r20.reasonUnknown'), 'لم يُرسل الملخّص. تحقّق من إعدادات الإرسال.');
+  const admin = read('js/admin.js');
+  assert.match(admin, /function digestReasonText\(reason\) \{[\s\S]{0,400}admin\.r20\.reasonUnknown/);
+  assert.ok(admin.indexOf("reason: digestReasonText(delivery.lastReason)") > 0, 'the last-result line reads words');
+  assert.ok(admin.indexOf("reason: digestReasonText(result.payload.reason)") > 0, 'the refused line reads words');
+  assert.equal(admin.indexOf("reason: delivery.lastReason"), -1, 'no raw code in the last-result line');
+  assert.equal(admin.indexOf("reason: result.payload.reason"), -1, 'no raw code in the refused line');
+});
