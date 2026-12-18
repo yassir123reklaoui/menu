@@ -441,7 +441,20 @@
  // round14-pure:end
  // Chrome that is not re-rendered per panel: document lang/dir (RTL included),
  // the header, and the tab labels. Panels translate as they render.
- function applyConsoleLang() {
+ // Round 21: the section landmarks are written in admin.html, so the console's
+// language never reached them. Each one keeps its English original in a data
+// attribute and is translated from the same source-text table.
+function r21LandmarkLabels() {
+ for (const node of document.querySelectorAll('[aria-label]')) {
+  const stored = node.getAttribute('data-r21-label');
+  const raw = stored || node.getAttribute('aria-label');
+  if (!raw) continue;
+  if (!stored) node.setAttribute('data-r21-label', raw);
+  const text = TT(raw);
+  if (text !== node.getAttribute('aria-label')) node.setAttribute('aria-label', text);
+ }
+}
+function applyConsoleLang() {
   document.documentElement.lang = consoleLang;
   document.documentElement.dir = MenuI18n.dirFor(consoleLang);
   document.title = 'Menu — ' + T('admin.console');
@@ -1216,11 +1229,17 @@
   }, [el('span', { class: 'stat-label', text: label }), el('strong', { text: value })]);
   stripBox.innerHTML = '';
   stripBox.append(
-   chip('Now', strip.hasSchedule
-    ? (strip.open ? 'Open' + (strip.closesAtMs ? ' · closes ' + MenuHours.formatTime(tz, strip.closesAtMs, 'en') : '')
-      : (strip.closedReason ? 'Closed for ' + MenuI18n.pickName(strip.closedReason, 'en') : 'Closed') +
-       (strip.nextOpenMs ? ' · opens ' + MenuHours.formatDayTime(consoleZone(), strip.nextOpenMs, 'en') : ''))
-    : 'Open (no hours set)', 'settings', strip.open ? 'is-open' : 'is-closed'),
+   chip(TX('admin.r21.chipNow', 'Now'), strip.hasSchedule
+    ? (strip.open ? TX('admin.r21.stripOpen', 'Open') + (strip.closesAtMs
+      ? TX('admin.r21.stripCloses', ' · closes {time}',
+        { time: MenuHours.formatTime(tz, strip.closesAtMs, consoleLang) }) : '')
+      : (strip.closedReason
+        ? TX('admin.r21.stripClosedFor', 'Closed for {reason}',
+          { reason: MenuI18n.pickName(strip.closedReason, consoleLang) })
+        : TX('admin.r21.stripClosed', 'Closed')) +
+       (strip.nextOpenMs ? TX('admin.r21.stripOpens', ' · opens {when}',
+        { when: MenuHours.formatDayTime(consoleZone(), strip.nextOpenMs, consoleLang) }) : ''))
+    : TX('admin.r21.stripNoHours', 'Open (no hours set)'), 'settings', strip.open ? 'is-open' : 'is-closed'),
    chip('Today', plural(strip.todayCount, 'order') + ' · ' + fmt(strip.todayRevenueMinor), 'orders'),
    chip('Top today', strip.topItem ? strip.topItem.name + ' ×' + strip.topItem.qty : '—', 'analytics'),
    chip('Queued unsent', String(strip.queued), 'orders'),
@@ -1358,9 +1377,10 @@
   } });
   const hasPoint = typeof restaurant.lat === 'number' && typeof restaurant.lng === 'number';
   note.textContent = hasPoint
-   ? 'Guests see this restaurant in the discovery list, ' + (restaurant.city || 'no city set') +
-     ', at ' + restaurant.lat + ', ' + restaurant.lng + '.'
-   : 'No map point yet: the restaurant is not listed in the guest discovery home until one is set.';
+   ? TX('admin.r21.discoveryAt', 'Guests see this restaurant in the discovery list, {city}, at {lat}, {lng}.',
+    { city: restaurant.city || TX('admin.r21.noCity', 'no city set'), lat: restaurant.lat, lng: restaurant.lng })
+   : TX('admin.r21.discoveryNoPoint',
+    'No map point yet: the restaurant is not listed in the guest discovery home until one is set.');
   // Cuisines: chips over the fixed discovery vocabulary (menu.js CUISINES,
   // mirrored in discovery.js). Absent stays absent until the owner picks one.
   const chosen = Array.isArray(restaurant.cuisines) ? restaurant.cuisines : [];
@@ -2725,6 +2745,7 @@ function platformSessionOwner() {
   const session = MenuPlatformClient.session();
   return session && session.owner ? session.owner : null;
  } catch (e) { return null; }
+ r21LandmarkLabels();
 }
 function platformFormValue(id) { const node = $(id); return node ? String(node.value || '').trim() : ''; }
 function platformStatusText() {
@@ -3997,8 +4018,9 @@ function r14MaybeLoad() {
   const board = MenuService.board(loaded.requests, { profileId: activeId(), nowMs: Date.now(), tz: doc.restaurant.timezone });
   const card = el('div', { class: 'card' }, [
    el('h2', { text: TT('Service requests today') }),
-   el('p', { class: 'small muted', text: board.counts.waiting + ' waiting · ' + board.counts.acknowledged +
-    ' acknowledged · ' + board.counts.done + ' done. Requests are logged on the guest device and sent by WhatsApp; this board shows this device.' }),
+   el('p', { class: 'small muted', text: TX('admin.r21.serviceCounts',
+    '{waiting} waiting · {acknowledged} acknowledged · {done} done. Requests are logged on the guest device and sent by WhatsApp; this board shows this device.',
+    { waiting: board.counts.waiting, acknowledged: board.counts.acknowledged, done: board.counts.done }) }),
   ]);
   if (loaded.notice) card.appendChild(el('p', { class: 'status-line error', text: TT('Saved service requests were corrupt and have been discarded.') }));
   if (!board.rows.length) card.appendChild(el('p', { class: 'empty', text: TT('No service requests today.') }));

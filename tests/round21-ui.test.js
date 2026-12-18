@@ -256,3 +256,29 @@ test('round21: the Save buttons and the date field follow the console language',
  assert.equal((admin.match(/type: 'datetime-local'[^}]*lang: r21DateLang\(\)/g) || []).length, 2,
   'both date fields carry the locale');
 });
+
+test('round21: the composed status lines are templates, not English fragments', () => {
+ // A sentence built by pasting numbers into English reads as English in the
+ // Arabic console however many labels are translated around it.
+ const templates = {
+  'admin.r21.stripCloses': ['time'],
+  'admin.r21.stripClosedFor': ['reason'],
+  'admin.r21.stripOpens': ['when'],
+  'admin.r21.discoveryAt': ['city', 'lat', 'lng'],
+  'admin.r21.serviceCounts': ['waiting', 'acknowledged', 'done'],
+ };
+ for (const [key, vars] of Object.entries(templates)) {
+  for (const lang of LANGS) {
+   const text = i18n.STRINGS[lang][key];
+   assert.ok(text, lang + ' has ' + key);
+   for (const name of vars) {
+    assert.ok(text.includes('{' + name + '}'), lang + ' ' + key + ' keeps {' + name + '}');
+   }
+  }
+  assert.ok(admin.includes("'" + key + "'"), 'the console uses ' + key);
+ }
+ // The landmarks in admin.html are reached by one pass over aria-labels.
+ assert.match(admin, /function r21LandmarkLabels\(\)/);
+ assert.match(admin, /querySelectorAll\('\[aria-label\]'\)/);
+ assert.ok(admin.includes('r21LandmarkLabels();'), 'and it runs when the language is applied');
+});
