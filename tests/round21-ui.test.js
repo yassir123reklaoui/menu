@@ -249,8 +249,9 @@ test('round21: the Save buttons and the date field follow the console language',
   assert.equal(typeof i18n.STRINGS[lang]['common.save'], 'string', lang + ' has common.save');
  }
  assert.match(admin, /publishingAction\(TX\('common\.save', 'Save'\)/, 'the buttons use the key');
- // A native date field formats itself from the browser: ask for a day-first
- // locale, so the owner sees dd/mm/yyyy and never mm/dd/yyyy.
+ // A native date field formats itself from the browser's locale; declaring a
+ // day-first one is a hint (Chrome ignores it on datetime-local), so this only
+ // holds the declaration in place.
  assert.match(admin, /const r21DateLang = \(\) => \(consoleLang === 'en' \? 'en-GB' : 'fr-MA'\);/);
  assert.equal((admin.match(/type: 'datetime-local'[^}]*lang: r21DateLang\(\)/g) || []).length, 2,
   'both date fields carry the locale');

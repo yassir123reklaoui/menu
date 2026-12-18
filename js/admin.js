@@ -36,9 +36,10 @@
  // Round 21: the console's older panels write their labels inline in English.
  // TT looks one up in the source-text table, so the label needs no invented key
  // and a missing entry keeps the English instead of showing a raw key.
- // Round 21: a native date field formats itself from the browser, not the page.
- // Morocco reads day first, so the field asks for a day-first locale with Latin
- // digits instead of showing mm/dd/yyyy to an owner who never writes it that way.
+ // Round 21: a native date field formats itself from the browser's own locale, not
+ // from the page. Chrome ignores lang on datetime-local, so this is a hint for the
+ // browsers that honour it and for screen readers; the owner's phone, set to
+ // Arabic or French, is what actually decides whether it reads dd/mm or mm/dd.
  const r21DateLang = () => (consoleLang === 'en' ? 'en-GB' : 'fr-MA');
  const TT = (source, vars) => {
   const table = (MenuI18n.SOURCE_TEXT && MenuI18n.SOURCE_TEXT[consoleLang]) || {};
