@@ -57,21 +57,23 @@ test('backwards needs an explicit undo, and undo is one step only', () => {
   assert.deepEqual(status.canMove(o, 'new'), { ok: false, reason: 'backwards' });
 });
 
-test('a queued order can be prepared but never readied or served before it is sent', () => {
+test('a queued order moves through the kitchen like any other (round 15, owner)', () => {
+  // Round 15: cooking and delivery are separate axes. Whether the WhatsApp
+  // message went out says nothing about whether the food is ready, so an
+  // unsent order can be prepared, readied and served. The board shows the
+  // unsent message as its own badge with its own Send action.
   let o = order(T0, { status: 'queued' });
   assert.deepEqual(status.canMove(o, 'preparing'), { ok: true });
   o = status.move(o, 'preparing', { atMs: T0 + MIN });
-  assert.deepEqual(status.canMove(o, 'ready'), { ok: false, reason: 'queued-not-sent' });
-  assert.equal(status.move(o, 'ready', { atMs: T0 + 5 * MIN }), null);
-  const sent = { ...o, status: 'sent' };
-  assert.deepEqual(status.canMove(sent, 'ready'), { ok: true }, 'once sent it may be readied');
-  const readyQueued = order(T0, {
-    status: 'queued',
-    statusHistory: [{ status: 'new', atMs: T0 }, { status: 'preparing', atMs: T0 + MIN }, { status: 'ready', atMs: T0 + 9 * MIN }],
-  });
-  assert.deepEqual(status.canMove(readyQueued, 'served'), { ok: false, reason: 'queued-not-sent' });
-  assert.deepEqual(status.canMove(readyQueued, 'preparing', { undo: true }), { ok: true },
-    'undoing out of ready is allowed even while queued');
+  assert.deepEqual(status.canMove(o, 'ready'), { ok: true });
+  const ready = status.move(o, 'ready', { atMs: T0 + 5 * MIN });
+  assert.ok(ready, 'the move produces the new order');
+  assert.equal(status.current(ready), 'ready');
+  assert.equal(ready.status, 'queued', 'the delivery state is untouched by cooking');
+  assert.deepEqual(status.canMove(ready, 'served'), { ok: true });
+  assert.deepEqual(status.canMove(ready, 'preparing', { undo: true }), { ok: true });
+  assert.deepEqual(status.canMove(ready, 'preparing'), { ok: false, reason: 'backwards' });
+  assert.deepEqual(status.canMove(ready, 'new'), { ok: false, reason: 'backwards' });
 });
 
 test('old records without history are new; malformed history entries are ignored', () => {

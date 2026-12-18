@@ -14,6 +14,9 @@
   --warn-soft: #fdf3e3;
   --radius: 16px;
   --shadow: 0 10px 30px rgba(36, 26, 18, 0.12);
+  /* Round 15: the surface a disabled control sits on (a muted fill, never the
+     accent), so "unavailable" never looks like "primary". */
+  --surface-2: #f3ece3;
 }
 
 * { box-sizing: border-box; }
@@ -524,6 +527,31 @@ select, input[type="text"], input[type="url"], input[type="number"], input[type=
 }
 
 .btn.danger { color: var(--danger); border-color: #f3c4c4; background: var(--card); }
+
+/* Round 15 (owner QA): a disabled control must not look like a primary action.
+   A solid accent button that does nothing reads as broken; a muted surface with
+   a not-allowed cursor reads as unavailable, and the card says why. Contrast
+   stays AA: --muted on --surface-2. */
+.btn[disabled], .btn[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.75;
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--muted);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.btn.primary[disabled], .btn.primary[aria-disabled="true"] {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.board-card .action-note { display: block; margin-block-start: 6px; font-size: 0.8rem; color: var(--muted); }
+.board-card .action-error { display: block; margin-block-start: 6px; font-size: 0.82rem; color: var(--danger); }
+.board-card .unsent-badge { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 6px;
+  padding: 2px 8px; border-radius: 999px; border: 1px dashed var(--line); font-size: 0.78rem; color: var(--muted); }
 
 .status-line { font-size: 0.88rem; min-height: 1.3em; }
 .status-line.ok { color: var(--ok); }
@@ -1416,6 +1444,7 @@ html[data-theme="light"] body:not(.admin) {
 html[data-theme="dark"] { color-scheme: dark; background: #17101f; }
 html[data-theme="dark"] body:not(.admin) {
   --bg: #17101f; --card: #241631; --ink: #f7ecd9; --muted: #cdb8d6;
+  --surface-2: #2e1c3b;
   --accent: #e8b44a; --accent-ink: #2a0f33; --accent-deep: #c98f2e;
   --accent-soft: #3a2145; --line: #453058; --gold-ink: #e8b44a;
   --ok: #7ee2a8; --ok-soft: #173b2a; --warn: #ffc46b; --warn-soft: #3d2c12; --danger: #ff9d9d;
@@ -1431,6 +1460,7 @@ html[data-theme="light"] .item.unavailable .add-hint { background: #efe4d8; colo
   html { background: #17101f; color-scheme: dark; }
   body:not(.admin) {
     --bg: #17101f; --card: #241631; --ink: #f7ecd9; --muted: #cdb8d6;
+    --surface-2: #2e1c3b;
     --accent: #e8b44a; --accent-ink: #2a0f33; --accent-deep: #c98f2e;
     --accent-soft: #3a2145; --line: #453058;
     --ok: #7ee2a8; --ok-soft: #173b2a; --warn: #ffc46b; --warn-soft: #3d2c12;

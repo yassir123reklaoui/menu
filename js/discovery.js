@@ -131,6 +131,17 @@
   };
   return chains[wanted].find(Boolean) || '';
  }
+ // Round 15: the sizes attribute that goes with photoSrcset. A card at 390px
+ // is ~92vw wide, so the browser picks the 640 candidate at DPR 1 and the 1280
+ // at DPR 2; a hero is full-bleed; a thumb is a fixed 72px tile. Without a
+ // sizes value a srcset makes the browser assume 100vw and download the hero
+ // for a thumbnail, which is exactly the waste the variants exist to avoid.
+ const PHOTO_SIZES = {
+  thumb: '(max-width: 480px) 72px, 88px',
+  card: '(max-width: 480px) 92vw, (max-width: 900px) 45vw, 320px',
+  hero: '(max-width: 480px) 100vw, 860px',
+ };
+ function photoSizes(kind) { return PHOTO_SIZES[photoKind(kind)] || PHOTO_SIZES.card; }
  // srcset entries for the variants that exist, smallest first.
  function photoSrcset(source) {
   const variants = photoVariantsOf(source);
@@ -534,7 +545,7 @@
   EARTH_KM, MAX_CARDS, CUISINES, SAVED_CAP, haversineKm, validPoint, fold, pickName, priceFrom, ratingOf,
   cardFrom, restaurants, cities, cuisines, cleanCuisines, matches, filter, sort, nearMe, view,
   mapPins, cleanSaved, toggleSaved, isSaved, serverCard, mergeCards,
-  photoKind, photoVariantsOf, photoFor, photoSrcset,
+  photoKind, photoVariantsOf, photoFor, photoSrcset, photoSizes, PHOTO_SIZES,
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuDiscovery = api;

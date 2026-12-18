@@ -162,12 +162,14 @@
  function markResetUsed(record, nowMs) {
   return { ...record, usedAt: Number.isFinite(nowMs) ? nowMs : Date.now() };
  }
- // Accept either the camelCase session record or a snake_case store row.
+ // Accept either the camelCase session record or a snake_case store row. A row
+// carries `token_hash`, never the token: the bearer value exists only in the
+// response that minted it and in the request that presents it (round 15).
  function sessionFromRow(row) {
   if (!row) return null;
   const out = {
    id: row.id, ownerId: row.ownerId !== undefined ? row.ownerId : row.owner_id,
-   token: row.token,
+   tokenHash: row.tokenHash !== undefined ? row.tokenHash : row.token_hash,
    createdAt: row.createdAt !== undefined ? row.createdAt : row.created_at,
    expiresAt: row.expiresAt !== undefined ? row.expiresAt : row.expires_at,
   };
@@ -175,9 +177,12 @@
   if (restaurantId) { out.restaurantId = restaurantId; out.role = row.role || null; }
   return out;
  }
- function sessionRow(session) {
+ // sessionRow(record, tokenHash): the stored shape. The hash is passed in
+ // because hashing is async; the plaintext token never reaches a row.
+ function sessionRow(session, tokenHash) {
   const row = {
-   id: session.id, owner_id: session.ownerId, token: session.token,
+   id: session.id, owner_id: session.ownerId,
+   token_hash: tokenHash || session.tokenHash,
    created_at: session.createdAt, expires_at: session.expiresAt,
   };
   if (session.restaurantId) { row.restaurant_id = session.restaurantId; row.role = session.role || null; }
@@ -188,22 +193,26 @@
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
   return !normalized || !Number.isFinite(normalized.expiresAt) || normalized.expiresAt <= now;
  }
- // refreshSession(session, {nowMs, ttlMs, rotate}) -> {ok, session, rotated}
+ // refreshSession(session, {nowMs, ttlMs, rotate, token}) -> {ok, session, rotated}
  // Sliding expiry: expiresAt becomes now+ttl (never shortened). With
  // rotate:true a fresh bearer token replaces the old one, which stops working
  // as soon as the caller persists the new row. An expired session cannot be
- // refreshed back to life.
+ // refreshed back to life. `token` is the value the caller presented; it is
+ // only echoed back when rotate is false.
  function refreshSession(session, opts) {
   const given = opts || {};
   const nowMs = Number.isFinite(given.nowMs) ? given.nowMs : Date.now();
   const current = sessionFromRow(session);
-  if (!current || !current.id || !current.token) return { ok: false, reason: 'missing' };
+  if (!current || !current.id) return { ok: false, reason: 'missing' };
   if (sessionExpired(current, nowMs)) return { ok: false, reason: 'expired' };
+  // Without rotation the caller's current token is echoed back, so it must be
+  // given; with rotation a fresh one is minted and nothing is needed.
+  if (!given.token && given.rotate !== true) return { ok: false, reason: 'missing' };
   const ttl = Number.isFinite(given.ttlMs) && given.ttlMs > 0 ? given.ttlMs : TTL_MS;
   const rotate = given.rotate === true;
   const next = {
    ...current,
-   token: rotate ? (given.token || randomHex(TOKEN_BYTES)) : current.token,
+   token: rotate ? randomHex(TOKEN_BYTES) : String(given.token),
    expiresAt: Math.max(current.expiresAt, nowMs + ttl),
   };
   return { ok: true, session: next, rotated: rotate };

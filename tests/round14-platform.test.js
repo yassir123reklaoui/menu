@@ -308,8 +308,13 @@ test('photos: three variant keys, item photo_variants, storage report, unused cl
  const uploaded = await call('POST', '/api/restaurants/' + rid + '/photos',
   { itemId: tagine.id, contentType: 'image/webp', dataUrl }, owner);
  assert.equal(uploaded.status, 201, JSON.stringify(uploaded.body));
+ // Round 15: variant keys carry the content hash (`<id>-<variant>-<hash>.webp`)
+ // so the immutable cache header is honest. A WebP cannot be decoded by the
+ // resizer, so these variants are stored as supplied and say so.
  for (const name of ['thumb320', 'card640', 'hero1280']) {
-  assert.ok(uploaded.body.variants[name].key.endsWith('-' + name + '.webp'), name + ' key');
+  assert.match(uploaded.body.variants[name].key, new RegExp('-' + name + '-[0-9a-f]{12}\\.webp$'), name + ' key');
+  assert.equal(uploaded.body.variants[name].resized, false, name + ' says it is a copy');
+  assert.equal(uploaded.body.variants[name].codec, 'copy');
   assert.ok(uploaded.body.variants[name].url.indexOf('/api/photos/') !== -1, name + ' stable URL');
   const served = await call('GET', uploaded.body.variants[name].url);
   assert.equal(served.status, 200, name + ' served');
@@ -459,7 +464,7 @@ test('round-13 defects: register cannot self-assign a role, publish validates be
   null, { ...owner, 'content-type': 'image/png' },
   { rawBody: Buffer.from('89504e470d0a1a0a' + 'y'.repeat(32), 'hex') });
  assert.equal(raw.status, 201, 'rawBody reaches the upload handler');
- assert.ok(raw.body.variants.thumb320.key.endsWith('-thumb320.png'));
+ assert.match(raw.body.variants.thumb320.key, /-thumb320-[0-9a-f]{12}\.png$/);
 
  // Uploads adapter: variants are stable keys, refusal writes nothing.
  const memory = uploads.createMemoryUploads({ baseUrl: '/api/photos' });

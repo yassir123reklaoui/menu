@@ -208,6 +208,11 @@
           <input id="account-code-input" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
           <button id="account-link-save" class="btn primary" type="button"></button>
         </div>
+        <div id="account-history" class="account-conflicts" role="group" aria-labelledby="account-history-title" hidden>
+          <h3 id="account-history-title"></h3>
+          <p id="account-history-note" class="muted small"></p>
+          <ul id="account-history-list" class="account-conflicts-list"></ul>
+        </div>
         <div id="account-conflicts" class="account-conflicts" role="group" aria-labelledby="account-conflicts-title" hidden>
           <h3 id="account-conflicts-title"></h3>
           <p id="account-conflicts-note" class="muted small"></p>
@@ -217,6 +222,7 @@
           <h3 id="account-share-title"></h3>
           <p id="account-share-note" class="muted small"></p>
           <div class="row-actions">
+            <button id="account-rotate-btn" class="btn" type="button"></button>
             <button id="account-share-btn" class="btn" type="button"></button>
             <button id="account-share-copy" class="btn" type="button" hidden></button>
           </div>

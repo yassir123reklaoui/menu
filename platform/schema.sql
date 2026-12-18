@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   owner_id   TEXT NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
   restaurant_id TEXT REFERENCES restaurants (id) ON DELETE CASCADE,
   role       TEXT CHECK (role IS NULL OR role IN ('owner', 'manager', 'kitchen', 'staff')),
-  token      TEXT NOT NULL UNIQUE,
+  -- Round 15: the bearer token is never stored, only its SHA-256.
+  token_hash TEXT NOT NULL UNIQUE,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
 );
@@ -57,6 +58,8 @@ CREATE TABLE IF NOT EXISTS restaurants (
   hero_item_id TEXT,
   photo        TEXT NOT NULL DEFAULT '',
   published    INTEGER NOT NULL DEFAULT 1 CHECK (published IN (0, 1)),
+  -- Round 15: the kitchen's promise, from order placed to ready, in minutes.
+  prep_sla_minutes INTEGER NOT NULL DEFAULT 15 CHECK (prep_sla_minutes BETWEEN 1 AND 240),
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL
 );
@@ -102,6 +105,11 @@ CREATE TABLE IF NOT EXISTS orders (
   total_minor    INTEGER NOT NULL CHECK (total_minor >= 0),
   currency       TEXT NOT NULL DEFAULT 'MAD' CHECK (length(currency) = 3),
   note           TEXT NOT NULL DEFAULT '',
+  -- Round 15 kitchen SLA (all optional: pre-round-15 orders have none).
+  prep_started_at INTEGER,
+  ready_at        INTEGER,
+  sla_minutes     INTEGER CHECK (sla_minutes IS NULL OR (sla_minutes BETWEEN 1 AND 240)),
+  late_flagged_at INTEGER,
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL
 );
@@ -221,7 +229,7 @@ CREATE TABLE IF NOT EXISTS menu_versions (
   id               TEXT PRIMARY KEY,
   restaurant_id    TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
   version_no       INTEGER NOT NULL CHECK (version_no >= 1),
-  source           TEXT NOT NULL DEFAULT 'publish' CHECK (source IN ('publish', 'rollback')),
+  source           TEXT NOT NULL DEFAULT 'publish' CHECK (source IN ('publish', 'rollback', 'draft')),
   rolled_back_from TEXT,
   summary_json     TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(summary_json)),
   snapshot_json    TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(snapshot_json)),
@@ -249,6 +257,8 @@ CREATE TABLE IF NOT EXISTS photo_objects (
   item_id       TEXT,
   variant       TEXT NOT NULL DEFAULT 'original' CHECK (variant IN ('thumb320', 'card640', 'hero1280', 'original')),
   width         INTEGER NOT NULL DEFAULT 0 CHECK (width >= 0),
+  height        INTEGER NOT NULL DEFAULT 0 CHECK (height >= 0),
+  codec         TEXT NOT NULL DEFAULT '',
   byte_length   INTEGER NOT NULL DEFAULT 0 CHECK (byte_length >= 0),
   content_type  TEXT NOT NULL DEFAULT '',
   url           TEXT NOT NULL DEFAULT '',
@@ -265,6 +275,70 @@ CREATE TABLE IF NOT EXISTS guest_shares (
   saved_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(saved_json)),
   created_at INTEGER NOT NULL
 );
+
+-- Round 15: rate-limit counters (key hashed), menu schedules with approval,
+-- one notification row per order+kind, and the guest conflict history.
+CREATE TABLE IF NOT EXISTS auth_throttle (
+  id            TEXT PRIMARY KEY,
+  count         INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
+  window_start  INTEGER NOT NULL,
+  blocked_until INTEGER NOT NULL DEFAULT 0 CHECK (blocked_until >= 0),
+  updated_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS menu_schedules (
+  id                TEXT PRIMARY KEY,
+  restaurant_id     TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  version_id        TEXT NOT NULL REFERENCES menu_versions (id) ON DELETE CASCADE,
+  scheduled_for     INTEGER NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'proposed'
+                    CHECK (status IN ('proposed', 'approved', 'published', 'cancelled', 'rejected')),
+  note              TEXT NOT NULL DEFAULT '',
+  proposed_by       TEXT NOT NULL DEFAULT '',
+  proposed_by_email TEXT NOT NULL DEFAULT '',
+  approved_by       TEXT,
+  approved_by_email TEXT,
+  approved_at       INTEGER,
+  published_at      INTEGER,
+  cancelled_at      INTEGER,
+  diff_json         TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(diff_json)),
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  order_id      TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL CHECK (kind IN ('order-ready', 'order-late', 'order-cancelled')),
+  channel       TEXT NOT NULL DEFAULT 'push' CHECK (channel IN ('whatsapp', 'push', 'none')),
+  status        TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'skipped', 'failed')),
+  dedupe_key    TEXT NOT NULL UNIQUE,
+  to_label      TEXT NOT NULL DEFAULT '',
+  payload_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(payload_json)),
+  created_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS guest_conflicts (
+  id          TEXT PRIMARY KEY,
+  profile_id  TEXT NOT NULL REFERENCES guest_profiles (id) ON DELETE CASCADE,
+  type        TEXT NOT NULL CHECK (type IN ('saved', 'favourite')),
+  item_id     TEXT NOT NULL,
+  removed_at  INTEGER NOT NULL DEFAULT 0 CHECK (removed_at >= 0),
+  kept_by     TEXT NOT NULL DEFAULT '',
+  removed_by  TEXT NOT NULL DEFAULT '',
+  resolution  TEXT NOT NULL DEFAULT '',
+  resolved    INTEGER NOT NULL DEFAULT 0 CHECK (resolved IN (0, 1)),
+  at_ms       INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_menu_schedules_restaurant ON menu_schedules (restaurant_id, scheduled_for);
+CREATE INDEX IF NOT EXISTS idx_menu_schedules_status ON menu_schedules (status, scheduled_for);
+CREATE INDEX IF NOT EXISTS idx_notifications_restaurant ON notifications (restaurant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_order ON notifications (order_id);
+CREATE INDEX IF NOT EXISTS idx_guest_conflicts_profile ON guest_conflicts (profile_id, at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_auth_throttle_window ON auth_throttle (window_start);
 
 CREATE INDEX IF NOT EXISTS idx_staff_invites_restaurant ON staff_invites (restaurant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_staff_memberships_restaurant ON staff_memberships (restaurant_id);
@@ -287,7 +361,7 @@ CREATE INDEX IF NOT EXISTS idx_order_lines_order ON order_lines (order_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_restaurant ON bookings (restaurant_id, at_ms);
 CREATE INDEX IF NOT EXISTS idx_service_restaurant ON service_requests (restaurant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_feedback_restaurant ON feedback (restaurant_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions (token);
+CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions (token_hash);
 CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets (token_hash);
 CREATE INDEX IF NOT EXISTS idx_password_resets_owner ON password_resets (owner_id, created_at DESC);
 
@@ -297,3 +371,16 @@ CREATE INDEX IF NOT EXISTS idx_password_resets_owner ON password_resets (owner_i
 --   ALTER TABLE sessions ADD COLUMN restaurant_id TEXT REFERENCES restaurants (id) ON DELETE CASCADE;
 --   ALTER TABLE sessions ADD COLUMN role TEXT CHECK (role IS NULL OR role IN ('owner', 'manager', 'kitchen', 'staff'));
 --   ALTER TABLE items ADD COLUMN photo_variants_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(photo_variants_json));
+--
+-- Round 15 upgrades (platform/migrations.js runs the JS pass that hashes the
+-- tokens; these are the DDL steps around it):
+--   ALTER TABLE restaurants ADD COLUMN prep_sla_minutes INTEGER NOT NULL DEFAULT 15;
+--   ALTER TABLE orders ADD COLUMN prep_started_at INTEGER;
+--   ALTER TABLE orders ADD COLUMN ready_at INTEGER;
+--   ALTER TABLE orders ADD COLUMN sla_minutes INTEGER;
+--   ALTER TABLE orders ADD COLUMN late_flagged_at INTEGER;
+--   ALTER TABLE photo_objects ADD COLUMN height INTEGER NOT NULL DEFAULT 0;
+--   ALTER TABLE photo_objects ADD COLUMN codec TEXT NOT NULL DEFAULT '';
+--   ALTER TABLE sessions ADD COLUMN token_hash TEXT;
+--   (then `node platform/migrations.js --hash-sessions` and, once every row
+--    has a hash, the table is rebuilt with token_hash NOT NULL UNIQUE)

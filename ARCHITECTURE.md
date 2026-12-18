@@ -793,3 +793,53 @@ when it is not.
   (code then 404) complete the account.
 - Version **14.0.0** everywhere. Older English-only admin panels remain
   listed as known limits; round-14 surfaces use admin.r14.* keys (718 x4).
+
+
+## Round 15 modules (additive over v4)
+
+| Module | File | Owns | Contract |
+|---|---|---|---|
+| image | `platform/image.js` | Decoding, resizing and re-encoding an upload | `decode(bytes)`, `describe(bytes)`, `resize(image, w, h)`, `resizeTo(bytes, width, {contentType, quality})`, `encodePng`, `encodeJpeg`, `hasAlpha` (pure; PNG + baseline JPEG, no native library) |
+| mail | `platform/mail.js` | The two outbound messages and the provider seam | `inviteEmail(input)`, `resetEmail(input)`, `createMailer({send})`, `createMailerFromEnv(env)`, `providerFromEnv(env)` (no credential in the repo) |
+| throttle | `platform/throttle.js` | Auth rate limits | `RULES`, `check(name, key, {nowMs, row})`, `record(decision)`, `clear(key)`, `retryAfterSeconds(decision)` (pure policy over one counter row) |
+| notify | `platform/notify.js` | One order notification, two shapes | `build({kind, order, restaurant, lang})` → WhatsApp deep link + web-push payload, `createNotifier({deliver})`, dedupe key `<orderId>:<kind>` |
+| sla | `platform/sla.js` | The kitchen's promise | `of(order, {nowMs, minutes})` → elapsed/remaining/warn/late, `summary(orders)`, `clampMinutes` |
+| migrations | `platform/migrations.js` | Platform schema migrations | `VERSION`, `plan(store)`, `run(store, {hashToken, rawSessions})` |
+| kitchen (guest/console side) | `js/kitchen.js` | The Orders board's view model | `boardView({orders, outbox, platformReadable, nowMs, errors})`, `actionsFor(order, ctx)`, `enabledActions` (pure: every action's enabled state, label and reason) |
+
+Rules these modules follow:
+
+- `image` is the only place that knows what a PNG or a JPEG byte stream looks
+  like. It never decides where bytes go: `uploads` asks it for variants and
+  stores what it returns, so the storage adapter stays format-blind.
+- `mail`, `notify` and `throttle` are seams, not providers. Each takes its
+  transport from the caller (or the environment) and reports `delivery:'none'`
+  when there is none, so no code path pretends a message was sent.
+- `sla` owns the arithmetic of "how late is this", so the API, the console and
+  the tests cannot disagree about it. It never reads a clock it was not given.
+- `js/kitchen.js` owns the enabled/label/reason of every board control. The
+  console renders what it returns; a new action is added there, with its
+  blocked reason, before it can appear on a card.
+- Variant keys are content-addressed (`<id>-<variant>-<hash>.<ext>`), which is
+  what makes `cache-control: immutable` true rather than aspirational: new
+  bytes are a new URL, and a re-upload of the same bytes reuses the old one.
+
+Contract changes in v15:
+
+- `sessions.token` → `sessions.token_hash` (SHA-256 at rest; a presented bearer
+  value is hashed by `sessionOf`). `auth.sessionRow(record, tokenHash)` and
+  `auth.refreshSession(session, {token, rotate})` changed shape accordingly.
+- `uploads.putVariants` returns `{variants, resized, codec, source, resizeNote}`
+  and each variant carries `{width, height, contentType, byteLength, resized,
+  codec}`; `uploads.contentHash` and `uploads.hashedKey` are new.
+- `api.createApi` accepts `{mailer, notifier, deliverNotification}`; it returns
+  `mailer` and `notifier` so a caller can inspect what was sent.
+- New routes: `POST …/menu/versions` (draft), `GET|POST …/menu/schedules`,
+  `POST …/menu/schedules/:id/approve|cancel`, `POST …/menu/schedules/run`,
+  `GET …/menu/schedules/:id/diff`, `GET …/sla`, `POST …/sla/check`,
+  `GET …/notifications`, `POST /api/guest/code/rotate`,
+  `GET /api/guest/:code/conflicts`.
+- `orderView` carries `prepStartedAt`, `readyAt`, `slaMinutes`, `lateFlaggedAt`;
+  `restaurantView` carries `prepSlaMinutes`.
+- i18n: 37 new keys in all four locales (737 → 774: `admin.r15.*`,
+  `guest.r15.*`, `admin.tab.publishing`).
