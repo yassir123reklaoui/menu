@@ -1982,3 +1982,184 @@ img, svg, video { max-width: 100%; }
 @media (max-width: 640px) {
   .hero-track { max-height: 58vh; }
 }
+
+/* =====================================================================
+   Round 13: desktop width, the owner's phone QA (six bugs + two extras),
+   and the surfaces the round added (server menu, account box, funnel).
+   Appended, never a fork: every rule here builds on the variables and the
+   card/button/chip/sheet patterns above.
+   ===================================================================== */
+
+/* 1. Any open sheet or drawer locks the page behind it. The scroll position
+      is held by JS (top offset), so closing restores it with no jump. */
+body.is-scroll-locked { position: fixed; inset-inline: 0; width: 100%; overflow: hidden; }
+
+/* 2. Sheets and drawers scroll inside themselves, with momentum, a reachable
+      header and the safe area respected. */
+.sheet { max-height: min(92svh, 780px); }
+.drawer { max-height: 100dvh; }
+.sheet-body, .drawer-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sheet-head, .drawer-head { position: sticky; top: 0; z-index: 2; background: var(--card); }
+.sheet-foot, .drawer-foot { position: sticky; bottom: 0; z-index: 2; background: var(--card); }
+.sheet-foot { padding-block-end: calc(16px + env(safe-area-inset-bottom)); }
+.sheet-head { padding-block-start: max(16px, env(safe-area-inset-top)); }
+
+/* 3. The tab bar comes back after a panel closes, above the page content. */
+.tabbar { z-index: 42; }
+.overlay { z-index: 44; }
+.drawer, .sheet { z-index: 50; }
+body.has-panel .tabbar { transform: translateY(130%); }
+body.has-panel { overflow: hidden; }
+
+/* 4. Home rhythm: no dead band above the hero, and the status pills sit on
+      their own line clear of the gold divider and the hero's bottom edge. */
+body.is-home .appbar { padding-block: 8px; }
+body.is-home .discovery { padding-block-start: 4px; }
+.hero-copy { padding: 18px 20px 10px; }
+.hero-meta { padding: 8px 14px 14px; gap: 8px; row-gap: 10px; align-items: center; }
+.hero-meta .status-pill, .hero-meta .chip, .hero-meta .badge, .hero-meta .table-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 34px; padding: 6px 12px; line-height: 1.15; white-space: nowrap;
+}
+.hero-meta .status-pill { border: 1px solid rgba(232, 180, 74, 0.45); background: rgba(255, 248, 236, 0.1); color: var(--cream); }
+.hero-rule { display: none; }
+
+/* 5. Phone, email, password, slug and code fields are LTR inside an RTL page:
+      the plus and the digits keep their order, and the caret starts where the
+      number does. */
+input[type="tel"], input[type="email"], input[type="password"], input[type="url"],
+input[inputmode="numeric"], input[inputmode="tel"],
+#guest-phone, #platform-email, #platform-password, #platform-slug, #platform-reset-token,
+#platform-new-password, #account-code-input, #offer-code {
+  direction: ltr; text-align: left; unicode-bidi: isolate;
+}
+[dir="rtl"] #guest-name, [dir="rtl"] #address { direction: rtl; text-align: right; }
+
+/* 6. The brand name is never clipped: the chrome gives way instead. */
+.appbar { gap: 6px; }
+.brand { flex: 1 1 auto; min-width: 0; }
+.brand-name { max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
+.appbar-actions { flex: 0 0 auto; }
+@media (max-width: 430px) {
+  .appbar-actions .theme-btn, .appbar-actions .home-btn { width: 36px; height: 36px; }
+  #lang-select { max-width: 66px; padding-inline: 6px; font-size: 0.84rem; }
+  .brand-mark { width: 30px; height: 30px; }
+  .brand-name { font-size: 0.98rem; }
+}
+
+/* 7. Long category labels wrap to two lines instead of being clipped. */
+.rail-label {
+  max-width: 88px; white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; line-height: 1.18;
+}
+.rail-tile { min-width: 84px; }
+
+/* 8. The read-only server menu. */
+.readonly-note {
+  margin: 12px 16px 0; padding: 10px 14px; border-radius: 14px;
+  background: var(--accent-soft); color: var(--accent); font-size: 0.86rem; font-weight: 600;
+}
+body.is-server-menu #hero, body.is-server-menu #specials, body.is-server-menu #cat-nav,
+body.is-server-menu #search-bar, body.is-server-menu .allergen-bar, body.is-server-menu .diet-bar { display: none !important; }
+.server-hero {
+  position: relative; margin: 12px 0 4px; border-radius: 26px; overflow: hidden;
+  background: var(--plum-deep); color: var(--cream); box-shadow: var(--shadow);
+}
+.server-hero-photo { display: block; width: 100%; max-height: 46vh; object-fit: cover; opacity: 0.85; }
+.server-hero-copy { position: absolute; inset-inline: 0; bottom: 0; padding: 18px 20px; }
+.server-hero-kicker { margin: 0; color: var(--gold); font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 800; }
+.server-hero h2 { margin: 4px 0 2px; font-family: var(--display); font-size: clamp(1.5rem, 6vw, 2.2rem); color: var(--cream); }
+.server-section { margin-block-start: 18px; }
+.server-section h2 { font-family: var(--display); font-size: 1.15rem; margin-block: 0 8px; }
+.server-item { display: flex; }
+.server-item .item-main { display: flex; gap: 14px; align-items: center; width: 100%; text-align: start; }
+.server-item .add-hint { background: var(--accent-soft); color: var(--accent); }
+
+/* 9. The guest account box and the re-order lines. */
+.account-box {
+  margin-block-start: 18px; padding: 16px; border-radius: 20px;
+  border: 1px dashed var(--line); background: color-mix(in srgb, var(--card) 70%, var(--bg));
+}
+.account-box h2 { margin: 0 0 4px; font-size: 1.02rem; }
+.account-code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 1.35rem; font-weight: 800;
+  letter-spacing: 0.28em; color: var(--accent); margin: 6px 0 8px; direction: ltr; text-align: start;
+}
+.account-link-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-block-start: 10px; }
+.account-link-form label { flex: 1 1 100%; font-size: 0.86rem; color: var(--muted); }
+.account-link-form input {
+  flex: 1 1 140px; min-height: 44px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); padding-inline: 12px; letter-spacing: 0.2em; text-transform: uppercase;
+}
+.reorder-lines { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.reorder-line { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft); font-size: 0.86rem; }
+.reorder-line-name { font-weight: 700; }
+.reorder-line-status { color: var(--muted); text-align: end; }
+.reorder-line.is-price-changed .reorder-line-status, .reorder-line.is-changed .reorder-line-status { color: var(--accent); font-weight: 700; }
+.reorder-line.is-missing, .reorder-line.is-unavailable { opacity: 0.7; }
+
+/* 10. Console: the funnel table. */
+.funnel-table { width: 100%; border-collapse: collapse; margin-block: 10px; font-size: 0.9rem; }
+.funnel-table th, .funnel-table td { padding: 8px 10px; border-block-end: 1px solid var(--line); text-align: start; }
+.funnel-table thead th { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.funnel-table td { font-variant-numeric: tabular-nums; }
+#panel-platform .card + .card { margin-block-start: 14px; }
+#panel-platform input { min-height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding-inline: 10px; max-width: 100%; }
+
+/* 11. Desktop: the guest app uses the width. */
+@media (min-width: 900px) {
+  body:not(.admin) { max-width: 1180px; padding-inline: 28px; }
+  .app { max-width: 1180px; }
+  .discovery { padding-block-start: 12px; }
+  .discovery-head h1 { font-size: clamp(2.2rem, 3.2vw, 3rem); }
+  .restaurant-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+  .restaurant-card-wrap { height: 100%; }
+  .restaurant-card { height: 100%; }
+  .hero { margin-inline: 0; }
+  .hero-track { aspect-ratio: 21 / 9; max-height: 60vh; }
+  .hero h1, .hero-title { font-size: clamp(2.4rem, 3.4vw, 3.4rem); }
+  .hero-copy { padding: 26px 30px 16px; max-width: 60ch; }
+  .hero-meta { padding-inline: 30px; }
+  #menu { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; align-items: start; }
+  #menu > section { break-inside: avoid; }
+  .item { margin-block: 0 10px; }
+  .tabbar { max-width: 660px; margin-inline: auto; border-start-start-radius: 24px; border-start-end-radius: 24px; border-inline: 1px solid var(--line); }
+  .cart-fab { inset-inline-end: 50%; transform: translateX(50%); bottom: calc(92px + env(safe-area-inset-bottom)); }
+  [dir="rtl"] .cart-fab { transform: translateX(50%); }
+  .server-hero-photo { max-height: 52vh; }
+}
+@media (min-width: 1240px) {
+  #menu { grid-template-columns: 1fr 1fr 1fr; }
+}
+
+/* 12. Skeletons and empty states: the same shape on both widths. */
+.skeleton-card { border-radius: 24px; }
+.empty-state { text-align: center; }
+.empty-state h2 { font-family: var(--display); }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-media, .skeleton-line { animation: none; }
+}
+@media print {
+  .readonly-note, .account-box, .reorder-box, .server-hero { display: none !important; }
+}
+
+/* Round 13 desktop follow-up: the shell itself takes the width, the card text
+   never clips, and the page background covers the viewport. */
+html { background: var(--bg); }
+body { min-height: 100vh; }
+.restaurant-card { min-width: 0; }
+.restaurant-body { min-width: 0; display: grid; gap: 4px; align-content: start; }
+.restaurant-price, .restaurant-distance { white-space: nowrap; }
+.restaurant-name { overflow-wrap: anywhere; }
+@media (min-width: 900px) {
+  body:not(.admin) .app { max-width: 1180px; }
+  body:not(.admin) .discovery { padding-inline: 0; }
+  .restaurant-card { grid-template-columns: 148px 1fr; }
+  .restaurant-media { aspect-ratio: 4 / 3; }
+}
+/* Round 13: card text never runs under the save star or off the card. */
+.restaurant-card .restaurant-body { padding-inline-end: 8px; }
+.restaurant-meta { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.restaurant-meta > * { min-width: 0; }
+.restaurant-name { display: block; padding-inline-end: 40px; }

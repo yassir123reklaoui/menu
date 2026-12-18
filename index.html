@@ -91,7 +91,7 @@
           </div>
         </article>
         <article class="hero-slide" data-slide="1" aria-hidden="true">
-          <img class="hero-photo" src="photos/hero-2.webp" alt="" width="1100" height="1466" loading="lazy" decoding="async">
+          <img class="hero-photo" src="photos/hero-2.webp" alt="" width="1100" height="1466" decoding="async">
           <div class="hero-scrim" aria-hidden="true"></div>
           <div class="hero-copy">
             <p class="hero-kicker" id="hero-kicker-2"></p>
@@ -100,7 +100,7 @@
           </div>
         </article>
         <article class="hero-slide" data-slide="2" aria-hidden="true">
-          <img class="hero-photo" src="photos/hero-3.webp" alt="" width="1100" height="1466" loading="lazy" decoding="async">
+          <img class="hero-photo" src="photos/hero-3.webp" alt="" width="1100" height="1466" decoding="async">
           <div class="hero-scrim" aria-hidden="true"></div>
           <div class="hero-copy">
             <p class="hero-kicker" id="hero-kicker-3"></p>
@@ -174,8 +174,24 @@
       <div id="receipt-box" hidden></div>
       <h2 id="my-bookings-title"></h2>
       <ul id="my-bookings-list" class="order-list"></ul>
+      <div id="account-box" class="account-box">
+        <h2 id="account-title"></h2>
+        <p id="account-note" class="muted small"></p>
+        <p id="account-code" class="account-code" hidden></p>
+        <div class="row-actions">
+          <button id="account-sync" class="btn primary" type="button"></button>
+          <button id="account-copy" class="btn" type="button" hidden></button>
+          <button id="account-link-toggle" class="btn" type="button"></button>
+        </div>
+        <div id="account-link-form" class="account-link-form" hidden>
+          <label id="account-link-label" for="account-code-input"></label>
+          <input id="account-code-input" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button id="account-link-save" class="btn primary" type="button"></button>
+        </div>
+      </div>
       <div id="reorder-box" class="reorder-box" hidden>
         <p id="reorder-report" role="status"></p>
+        <ul id="reorder-lines" class="reorder-lines" hidden></ul>
         <div class="row-actions">
           <button id="reorder-confirm" class="btn primary" type="button"></button>
           <button id="reorder-cancel" class="btn" type="button"></button>
@@ -183,6 +199,7 @@
       </div>
     </section>
 
+    <p id="readonly-note" class="readonly-note" role="status" hidden></p>
     <main id="menu" class="menu"></main>
     <div id="menu-empty" class="empty-state" hidden>
       <span id="menu-empty-art" class="empty-art-box" aria-hidden="true"></span>
@@ -427,7 +444,11 @@
   <script src="js/illustrations.js"></script>
   <script src="js/discovery.js"></script>
   <script src="platform/order-sync.js"></script>
+  <script src="platform/funnel.js"></script>
+  <script src="platform/guest-sync.js"></script>
   <script src="js/platform-client.js"></script>
+  <script src="js/guest-account.js"></script>
+  <script src="js/reorder.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

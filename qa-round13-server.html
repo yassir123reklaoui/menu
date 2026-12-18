@@ -1,0 +1,34 @@
+<!-- Round 13 QA harness: drives index.html in a same-origin iframe and prints
+     PASS/FAIL lines above it, so a headless screenshot carries its own evidence.
+     Not part of the app; nothing links to it. -->
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font:12px monospace;background:#111;color:#fff}#bar{padding:6px;white-space:pre-wrap}iframe{border:0;display:block;width:390px;height:844px;background:#fff}</style></head><body>
+<div id="bar">running…</div><iframe id="frame"></iframe>
+<script>
+const p=new URLSearchParams(location.search);
+const lang=p.get('lang')||'en';
+const put=(k,v)=>localStorage.setItem(k,JSON.stringify({schemaVersion:1,value:v}));
+put('lang',lang); localStorage.setItem('menu.v1.platformUrl', JSON.stringify({schemaVersion:1,value:'http://127.0.0.1:8787'}));
+const f=document.getElementById('frame'), bar=document.getElementById('bar');
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+f.src='index.html?lang='+lang;
+(async()=>{
+ await sleep(2500);
+ const doc=f.contentDocument, win=f.contentWindow;
+ const log=[]; const check=(n,ok,x)=>log.push((ok?'PASS ':'FAIL ')+n+(x?' · '+x:''));
+ const cards=[...doc.querySelectorAll('.restaurant-card')];
+ check('server restaurant card present', cards.length>0, 'cards='+cards.length);
+ const names=cards.map(c=>c.textContent.replace(/\s+/g,' ').trim().slice(0,60));
+ log.push('cards: '+JSON.stringify(names));
+ const serverCard=cards.find(c=>/Nour|النور/.test(c.textContent));
+ if(p.get('act')==='open' && serverCard){
+  serverCard.click();
+  await sleep(1500);
+  const note=doc.getElementById('readonly-note');
+  check('read-only note shown', note && !note.hidden, note?note.textContent.slice(0,60):'none');
+  const items=[...doc.querySelectorAll('.server-item')];
+  check('server menu items rendered', items.length>0, 'items='+items.length);
+  check('no cart button on a server menu', doc.querySelectorAll('.server-item .add-hint').length===items.length);
+ }
+ bar.textContent=log.join('\n');
+})();
+</script></body></html>

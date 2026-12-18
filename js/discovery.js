@@ -160,6 +160,114 @@
   }
   return cards.slice(0, MAX_CARDS);
  }
+
+ // ---- round 13: server restaurants ---------------------------------------
+ // A card from the platform's own restaurant + menu shape (api.js
+ // restaurantView/menuOf), so the guest home can show a restaurant this device
+ // has never opened. It is marked `readOnly` because there is no local
+ // document behind it: the menu is whatever the server said, and the guest app
+ // never writes it into storage.
+ function serverCard(restaurant, menu, opts) {
+  const given = opts || {};
+  const row = object(restaurant) || {};
+  const items = list(menu && menu.items).map((item) => ({
+   id: text(item.id), categoryId: text(item.categoryId),
+   name: object(item.name) || {}, desc: object(item.desc) || {},
+   priceMinor: Number.isInteger(item.priceMinor) ? item.priceMinor : null,
+   available: item.available !== false, special: item.special === true,
+   photo: text(item.photo), focal: item.focal || null, alt: object(item.alt) || {},
+   allergens: list(item.allergens), options: [],
+  }));
+  const doc = {
+   restaurant: {
+    id: text(row.id), slug: text(row.slug), name: object(row.name) || {},
+    city: text(row.city), country: text(row.country),
+    lat: typeof row.lat === 'number' ? row.lat : null,
+    lng: typeof row.lng === 'number' ? row.lng : null,
+    currency: text(row.currency) || 'MAD', timezone: text(row.timezone) || 'Africa/Casablanca',
+    whatsapp: text(row.whatsapp), hours: object(row.hours) || {},
+    cuisines: list(row.cuisines), heroItemId: text(row.heroItemId),
+    photo: text(row.photo), tables: [], offers: [],
+   },
+   categories: list(menu && menu.categories),
+   items,
+  };
+  // A server menu has no "special" flag on its rows; when the restaurant
+  // names no hero, the first dish is the card's hero so a server card is not
+  // the one card without a photograph.
+  if (!doc.restaurant.heroItemId && items.length) doc.restaurant.heroItemId = items[0].id;
+  const card = cardFrom({ doc, lang: given.lang, nowMs: given.nowMs, feedback: given.feedback });
+  const slug = text(row.slug) || text(row.id);
+  return {
+   ...card,
+   id: 'server:' + slug,
+   profileId: '',
+   slug,
+   platformId: text(row.id),
+   source: 'server',
+   readOnly: true,
+   published: row.published !== false,
+   distanceKm: Number.isFinite(row.distanceKm) ? row.distanceKm : card.distanceKm,
+   menu,
+  };
+ }
+ // mergeCards(local, server): one list where a restaurant this device holds and
+ // the server also knows appears once, keyed by slug (the same key the console
+ // publishes under). The local document wins the content — it is what the
+ // owner edits here — and the server adds the platform id, the read-only menu
+ // and a distance when the local copy has no point. A server restaurant with
+ // no local document is appended, read-only.
+ function mergeCards(localCards, serverCards) {
+  const locals = list(localCards).slice();
+  const bySlug = new Map();
+  const byId = new Map();
+  for (const card of locals) {
+   if (!card) continue;
+   const slug = fold(card.slug);
+   if (slug) bySlug.set(slug, card);
+   if (card.id) byId.set(text(card.id), card);
+  }
+  // Copies, so a merge never edits a card the caller still holds; the index
+  // map is what lets a server card find its local counterpart (indexOf on a
+  // copy would always miss — round 13 caught this in the first draft).
+  const merged = locals.map((card) => (card ? { ...card, source: card.source || 'local' } : card));
+  const indexById = new Map();
+  const indexBySlug = new Map();
+  merged.forEach((card, index) => {
+   if (!card) return;
+   if (card.id) indexById.set(text(card.id), index);
+   const slug = fold(card.slug);
+   if (slug) indexBySlug.set(slug, index);
+  });
+  for (const server of list(serverCards)) {
+   if (!server) continue;
+   const slug = fold(server.slug);
+   let at = -1;
+   if (slug && indexBySlug.has(slug)) at = indexBySlug.get(slug);
+   else if (indexById.has(text(server.platformId))) at = indexById.get(text(server.platformId));
+   else if (indexById.has(text(server.id))) at = indexById.get(text(server.id));
+   if (at !== -1) {
+    const local = merged[at];
+    merged[at] = {
+     ...local,
+     source: 'both',
+     platformId: server.platformId || local.platformId || '',
+     serverSlug: server.slug || local.slug,
+     serverMenu: server.menu || null,
+     readOnly: false,
+     distanceKm: local.distanceKm === null || local.distanceKm === undefined
+      ? (Number.isFinite(server.distanceKm) ? server.distanceKm : null) : local.distanceKm,
+     cuisines: cleanCuisines(list(local.cuisines).concat(list(server.cuisines))),
+    };
+    continue;
+   }
+   indexById.set(text(server.id), merged.length);
+   if (slug) indexBySlug.set(slug, merged.length);
+   merged.push(server);
+  }
+  return merged.slice(0, MAX_CARDS * 2);
+ }
+
  function cities(cards) {
   const seen = new Set();
   const out = [];
@@ -342,7 +450,7 @@
  const api = {
   EARTH_KM, MAX_CARDS, CUISINES, SAVED_CAP, haversineKm, validPoint, fold, pickName, priceFrom, ratingOf,
   cardFrom, restaurants, cities, cuisines, cleanCuisines, matches, filter, sort, nearMe, view,
-  mapPins, cleanSaved, toggleSaved, isSaved,
+  mapPins, cleanSaved, toggleSaved, isSaved, serverCard, mergeCards,
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuDiscovery = api;

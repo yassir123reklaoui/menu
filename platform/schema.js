@@ -118,6 +118,46 @@
     { column: 'category_id', table: 'categories' },
    ],
   },
+  events: {
+   // Round 13: the analytics funnel. One row per guest signal the restaurant
+   // can count: a discovery card view, a menu open, an order. `source` says
+   // whether the row came from this device (the console's own log) or the
+   // API, so the two counts never hide inside one number. A repeat guest is
+   // detected by `phone_hash` — the SHA-256 of the normalised phone, salted
+   // with the restaurant id — and the raw phone is never a column here.
+   columns: {
+    id: { type: 'text', required: true },
+    restaurant_id: { type: 'text', required: true },
+    type: { type: 'text', required: true, oneOf: ['discovery-view', 'menu-open', 'order'] },
+    source: { type: 'text', required: true, oneOf: ['device', 'api'], default: 'api' },
+    device_id: { type: 'text', required: true, minLength: 4, maxLength: 64 },
+    phone_hash: { type: 'text', required: false, minLength: 16, maxLength: 64 },
+    cuisine: { type: 'text', required: false, maxLength: 40 },
+    daypart: { type: 'text', required: false, maxLength: 40 },
+    order_id: { type: 'text', required: false, maxLength: 80 },
+    at_ms: { type: 'int', required: true },
+    created_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [],
+   foreign: [{ column: 'restaurant_id', table: 'restaurants' }],
+  },
+  guest_profiles: {
+   // Round 13 guest account-lite: saved restaurants, dish favourites and the
+   // last order, reachable from another device with a device-link code. Only
+   // the SHA-256 of the code is stored, so a leaked table cannot be replayed;
+   // the code itself is shown once to the guest.
+   columns: {
+    id: { type: 'text', required: true },
+    code_hash: { type: 'text', required: true, minLength: 32, maxLength: 64 },
+    data_json: { type: 'json', required: true, default: {} },
+    created_at: { type: 'int', required: true },
+    updated_at: { type: 'int', required: true },
+   },
+   primary: 'id',
+   unique: [['code_hash']],
+   foreign: [],
+  },
   orders: {
    columns: {
     id: { type: 'text', required: true },
@@ -203,7 +243,7 @@
 
  const TABLES_LIST = Object.keys(TABLES);
  // Insertion order matters for cascades: children go before parents.
- const DELETE_ORDER = ['order_lines', 'orders', 'items', 'categories', 'bookings',
+ const DELETE_ORDER = ['guest_profiles', 'events', 'order_lines', 'orders', 'items', 'categories', 'bookings',
   'service_requests', 'feedback', 'sessions', 'password_resets', 'restaurants', 'owners'];
 
  function isJsonColumn(spec) { return spec.type === 'json'; }

@@ -19,7 +19,9 @@ seeded locally.
 | `auth.js` | PBKDF2-SHA256 password hashing (WebCrypto, Node fallback), session records + refresh/rotate, password-reset token primitives (SHA-256 hash at rest, expiry, single-use), the public owner shape. |
 | `migrate.js` | The map from every `menu.v1.*` localStorage key to a table, a previewable plan, and an apply step. |
 | `seed.js` | One owner + the Café Atlas demo restaurant taken from `js/data.js`. |
-| `worker.js` | The Cloudflare Worker entry (`fetch(request, env)` over D1). |
+| `worker.js` | The Cloudflare Worker entry (`fetch(request, env)` over D1 + R2): JSON bodies are parsed, anything else arrives as bytes, and a binary result is written as bytes. |
+| `funnel.js` | Round 13: the discovery → menu → order funnel with device and API counts apart, repeat guests by phone hash, daypart/cuisine cuts (pure). |
+| `guest-sync.js` | Round 13: the guest account-lite state and its union merge (pure). |
 | `dev-server.mjs` | `npm run platform`: the API on `127.0.0.1:8787` over the in-memory store. |
 
 ## Run it locally
@@ -79,14 +81,50 @@ which is what makes the guest push queue in `order-sync.js` safe to retry.
 5. Migrate a device's data with `migrate.plan(localStorage)` / `migrate.apply`,
    or POST the menu from the console once the client writes to the API.
 
+## Round 13: accounts, publish, photos, events, guest sync
+
+Routes added (all covered by `tests/round13-platform.test.js`):
+
+```sh
+# register, then publish the whole menu (idempotent by namespaced id)
+curl -X POST  $API/api/owners -H 'content-type: application/json' \
+  -d '{"name":"Nour","email":"nour@test.local","password":"longenough1"}'
+curl -X PUT   $API/api/restaurants/cafe-nour/menu -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' --data-binary @menu.json
+
+# a photo (JSON data URL, or a raw image body with ?itemId=)
+curl -X POST  $API/api/restaurants/<id>/photos -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"itemId":"<item>","contentType":"image/webp","dataUrl":"data:image/webp;base64,..."}'
+curl $API/api/photos/<key>            # the bytes, immutable cache
+
+# one funnel event (the phone is hashed here, never stored) and the read
+curl -X POST $API/api/restaurants/cafe-nour/events \
+  -H 'content-type: application/json' \
+  -d '{"type":"discovery-view","deviceId":"dev-1234","cuisine":"cafe","phone":"+212600000000"}'
+curl $API/api/restaurants/<id>/analytics?days=7 -H "authorization: Bearer $TOKEN"
+
+# guest account-lite: a code links two devices
+curl -X POST $API/api/guest/sync -H 'content-type: application/json' \
+  -d '{"state":{"savedRestaurants":["cafe-nour"],"favourites":["mint"]}}'
+curl $API/api/guest/<code>
+```
+
+`npm run platform` seeds the demo owner and the Café Atlas restaurant; it now
+passes every header through (CORS), reads a non-JSON body as bytes and writes a
+binary answer as bytes, so the photo route can be tried locally end to end.
+
 ## What is deliberately missing
 
 - No credentials, no secrets, no live Cloudflare resources in this round.
-- Uploads: the adapters exist (`uploads.js`) but no route or R2 bucket is
-  wired yet; `items.photo` still holds a reference or a data URI until the
-  Worker gets an `UPLOADS` binding and a public base URL.
+- Uploads: the route exists and writes the returned URL back to the item; the
+  R2 bucket and `UPLOADS_BASE_URL` still need the owner's Cloudflare account.
+  One object per item key (no size variants yet), and a replaced object is
+  deleted only when it is one of ours.
 - No email sender: password reset is completable only in the local/dev shape
-  until one is wired (see above).
+  until one is wired (see above). The console states that in the reset panel.
+- Analytics events are accepted from an anonymous device id, so a client can
+  inflate its own counts; server-written order rows cannot be inflated.
 - No realtime: the guest and the owner read on demand. Polling and websockets
   are round-12.
 - `ingredients` and recipes stay in the menu document; the costing tables land

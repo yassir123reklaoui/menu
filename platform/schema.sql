@@ -144,6 +144,39 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at    INTEGER NOT NULL
 );
 
+-- Round 13: the analytics funnel. One row per guest signal (a discovery card
+-- view, a menu open, an order). `source` separates this device's own log from
+-- API rows so the two counts are always stated apart. A repeat guest is the
+-- SHA-256 of the normalised phone salted with the restaurant id; the raw
+-- phone is never a column in this database.
+CREATE TABLE IF NOT EXISTS events (
+  id            TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
+  type          TEXT NOT NULL CHECK (type IN ('discovery-view', 'menu-open', 'order')),
+  source        TEXT NOT NULL DEFAULT 'api' CHECK (source IN ('device', 'api')),
+  device_id     TEXT NOT NULL CHECK (length(device_id) BETWEEN 4 AND 64),
+  phone_hash    TEXT CHECK (phone_hash IS NULL OR length(phone_hash) BETWEEN 16 AND 64),
+  cuisine       TEXT CHECK (cuisine IS NULL OR length(cuisine) <= 40),
+  daypart       TEXT CHECK (daypart IS NULL OR length(daypart) <= 40),
+  order_id      TEXT CHECK (order_id IS NULL OR length(order_id) <= 80),
+  at_ms         INTEGER NOT NULL,
+  created_at    INTEGER NOT NULL
+);
+
+-- Round 13 guest account-lite: only the SHA-256 of the device-link code is
+-- stored; the code is shown once, to the guest.
+CREATE TABLE IF NOT EXISTS guest_profiles (
+  id         TEXT PRIMARY KEY,
+  code_hash  TEXT NOT NULL UNIQUE CHECK (length(code_hash) BETWEEN 32 AND 64),
+  data_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data_json)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_restaurant ON events (restaurant_id, at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_events_type ON events (restaurant_id, type, at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_events_phone ON events (restaurant_id, phone_hash);
+
 CREATE INDEX IF NOT EXISTS idx_restaurants_city ON restaurants (city);
 CREATE INDEX IF NOT EXISTS idx_restaurants_owner ON restaurants (owner_id);
 CREATE INDEX IF NOT EXISTS idx_categories_restaurant ON categories (restaurant_id, sort);

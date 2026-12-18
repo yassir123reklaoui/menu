@@ -22,17 +22,28 @@ await seedDemo(store);
 const api = createApi({ store, seeded: true, local: true });
 
 const server = http.createServer(async (req, res) => {
- let raw = '';
- for await (const chunk of req) raw += chunk;
+ const chunks = [];
+ for await (const chunk of req) chunks.push(chunk);
+ const raw = Buffer.concat(chunks).toString('utf8');
  let body = null;
  if (raw) { try { body = JSON.parse(raw); } catch (e) { body = null; } }
- const result = await api.handle({
-  method: req.method,
-  path: req.url,
-  body,
-  headers: { authorization: req.headers.authorization || '' },
- });
- res.writeHead(result.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+ const headers = {};
+ for (const [key, value] of Object.entries(req.headers)) headers[key.toLowerCase()] = value;
+ // Round 13: every header goes through (CORS preflight reads origin), a
+ // non-JSON body arrives as bytes (photo upload), and a binary answer (the
+ // served photo) is written as bytes rather than JSON.
+ let rawBody;
+ if (!/^application\/json/i.test(String(req.headers['content-type'] || ''))) {
+  rawBody = Buffer.concat(chunks);
+ }
+ const result = await api.handle({ method: req.method, path: req.url, body, rawBody, headers });
+ if (result && result.binary) {
+  res.writeHead(result.status, result.headers || {});
+  res.end(Buffer.isBuffer(result.body) ? result.body : Buffer.from(result.body));
+  return;
+ }
+ if (result && result.status === 204) { res.writeHead(204, result.headers || {}); res.end(); return; }
+ res.writeHead(result.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...(result.headers || {}) });
  res.end(JSON.stringify(result.body, null, 2));
 });
 
