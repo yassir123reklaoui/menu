@@ -1,8 +1,8 @@
 // SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
-const VERSION = '19.0.0'; const CACHE = 'menu-v' + VERSION;
+const VERSION = '20.0.0'; const CACHE = 'menu-v' + VERSION;
 const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg',
  'photos/hero-1.webp','photos/hero-2.webp','photos/hero-3.webp','platform/order-sync.js','platform/funnel.js','platform/guest-sync.js',
- 'platform/live-board.js','platform/kitchen-analytics.js','platform/dish-history.js']
+ 'platform/live-board.js','platform/kitchen-analytics.js','platform/dish-history.js','platform/round20.js']
  .concat(['money','i18n','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','kitchen','bookings','translations','matrix','close','profiles','tracking','prep','digest','illustrations','render-chunks','costs','health','service','feedback','outbox','pantry','split','pin','dayparts','backup','receiving','backupstate','photos','discovery','inbox','platform-client','guest-account','reorder','offline-queue','focus-trap','app','qr','admin'].map((n) => 'js/' + n + '.js'));
 self.addEventListener('install', (e) => {
  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))));

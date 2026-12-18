@@ -86,7 +86,9 @@
   const guest = kind === 'order-ready' || kind === 'order-cancelled';
   const to = guest ? text(order.guestPhone || order.guest_phone) : text(restaurant.whatsapp);
   const link = guest ? waLink(to, title + ' — ' + body) : '';
-  const trackUrl = order.id ? '/index.html?track=' + encodeURIComponent(order.id) : '';
+  // Round 20: the guest page reads ?order= (and ?track= for older pushes);
+  // the push must open the tracking card directly, not the menu.
+  const trackUrl = order.id ? '/index.html?order=' + encodeURIComponent(order.id) : '';
   return {
    kind, lang, title, body, text: title + '\n' + body,
    to, channel: to ? 'whatsapp' : 'push',

@@ -795,7 +795,9 @@
     total: whole(payload.total), waitMinutes: whole(payload.waitMinutes),
     readyInMinutes: whole(payload.readyInMinutes), readyAtMs: payload.readyAtMs || null,
     byStation: Array.isArray(payload.byStation) ? payload.byStation : [],
-    ready: payload.ready === true, atMs: Number.isFinite(payload.nowMs) ? payload.nowMs : null,
+    ready: payload.ready === true, state: payload.state || null,
+    table: payload.table || null, deepLink: payload.deepLink || '',
+    atMs: Number.isFinite(payload.nowMs) ? payload.nowMs : null,
     payload };
   }
   async function pushSubscribe(subscription, extra) {

@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS restaurants (
   station_capacity_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(station_capacity_json)),
   -- Round 19: the owner's own targets, e.g. the weekly late-rate ceiling.
   analytics_targets_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(analytics_targets_json)),
+  staffing_roster_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(staffing_roster_json)),
+  digest_delivery_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(digest_delivery_json)),
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL
 );
@@ -339,7 +341,7 @@ CREATE TABLE IF NOT EXISTS dish_schedules (
   item_id           TEXT NOT NULL,
   scheduled_for     INTEGER NOT NULL,
   status            TEXT NOT NULL DEFAULT 'scheduled'
-                    CHECK (status IN ('scheduled', 'done', 'failed', 'cancelled')),
+                    CHECK (status IN ('scheduled', 'held', 'done', 'failed', 'cancelled')),
   note              TEXT NOT NULL DEFAULT '',
   created_by        TEXT NOT NULL DEFAULT '',
   version_no        INTEGER NOT NULL DEFAULT 0,
@@ -347,6 +349,9 @@ CREATE TABLE IF NOT EXISTS dish_schedules (
   result_version_id TEXT,
   result_version_no INTEGER,
   error             TEXT NOT NULL DEFAULT '',
+  safety_json       TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(safety_json)),
+  approved_by       TEXT NOT NULL DEFAULT '',
+  approved_at       INTEGER,
   created_at        INTEGER NOT NULL,
   updated_at        INTEGER NOT NULL
 );

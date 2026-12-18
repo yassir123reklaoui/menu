@@ -5696,7 +5696,141 @@ function renderKitchenAnalyticsCard() {
    printDigest(model);
   }),
  ]));
+ card.appendChild(renderDigestDelivery(model));
+ card.appendChild(renderRoster(model));
  return card;
+}
+// Round 20 task 2: the digest leaves on a schedule. The form saves through
+// the restaurant PATCH; "send now" runs the same route the scheduler calls,
+// and a refusal (no transport, no address) is shown with its reason.
+function renderDigestDelivery(model) {
+ const delivery = model.digestDelivery || {};
+ const settings = delivery.settings || { enabled: false, channel: 'email', weekday: 1, hour: 8, minute: 0, email: '' };
+ const box = el('div', { class: 'digest-delivery' }, [
+  el('h3', { text: TX('admin.r20.digestTitle', 'Weekly digest delivery') }),
+  el('p', { class: 'small muted', text: TX('admin.r20.digestHint',
+   'The digest leaves the console on a schedule, CSV attached, target verdict in the subject. If no transport is configured, it says so instead of pretending.') }),
+ ]);
+ const enabled = el('input', { type: 'checkbox', checked: settings.enabled === true,
+  'aria-label': TX('admin.r20.digestEnabled', 'Send weekly') });
+ const channel = el('select', { class: 'field digest-channel',
+  'aria-label': TX('admin.r20.digestChannel', 'Channel') }, [
+  el('option', { value: 'email', text: TX('admin.r20.digestEmail', 'Email'),
+   selected: settings.channel === 'email' }),
+  el('option', { value: 'push', text: TX('admin.r20.digestPush', 'Push'),
+   selected: settings.channel === 'push' }),
+ ]);
+ const weekday = el('select', { class: 'field digest-weekday',
+  'aria-label': TX('admin.r20.digestWeekday', 'Day') },
+  [0, 1, 2, 3, 4, 5, 6].map((day) => el('option', { value: String(day),
+   text: TX('admin.r20.weekday' + day, String(day)), selected: settings.weekday === day })));
+ const hour = el('input', { type: 'number', min: '0', max: '23', class: 'field digest-hour',
+  value: String(settings.hour), inputmode: 'numeric',
+  'aria-label': TX('admin.r20.digestHour', 'Hour') });
+ const email = el('input', { type: 'email', class: 'field digest-email',
+  value: settings.email || '', autocomplete: 'email',
+  'aria-label': TX('admin.r20.digestAddress', 'Owner email') });
+ box.appendChild(el('label', { class: 'field-inline' },
+  [enabled, TX('admin.r20.digestEnabled', 'Send weekly')]));
+ box.appendChild(el('div', { class: 'digest-delivery-grid' }, [
+  el('label', { class: 'field-inline' }, [TX('admin.r20.digestChannel', 'Channel'), channel]),
+  el('label', { class: 'field-inline' }, [TX('admin.r20.digestWeekday', 'Day'), weekday]),
+  el('label', { class: 'field-inline' }, [TX('admin.r20.digestHour', 'Hour'), hour]),
+  el('label', { class: 'field-inline' }, [TX('admin.r20.digestAddress', 'Owner email'), email]),
+ ]));
+ if (delivery.nextAtMs) {
+  box.appendChild(el('p', { class: 'small muted', text: TX('admin.r20.digestNext',
+   'Next: {time}', { time: MenuHours.formatDayTime(consoleZone(), delivery.nextAtMs, consoleLang) }) }));
+ }
+ if (delivery.lastReason) {
+  box.appendChild(el('p', { class: 'small muted', role: 'status',
+   text: TX('admin.r20.digestReason', 'Last result: {reason}', { reason: delivery.lastReason }) }));
+ }
+ box.appendChild(el('div', { class: 'row-actions' }, [
+  publishingAction(TX('admin.r20.digestSave', 'Save delivery'), 'primary', async () => {
+   const patched = await r14Api(r14Path(''), { method: 'PATCH', body: {
+    digestDelivery: { enabled: enabled.checked, channel: channel.value,
+     weekday: Number(weekday.value), hour: Number(hour.value), minute: 0,
+     email: email.value } } });
+   if (!patched.ok) { setStatus(r14FailText(patched), 'error'); return; }
+   await loadPublishing(); renderPublishing();
+  }),
+  publishingAction(TX('admin.r20.digestSendNow', 'Send now'), '', async () => {
+   const result = await r14Api(r14Path('/kitchen/digest-delivery/run'),
+    { method: 'POST', body: { force: true } });
+   if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+   setStatus(result.payload.delivered
+    ? TX('admin.r20.digestSent', 'Digest sent.')
+    : TX('admin.r20.digestRefused', 'Not sent: {reason}', { reason: result.payload.reason }),
+   result.payload.delivered ? 'ok' : 'error');
+   await loadPublishing(); renderPublishing();
+  }),
+ ]));
+ return box;
+}
+// Round 20 task 4: the staffing hint becomes a saved per-hour roster, and
+// the plan is compared with the prep-minutes that actually arrived.
+function renderRoster(model) {
+ const roster = model.roster || { plan: { hours: {} }, comparison: { rows: [] } };
+ const rows = (roster.comparison && roster.comparison.rows) || [];
+ const box = el('div', { class: 'station-roster' }, [
+  el('h3', { text: TX('admin.r20.rosterTitle', 'Station roster') }),
+  el('p', { class: 'small muted', text: TX('admin.r20.rosterHint',
+   'Planned hands per hour and station, compared with the prep-minutes that actually arrived this week.') }),
+ ]);
+ const inputs = [];
+ if (!rows.length) {
+  box.appendChild(el('p', { class: 'small muted',
+   text: TX('admin.r20.rosterEmpty', 'No roster yet and no measured load this week.') }));
+ }
+ for (const row of rows) {
+  const verdictKey = row.verdict === 'understaffed' ? 'rosterUnder'
+   : row.verdict === 'overstaffed' ? 'rosterOver' : 'rosterOk';
+  const hands = el('input', { type: 'number', min: '0', max: '20', class: 'field roster-hands',
+   value: String(row.plannedHands), inputmode: 'numeric',
+   'aria-label': TX('admin.r20.rosterHands', 'Hands') + ' ' + row.hour + ':00 ' + stationLabel(row.station) });
+  inputs.push({ hour: row.hour, station: row.station, hands });
+  box.appendChild(el('div', { class: 'roster-row is-' + row.verdict }, [
+   el('p', { class: 'small', text: TX('admin.r20.rosterRow',
+    '{hour}:00 · {station} · planned {planned} · needed {needed} · {verdict}',
+    { hour: row.hour, station: stationLabel(row.station), planned: row.plannedHands,
+     needed: row.neededHands, verdict: TX('admin.r20.' + verdictKey, row.verdict) }) }),
+   el('label', { class: 'field-inline' }, [TX('admin.r20.rosterHands', 'Hands'), hands]),
+  ]));
+ }
+ const addHour = el('input', { type: 'number', min: '0', max: '23', class: 'field roster-hour',
+  value: '18', inputmode: 'numeric', 'aria-label': TX('admin.r20.digestHour', 'Hour') });
+ const addStation = el('select', { class: 'field roster-station',
+  'aria-label': TX('admin.r20.rosterTitle', 'Station roster') },
+  ['grill', 'cold', 'pastry', 'bar', 'other'].map((station) =>
+   el('option', { value: station, text: stationLabel(station) })));
+ const addHands = el('input', { type: 'number', min: '0', max: '20', class: 'field roster-hands',
+  value: '2', inputmode: 'numeric', 'aria-label': TX('admin.r20.rosterHands', 'Hands') });
+ box.appendChild(el('div', { class: 'roster-add' }, [
+  el('label', { class: 'field-inline' }, [TX('admin.r20.digestHour', 'Hour'), addHour]),
+  addStation,
+  el('label', { class: 'field-inline' }, [TX('admin.r20.rosterHands', 'Hands'), addHands]),
+ ]));
+ const save = async (extra) => {
+  const hours = {};
+  for (const entry of inputs.concat(extra || [])) {
+   const key = String(entry.hour);
+   hours[key] = hours[key] || {};
+   hours[key][entry.station] = Number(entry.hands.value !== undefined
+    ? entry.hands.value : entry.hands) || 0;
+  }
+  const patched = await r14Api(r14Path(''), { method: 'PATCH',
+   body: { staffingRoster: { hours } } });
+  if (!patched.ok) { setStatus(r14FailText(patched), 'error'); return; }
+  setStatus(TX('admin.r20.rosterSaved', 'Roster saved.'), 'ok');
+  await loadPublishing(); renderPublishing();
+ };
+ box.appendChild(el('div', { class: 'row-actions' }, [
+  publishingAction(TX('admin.r20.rosterAdd', 'Add to roster'), '', () =>
+   save([{ hour: Number(addHour.value), station: addStation.value, hands: addHands }])),
+  publishingAction(TX('admin.r20.rosterSave', 'Save roster'), 'primary', () => save()),
+ ]));
+ return box;
 }
 // The digest on paper: the same numbers, a clean sheet, and nothing else on
 // the page (body.print-mode shows only .print-sheet).
@@ -5877,7 +6011,15 @@ function renderDishVersionsCard() {
      { time: MenuHours.formatDayTime(consoleZone(), publishingState.dishNextAtMs, consoleLang) }) }));
   }
   for (const row of publishingState.dishSchedules.slice(0, 8)) {
-   const statusText = row.status === 'scheduled'
+   const safetyReasons = ((row.safety && row.safety.reasons) || []).map((reason) =>
+    reason === 'missing-category' ? TX('admin.r20.safetyMissingCategory', 'its category is missing')
+    : reason === 'allergen-dropped' ? TX('admin.r20.safetyAllergenDropped',
+      'an allergen was dropped ({list})', { list: ((row.safety.droppedAllergens) || []).join(', ') })
+    : reason === 'price-zero' ? TX('admin.r20.safetyPriceZero', 'its price is zero')
+    : TX('admin.r20.safetyPriceInvalid', 'its price is invalid')).join('; ');
+   const statusText = row.status === 'held'
+    ? TX('admin.r20.scheduleHeld', 'held for approval: {reason}', { reason: safetyReasons })
+    : row.status === 'scheduled'
     ? TX('admin.r19.schedulePending', 'scheduled')
     : row.status === 'done'
      ? TX('admin.r19.scheduleDone', 'applied as v{n}', { n: row.resultVersionNo || '—' })
@@ -5887,7 +6029,15 @@ function renderDishVersionsCard() {
    const line = el('p', { class: 'small dish-schedule-row',
     text: MenuHours.formatDayTime(consoleZone(), row.atMs, consoleLang) + ' · '
      + String(row.itemId).split(':').pop() + ' · ' + statusText });
-   if (row.status === 'scheduled') {
+   if (row.status === 'held') {
+    line.appendChild(publishingAction(TX('admin.r20.scheduleApprove', 'Approve anyway'), 'primary', async () => {
+     const result = await r14Api(r14Path('/menu/dish-schedules/'
+      + encodeURIComponent(row.id) + '/approve'), { method: 'POST', body: {} });
+     if (!result.ok) { setStatus(r14FailText(result), 'error'); return; }
+     await loadPublishing(); renderPublishing();
+    }));
+   }
+   if (row.status === 'scheduled' || row.status === 'held') {
     line.appendChild(publishingAction(TX('admin.r19.cancel', 'Cancel'), 'danger', async () => {
      const result = await r14Api(r14Path('/menu/dish-schedules/'
       + encodeURIComponent(row.id) + '/cancel'), { method: 'POST', body: {} });

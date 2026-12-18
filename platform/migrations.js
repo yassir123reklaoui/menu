@@ -18,7 +18,7 @@
  const isNode = typeof module !== 'undefined' && module.exports;
  const auth = isNode ? require('./auth.js') : root.MenuPlatformAuth;
 
- const VERSION = 7;
+ const VERSION = 8;
  const MIGRATIONS = [{
   version: 2,
   name: 'round-15-session-token-hash',
@@ -129,6 +129,27 @@
     if (result.ok) migrated += 1; else skipped += 1;
    }
    return { version: 7, migrated, skipped, total: rows.length };
+  },
+ }, {
+  version: 8,
+  name: 'round-20-roster-digest-safety',
+  description: 'Give every restaurant an empty staffing roster and digest delivery map, and every dish schedule an empty safety record.',
+  async apply(store) {
+   let migrated = 0; let skipped = 0;
+   for (const row of await store.all('restaurants')) {
+    if (row.staffing_roster_json && row.digest_delivery_json) { skipped += 1; continue; }
+    const result = await store.update('restaurants', row.id, {
+     staffing_roster_json: row.staffing_roster_json || {},
+     digest_delivery_json: row.digest_delivery_json || {} });
+    if (result.ok) migrated += 1; else skipped += 1;
+   }
+   for (const row of await store.all('dish_schedules')) {
+    if (row.safety_json && typeof row.safety_json === 'object') { skipped += 1; continue; }
+    const result = await store.update('dish_schedules', row.id,
+     { safety_json: {}, approved_by: row.approved_by || '' });
+    if (result.ok) migrated += 1; else skipped += 1;
+   }
+   return { version: 8, migrated, skipped };
   },
  }];
 

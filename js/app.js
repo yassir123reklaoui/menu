@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '19.0.0';
+ let slots = [], lastFocus = null; const VERSION = '20.0.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -3510,8 +3510,28 @@ async function deleteGuestData() {
   if (!box) return;
   const queue = trackingLive.queue;
   const snap = trackingView;
-  const finished = !snap || ['ready', 'served', 'done', 'cancelled'].indexOf(
-   MenuTracking.currentStatus(snap)) !== -1;
+  const status = snap ? MenuTracking.currentStatus(snap) : '';
+  // Round 20: ready is a state of the card, not its disappearance — the
+  // guest who taps the push lands on "your order is ready · table N".
+  const readyNow = status === 'ready' || (queue && queue.state === 'ready');
+  if (readyNow) {
+   box.hidden = false;
+   box.classList.add('is-ready');
+   const table = (queue && queue.table) || snap.b || '';
+   $('tracking-queue-head').textContent = table
+    ? t('guest.r20.queueReadyTable', { table }) : t('guest.r20.queueReadyHead');
+   $('tracking-queue-detail').textContent = t('guest.r20.queueReadyDetail');
+   const readyBar = $('tracking-queue-bar');
+   readyBar.setAttribute('aria-valuemax', '1');
+   readyBar.setAttribute('aria-valuenow', '0');
+   readyBar.setAttribute('aria-valuetext', t('guest.r20.queueReadyHead'));
+   readyBar.style.setProperty('--done', '0%');
+   $('tracking-queue-stations').textContent = '';
+   $('tracking-queue-note').textContent = '';
+   return;
+  }
+  box.classList.remove('is-ready');
+  const finished = !snap || ['served', 'done', 'cancelled'].indexOf(status) !== -1;
   if (!queue || !queue.ok || queue.position === null || finished) { box.hidden = true; return; }
   box.hidden = false;
   const total = Math.max(1, queue.total || 1);
@@ -3553,10 +3573,14 @@ async function deleteGuestData() {
   catch (error) { result = { ok: false, unreachable: true }; }
   if (result && result.ok) {
    const move = MenuLiveBoard.movement(trackingLive.lastQueue, result);
+   const wasReady = !!(trackingLive.lastQueue && trackingLive.lastQueue.status === 'ready');
    trackingLive = { ...trackingLive, queue: result, queueAtMs: Date.now(),
     lastQueue: { position: result.position, readyInMinutes: result.readyInMinutes,
      status: result.payload && result.payload.status } };
    renderQueueCard();
+   if (result.state === 'ready' && !wasReady) {
+    announce(t('guest.r20.queueReadyHead'));
+   }
    if (move.improved && result.position) {
     announce(t('guest.r19.queueMoved', { position: result.position }));
    }
@@ -3638,7 +3662,7 @@ async function deleteGuestData() {
  }
  async function openTracking() {
   const fragment = MenuTracking.readHash(location.hash);
-  const orderId = (params.get('order') || params.get('tracking') || '').trim().slice(0, 80);
+  const orderId = (params.get('order') || params.get('tracking') || params.get('track') || '').trim().slice(0, 80);
   if (!fragment && !orderId) return false;
   if (fragment) {
    const result = await MenuTracking.decode(fragment);
@@ -3671,7 +3695,7 @@ async function deleteGuestData() {
    return true;
   });
  }
- const startView = (MenuTracking.readHash(location.hash) || params.get('order') || params.get('tracking'))
+ const startView = (MenuTracking.readHash(location.hash) || params.get('order') || params.get('tracking') || params.get('track'))
   ? openTracking() : openSharedMenu();
  applyTheme(MenuStore.load('theme', ''));
  $('theme-btn').addEventListener('click', () => {
@@ -3684,5 +3708,8 @@ async function deleteGuestData() {
  if (sharedParam) openSharedList(sharedParam).catch(() => {});
  // Anything queued while offline/unconfigured reconciles on open, too.
  reconcileOrderSync().catch(() => {});
+ // Round 20: a browser without Background Sync reopened already-online
+ // never fires 'online', so replay a surviving queue on load as well.
+ if (navigator.onLine) replayOfflineQueue().catch(() => {});
  Promise.resolve(startView).then(() => { renderAll(); }).catch(() => { renderAll(); });
 })();
