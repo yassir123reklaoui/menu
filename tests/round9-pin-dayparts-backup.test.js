@@ -86,8 +86,8 @@ test('pin: migration - no PIN or an unreadable one means unlocked, never a locke
  assert.equal(pin.attempt(null, '9999', { failures: 0, lockedUntilMs: 0 }, 0).ok, true, 'no record is unlocked');
 });
 
-test('pin: staff view sees Orders, Service and Bookings only', () => {
- assert.deepEqual(pin.tabsFor('staff'), ['orders', 'service', 'bookings']);
+test('pin: staff view sees the inbox, Orders, Service and Bookings only', () => {
+ assert.deepEqual(pin.tabsFor('staff'), ['inbox', 'orders', 'service', 'bookings']);
  assert.equal(pin.canAccess('staff', 'orders'), true);
  assert.equal(pin.canAccess('staff', 'service'), true);
  assert.equal(pin.canAccess('staff', 'bookings'), true);
@@ -246,7 +246,7 @@ const device = () => ({
 });
 
 test('backup acceptance: export a device, restore it on an empty one, same data comes back', () => {
- const file = backup.build(device(), { nowMs: 1000, appVersion: '10.1.1' });
+ const file = backup.build(device(), { nowMs: 1000, appVersion: '11.0.0' });
  const checked = backup.inspect(file);
  assert.equal(checked.ok, true);
  assert.equal(checked.counts.orders, 1);

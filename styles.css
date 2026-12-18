@@ -1716,3 +1716,181 @@ body.admin { --accent: #71204f; --accent-deep: #3d1745; }
 .print-split-total { font-weight: 700; border-block-start: 1px solid currentColor; padding-block-start: 6px; }
 @media print { .lock-screen, .backup-reminder, .role-switch { display: none !important; } }
 
+
+/* ---- round 11: discovery home, motion, photo pipeline ---- */
+/* The home is a different surface, not a section of the menu: the menu chrome
+   steps aside so the restaurant cards own the first screen. */
+body.is-home .hero,
+body.is-home #search-bar,
+body.is-home #cat-nav,
+body.is-home #specials,
+body.is-home #menu,
+body.is-home #menu-empty,
+body.is-home #my-orders,
+body.is-home #tracking,
+body.is-home #closure-banner { display: none !important; }
+
+.discovery { display: grid; gap: 12px; padding: 16px 14px 8px; }
+.discovery-head h1 {
+  margin: 2px 0 4px; font-family: var(--display);
+  font-size: clamp(1.85rem, 8.4vw, 2.5rem); line-height: 1.05; color: var(--ink);
+}
+.discovery-head p { margin: 0; }
+.discovery-kicker {
+  margin: 0; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.18em;
+  text-transform: uppercase; color: var(--gold-ink);
+}
+/* The search pill and the Near me button share one row until the row is too
+   narrow, then Near me drops to its own line instead of clipping the pill. */
+.discovery-search { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.discovery-search .search-field { flex: 1 1 200px; min-width: 0; }
+.near-btn {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 52px; padding: 8px 16px; border-radius: 999px;
+  background: var(--plum); color: var(--cream); border: 1px solid var(--plum); font-weight: 700;
+}
+.near-btn[aria-pressed="true"] { background: var(--gold); color: var(--plum-deep); border-color: var(--gold); }
+.near-btn:disabled { opacity: 0.72; }
+.near-note { margin: 0; color: var(--muted); }
+.city-chips { flex-wrap: nowrap; overflow-x: auto; padding-block-end: 4px; }
+.city-chips .chip { white-space: nowrap; }
+.restaurant-list { display: grid; gap: 14px; }
+.restaurant-card {
+  display: grid; grid-template-columns: 112px 1fr; gap: 12px; text-align: start;
+  padding: 10px; border-radius: 22px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); box-shadow: var(--shadow-soft);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.restaurant-card:hover { box-shadow: var(--shadow); }
+.restaurant-media {
+  position: relative; display: block; aspect-ratio: 1 / 1;
+  border-radius: 16px; overflow: hidden; background: var(--plum);
+}
+.restaurant-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
+.restaurant-photo-fallback {
+  display: grid; place-items: center;
+  background: linear-gradient(140deg, var(--plum), var(--accent)); color: var(--gold);
+  font-family: var(--display); font-size: 2rem;
+}
+.restaurant-badges {
+  position: absolute; inset-block-start: 6px; inset-inline-start: 6px;
+  display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
+}
+.restaurant-badges .dish-badge { white-space: nowrap; font-size: 0.72rem; padding: 3px 8px; }
+.restaurant-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.restaurant-name { font-family: var(--display); font-size: 1.16rem; font-weight: 700; }
+.restaurant-meta { display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 0.84rem; }
+.restaurant-hero { color: var(--gold-ink); font-style: italic; font-size: 0.9rem; }
+.restaurant-go { margin-block-start: auto; color: var(--accent); font-weight: 700; font-size: 0.9rem; }
+.restaurant-card.is-closed .restaurant-photo { filter: grayscale(0.4) brightness(0.92); }
+.dish-badge.is-open { background: var(--ok-soft); color: var(--ok); }
+.dish-badge.is-closed { background: var(--warn-soft); color: var(--warn); }
+.dish-badge.is-rating { background: var(--gold); color: var(--plum-deep); }
+
+/* Skeleton cards: the shape of the list before the first paint settles. */
+.skeleton-card { pointer-events: none; }
+.skeleton-media, .skeleton-lines {
+  display: block; border-radius: 16px;
+  background: linear-gradient(100deg, var(--accent-soft) 28%, var(--card) 50%, var(--accent-soft) 72%);
+  background-size: 240% 100%; animation: shimmer 1.5s linear infinite;
+}
+.skeleton-media { aspect-ratio: 1 / 1; }
+.skeleton-lines { min-height: 84px; border-radius: 14px; }
+@keyframes shimmer { from { background-position: 140% 0; } to { background-position: -40% 0; } }
+
+/* The add-to-cart flight: one gold dot from the card to the centre nav. */
+.fly-dot {
+  position: fixed; z-index: 70; width: 16px; height: 16px; border-radius: 999px;
+  background: var(--gold); box-shadow: 0 8px 18px rgba(42, 15, 51, 0.35);
+  pointer-events: none; will-change: transform, opacity;
+}
+.hero-slide.is-active .hero-copy > * { animation: hero-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.hero-slide.is-active .hero-copy > *:nth-child(2) { animation-delay: 0.04s; }
+.hero-slide.is-active .hero-copy > *:nth-child(3) { animation-delay: 0.08s; }
+.hero-slide.is-active .hero-copy > *:nth-child(4) { animation-delay: 0.12s; }
+.hero-slide.is-active .hero-copy > *:nth-child(5) { animation-delay: 0.16s; }
+@keyframes hero-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* Vertical rhythm: the CTA and the chips read as one block, with no dead
+   band of photo between them (owner note, round 11). */
+.hero-copy { padding: 20px 20px 14px; }
+.hero-cta { margin-top: 2px; }
+.hero-meta { padding: 6px 14px 12px; gap: 6px; }
+.hero-meta .chip, .hero-meta .badge, .hero-meta .table-chip {
+  min-height: 34px; padding: 6px 12px; font-size: 0.82rem; margin: 0;
+}
+
+@media (max-width: 430px) {
+  .restaurant-card { grid-template-columns: 96px 1fr; }
+  .discovery-search .search-field { flex: 1 1 100%; }
+  .near-btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-media, .skeleton-lines { animation: none; background: var(--accent-soft); }
+  .hero-slide.is-active .hero-copy > * { animation: none; }
+  .restaurant-card { transition: none; }
+}
+/* Print: a card that was never scrolled into view must still print. The reveal
+   animation is a screen effect, not a state the paper should inherit. */
+@media print {
+  .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .discovery, body.is-home .discovery { display: none !important; }
+}
+
+/* ---- round 11: the unified inbox (console) ---- */
+.inbox-filters { gap: 8px; margin-block: 8px 12px; }
+.inbox-filters .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.inbox-filters .chip.is-active { background: var(--plum); color: var(--cream); border-color: var(--plum); }
+.inbox-badge {
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  background: var(--gold); color: var(--plum-deep); font-size: 0.72rem; font-weight: 800;
+  display: inline-grid; place-items: center;
+}
+.inbox-row {
+  display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center;
+  width: 100%; text-align: start; padding: 12px 10px; border: 0; border-block-end: 1px solid var(--line);
+  background: transparent; color: var(--ink); border-radius: 12px;
+}
+.inbox-row:hover { background: var(--accent-soft); }
+.inbox-row.is-unread { background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.inbox-dot { width: 8px; height: 8px; border-radius: 999px; background: transparent; }
+.inbox-row.is-unread .inbox-dot { background: var(--gold); box-shadow: 0 0 0 3px var(--glow); }
+.inbox-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inbox-title { font-weight: 700; }
+.inbox-row.is-unread .inbox-title { font-weight: 800; }
+.inbox-sub { color: var(--muted); font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.inbox-kind, .inbox-daypart, .inbox-status, .inbox-time {
+  font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+  background: var(--accent-soft); color: var(--accent);
+}
+.inbox-kind.is-order { background: var(--plum); color: var(--cream); }
+.inbox-kind.is-booking { background: var(--ok-soft); color: var(--ok); }
+.inbox-kind.is-service { background: var(--warn-soft); color: var(--warn); }
+.inbox-daypart { background: var(--gold); color: var(--plum-deep); font-weight: 700; }
+.inbox-status { background: var(--card); border: 1px solid var(--line); color: var(--muted); }
+.inbox-time { background: transparent; color: var(--muted); padding-inline: 2px; }
+
+/* ---- round 11: the photo studio (console) ---- */
+.photo-studio { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: var(--bg); }
+.focal-preview {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden;
+  background: var(--plum); display: grid; place-items: center; cursor: crosshair;
+}
+.focal-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.focal-cross {
+  position: absolute; width: 18px; height: 18px; margin-inline-start: -9px; margin-block-start: -9px;
+  border: 2px solid var(--gold); border-radius: 999px; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.focal-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-block-start: 8px; }
+.focal-row input[type="range"] { width: 120px; }
+.bundled-strip { display: flex; gap: 8px; overflow-x: auto; padding-block: 4px; }
+.bundled-tile {
+  flex: 0 0 auto; width: 92px; padding: 4px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--card); display: grid; gap: 2px; justify-items: center;
+}
+.bundled-tile.is-active { border-color: var(--gold); box-shadow: 0 0 0 2px var(--glow); }
+.bundled-tile img { width: 84px; height: 64px; object-fit: cover; border-radius: 10px; display: block; }
+.bundled-name { font-size: 0.7rem; color: var(--muted); }
+@media print { .photo-studio, .inbox-card { display: none !important; } }

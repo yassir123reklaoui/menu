@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -155,7 +155,7 @@
    el('span', { class: 'small muted profile-note', text: 'Each profile is a full menu with its own revisions. Orders, bookings and closes are tagged with the profile that took them.' }),
   );
  }
- const ALL_PANELS = ['settings', 'categories', 'items', 'tables', 'orders', 'bookings',
+ const ALL_PANELS = ['inbox', 'settings', 'categories', 'items', 'tables', 'orders', 'bookings',
   'service', 'costs', 'stock', 'dayparts', 'feedback', 'offers', 'analytics', 'digest',
   'share', 'print', 'revisions', 'backup', 'lock', 'data'];
  function hashPanel() {
@@ -195,6 +195,108 @@
    return total;
   } catch (e) { return null; }
  }
+ // ---- round 11: the unified inbox ----
+ // One list over orders, bookings and service requests. The three logs keep
+ // their own storage; this merges them, tags the daypart they landed in, and
+ // remembers what the owner has already looked at.
+ let inboxKind = 'all', inboxUnreadOnly = false, inboxDaypart = '';
+ function inboxSeen() { const raw = MenuStore.load('inboxSeen', {}); return raw && typeof raw === 'object' ? raw : {}; }
+ function saveInboxSeen(seen) { MenuStore.save('inboxSeen', seen); }
+ function inboxModel() {
+  const tz = doc.restaurant.timezone;
+  const built = MenuInbox.build({
+   orders: scopedOrders(), bookings: scopedBookings(), service: scoped(MenuService.loadLog().requests),
+   dayparts: doc.dayparts || [], profileId: activeId(), tz, lang: 'en',
+   currency: doc.restaurant.currency, seen: inboxSeen(),
+   tableLabel: 'Table', orderLabel: 'Order', bookingLabel: 'Booking', peopleLabel: 'guests',
+  });
+  return built;
+ }
+ function inboxRows() {
+  const model = inboxModel();
+  const rows = MenuInbox.filter(model.items, { kind: inboxKind, unreadOnly: inboxUnreadOnly, daypartId: inboxDaypart });
+  return { model, rows };
+ }
+ function openInboxItem(item) {
+  const seen = MenuInbox.markSeen([item], inboxSeen(), Date.now());
+  saveInboxSeen(seen);
+  const target = item.kind === 'order' ? 'orders' : item.kind === 'booking' ? 'bookings' : 'service';
+  if (MenuPin.canAccess(role, target)) activateTab(target);
+  else setStatus('This view cannot open that item.', 'error');
+  renderInbox(); renderToday();
+ }
+ function renderInbox() {
+  const panel = $('panel-inbox'); if (!panel) return;
+  panel.innerHTML = '';
+  const { model, rows } = inboxRows();
+  const counts = model.counts;
+  const card = el('div', { class: 'card console-card inbox-card' }, [
+   el('h2', { text: 'Inbox' }),
+   el('p', { class: 'small muted', text: 'Orders, bookings and service requests from this device, newest first. ' +
+    'A new or changed item is unread until you open it. Daypart tags come from the window that was active when it arrived.' }),
+  ]);
+  const chipRow = el('div', { class: 'row-actions inbox-filters' });
+  const filterChip = (label, active, onclick, badge) => {
+   const button = el('button', { class: 'chip' + (active ? ' is-active' : ''), text: label });
+   button.type = 'button';
+   button.setAttribute('aria-pressed', String(active));
+   if (badge) button.appendChild(el('span', { class: 'inbox-badge', text: String(badge) }));
+   button.addEventListener('click', onclick);
+   return button;
+  };
+  chipRow.append(
+   filterChip('All', inboxKind === 'all' && !inboxUnreadOnly, () => { inboxKind = 'all'; inboxUnreadOnly = false; renderInbox(); }, counts.all),
+   filterChip('Unread', inboxUnreadOnly, () => { inboxUnreadOnly = !inboxUnreadOnly; renderInbox(); }, counts.unread),
+   filterChip('Orders', inboxKind === 'order', () => { inboxKind = inboxKind === 'order' ? 'all' : 'order'; renderInbox(); }, counts.order),
+   filterChip('Bookings', inboxKind === 'booking', () => { inboxKind = inboxKind === 'booking' ? 'all' : 'booking'; renderInbox(); }, counts.booking),
+   filterChip('Service', inboxKind === 'service', () => { inboxKind = inboxKind === 'service' ? 'all' : 'service'; renderInbox(); }, counts.service),
+  );
+  const daypartIds = [...new Set(model.items.map((item) => (item.daypart ? item.daypart.id : '')).filter(Boolean))];
+  if (daypartIds.length) {
+   const select = el('select', { 'aria-label': 'Filter by daypart' });
+   select.appendChild(el('option', { value: '', text: 'All dayparts', selected: !inboxDaypart }));
+   for (const id of daypartIds) {
+    const name = (model.items.find((item) => item.daypart && item.daypart.id === id) || {}).daypart.name;
+    select.appendChild(el('option', { value: id, text: name, selected: inboxDaypart === id }));
+   }
+   select.addEventListener('change', () => { inboxDaypart = select.value; renderInbox(); });
+   chipRow.appendChild(select);
+  }
+  card.appendChild(chipRow);
+  if (!rows.length) {
+   card.appendChild(el('div', { class: 'empty-state' }, [
+    el('p', { class: 'muted', text: counts.all ? 'Nothing matches these filters.' : 'Nothing has come in yet. Orders, bookings and service requests land here.' }),
+   ]));
+  }
+  for (const item of rows) {
+   const row = el('button', { class: 'inbox-row' + (item.unread ? ' is-unread' : '') });
+   row.type = 'button';
+   row.setAttribute('aria-label', item.title + ' · ' + item.kind + (item.unread ? ' · unread' : ''));
+   const dot = el('span', { class: 'inbox-dot', 'aria-hidden': 'true' });
+   const body = el('span', { class: 'inbox-body' }, [
+    el('span', { class: 'inbox-title', text: item.title }),
+    el('span', { class: 'inbox-sub', text: item.subtitle }),
+   ]);
+   const tags = el('span', { class: 'inbox-tags' }, [
+    el('span', { class: 'inbox-kind is-' + item.kind, text: item.kind }),
+    item.daypart ? el('span', { class: 'inbox-daypart', text: item.daypart.name }) : null,
+    el('span', { class: 'inbox-status', text: item.status }),
+    el('span', { class: 'inbox-time', text: MenuHours.formatTime(doc.restaurant.timezone, item.atMs, 'en') }),
+   ]);
+   row.append(dot, body, tags);
+   row.addEventListener('click', () => openInboxItem(item));
+   card.appendChild(row);
+  }
+  const unread = counts.unread;
+  card.appendChild(el('div', { class: 'row-actions' }, [
+   el('button', { class: 'btn', text: 'Mark all read', disabled: !unread, onclick: () => {
+    saveInboxSeen(MenuInbox.markSeen(model.items, inboxSeen(), Date.now()));
+    renderInbox(); renderToday();
+   } }),
+   el('span', { class: 'small muted', text: unread ? unread + ' unread' : 'Everything is read.' }),
+  ]));
+  panel.appendChild(card);
+ }
  function renderToday() {
   const stripBox = $('today-strip'); const warnBox = $('health-warnings');
   if (!stripBox || !warnBox) return;
@@ -220,12 +322,13 @@
       : (strip.closedReason ? 'Closed for ' + MenuI18n.pickName(strip.closedReason, 'en') : 'Closed') +
        (strip.nextOpenMs ? ' · opens ' + MenuHours.formatDayTime(tz, strip.nextOpenMs, 'en') : ''))
     : 'Open (no hours set)', 'settings', strip.open ? 'is-open' : 'is-closed'),
-   chip('Today', strip.todayCount + ' orders · ' + fmt(strip.todayRevenueMinor), 'orders'),
+   chip('Today', plural(strip.todayCount, 'order') + ' · ' + fmt(strip.todayRevenueMinor), 'orders'),
    chip('Top today', strip.topItem ? strip.topItem.name + ' ×' + strip.topItem.qty : '—', 'analytics'),
    chip('Queued unsent', String(strip.queued), 'orders'),
    chip('Service waiting', String(MenuService.waitingToday(MenuService.loadLog().requests,
     { profileId: activeId(), nowMs: Date.now(), tz })), 'service'),
    chip('Menu health', MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) }).score + ' / 100', 'costs'),
+   chip('Inbox unread', String(MenuInbox.unreadCount(inboxModel().items)), 'inbox'),
    chip('Running offers', String(strip.runningOffers), 'offers'),
    chip('Last revision', strip.lastRevisionAtMs
     ? MenuHours.formatDayTime(tz, strip.lastRevisionAtMs, 'en') : '—', 'revisions'),
@@ -320,7 +423,7 @@
    el('p', { class: 'small muted', text: 'Order figures run subtotal → discount → tax → service → total. ' +
     'Tax and service are whole percents of the discounted subtotal, rounded half-up per order. ' +
     'With "prices include tax" on, the tax figure is the tax already inside the prices and only the service charge is added.' }),
-  ]); panel.appendChild(identity); const hoursCard = el('div', { class: 'card' }, [
+  ]); panel.appendChild(identity); panel.appendChild(renderLocation()); const hoursCard = el('div', { class: 'card' }, [
    el('h2', { text: 'Opening hours' }),
    el('p', { class: 'small muted', text: 'Empty day = closed. A range ending before it starts runs past midnight (18:00–02:00).' }),
   ]); for (const day of MenuMenu.DAYS) {
@@ -329,6 +432,60 @@
   panel.appendChild(hoursCard);
   panel.appendChild(renderDelivery());
   panel.appendChild(renderClosures());
+ }
+ // Round 11: where the restaurant is. The discovery home needs a city for the
+ // filter and a point for the distance; both are the owner's to set, and a
+ // missing point is simply not published to the list rather than guessed.
+ function renderLocation() {
+  const restaurant = doc.restaurant;
+  const note = el('p', { class: 'small muted' });
+  const round = (value) => Math.round(value * 1000000) / 1000000;
+  const setPoint = (lat, lng, message) => {
+   if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    setStatus('A location is a latitude -90..90 and a longitude -180..180', 'error'); return;
+   }
+   restaurant.lat = round(lat); restaurant.lng = round(lng);
+   commit(message || 'Location saved'); renderSettings();
+  };
+  const locate = el('button', { class: 'btn', text: 'Use my location', onclick: () => {
+   if (!navigator.geolocation) { setStatus('This browser has no location', 'error'); return; }
+   setStatus('Locating…');
+   navigator.geolocation.getCurrentPosition((position) => {
+    setPoint(position.coords.latitude, position.coords.longitude, 'Location saved from this device');
+   }, (error) => setStatus(error && error.code === 1
+    ? 'Location permission was refused; type the point instead' : 'Could not get a position; type the point instead', 'error'),
+   { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 });
+  } });
+  const hasPoint = typeof restaurant.lat === 'number' && typeof restaurant.lng === 'number';
+  note.textContent = hasPoint
+   ? 'Guests see this restaurant in the discovery list, ' + (restaurant.city || 'no city set') +
+     ', at ' + restaurant.lat + ', ' + restaurant.lng + '.'
+   : 'No map point yet: the restaurant is not listed in the guest discovery home until one is set.';
+  return el('div', { class: 'card' }, [
+   el('h2', { text: 'Location & discovery' }),
+   el('p', { class: 'small muted', text: 'The city feeds the guest filter; the point feeds the near-me distance ' +
+    '(haversine, computed in the app and in the platform Worker). Nothing here is guessed.' }),
+   el('div', { class: 'grid' }, [
+    field('City', textInput(restaurant.city || '', (value) => {
+     restaurant.city = value.trim(); commit('City saved');
+    }, { placeholder: 'Tétouan' })),
+    field('Country (2 letters)', textInput(restaurant.country || 'MA', (value) => {
+     restaurant.country = value.trim().toUpperCase().slice(0, 2); commit('Country saved');
+    }, { placeholder: 'MA' })),
+    field('Latitude', textInput(hasPoint ? String(restaurant.lat) : '', (value) => {
+     const parsed = Number(String(value).trim());
+     if (!String(value).trim()) { delete restaurant.lat; delete restaurant.lng; commit('Location cleared'); renderSettings(); return; }
+     setPoint(parsed, hasPoint ? restaurant.lng : NaN);
+    }, { inputmode: 'decimal', placeholder: '35.5785' })),
+    field('Longitude', textInput(hasPoint ? String(restaurant.lng) : '', (value) => {
+     const parsed = Number(String(value).trim());
+     if (!String(value).trim()) { delete restaurant.lat; delete restaurant.lng; commit('Location cleared'); renderSettings(); return; }
+     setPoint(hasPoint ? restaurant.lat : NaN, parsed);
+    }, { inputmode: 'decimal', placeholder: '-5.3684' })),
+    locate,
+   ]),
+   note,
+  ]);
  }
  function renderDelivery() {
   const restaurant = doc.restaurant;
@@ -664,21 +821,114 @@
    }; img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not an image')); }; img.src = url;
   });
  }
+ // Round 11 task 3: the photo studio. Pick from the bundled generated set (each
+ // thumbnail carries the prompt that produced it), upload (downscaled like
+ // round 2), set the focal point that must survive the crop, write alt text per
+ // language, and make the dish the hero special.
  function renderPhoto(item) {
-  const input = el('input', { type: 'file', accept: 'image/*' }); input.addEventListener('change', () => {
-   const file = input.files && input.files[0]; if (!file) return; processPhoto(file).then(({ dataUrl, kb }) => {
-    item.photo = dataUrl; if (commit('Photo saved (' + kb + ' KB)')) renderItems();
+  const wrap = el('div', { class: 'photo-studio', style: 'margin-top:12px' });
+  const alt = item.alt && typeof item.alt === 'object' ? item.alt : (item.alt = {});
+  const focal = MenuPhotos.focalOf(item);
+  wrap.appendChild(el('h3', { class: 'small muted', style: 'margin:0 0 4px', text: 'Photo' }));
+  // -- preview + focal point --
+  const preview = el('div', { class: 'focal-preview' });
+  preview.setAttribute('role', 'group');
+  preview.setAttribute('aria-label', 'Photo preview, tap to set the focal point');
+  if (item.photo) {
+   const img = el('img', { src: item.photo, alt: '', width: '320', height: '240', loading: 'lazy' });
+   img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
+   preview.appendChild(img);
+  } else {
+   preview.appendChild(el('span', { class: 'muted small', text: 'No photo yet — pick one below or upload.' }));
+  }
+  const cross = el('span', { class: 'focal-cross', 'aria-hidden': 'true' });
+  cross.style.insetInlineStart = (focal.x * 100) + '%';
+  cross.style.insetBlockStart = (focal.y * 100) + '%';
+  if (item.photo) preview.appendChild(cross);
+  preview.addEventListener('click', (event) => {
+   if (!item.photo) return;
+   const rect = preview.getBoundingClientRect();
+   if (!rect.width || !rect.height) return;
+   const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+   const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+   item.focal = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+   commit('Focal point saved'); renderItems();
+  });
+  wrap.appendChild(preview);
+  const focalRow = el('div', { class: 'focal-row' }, [
+   (() => {
+    const input = el('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(focal.x * 100)), 'aria-label': 'Focal point horizontal' });
+    input.addEventListener('change', () => {
+     item.focal = { x: Number(input.value) / 100, y: focal.y }; commit('Focal point saved'); renderItems();
+    });
+    return el('label', { class: 'field-inline' }, [el('span', { text: 'Focal ←→' }), input]);
+   })(),
+   (() => {
+    const input = el('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(focal.y * 100)), 'aria-label': 'Focal point vertical' });
+    input.addEventListener('change', () => {
+     item.focal = { x: focal.x, y: Number(input.value) / 100 }; commit('Focal point saved'); renderItems();
+    });
+    return el('label', { class: 'field-inline' }, [el('span', { text: 'Focal ↑↓' }), input]);
+   })(),
+   el('button', { class: 'btn', text: 'Centre', onclick: () => { delete item.focal; commit('Focal point centred'); renderItems(); } }),
+  ]);
+  if (item.photo) wrap.appendChild(focalRow);
+  // -- bundled generated set --
+  const set = MenuPhotos.suggestionsFor(item, 4);
+  const others = MenuPhotos.BUNDLED.filter((entry) => set.indexOf(entry) === -1).slice(0, 4);
+  const strip = el('div', { class: 'bundled-strip' });
+  for (const entry of set.concat(others)) {
+   const button = el('button', { class: 'bundled-tile' + (item.photo === entry.src ? ' is-active' : ''), title: entry.prompt, type: 'button' });
+   button.setAttribute('aria-label', 'Use the generated photo: ' + entry.prompt);
+   button.appendChild(el('img', { src: entry.src, alt: '', width: '84', height: '84', loading: 'lazy' }));
+   button.appendChild(el('span', { class: 'bundled-name', text: entry.id }));
+   button.addEventListener('click', () => {
+    item.photo = entry.src;
+    if (commit('Generated photo chosen: ' + entry.id)) renderItems();
+   });
+   strip.appendChild(button);
+  }
+  wrap.appendChild(el('p', { class: 'small muted', style: 'margin:8px 0 2px', text: 'Bundled generated set (hover a tile for its prompt). ' +
+   'No new binary is added to the repository: a dish points at one of these files.' }));
+  wrap.appendChild(strip);
+  // -- upload --
+  const input = el('input', { type: 'file', accept: 'image/*' });
+  input.addEventListener('change', () => {
+   const file = input.files && input.files[0]; if (!file) return;
+   processPhoto(file).then(({ dataUrl, kb }) => {
+    item.photo = dataUrl;
+    if (commit('Photo saved (' + kb + ' KB)')) renderItems();
    }).catch((e) => setStatus(e.message.startsWith('over-cap')
     ? 'Photo refused: ' + e.message.split(':')[1] + ' KB after downscaling, over the 120 KB cap'
     : 'Could not read that image file', 'error'));
-  }); return el('div', { class: 'field-inline', style: 'margin-top:10px' }, [
-   el('span', { text: 'Photo (≤800px, ≤120 KB)' }),
-   item.photo ? el('img', { class: 'photo-preview', src: item.photo, alt: '', width: '160', height: '120', loading: 'lazy' }) : null,
-   el('div', { class: 'row-actions' }, [input,
-    item.photo ? el('button', { class: 'btn danger', text: 'Clear photo', onclick: () => {
-     delete item.photo; commit('Photo cleared'); renderItems();
-    } }) : null]),
-  ]);
+  });
+  wrap.appendChild(el('div', { class: 'row-actions', style: 'margin-top:8px' }, [
+   el('span', { class: 'small muted', text: 'Or upload (≤800px, ≤120 KB)' }), input,
+   item.photo ? el('button', { class: 'btn danger', text: 'Clear photo', onclick: () => {
+    delete item.photo; delete item.focal; commit('Photo cleared'); renderItems();
+   } }) : null,
+  ]));
+  // -- alt text per language --
+  wrap.appendChild(el('div', { class: 'field-inline', style: 'margin-top:10px' }, [
+   el('span', { text: 'Alt text, per language (what the photo shows)' }),
+   localizedInputs(alt, () => commit()),
+  ]));
+  const gaps = LOCALES.filter((code) => !String(alt[code] || '').trim());
+  wrap.appendChild(el('p', { class: 'small muted', text: gaps.length
+   ? 'Missing alt text: ' + gaps.join(', ') + '. The guest falls back to the dish name there.'
+   : 'Alt text is filled in every language the console edits.' }));
+  // -- hero --
+  const isHero = (doc.restaurant.heroItemId || '') === item.id;
+  wrap.appendChild(el('div', { class: 'row-actions', style: 'margin-top:8px' }, [
+   el('button', { class: 'btn' + (isHero ? ' primary' : ''), text: isHero ? 'Hero special (this dish)' : 'Make hero special',
+    onclick: () => {
+     if (isHero) { delete doc.restaurant.heroItemId; commit('Hero special cleared'); renderItems(); return; }
+     if (!item.photo) { setStatus('Pick a photo first: the hero is a photo', 'error'); return; }
+     doc.restaurant.heroItemId = item.id; commit('Hero special: ' + (item.name.en || item.id)); renderItems();
+    } }),
+   el('span', { class: 'small muted', text: 'The hero is the dish photo at the top of the guest menu.' }),
+  ]));
+  return wrap;
  }
  function renderOptions(item) {
   const wrap = el('div', {}); if (!Array.isArray(item.options)) item.options = []; item.options.forEach((group, gi) => {
@@ -787,9 +1037,9 @@
   const capInput = el('input', { type: 'number', value: String(MenuOrders.cap()), min: '1', max: '1000', style: 'width:90px' });
   capInput.addEventListener('change', () => { MenuOrders.setCap(Number(capInput.value)); setStatus('Cap saved', 'ok'); renderOrders(); });
   panel.appendChild(el('div', { class: 'card' }, [
-   el('h2', { text: 'Orders (this device)' }), el('p', { text: 'Today: ' + sum.today.count + ' orders · ' + fmt(sum.today.revenueMinor) +
-    ' — Yesterday: ' + sum.yesterday.count + ' orders · ' + fmt(sum.yesterday.revenueMinor) }),
-   el('p', { class: 'small muted', text: 'Log holds ' + log.orders.length + ' order(s), totals in integer minor units.' }),
+   el('h2', { text: 'Orders (this device)' }), el('p', { text: 'Today: ' + plural(sum.today.count, 'order') + ' · ' + fmt(sum.today.revenueMinor) +
+    ' — Yesterday: ' + plural(sum.yesterday.count, 'order') + ' · ' + fmt(sum.yesterday.revenueMinor) }),
+   el('p', { class: 'small muted', text: 'Log holds ' + plural(log.orders.length, 'order') + ', totals in integer minor units.' }),
    field('Keep at most (orders)', capInput), el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: 'Download CSV', onclick: () => {
      const blob = new Blob([MenuOrders.toCSV(log.orders, MenuStore.load('outbox', []))], { type: 'text/csv' });
@@ -1670,7 +1920,13 @@
   panel.appendChild(card);
  }
  // ---- Round 10: lock & staff, backup & restore, backup reminder ----
- function downloadText(filename, text, type) {
+ // Round 11 review: '1 orders' read as a bug on the today strip. One helper,
+// used wherever a count is followed by a noun.
+function plural(n, one, many) {
+ const value = Number.isFinite(n) ? n : 0;
+ return value + ' ' + (value === 1 ? one : (many || one + 's'));
+}
+function downloadText(filename, text, type) {
   const blob = new Blob([text], { type: type || 'application/json' });
   const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
   link.download = filename; document.body.appendChild(link); link.click();
@@ -1755,7 +2011,7 @@
  }
  function enterStaff() {
   role = 'staff'; consoleLocked = false; lockMessage = '';
-  renderAll(); activateTab('orders');
+  renderAll(); activateTab('inbox');
   setStatus('Staff view: Orders, Service and Bookings only.', 'ok');
  }
  function exitStaff() {
@@ -2560,10 +2816,11 @@
     if (!MenuPin.canAccess('staff', section.id.replace('panel-', ''))) section.innerHTML = '';
    }
    renderProfiles(); renderToday(); renderBackupReminder();
-   renderOrders(); renderBookings(); renderService();
+   renderInbox(); renderOrders(); renderBookings(); renderService();
    return;
   }
   renderToday();
+  renderInbox();
   renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderOffers();
   renderProfiles(); renderBookings(); renderService(); renderCosts(); renderFeedback(); renderAnalytics(); renderDigest(); renderShare(); renderPrint();
   renderStock(); renderDayparts(); renderBackup(); renderLock();
@@ -2592,5 +2849,7 @@
   }
  });
  renderAll();
- if (!consoleLocked) activateTab(hashPanel() || 'settings');
+ // Round 11: the console opens on the inbox — what came in — rather than on
+ // the restaurant form. The hash still wins when one is present.
+ if (!consoleLocked) activateTab(hashPanel() || 'inbox');
 })();

@@ -23,7 +23,7 @@
  const DEFAULT_ITERATIONS = 6000;
  const LOCK_STEPS_MS = Object.freeze([30 * 1000, 60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000]);
  const ROLES = Object.freeze(['owner', 'staff']);
- const STAFF_TABS = Object.freeze(['orders', 'service', 'bookings']);
+ const STAFF_TABS = Object.freeze(['inbox', 'orders', 'service', 'bookings']);
  const isText = (value) => typeof value === 'string';
  function validatePin(pin) {
   if (!isText(pin) || !/^[0-9]+$/.test(pin)) return { ok: false, reason: 'pin-format' };

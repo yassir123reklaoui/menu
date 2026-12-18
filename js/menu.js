@@ -13,6 +13,7 @@
  const costs = isNode ? require('./costs.js') : root.MenuCosts;
 const pantry = isNode ? require('./pantry.js') : root.MenuPantry;
 const dayparts = isNode ? require('./dayparts.js') : root.MenuDayparts;
+const photos = isNode ? require('./photos.js') : root.MenuPhotos;
  const health = isNode ? require('./health.js') : root.MenuHealth;
  const STORAGE_KEY = 'menu'; const SCHEMA_VERSION = 1;
  const PROFILES_KEY = 'profiles';
@@ -177,6 +178,27 @@ const dayparts = isNode ? require('./dayparts.js') : root.MenuDayparts;
    if (restaurant.whatsapp !== undefined && typeof restaurant.whatsapp !== 'string') {
     E('restaurant.whatsapp: must be a string of digits');
    }
+   // Round 11: where the restaurant is, for the discovery home. Both
+   // coordinates or neither; a half point is a typo, not a location.
+   if (restaurant.city !== undefined && (typeof restaurant.city !== 'string' || !restaurant.city.trim())) {
+    E('restaurant.city: must be a non-empty city name');
+   }
+   if (restaurant.country !== undefined && (typeof restaurant.country !== 'string' || !/^[A-Za-z]{2}$/.test(restaurant.country))) {
+    E('restaurant.country: must be a 2-letter code');
+   }
+   const hasLat = restaurant.lat !== undefined && restaurant.lat !== null;
+   const hasLng = restaurant.lng !== undefined && restaurant.lng !== null;
+   if (hasLat !== hasLng) E('restaurant.lat/lng: give both coordinates or neither');
+   if (hasLat && (typeof restaurant.lat !== 'number' || restaurant.lat < -90 || restaurant.lat > 90)) {
+    E('restaurant.lat: must be a number between -90 and 90');
+   }
+   if (hasLng && (typeof restaurant.lng !== 'number' || restaurant.lng < -180 || restaurant.lng > 180)) {
+    E('restaurant.lng: must be a number between -180 and 180');
+   }
+   if (restaurant.heroItemId !== undefined && restaurant.heroItemId !== null &&
+    typeof restaurant.heroItemId !== 'string') {
+    E('restaurant.heroItemId: must be a dish id');
+   }
    if (restaurant.locales !== undefined) {
     if (!Array.isArray(restaurant.locales) || !restaurant.locales.length) {
      E('restaurant.locales: must be a non-empty array');
@@ -214,6 +236,8 @@ const dayparts = isNode ? require('./dayparts.js') : root.MenuDayparts;
   // Round 9: stock fields and daypart windows are part of the document now.
   for (const problem of pantry.validateStock(menu.ingredients)) E(problem);
   for (const problem of dayparts.validateDayparts(menu.dayparts)) E(problem);
+  // Round 11: the photo pipeline's fields are part of the document now.
+  for (const problem of photos.problems(menu.restaurant, menu.items)) E(problem);
   if (Array.isArray(menu.items)) menu.items.forEach((item, i) => {
    if (item && item.recipe !== undefined) {
     for (const problem of costs.validateRecipe(item.recipe, menu.ingredients || [], 'items[' + i + '].recipe')) E(problem);

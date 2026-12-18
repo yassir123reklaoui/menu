@@ -2,6 +2,9 @@
 (function (root) {
  const L = (en, ar, fr, es) => ({ en, ar, fr, es }); const H = [['11:30', '15:00'], ['18:00', '02:00']]; const RESTAURANT = {
   id: 'demo', name: L('Café Atlas','مقهى الأطلس','Café Atlas','Café Atlas'), whatsapp: '', currency: 'MAD',
+  // Round 11: where the restaurant is, for the discovery home. A real owner
+  // sets this in the console; the seed sits in Tétouan's medina.
+  city: 'Tétouan', country: 'MA', lat: 35.5785, lng: -5.3684, photo: 'photos/hero-1.webp',
   locales: ['en', 'ar', 'fr', 'es'], timezone: 'Africa/Casablanca', baseUrl: '', tables: ['1', '2', '3', '4', '5', '6', '7', '8'],
   hours: { mon: [], tue: H, wed: H, thu: H, fri: H,
    sat: [['11:30', '16:00'], ['18:00', '02:00']], sun: [['11:30', '16:00'], ['18:00', '02:00']] },

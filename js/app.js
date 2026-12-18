@@ -4,21 +4,31 @@
   MenuOffers, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuFavourites,
   MenuClosures, MenuGuest, MenuStock, MenuFilters, MenuStatus, MenuBookings,
   MenuPrep, MenuTracking, MenuIllustrations, MenuService, MenuFeedback, MenuOutbox,
-  MenuDayparts, MenuSplit } = window;
+  MenuDayparts, MenuSplit, MenuDiscovery, MenuPhotos } = window;
  const LANG_LABELS = { en:'English', ar:'العربية', fr:'Français', es:'Español' }; const $ = (id) => document.getElementById(id);
  const params = new URLSearchParams(location.search); const rawTable = params.get('table');
  const table = rawTable ? String(rawTable).trim().slice(0, 12) : '';
- let menu = MenuMenu.getMenu(); let lang = resolveLang(); let cart = loadCart();
+ let menu = MenuMenu.getMenu(); let lang = resolveLang();
+ // Round 11 defect fix: `view` must exist before loadCart() reads the menu's
+ // items, or a returning guest with a saved cart hits a TDZ ReferenceError
+ // and the whole page stays blank. Declarations are ordered, not hoisted.
+ let view = { daypart: null, categories: menu.categories, items: menu.items, priced: 0, hiddenItems: [], hiddenCategories: [] };
+ let cart = loadCart();
  let filters = new Set(); let timing = { mode: 'asap', atMs: null }; let sheet = null; // { item, choices, note, qty }
  let query = '', activeCat = '', offerCode = MenuStore.load('offerCode', ''), shared = null;
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '10.1.1';
+ let slots = [], lastFocus = null; const VERSION = '11.0.0';
  // Round 9: the guest document for this moment (daypart pricing and hiding),
  // the price each cart line was added at, and the hero slide in view.
- let view = { daypart: null, categories: menu.categories, items: menu.items, priced: 0, hiddenItems: [], hiddenCategories: [] };
  let priceSnapshots = MenuStore.load('cartPrices', {});
+ // Round 11: the discovery home. A guest who scans a table QR goes straight to
+ // the menu; a guest who opens the bare link lands on the restaurant list.
+ const homeRequested = !table && !location.hash && params.get('view') !== 'menu';
+ let homeMode = homeRequested;
+ let homeQuery = '', homeCity = '', homeModeSort = 'near', homeOrigin = null, homeNotice = '', homeBusy = false;
+ let homeLoading = homeRequested;
  let heroIndex = 0, heroTimer = null, heroPaused = false;
  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
  function setText(id, key, vars) { $(id).textContent = t(key, vars); }
@@ -70,7 +80,12 @@
  }
  function loadCart() {
   const stored = MenuStore.load('cart', null); let next = MenuCart.createCart();
-  if (!stored || !Array.isArray(stored.lines)) return next; const byId = itemsById(); for (const line of stored.lines) {
+  if (!stored || !Array.isArray(stored.lines)) return next;
+  // Read the document directly, not the daypart view: at boot the view is not
+  // computed yet, and a stored line must survive a menu whose window hides it
+  // (the cart then flags it, which is the designed behaviour).
+  const byId = {}; for (const item of menu.items || []) byId[item.id] = item;
+  for (const line of stored.lines) {
    const item = line && byId[line.itemId]; if (!item || !Number.isInteger(line.qty) || line.qty < 1) continue;
    const choices = MenuOptions.normalizeChoices(item, line.choices);
    next = MenuCart.addLine(next, item.id, line.qty, { choices, note: line.note });
@@ -306,7 +321,9 @@
     const media = el('span', 'item-media');
     const photo = photoOf(item);
     if (photo) {
-     const img = el('img', 'item-photo'); img.src = photo; img.alt = ''; img.width = 640; img.height = 480; img.loading = 'lazy'; img.decoding = 'async';
+     const img = el('img', 'item-photo'); img.src = photo; img.alt = MenuPhotos.altFor(item, lang);
+     img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
+     img.width = 640; img.height = 480; img.loading = 'lazy'; img.decoding = 'async';
      main.classList.add('has-photo'); media.appendChild(img);
     } else {
      media.appendChild(photoPlaceholder(item));
@@ -355,7 +372,12 @@
   $('sheet-note').value = ''; setText('sheet-add-label','addToOrder');
   $('sheet-close').setAttribute('aria-label', t('close')); const photo = $('sheet-photo');
   const sheetPhoto = photoOf(item);
-  photo.hidden = !sheetPhoto; if (sheetPhoto) photo.src = sheetPhoto; else photo.removeAttribute('src');
+  photo.hidden = !sheetPhoto;
+  if (sheetPhoto) {
+   photo.src = sheetPhoto;
+   photo.alt = MenuPhotos.altFor(item, lang);
+   photo.style.objectPosition = MenuPhotos.objectPosition(item.focal);
+  } else { photo.removeAttribute('src'); photo.alt = ''; }
   const box = $('sheet-options'); box.innerHTML = ''; const groups = MenuOptions.groupsFor(item); if (!groups.length) box.hidden = true;
   else {
    box.hidden = false; for (const group of groups) {
@@ -396,7 +418,13 @@
   if (!sheet || !itemStatus(sheet.item).available) return;
   cart = MenuCart.addLine(cart, sheet.item.id, sheet.qty, { choices: sheet.choices, note: sheet.note });
   snapshotPrices(); saveCart(); const name = pick(sheet.item.name); const itemId = sheet.item.id;
-  closeSheet(); renderCart(); renderFab(); flashAdded(itemId); announce(t('added', { name }));
+  // Capture the button's box before the sheet closes, so the dot starts where
+  // the guest tapped even though the panel is gone a moment later.
+  const addButton = $('sheet-add');
+  const addRect = addButton ? addButton.getBoundingClientRect() : null;
+  closeSheet(); renderCart(); renderFab(); flashAdded(itemId);
+  if (addRect) flyToCart({ getBoundingClientRect: () => addRect });
+  announce(t('added', { name }));
  }
  function lineOptionsLabel(item, line) {
   return MenuOptions.selected(item, line.choices)
@@ -1012,6 +1040,10 @@
   } catch (e) { return null; }
  }
  function heroSpecialItem() {
+  // The owner's hero pick wins, then the flagged specials, then any photo.
+  const wanted = (menu.restaurant && menu.restaurant.heroItemId) || '';
+  const chosen = wanted ? view.items.find((item) => item.id === wanted) : null;
+  if (chosen && itemStatus(chosen).available) return chosen;
   const pool = specialsList();
   return pool.find((item) => itemStatus(item).available) || pool[0] || null;
  }
@@ -1037,6 +1069,10 @@
   if (rating) pill.textContent = '★ ' + rating.average.toFixed(1) + ' (' + rating.count + ')';
   const dishPhoto = photoOf(item) || 'photos/hero-1.webp';
   if (photo && !photo.src.endsWith(dishPhoto)) photo.src = dishPhoto;
+  if (photo) {
+   photo.alt = MenuPhotos.altFor(item, lang);
+   photo.style.objectPosition = MenuPhotos.objectPosition(item.focal);
+  }
  }
  function specialsList() {
   const flagged = view.items.filter((item) => item.special === true);
@@ -1055,7 +1091,8 @@
    const media = el('div', 'special-media');
    const photo = photoOf(item);
    if (photo) {
-    const img = el('img', 'special-photo'); img.src = photo; img.alt = ''; img.loading = 'eager'; img.decoding = 'async';
+    const img = el('img', 'special-photo'); img.src = photo; img.loading = 'eager'; img.decoding = 'async';
+    img.alt = MenuPhotos.altFor(item, lang); img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
     img.width = 800; img.height = 600; media.appendChild(img);
    } else media.appendChild(photoPlaceholder(item));
    const badges = dishBadges(item);
@@ -1071,7 +1108,7 @@
    body.appendChild(meta);
    const add = el('button', 'special-add', t('add')); add.type = 'button';
    add.setAttribute('aria-label', t('add') + ' · ' + pick(item.name));
-   add.addEventListener('click', (event) => { ripple(event, add); quickAdd(item); });
+   add.addEventListener('click', (event) => { ripple(event, add); quickAdd(item, add); });
    body.appendChild(add);
    card.append(media, body);
    card.addEventListener('click', (event) => { if (event.target.closest('button')) return; openSheet(item); });
@@ -1079,15 +1116,51 @@
   });
   observeReveals();
  }
- function quickAdd(item) {
+ function quickAdd(item, source) {
   const state = itemStatus(item);
   if (!state.available) { announce(reasonText(state)); return; }
   const groups = MenuOptions.groupsFor(item);
   const choices = MenuOptions.defaultChoices(item);
   if (MenuOptions.missingGroups(item, choices).length) { openSheet(item); return; }
   cart = MenuCart.addLine(cart, item.id, 1, { choices });
-  snapshotPrices(); saveCart(); renderCart(); renderFab(); flashAdded(item.id); popBadge();
+  snapshotPrices(); saveCart(); renderCart(); renderFab(); flashAdded(item.id);
+  flyToCart(source); popBadge();
   announce(t('added', { name: pick(item.name) }));
+ }
+ // Round 11: the add-to-cart flight. One gold dot leaves the dish and lands on
+ // the centre cart button, so the guest sees where the plate went. It is pure
+ // decoration: reduced motion skips it, and the count and the announcement are
+ // updated whether or not it runs.
+ function flyToCart(source) {
+  if (reducedMotion() || !source) return;
+  const target = $('tab-order');
+  if (!target || typeof requestAnimationFrame !== 'function') return;
+  const from = source.getBoundingClientRect();
+  const to = target.getBoundingClientRect();
+  if (!from.width || !to.width) return;
+  const startX = from.left + from.width / 2;
+  const startY = from.top + from.height / 2;
+  const endX = to.left + to.width / 2;
+  const endY = to.top + to.height / 2;
+  const liftY = Math.min(startY, endY) - 70;
+  const dot = el('span', 'fly-dot');
+  dot.setAttribute('aria-hidden', 'true');
+  dot.style.left = startX + 'px';
+  dot.style.top = startY + 'px';
+  document.body.appendChild(dot);
+  const frames = 16;
+  let frame = 0;
+  const step = () => {
+   frame += 1;
+   const t = Math.min(1, frame / frames);
+   const x = (1 - t) * (1 - t) * startX + 2 * (1 - t) * t * ((startX + endX) / 2) + t * t * endX;
+   const y = (1 - t) * (1 - t) * startY + 2 * (1 - t) * t * liftY + t * t * endY;
+   dot.style.transform = 'translate(' + (x - startX) + 'px, ' + (y - startY) + 'px) scale(' + (1 - 0.45 * t) + ')';
+   dot.style.opacity = String(1 - 0.15 * t);
+   if (frame < frames) requestAnimationFrame(step);
+   else { dot.remove(); popBadge(); }
+  };
+  requestAnimationFrame(step);
  }
  function ripple(event, node) {
   if (reducedMotion()) return;
@@ -1320,6 +1393,13 @@
    input.addEventListener('change', () => {
     const next = Number(input.value);
     people = Number.isFinite(next) ? Math.max(2, Math.min(12, Math.round(next))) : 2;
+    // Round 11 review: a line assigned to a person who no longer exists used
+    // to make the whole split refuse (people-range) with no hint why. Clamp
+    // the assignment to the last remaining person instead.
+    for (const key of Object.keys(assign)) {
+     if (!Number.isInteger(assign[key]) || assign[key] > people) assign[key] = people;
+     if (assign[key] < 1) assign[key] = 1;
+    }
     input.value = String(people); draw();
    });
    controls.appendChild(input);
@@ -1424,14 +1504,228 @@
  function applyTheme(theme) {
   if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
+  const active = currentTheme();
   const btn = $('theme-btn');
-  if (btn) btn.setAttribute('aria-label', t(currentTheme() === 'dark' ? 'themeLight' : 'themeDark'));
+  if (btn) {
+   // The label names the action, so it must be translated in the guest's
+   // language: renderAll re-applies the theme for exactly that reason.
+   btn.setAttribute('aria-label', t(active === 'dark' ? 'themeLight' : 'themeDark'));
+   btn.setAttribute('data-theme', active);
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', active === 'dark' ? '#17101f' : '#3d1745');
+ }
+ // ---------------------------------------------------------------- discovery
+ // The home lists this device's restaurants: one per menu profile. Each card is
+ // real data — the profile's own name, city and photo, the open state from the
+ // closure resolver, the rating from saved feedback, the distance from the
+ // guest's own fix. Nothing is invented when a piece is missing.
+ function profileDocs() {
+  const docs = {};
+  let profiles = [];
+  try { profiles = MenuMenu.profiles().profiles || []; } catch (e) { profiles = []; }
+  const active = profileId();
+  for (const profile of profiles) {
+   // The active profile's document is the live one in memory; it is only
+   // written to storage when the owner saves an edit, so reading the store
+   // would drop the first restaurant from the list until the first edit.
+   const doc = profile.id === active
+    ? menu
+    : (MenuMenu.profileDocKey ? MenuStore.load(MenuMenu.profileDocKey(profile.id), null) : null);
+   if (doc && Array.isArray(doc.items)) docs[profile.id] = doc;
+  }
+  return { profiles, docs };
+ }
+ function feedbackByProfile(profiles) {
+  const records = loadFeedback();
+  const map = {};
+  for (const profile of profiles) {
+   map[profile.id] = records.filter((record) => !record.profileId || record.profileId === profile.id);
+  }
+  return map;
+ }
+ function discoveryCards() {
+  const { profiles, docs } = profileDocs();
+  const cards = MenuDiscovery.restaurants({
+   profiles, docs, feedback: feedbackByProfile(profiles), lang, nowMs: Date.now(),
+   seed: { profileId: profileId(), name: pick(menu.restaurant.name), doc: menu, feedback: loadFeedback() },
+  });
+  return cards;
+ }
+ function distanceText(km) {
+  if (km === null || km === undefined) return '';
+  if (km < 1) return t('distanceNear');
+  return t('distanceKm', { km: km < 10 ? km.toFixed(1) : String(Math.round(km)) });
+ }
+ function restaurantCard(card) {
+  const node = el('button', 'restaurant-card' + (card.open ? '' : ' is-closed'));
+  node.type = 'button';
+  node.setAttribute('aria-label', card.name + (card.city ? ' · ' + card.city : ''));
+  const media = el('span', 'restaurant-media');
+  if (card.photo) {
+   const img = el('img', 'restaurant-photo');
+   img.src = card.photo; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+   img.width = 640; img.height = 480;
+   media.appendChild(img);
+  } else {
+   const fallback = el('span', 'restaurant-photo restaurant-photo-fallback');
+   fallback.setAttribute('aria-hidden', 'true');
+   fallback.appendChild(el('span', 'restaurant-initial', (card.name || '?').trim().charAt(0).toUpperCase()));
+   media.appendChild(fallback);
+  }
+  const badges = el('span', 'restaurant-badges');
+  if (card.hasSchedule) {
+   badges.appendChild(el('span', 'dish-badge ' + (card.open ? 'is-open' : 'is-closed'),
+    card.open ? t('open') : t('closed')));
+  }
+  if (card.rating) {
+   badges.appendChild(el('span', 'dish-badge is-rating',
+    '★ ' + card.rating.average.toFixed(1) + ' · ' + t('ratingCount', { n: card.rating.count })));
+  }
+  media.appendChild(badges);
+  const body = el('span', 'restaurant-body');
+  body.appendChild(el('span', 'restaurant-name', card.name));
+  const meta = el('span', 'restaurant-meta');
+  if (card.city) meta.appendChild(el('span', 'restaurant-city', card.city));
+  const km = distanceText(card.distanceKm);
+  if (km) meta.appendChild(el('span', 'restaurant-distance', km));
+  if (card.priceFromMinor !== null) {
+   meta.appendChild(el('span', 'restaurant-price', t('priceFrom', { price: money(card.priceFromMinor) })));
+  }
+  body.appendChild(meta);
+  if (card.heroName) body.appendChild(el('span', 'restaurant-hero', card.heroName));
+  const go = el('span', 'restaurant-go', t('seeMenu'));
+  body.appendChild(go);
+  node.append(media, body);
+  node.addEventListener('click', () => openRestaurant(card.profileId));
+  return node;
+ }
+ function renderDiscovery() {
+  const section = $('discovery');
+  if (!section) return;
+  section.hidden = !homeMode;
+  document.body.classList.toggle('is-home', homeMode);
+  const homeBtn = $('home-btn');
+  if (homeBtn) homeBtn.hidden = homeMode;
+  if (!homeMode) return;
+  setText('discovery-kicker', 'homeKicker');
+  $('discovery-title').textContent = t('homeTitle');
+  $('discovery-sub').textContent = t('homeSubtitle');
+  setText('restaurant-search-label', 'searchRestaurants');
+  const search = $('restaurant-search');
+  search.placeholder = t('searchRestaurants');
+  search.setAttribute('aria-label', t('searchRestaurants'));
+  if (document.activeElement !== search) search.value = homeQuery;
+  setText('near-me-label', homeBusy ? 'nearBusy' : 'nearMe');
+  const nearBtn = $('near-me-btn');
+  nearBtn.disabled = homeBusy;
+  nearBtn.setAttribute('aria-pressed', String(!!homeOrigin));
+  const cards = discoveryCards();
+  const model = MenuDiscovery.view({
+   cards, query: homeQuery, city: homeCity, origin: homeOrigin,
+   mode: homeOrigin ? 'near' : homeModeSort,
+  });
+  const note = $('near-note');
+  if (homeNotice) {
+   note.hidden = false;
+   note.textContent = t(homeNotice);
+   note.className = 'near-note small';
+  } else if (homeOrigin) {
+   note.hidden = false;
+   note.textContent = t('nearSorted');
+   note.className = 'near-note small';
+  } else {
+   note.hidden = true; note.textContent = '';
+  }
+  const chipBox = $('city-chips');
+  chipBox.innerHTML = '';
+  chipBox.setAttribute('aria-label', t('cityFilter'));
+  const chips = [{ id: '', label: t('allCities') }].concat(model.cities.map((city) => ({ id: city, label: city })));
+  for (const chip of chips) {
+   const button = el('button', 'chip', chip.label);
+   button.type = 'button';
+   button.setAttribute('aria-pressed', String(homeCity === chip.id));
+   button.addEventListener('click', () => { homeCity = chip.id; renderDiscovery(); });
+   chipBox.appendChild(button);
+  }
+  chipBox.hidden = model.cities.length < 2;
+  const listBox = $('restaurant-list');
+  listBox.setAttribute('aria-busy', String(homeLoading));
+  listBox.innerHTML = '';
+  if (homeLoading) {
+   // Skeleton cards: the shape of the list before the first paint settles.
+   for (let i = 0; i < 3; i += 1) {
+    const skeleton = el('div', 'restaurant-card skeleton-card');
+    skeleton.setAttribute('aria-hidden', 'true');
+    skeleton.append(el('span', 'skeleton-media'), el('span', 'skeleton-lines'));
+    listBox.appendChild(skeleton);
+   }
+  } else {
+   for (const card of model.cards) listBox.appendChild(restaurantCard(card));
+  }
+  const empty = $('restaurant-empty');
+  const showEmpty = !homeLoading && model.shown === 0;
+  empty.hidden = !showEmpty;
+  if (showEmpty) {
+   $('restaurant-empty-art').innerHTML = MenuIllustrations.get(homeQuery || homeCity ? 'search' : 'menu');
+   $('restaurant-empty-title').textContent = homeQuery || homeCity ? t('restaurantsNoMatch') : t('restaurantsEmpty');
+   $('restaurant-empty-hint').textContent = homeQuery || homeCity ? t('restaurantsNoMatchHint') : t('restaurantsEmptyHint');
+  }
+ }
+ function openHome() {
+  homeMode = true;
+  renderAll();
+  window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  const title = $('discovery-title');
+  if (title) title.focus && title.focus();
+ }
+ function openRestaurant(profileId_) {
+  if (profileId_ && profileId_ !== profileId()) {
+   const result = MenuMenu.switchProfile(profileId_);
+   if (!result || !result.ok) { announce(t('restaurantUnavailable')); return; }
+   menu = MenuMenu.getMenu(); cart = loadCart(); favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
+   priceSnapshots = MenuStore.load('cartPrices', {});
+  }
+  homeMode = false;
+  try {
+   const url = location.pathname + (table ? '?table=' + encodeURIComponent(table) : '?view=menu');
+   history.replaceState(null, '', url + location.search.replace(/[?&]view=home/g, ''));
+  } catch (e) { /* file:// */ }
+  renderAll();
+  window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+ }
+ function requestNearMe() {
+  if (homeBusy) return;
+  const geo = navigator.geolocation;
+  if (!geo) { homeNotice = 'nearUnavailable'; renderDiscovery(); return; }
+  homeBusy = true; homeNotice = ''; renderDiscovery();
+  const done = () => { homeBusy = false; renderDiscovery(); };
+  geo.getCurrentPosition((position) => {
+   homeOrigin = { lat: position.coords.latitude, lng: position.coords.longitude };
+   homeNotice = '';
+   done();
+  }, (error) => {
+   // An honest fallback: say why, and keep the list name-ordered instead of
+   // pretending a distance.
+   homeOrigin = null;
+   homeNotice = error && error.code === 1 ? 'nearDenied' : 'nearFailed';
+   done();
+  }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 });
+ }
+ function initDiscovery() {
+  const search = $('restaurant-search');
+  if (search) search.addEventListener('input', (event) => { homeQuery = event.target.value; renderDiscovery(); });
+  const near = $('near-me-btn');
+  if (near) near.addEventListener('click', requestNearMe);
+  const home = $('home-btn');
+  if (home) home.addEventListener('click', openHome);
  }
  function renderAll() {
+  applyTheme(MenuStore.load('theme', ''));
   refreshDaypart();
   renderHeader(); renderLangSelect(); renderStatus(); renderClosure(); renderAllergens(); renderDiet();
   renderSearch(); renderCatNav(); renderMenu(); renderSpecials(); renderHeroSpecial(); renderCart(); renderFab();
-  renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots();
+  renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery();
  }
  $('lang-select').addEventListener('change', (event) => {
   lang = event.target.value; MenuStore.save('lang', lang); renderAll();
@@ -1564,6 +1858,14 @@
   }).catch(() => {});
  }
  initTabbar();
+ initDiscovery();
+ // The skeleton is a first-paint shape, not a fake delay: it goes as soon as
+ // the list has been drawn once (or immediately for reduced motion).
+ if (homeLoading) {
+  const settle = () => { homeLoading = false; renderDiscovery(); };
+  if (reducedMotion()) settle();
+  else setTimeout(settle, 260);
+ }
  const logCheck = MenuOrders.loadLog(); if (logCheck.notice) {
   setText('log-notice','logDiscarded'); $('log-notice').hidden = false; MenuOrders.ackNotice();
  }

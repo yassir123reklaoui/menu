@@ -15,7 +15,7 @@ function order(html) {
 // Each entry: a module and the modules it reads at load time.
 const DEPENDENCIES = {
   menu: ['money', 'i18n', 'store', 'data', 'tags', 'options', 'cart', 'order', 'hours', 'closures',
-    'availability', 'pricing', 'guest', 'stock', 'offers', 'profiles', 'prep', 'costs', 'health'],
+    'availability', 'pricing', 'guest', 'stock', 'offers', 'profiles', 'prep', 'costs', 'health', 'photos'],
   prep: ['hours', 'closures', 'status'],
   tracking: ['share', 'status'],
   digest: ['hours', 'money', 'translations'],
@@ -28,6 +28,11 @@ const DEPENDENCIES = {
   orders: ['store', 'money', 'hours'],
   service: ['store', 'hours'],
   feedback: ['hours'],
+  // Round 11: menu validates photo fields through MenuPhotos at load time;
+  // discovery reads the closure resolver; the inbox reads hours and dayparts.
+  discovery: ['hours', 'closures'],
+  inbox: ['hours', 'dayparts'],
+  photos: [],
 };
 
 for (const page of ['index.html', 'admin.html']) {
