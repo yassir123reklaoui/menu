@@ -2420,7 +2420,8 @@
     slaMinutes: owned.restaurant.prep_sla_minutes || 15,
     lateTargetPct: targets.lateRatePct });
    return ok({ restaurantId: owned.restaurant.id, nowMs, ...model,
-    ...round20Extras(owned.restaurant, model, orders, menu, nowMs, offset) });
+    ...round20Extras(owned.restaurant, model, orders, menu, nowMs, offset,
+     { withAddress: owned.role !== 'kitchen' }) });
   }
   // Round 20: measured station load per kitchen hour (prep-minutes that
   // arrived, from dish prep times x qty) against the owner's saved roster,
@@ -2452,7 +2453,12 @@
    if (!model.target || model.target.targetPct === null) return 'no target set';
    return model.target.breached ? 'over target' : 'on target';
   }
-  function round20Extras(restaurant, model, orders, menu, nowMs, offset) {
+  function round20Extras(restaurant, model, orders, menu, nowMs, offset, opts) {
+   const given = opts || {};
+   // The owner's address belongs to the owner and the manager who may change
+   // the schedule. The kitchen tablet reads the roster and the digest's
+   // verdict, never the address it could be mailed to.
+   const withAddress = given.withAddress !== false;
    const roster = round20.normalizeRoster(restaurant.staffing_roster_json || {});
    const comparison = round20.rosterComparison(roster,
     measuredStationLoad(orders, menu, nowMs, offset, model.window.days));
@@ -2468,7 +2474,9 @@
     pushConfigured: !!(pushTransport && pushTransport.configured), csv });
    return {
     roster: { plan: roster, comparison },
-    digestDelivery: { settings, subject, plan,
+    digestDelivery: { settings: withAddress ? settings : { ...settings, email: '' },
+     subject,
+     plan: withAddress ? plan : { ...plan, to: null },
      nextAtMs: round20.nextDigestAt(settings, nowMs, offset),
      lastSentAtMs: stored.lastSentAtMs || null, lastReason: stored.lastReason || '',
      mailConfigured: mailer.kind === 'provider',
@@ -2497,7 +2505,10 @@
   // scheduled slot has passed and no send is recorded after it; {force:true}
   // is the owner's "send now". A refusal states its reason and records it.
   async function runDigestDelivery(request, ref) {
-   const owned = await ownedRestaurant(request, ref, 'read-orders');
+   // Review fix 3: sending the owner's digest is an owner/manager act, not a
+   // kitchen read. 'read-orders' let the shared kitchen tablet email the owner
+   // on demand (and see the address it was mailed to).
+   const owned = await ownedRestaurant(request, ref, 'analytics');
    if (owned.status) return fail(owned.status, owned.code, owned.message);
    const body = request.body || {};
    const { nowMs, menu, orders, offset, model } = await analyticsModelFor(owned.restaurant);

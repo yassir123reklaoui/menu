@@ -42,6 +42,22 @@ async function harness(opts) {
     advance: (ms) => { now += ms; } };
 }
 
+// A scoped staff session over the real capability table: an account, its
+// membership on the demo restaurant, and a session scoped to that role.
+async function staffSession(h, role) {
+  const auth = require('../platform/auth.js');
+  const email = role + '@cafe-atlas.test';
+  await h.store.insert('owners', { id: 'own_' + role, name: role, email,
+    password_hash: 'a'.repeat(64), salt: 'b'.repeat(32), iterations: 2000,
+    role: 'staff', created_at: h.nowMs });
+  await h.store.insert('staff_memberships', { id: 'mem_' + role,
+    restaurant_id: h.restaurant.id, owner_id: 'own_' + role, email, role, created_at: h.nowMs });
+  const record = auth.sessionRecord('own_' + role, { nowMs: h.nowMs,
+    restaurantId: h.restaurant.id, role });
+  await h.store.insert('sessions', auth.sessionRow(record, await auth.hashToken(record.token)));
+  return { authorization: 'Bearer ' + record.token };
+}
+
 const THREE_ORDERS = [
   { id: 'c1', table: '4', lines: [{ itemId: 'tagine', qty: 2 }] },
   { id: 'c2', table: '5', lines: [{ itemId: 'couscous', qty: 1 }] },
@@ -69,4 +85,31 @@ test('review-02: roster load uses the kitchen station routing, so a tagine is gr
   assert.equal(other.measuredPrepMinutes, 30, 'only the msemen is other work');
   assert.equal(other.measuredOrders, 1);
   assert.equal(rows.reduce((sum, row) => sum + row.measuredPrepMinutes, 0), 68, 'no minutes invented or lost');
+});
+
+test('review-03: the kitchen cannot send the digest or read the owner address', async () => {
+  const h = await harness();
+  await h.call('PATCH', h.base, { digestDelivery: { enabled: true, channel: 'email',
+    weekday: 1, hour: 8, email: 'owner@example.com' } }, h.owner);
+  const kitchen = await staffSession(h, 'kitchen');
+  const manager = await staffSession(h, 'manager');
+  // The kitchen tablet reads the roster, never the address it would be mailed to.
+  const kitchenView = await h.call('GET', h.base + '/kitchen/analytics', null, kitchen);
+  assert.equal(kitchenView.status, 200, JSON.stringify(kitchenView.body));
+  assert.ok(kitchenView.body.roster, 'the roster still reads');
+  assert.equal(JSON.stringify(kitchenView.body).indexOf('@'), -1, 'no address in the kitchen view');
+  assert.equal(kitchenView.body.digestDelivery.plan.to, null);
+  // And it cannot send the owner's mail.
+  const refused = await h.call('POST', h.base + '/kitchen/digest-delivery/run', { force: true }, kitchen);
+  assert.equal(refused.status, 403, JSON.stringify(refused.body));
+  assert.equal(h.sent.length, 0, 'nothing was mailed');
+  // A manager runs the digest and sees the address it goes to.
+  const managerView = await h.call('GET', h.base + '/kitchen/analytics', null, manager);
+  assert.equal(managerView.status, 200, JSON.stringify(managerView.body));
+  assert.equal(managerView.body.digestDelivery.settings.email, 'owner@example.com');
+  const sent = await h.call('POST', h.base + '/kitchen/digest-delivery/run', { force: true }, manager);
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  assert.equal(sent.body.delivered, true);
+  assert.equal(h.sent.length, 1);
+  assert.equal(h.sent[0].to, 'owner@example.com');
 });
