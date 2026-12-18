@@ -258,3 +258,98 @@ tabs. Restaurant settings carry tax/service; Items carries the sold-out
 quick list, availability windows and choice defaults; **Print** produces
 the menu sheet (A4/A3) and the poster; **Share** draws a QR for any link
 that fits version 40 and reports the full link length.
+
+## Round 5 modules
+
+| Module | File | Owns | Contract |
+|---|---|---|---|
+| tags | `js/tags.js` | The fixed vocabularies | `ALLERGENS`, `DIETARY`, `normalize(text)`, `match(list, text)`, `allergen(text)`, `diet(text)` (pure) |
+| closures | `js/closures.js` | Holiday closures, special hours, the resolved day, status and slots | `dayKey`, `keyOf`, `weekdayOf`, `addDays`, `normalizeRanges`, `closureFor`, `hasSpecial`, `rangesOn`, `hasSchedule`, `status`, `slots`, `problems` (pure) |
+| guest | `js/guest.js` | Guest details and the delivery fee | `cleanName`, `cleanPhone`, `digitsOf`, `phoneProblem`, `settings`, `feeFor`, `check`, `problems` (pure) |
+| stock | `js/stock.js` | Per-item counts that run out | `tracked`, `remaining`, `isOut`, `threshold`, `isLow`, `decrement`, `cartProblems`, `lowItems`, `problems`, `restaurantProblems` (pure) |
+| filters | `js/filters.js` | The five guest filters composed | `state`, `passesAllergens`, `passesDiet`, `inScope`, `fails`, `select(menu, state)` -> `{sections, shownCount, hiddenCount, scopeCount}` (pure) |
+| spreadsheet | `js/spreadsheet.js` | A pasted sheet as a preview and a new document | `parseRows`, `readHeader`, `columnKey`, `preview(text, {menu, currency})`, `apply(menu, result, {replace})`, `slug` (pure) |
+
+Rules these modules follow:
+
+- **One resolver for "is it open".** `closures.status` and `closures.slots`
+  resolve each local date first (closure, then special hours, then the week)
+  and only then apply the hours semantics. The guest badge, the checkout
+  gate, the slot list and the console's today strip all ask this module, so
+  they cannot disagree. `hours.js` keeps its own weekly functions unchanged;
+  it is now the vocabulary `closures` builds on rather than the last word.
+- A closure covers whole local calendar days, inclusive on both ends, and it
+  wins over special hours and over the tail of the previous day's
+  past-midnight window. A special-hours list replaces the weekly ranges for
+  that date; an empty list closes it.
+- `slots` walks from yesterday so a window that is still running past
+  midnight keeps offering its remaining slots, skips closed dates, refuses a
+  slot that spills into a closure, and keeps one entry per instant (a clock
+  change can map two wall-clock times onto the same moment).
+- Money order is subtotal -> discount -> tax -> service -> **delivery fee** ->
+  total. The fee is added last and is neither taxed nor serviced; it is
+  waived when the **discounted** subtotal reaches the free-over amount.
+  `pricing.price` takes `deliveryMinor` and returns it, so every surface
+  reads one figure.
+- Stock is per device and stated so: the device that logs an order decrements
+  the tracked items in its own menu document, as one revision. An item at
+  zero takes the same guest treatment as the sold-out switch
+  (`availability.status` reason `sold-out`), and a cart asking for more than
+  remains is flagged (`stock.cartProblems`), never trimmed.
+- A pasted row describes the dish and its price, names, description,
+  allergens and tags. It never removes a photo, stock, availability window or
+  option group the owner set, and a language the paste does not mention is
+  kept. Matching is by explicit id, then by the dish's name in any language,
+  then by a slug, so re-pasting the same sheet changes nothing.
+
+## Contract additions in v5
+
+- New modules: `tags`, `closures`, `guest`, `stock`, `filters`, `spreadsheet`.
+- `menu.js` re-exports `ALLERGENS` (now from `tags`) and the new `DIETARY`,
+  plus `closures` and `tags`; `validateMenu` also validates
+  `restaurant.closures`, `restaurant.specialHours`, `restaurant.delivery*`,
+  `restaurant.lowStockThreshold`, `item.stockQty` and `item.diet`;
+  `migrate`/`seedMenu` write the new restaurant defaults; `summarize` names
+  stock, tag and closure changes in revisions.
+- `pricing.price` accepts and returns `deliveryMinor`.
+- `order.buildOrderMessage` accepts optional `guest: {name, phone}` and
+  `fulfilment: {mode, address, feeMinor, deliveryEnabled}`; with neither, and
+  pickup with delivery off, the message is byte-identical to round 4.
+- Order records gained `deliveryMinor`, `mode`, `guestName`, `guestPhone`,
+  `address` (all optional; older records still valid). `orders.toCSV` appends
+  `Guest`, `Delivery to` and `Delivery fee` rows; the last column still sums
+  to the total.
+- `ticket.build` models carry `guest`, `phone`, `mode`, `address`, and the
+  delivery fee joins `moneyRows`.
+- `print.buildSheet` items carry `diet`; the sheet prints the tags next to the
+  allergens.
+- `today.select` uses `closures.status` (so the strip agrees with the guest
+  badge) and adds the `low-stock` warning to the fixed priority order:
+  storage, share length, no WhatsApp, no category with items, low stock,
+  required group without a default.
+- `qr` exports `ALIGNMENT` so the matrix can be verified from the outside.
+- Data model: `restaurant.closures[]` = `{id, from, to, reason {locale}}`
+  (dates inclusive), `restaurant.specialHours` = `{"YYYY-MM-DD": [[start,
+  end], ...]}`, `restaurant.deliveryEnabled`, `deliveryFeeMinor`,
+  `deliveryFreeOverMinor`, `restaurant.lowStockThreshold`,
+  `item.stockQty` (absent = untracked), `item.diet[]` from the fixed set.
+- Storage keys added: `menu.v1.guest` (name, phone, mode, address).
+  `sw.js` precache extended; `VERSION`, `version.json`, `package.json` and the
+  app `VERSION` bumped to 5.0.0.
+- i18n: 31 new keys in all four locales (138 -> 168).
+
+## Guest flow in v5
+
+Menu cards show dietary tags and "Only N left"; the diet chips compose with
+search, allergens, favourites and the category chip. A closure day shows a
+banner with the reason and the reopening day and blocks checkout. The cart
+carries optional name and phone, pickup or delivery (with an address), the
+delivery fee when it applies, and it refuses to send a line that ran out.
+
+## Owner flow in v5
+
+Restaurant settings carry delivery, the free-over threshold, the low-stock
+threshold, and the closure / special-hours editor. Items carry stock counts
+and dietary tags, with a "Stock left" card and a low-stock warning in the
+strip. Import / export carries the spreadsheet paste with its preview, and
+its JSON export is the working copy the owner is looking at.

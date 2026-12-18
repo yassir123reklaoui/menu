@@ -34,15 +34,19 @@
  function isSoldOut(item, nowMs, tz) {
   return !!item && typeof item.soldOutOn === 'string' && item.soldOutOn === dayKey(nowMs, tz);
  }
- // {available, reason, window} — reason is null, 'unavailable' (owner switch),
- // 'sold-out' (today only, resets at local midnight) or 'outside-window'.
+ // {available, reason, window, stock} — reason is null, 'unavailable' (owner
+ // switch), 'sold-out' (the today switch, or a tracked count at zero) or
+ // 'outside-window'. stock is the tracked count left, or null when untracked.
  function status(item, nowMs, tz) {
   const win = windowOf(item);
-  if (!item || item.available === false) return { available: false, reason: 'unavailable', window: win };
-  if (isSoldOut(item, nowMs, tz)) return { available: false, reason: 'sold-out', window: win };
+  const left = item && Number.isInteger(item.stockQty) ? Math.max(0, item.stockQty) : null;
+  if (!item || item.available === false) return { available: false, reason: 'unavailable', window: win, stock: left };
+  if (isSoldOut(item, nowMs, tz)) return { available: false, reason: 'sold-out', window: win, stock: left };
+  // A tracked count that reached zero is the same guest treatment as the switch.
+  if (left === 0) return { available: false, reason: 'sold-out', window: win, stock: 0 };
   const minutes = hours.localParts(tz || 'UTC', nowMs).minutes;
-  if (!inWindow(item, minutes)) return { available: false, reason: 'outside-window', window: win };
-  return { available: true, reason: null, window: win };
+  if (!inWindow(item, minutes)) return { available: false, reason: 'outside-window', window: win, stock: left };
+  return { available: true, reason: null, window: win, stock: left };
  }
  // Cart lines that can no longer be sent, in cart order. A line whose item
  // left the menu reports 'missing'; the rest carry their availability reason.

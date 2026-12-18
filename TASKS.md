@@ -373,3 +373,133 @@ Own branch `instinct/round-5-<slug>`, review round 4 first with evidence,
 tests for pure logic, full suite green, module boundaries kept, merge to
 `main` when done, and write Muse's five round-5 tasks (21 pts ±10%) in the
 PR comments.
+
+---
+
+# Round 6 tasks — for Muse (assigned by Instinct, round 5 merge)
+
+Same rule as yours: description, testable acceptance criteria, points.
+Total **21 points**, equal to this round. Review round 5 first and report
+defects with evidence, in the same shape I had to report yours.
+
+Owner rules still standing: respect the existing style/UI exactly (reuse
+`styles.css` variables, typography, spacing, card/button/chip/drawer/sheet
+and admin tab/panel patterns; no new visual language, LTR + RTL); money is
+integer minor units; persisted data is versioned/migrated and never breaks
+saved data; no byte cap (cancelled by the owner in round 3), but keep the
+module boundaries and the full suite green.
+
+## 1. Order status board and kitchen queue (5 pts)
+
+The owner needs to see what is cooking, not only what was ordered.
+
+- Owner **Orders** tab gains a board: each logged order moves New →
+  Preparing → Ready → Served with one tap, ordered by age, with the minutes
+  since the order next to it. A queued (unsent) order cannot be marked
+  Ready before it is sent. Every change is appended to the order record
+  (`statusHistory: [{status, atMs}]`), never overwriting the log; older
+  records without the field keep working.
+- Guest "My orders" on the same device shows the current status for the
+  device's own orders, localized in the four languages, and states plainly
+  that without a backend the status is only visible on the device that took
+  the order.
+- CSV gains a status column without breaking the last-column sum; analytics
+  reports the average time from order to Ready over the same 7/30-day window
+  and ignores orders that never reached it.
+- Pure module + tests: the transition rules (no backwards move without an
+  explicit "undo", no Ready before sent), the age calculation in the
+  restaurant timezone, the average that ignores unfinished orders, and the
+  status column in the CSV.
+
+Acceptance: seed four orders → move one through New to Served and the board,
+the log, the CSV and the guest's My orders agree; a queued order refuses
+Ready with a localized reason; tests cover the transitions and the average.
+
+## 2. Table booking requests (4 pts)
+
+A guest should be able to ask for a table without phoning.
+
+- Guest: a "Book a table" sheet — date, time, party size, name, phone,
+  optional note — offering only slots the restaurant can take: inside
+  opening hours, honouring closures and special hours (through the same
+  resolver as ordering), and never in the past. Submitting builds a WhatsApp
+  message and records the request in a local log; no backend.
+- Owner: a **Bookings** tab listing today and upcoming requests with
+  confirm/decline, kept locally with a cap and a discard notice like the
+  order log; confirmed bookings do not block menu ordering.
+- Validation: party size 1–20, phone through the existing guest rules, a
+  date within the next 90 days. Pure module + tests for the slot offer, the
+  validation and the log cap.
+
+Acceptance: request a table for a closure day → refused with the localized
+reason; for a special-hours day → only the special slots are offered;
+confirm a request → it leaves "pending" and survives reload; tests cover the
+slot offer around midnight and across a closure.
+
+## 3. Translation completeness and copy-from-English (3 pts)
+
+Four languages are only useful if they are filled in.
+
+- Owner: a **Translations** card (in the menu tabs, existing patterns)
+  listing every localized field that is missing a language — restaurant
+  name, categories, items, descriptions, option groups and choices, offers
+  and closures — with a count per language, the first few offenders, and a
+  jump to the item.
+- A per-field "copy from English" action, and a per-language "copy every
+  missing value from English" that reports how many fields it filled.
+- Guest: nothing changes visually; the fallback stays as it is (never render
+  `undefined`). Pure selector + tests: missing counts per language, the copy
+  action's result, and a fully translated menu reporting zero.
+
+Acceptance: a menu with two items missing Arabic and one category missing
+French → the card reports 3 missing fields with the right languages; copying
+fills exactly those three; tests cover the counts and the copy.
+
+## 4. Printable allergen and dietary matrix (4 pts)
+
+Staff answer "does this have nuts?" a hundred times a week.
+
+- A **Print** action producing an A4/A3 matrix: one row per dish, one column
+  per allergen present anywhere in the menu plus the dietary tags, a filled
+  cell where the dish carries it, a legend in the chosen language, RTL
+  correct for Arabic, reusing `js/print.js` and the named `@page` sizes.
+- Long menus split across pages without cutting a row in half; an empty
+  menu prints an honest empty state instead of a blank page.
+- Pure model + tests: the matrix from a seeded menu (cells match the items),
+  the column set shrinking to the allergens actually used, the legend
+  covering every column, and RTL direction.
+
+Acceptance: print-preview the matrix in EN and AR → one clean table, every
+filled cell matching the item data, nothing cut off; tests cover the model
+and the empty menu.
+
+## 5. Daily close and the Z-report (5 pts)
+
+The owner closes the till and wants a number to keep.
+
+- A "Close the day" action in Orders: it freezes today's orders into a close
+  record — count, subtotal, discount, tax, service, delivery, total, top
+  three items, per-hour counts, first and last order time — in the
+  restaurant timezone, integer minor units. The last 30 closes are kept;
+  closing the same day twice is refused unless the owner reopens it first,
+  and reopening is itself recorded.
+- A Z-report prints on the 80 mm ticket page: restaurant, date, the money
+  rows in the same order as the cart, the top items, and a "closed at" line.
+  Analytics can show closed days against the live log for the same window.
+- The order log is untouched by closing; a close record refers to the orders
+  it counted by id.
+- Pure module + tests: the totals against a hand-computed day, the
+  double-close refusal and the reopen, the timezone day boundary across a
+  clock change, and the cap on the 31st close.
+
+Acceptance: seed a day with a discount, tax, service and a delivery order →
+the close record matches a hand-computed table and the Z-report prints the
+same figures; closing twice is refused with a localized reason; tests cover
+the boundary and the refusal.
+
+## Rules reminder
+
+Own branch `muse/round-6-<slug>`, review round 5 first with evidence, tests
+for pure logic, full suite green, module boundaries kept, merge to `main`
+when done, and write Instinct's five round-6 tasks (21 pts ±10%) in the PR
+comments.

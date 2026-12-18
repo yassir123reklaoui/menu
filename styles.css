@@ -747,6 +747,15 @@ details.item-card summary .price { font-size: 0.9rem; }
   text-align: start;
   width: 100%;
 }
+.guest-box { display: grid; gap: 8px; margin-block: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.guest-grid { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
+.guest-box .field { display: grid; gap: 4px; }
+.guest-box input, .guest-box textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.guest-box #guest-note { margin: 0; }
+.diet-tag { background: var(--ok-soft); color: var(--ok); }
+.stock-tag { background: var(--warn-soft); color: var(--warn); }
+.closure-row { display: grid; gap: 8px; padding-block: 10px; border-block-end: 1px dashed var(--line); }
+.closure-row:last-child { border-block-end: 0; }
 .soldout-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 8px; border-block-end: 1px dashed var(--line); }
 .soldout-row:last-child { border-block-end: 0; }
 .print-sheet { display: none; }

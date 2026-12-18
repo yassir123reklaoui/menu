@@ -15,6 +15,7 @@
   <div id="update-banner" class="banner" role="status" hidden><span id="update-text"></span> <button id="update-reload" class="btn" type="button"></button></div>
   <div id="log-notice" class="banner warn" role="alert" hidden></div>
   <div id="share-banner" class="banner" role="status" hidden><span id="share-banner-text"></span> <button id="share-save" class="btn" type="button"></button></div>
+  <div id="closure-banner" class="banner warn" role="status" hidden></div>
   <p id="live" class="visually-hidden" aria-live="polite"></p>
   <div class="app">
     <header class="topbar">
@@ -33,6 +34,11 @@
       <span id="allergen-label" class="allergen-label"></span>
       <div id="allergen-chips" class="chips"></div>
       <button id="allergen-clear" class="chip chip-clear" type="button" hidden></button>
+    </section>
+
+    <section id="diet-bar" class="allergen-bar" hidden>
+      <span id="diet-label" class="allergen-label"></span>
+      <div id="diet-chips" class="chips"></div>
     </section>
 
     <section id="search-bar" class="search-bar">
@@ -83,6 +89,7 @@
       <div id="discount-row" class="total-row small-row" hidden><span id="discount-label"></span><strong id="cart-discount"></strong></div>
       <div id="tax-row" class="total-row small-row" hidden><span id="tax-label"></span><strong id="cart-tax"></strong></div>
       <div id="service-row" class="total-row small-row" hidden><span id="service-label"></span><strong id="cart-service"></strong></div>
+      <div id="delivery-row" class="total-row small-row" hidden><span id="delivery-fee-label"></span><strong id="cart-delivery"></strong></div>
       <div class="total-row"><span id="total-label"></span><strong id="cart-total"></strong></div>
       <p id="tax-note" class="muted small" hidden></p>
       <div class="offer-box">
@@ -93,6 +100,23 @@
           <button id="offer-clear" class="btn danger" type="button" hidden></button>
         </div>
         <p id="offer-note" class="small muted" role="status"></p>
+      </div>
+      <div id="guest-box" class="guest-box">
+        <span id="guest-label" class="field-label"></span>
+        <div class="guest-grid">
+          <label class="field"><span id="guest-name-label" class="field-label"></span>
+            <input id="guest-name" type="text" autocomplete="name" maxlength="40"></label>
+          <label class="field"><span id="guest-phone-label" class="field-label"></span>
+            <input id="guest-phone" type="tel" autocomplete="tel" inputmode="tel"></label>
+        </div>
+        <div id="fulfilment-box" class="timing" hidden>
+          <span id="fulfilment-label" class="field-label"></span>
+          <label class="radio"><input type="radio" name="mode" value="pickup" checked><span id="pickup-label"></span></label>
+          <label class="radio"><input type="radio" name="mode" value="delivery"><span id="delivery-label"></span></label>
+        </div>
+        <label class="field" id="address-box" hidden><span id="address-label" class="field-label"></span>
+          <textarea id="address" rows="2" maxlength="160"></textarea></label>
+        <p id="guest-note" class="small muted" role="status"></p>
       </div>
       <div class="timing">
         <span id="timing-label" class="field-label"></span>
@@ -145,15 +169,20 @@
   <script src="js/i18n.js"></script>
   <script src="js/store.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/tags.js"></script>
   <script src="js/options.js"></script>
   <script src="js/cart.js"></script>
   <script src="js/order.js"></script>
   <script src="js/hours.js"></script>
+  <script src="js/closures.js"></script>
   <script src="js/availability.js"></script>
   <script src="js/pricing.js"></script>
+  <script src="js/guest.js"></script>
+  <script src="js/stock.js"></script>
   <script src="js/favourites.js"></script>
   <script src="js/offers.js"></script>
   <script src="js/search.js"></script>
+  <script src="js/filters.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/orders.js"></script>
   <script src="js/ticket.js"></script>

@@ -43,6 +43,11 @@
    serviceMinor: Number.isInteger(input.serviceMinor) ? input.serviceMinor : 0,
    servicePercent: Number.isInteger(input.servicePercent) ? input.servicePercent : 0,
    pricesIncludeTax: input.pricesIncludeTax === true,
+   deliveryMinor: Number.isInteger(input.deliveryMinor) ? input.deliveryMinor : 0,
+   mode: input.mode === 'delivery' ? 'delivery' : 'pickup',
+   guestName: typeof input.guestName === 'string' ? input.guestName : '',
+   guestPhone: typeof input.guestPhone === 'string' ? input.guestPhone : '',
+   address: typeof input.address === 'string' ? input.address : '',
    timing: input.timing || { asap: true }, message: input.message || '', lines: (input.lines || []).map((l) => ({
     itemId: l.itemId || '', name: l.name, optionsLabel: l.optionsLabel || '',
     // Recorded so "order again" can restore the exact choices; orders logged
@@ -91,6 +96,16 @@
    if (Number.isInteger(o.serviceMinor) && o.serviceMinor > 0) {
     rows.push([when, o.table, 'Service' + (o.servicePercent ? ' (' + o.servicePercent + '%)' : ''), '', '', '', '',
      money.moneyInputValue(o.serviceMinor, o.currency)].map(csvCell).join(','));
+   }
+   if (o.guestName || o.guestPhone) {
+    rows.push([when, o.table, 'Guest', [o.guestName, o.guestPhone].filter(Boolean).join(' / '), '', '', '', ''].map(csvCell).join(','));
+   }
+   if (o.mode === 'delivery') {
+    rows.push([when, o.table, 'Delivery to', o.address || '', '', '', '', ''].map(csvCell).join(','));
+   }
+   if (Number.isInteger(o.deliveryMinor) && o.deliveryMinor > 0) {
+    rows.push([when, o.table, 'Delivery fee', '', '', '', '',
+     money.moneyInputValue(o.deliveryMinor, o.currency)].map(csvCell).join(','));
    }
   }
   return rows.join('\n') + '\n';

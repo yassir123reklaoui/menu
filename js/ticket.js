@@ -22,7 +22,8 @@
   const hasDiscount = Number.isInteger(o.discountMinor) && o.discountMinor > 0;
   const hasTax = Number.isInteger(o.taxMinor) && o.taxMinor > 0;
   const hasService = Number.isInteger(o.serviceMinor) && o.serviceMinor > 0;
-  if ((hasDiscount || hasTax || hasService) && Number.isInteger(o.subtotalMinor)) {
+  const hasDelivery = Number.isInteger(o.deliveryMinor) && o.deliveryMinor > 0;
+  if ((hasDiscount || hasTax || hasService || hasDelivery) && Number.isInteger(o.subtotalMinor)) {
    moneyRows.push({ label: i18n.t(lang, 'subtotal'), minor: o.subtotalMinor, sign: '' });
    if (hasDiscount) {
     moneyRows.push({
@@ -42,9 +43,14 @@
      minor: o.serviceMinor, sign: '+',
     });
    }
+   if (hasDelivery) {
+    moneyRows.push({ label: i18n.t(lang, 'order.deliveryFee'), minor: o.deliveryMinor, sign: '+' });
+   }
   }
   return {
    restaurant: i18n.pickName(restaurant.name, lang), table: String(o.table || ''), when: whenText(o.atMs, given.tz, lang),
+   guest: String(o.guestName || ''), phone: String(o.guestPhone || ''),
+   mode: o.mode === 'delivery' ? 'delivery' : 'pickup', address: String(o.address || ''),
    timing, lines, moneyRows, totalMinor: Number.isInteger(o.totalMinor) ? o.totalMinor : 0,
    currency: o.currency || restaurant.currency || 'MAD', queued: o.status === 'queued', lang, dir: i18n.dirFor(lang),
   };
@@ -52,6 +58,9 @@
  function text(model) {
   const t = (key, vars) => i18n.t(model.lang, key, vars), out = [model.restaurant];
   if (model.table) out.push(t('table') + ' ' + model.table);
+  if (model.guest) out.push(t('order.guest') + ': ' + model.guest);
+  if (model.phone) out.push(t('order.phone') + ': ' + model.phone);
+  if (model.mode === 'delivery') out.push(t('order.modeDelivery') + (model.address ? ': ' + model.address : ''));
   out.push(model.when + ' · ' + model.timing);
   if (model.queued) out.push(t('ticketQueued'));
   out.push('—');
@@ -75,6 +84,11 @@
   const head = el('header', 'ticket-head');
   head.append(el('h1', '', model.restaurant));
   if (model.table) head.append(el('p', 'ticket-meta', t('table') + ' ' + model.table));
+  if (model.guest) head.append(el('p', 'ticket-meta', t('order.guest') + ': ' + model.guest));
+  if (model.phone) head.append(el('p', 'ticket-meta', t('order.phone') + ': ' + model.phone));
+  if (model.mode === 'delivery') {
+   head.append(el('p', 'ticket-meta', t('order.modeDelivery') + (model.address ? ': ' + model.address : '')));
+  }
   head.append(el('p', 'ticket-meta', model.when + ' · ' + model.timing));
   if (model.queued) head.append(el('p', 'ticket-queued', t('ticketQueued')));
   const list = el('ul', 'ticket-lines');
