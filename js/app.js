@@ -3715,7 +3715,13 @@ async function deleteGuestData() {
   const land = () => {
    const card = $('tracking-queue');
    const target = card && !card.hidden ? card : section;
-   if (target && target.scrollIntoView) target.scrollIntoView({ block: 'start', behavior: 'auto' });
+   if (!target) return;
+   // The app bar is sticky, so the target lands under it unless the scroll
+   // leaves room for it: the card's head must not be behind the header.
+   const bar = document.querySelector('.appbar');
+   const barHeight = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
+   const top = window.scrollY + target.getBoundingClientRect().top - barHeight - 8;
+   window.scrollTo({ top: Math.max(0, Math.round(top)), behavior: 'auto' });
   };
   // The ready card animates in by 4px, so the first alignment measures it a
   // little low; align again after a frame and once the entrance has finished.
