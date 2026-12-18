@@ -557,7 +557,7 @@
  // Round 15: the last failure per order on the kitchen board, so a refused
  // action is explained on the card that owns it (and survives a re-render).
  let boardErrorsState = {};
- const ALL_PANELS = ['inbox', 'platform', 'settings', 'categories', 'items', 'tables', 'orders', 'bookings',
+ const ALL_PANELS = ['inbox', 'platform', 'publishing', 'settings', 'categories', 'items', 'tables', 'orders', 'bookings',
   'service', 'costs', 'stock', 'dayparts', 'feedback', 'offers', 'analytics', 'digest',
   'share', 'print', 'revisions', 'backup', 'lock', 'data'];
  function hashPanel() {
@@ -4737,6 +4737,155 @@ function downloadText(filename, text, type) {
   card.appendChild(list);
   return card;
  }
+
+// ---- round 15: scheduled publishes, approval, the kitchen promise ----------
+// One panel for the three things a platform-connected owner needs after a
+// service: what is waiting to go live, whether the kitchen kept its promise,
+// and what the guest was told. Everything here is a read of the API plus the
+// four writes the round-15 routes own (draft, schedule, approve, run), and it
+// degrades to an honest note when no platform is connected.
+const publishingState = { schedules: [], notifications: [], sla: null, error: '', busy: false };
+async function loadPublishing() {
+ if (!platformReadable()) return;
+ const [schedules, notifications, sla] = await Promise.all([
+  r14Api(r14Path('/menu/schedules')),
+  r14Api(r14Path('/notifications?limit=8')),
+  r14Api(r14Path('/sla')),
+ ]);
+ publishingState.error = '';
+ if (schedules.ok) publishingState.schedules = schedules.payload.schedules || [];
+ else publishingState.error = r14FailText(schedules);
+ if (notifications.ok) publishingState.notifications = notifications.payload.notifications || [];
+ if (sla.ok) publishingState.sla = sla.payload;
+}
+function publishingAction(label, kind, onClick, extra) {
+ return el('button', { class: 'btn' + (kind ? ' ' + kind : ''), text: label,
+  ...(extra || {}), onclick: onClick });
+}
+function renderPublishing() {
+ const panel = $('panel-publishing');
+ if (!panel) return;
+ panel.innerHTML = '';
+ if (!platformReadable()) {
+  panel.appendChild(el('div', { class: 'card' }, [
+   el('h2', { text: TX('admin.r15.publishing', 'Publishing') }),
+   el('p', { class: 'small muted', text: TX('admin.r14.unconfigured',
+    'No platform is connected, so this stays on this device only. The local console keeps working.') }),
+  ]));
+  return;
+ }
+ const head = el('div', { class: 'card' }, [
+  el('h2', { text: TX('admin.r15.scheduleTitle', 'Scheduled publishes') }),
+  el('p', { class: 'small muted', text: TX('admin.r15.scheduleHint',
+   'A draft version can go live at a set time. A manager proposes; the owner approves.') }),
+ ]);
+ const when = el('input', { type: 'datetime-local', class: 'field', 'aria-label': TX('admin.r15.scheduleAt', 'Go live at') });
+ const row = el('div', { class: 'row-actions' }, [
+  publishingAction(TX('admin.r15.draft', 'Save as draft version'), '', async () => {
+   publishingState.busy = true;
+   const saved = await r14Api(r14Path('/menu/versions'), { method: 'POST', body: {
+    restaurant: doc.restaurant, categories: doc.categories, items: doc.items } });
+   publishingState.busy = false;
+   if (!saved.ok) { setStatus(r14FailText(saved), 'error'); return; }
+   setStatus(TX('admin.r15.draftSaved', 'Draft version {n} saved. It is not live yet.',
+    { n: saved.payload.version.versionNo }), 'ok');
+   renderPublishing();
+  }),
+  publishingAction(TX('admin.r15.propose', 'Schedule publish'), 'primary', async () => {
+   if (!when.value) { setStatus(TX('admin.r15.needTime', 'Choose the time it should go live.'), 'error'); return; }
+   const at = Date.parse(when.value);
+   if (!Number.isFinite(at)) { setStatus(TX('admin.r15.needTime', 'Choose the time it should go live.'), 'error'); return; }
+   const draft = await r14Api(r14Path('/menu/versions'), { method: 'POST', body: {
+    restaurant: doc.restaurant, categories: doc.categories, items: doc.items } });
+   if (!draft.ok) { setStatus(r14FailText(draft), 'error'); return; }
+   const scheduled = await r14Api(r14Path('/menu/schedules'), { method: 'POST', body: {
+    versionId: draft.payload.version.id, scheduledFor: at } });
+   if (!scheduled.ok) { setStatus(r14FailText(scheduled), 'error'); return; }
+   setStatus(scheduled.payload.requiresApproval
+    ? TX('admin.r15.awaiting', 'Waiting for the owner')
+    : TX('admin.r15.approved', 'Approved'), 'ok');
+   await loadPublishing(); renderPublishing();
+  }),
+  publishingAction(TX('admin.r15.runDue', 'Publish due schedules'), '', async () => {
+   const run = await r14Api(r14Path('/menu/schedules/run'), { method: 'POST', body: {} });
+   if (!run.ok) { setStatus(r14FailText(run), 'error'); return; }
+   setStatus(TX('admin.r15.published', 'Published') + ': ' + run.payload.count, 'ok');
+   await loadPublishing(); renderPublishing();
+  }),
+ ]);
+ head.appendChild(when); head.appendChild(row);
+ panel.appendChild(head);
+
+ const list = el('div', { class: 'card' }, [el('h2', { text: TX('admin.r15.scheduleTitle', 'Scheduled publishes') })]);
+ if (!publishingState.schedules.length) list.appendChild(el('p', { class: 'muted small', text: TX('admin.r15.noSchedules', 'No scheduled publishes yet.') }));
+ for (const schedule of publishingState.schedules) {
+  const diff = schedule.diff || {};
+  const counts = diff.counts || {};
+  const statusText = schedule.status === 'proposed' ? TX('admin.r15.awaiting', 'Waiting for the owner')
+   : schedule.status === 'approved' ? TX('admin.r15.approved', 'Approved')
+    : schedule.status === 'published' ? TX('admin.r15.published', 'Published')
+     : schedule.status;
+  const actions = el('div', { class: 'row-actions' });
+  if (schedule.status === 'proposed' && role !== 'staff') {
+   actions.appendChild(publishingAction(TX('admin.r15.approve', 'Approve'), 'primary', async () => {
+    const approved = await r14Api(r14Path('/menu/schedules/' + encodeURIComponent(schedule.id) + '/approve'),
+     { method: 'POST', body: {} });
+    if (!approved.ok) { setStatus(r14FailText(approved), 'error'); return; }
+    await loadPublishing(); renderPublishing();
+   }, { disabled: !MenuPin.canAccess(role, 'settings'), title: MenuPin.canAccess(role, 'settings') ? '' : TX('admin.r15.ownerOnly', 'Only the owner approves.') }));
+  }
+  if (schedule.status === 'proposed' || schedule.status === 'approved') {
+   actions.appendChild(publishingAction(TX('admin.r15.cancel', 'Cancel schedule'), 'danger', async () => {
+    const cancelled = await r14Api(r14Path('/menu/schedules/' + encodeURIComponent(schedule.id) + '/cancel'),
+     { method: 'POST', body: {} });
+    if (!cancelled.ok) { setStatus(r14FailText(cancelled), 'error'); return; }
+    await loadPublishing(); renderPublishing();
+   }));
+  }
+  list.appendChild(el('div', { class: 'order-row' }, [
+   el('p', { class: 'small', text: statusText + ' · ' + MenuHours.formatDayTime(tz, schedule.scheduledFor, consoleLang) +
+    ' · ' + TX('admin.r15.diffTitle', 'What changes') + ': ' + (diff.text || '—') }),
+   el('p', { class: 'small muted', text: TX('admin.r15.pricesChanged', '{n} price changes',
+    { n: counts.priceChanged || 0 }) }),
+   actions,
+  ]));
+ }
+ panel.appendChild(list);
+
+ const slaCard = el('div', { class: 'card' }, [el('h2', { text: TX('admin.r15.slaTitle', 'Kitchen promise') })]);
+ const minutes = publishingState.sla && publishingState.sla.minutes ? publishingState.sla.minutes
+  : (doc.restaurant.prepSlaMinutes || 15);
+ const slaInput = el('input', { type: 'number', min: '1', max: '240', value: String(minutes),
+  class: 'field', 'aria-label': TX('admin.r15.slaField', 'Prep time (minutes)') });
+ slaCard.appendChild(el('div', { class: 'field-inline' }, [
+  el('span', { text: TX('admin.r15.slaField', 'Prep time (minutes)') }), slaInput ]));
+ slaCard.appendChild(el('div', { class: 'row-actions' }, [
+  publishingAction(TX('common.save', 'Save'), 'primary', async () => {
+   const value = Number(slaInput.value);
+   const patched = await r14Api(r14Path(''), { method: 'PATCH', body: { prepSlaMinutes: value } });
+   if (!patched.ok) { setStatus(r14FailText(patched), 'error'); return; }
+   doc.restaurant.prepSlaMinutes = value;
+   await loadPublishing(); renderPublishing();
+  }),
+ ]));
+ const summary = publishingState.sla && publishingState.sla.summary;
+ if (summary) {
+  slaCard.appendChild(el('p', { class: 'small', text: summary.late
+   ? TX('admin.r15.slaLate', '{n} late', { n: summary.late })
+   : TX('admin.r15.slaOnTime', 'on time') + ' · ' + summary.active }));
+ }
+ panel.appendChild(slaCard);
+
+ const notes = el('div', { class: 'card' }, [el('h2', { text: TX('admin.r15.notifications', 'Notifications') })]);
+ if (!publishingState.notifications.length) notes.appendChild(el('p', { class: 'muted small', text: TX('admin.r15.noNotifications', 'No notifications yet.') }));
+ for (const note of publishingState.notifications) {
+  notes.appendChild(el('p', { class: 'small', text: note.kind + ' · ' + note.channel + ' · ' + note.status +
+   ' · ' + MenuHours.formatDayTime(tz, note.createdAt, consoleLang) }));
+ }
+ panel.appendChild(notes);
+ if (publishingState.error) panel.appendChild(el('p', { class: 'small', text: publishingState.error }));
+}
+
  function renderAll() {
   applyConsoleLang();
   applyRoleChrome();
@@ -4763,7 +4912,7 @@ function downloadText(filename, text, type) {
   renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderOffers();
   renderProfiles(); renderBookings(); renderService(); renderCosts(); renderFeedback(); renderAnalytics(); renderDigest(); renderShare(); renderPrint();
   renderStock(); renderDayparts(); renderBackup(); renderLock();
-  renderRevisions(); renderData(); renderPlatform();
+  renderRevisions(); renderData(); renderPlatform(); renderPublishing();
   renderBackupReminder();
  }
  $('tabs').addEventListener('click', (event) => {

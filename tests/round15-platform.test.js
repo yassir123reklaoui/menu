@@ -583,3 +583,33 @@ test('round-15 version and module boundaries', () => {
  assert.equal(typeof notify.createNotifier, 'function');
  assert.equal(typeof sla.of, 'function');
 });
+
+// ------------------------------------------------------------- migrations ---
+test('migrations: a pre-round-15 session row is hashed in place and keeps working', async () => {
+ const migrations = require('../platform/migrations.js');
+ const { createMemoryStore } = require('../platform/memory-store.js');
+ const store = createMemoryStore();
+ // A round-14 row: the plaintext token is the stored credential.
+ await store.insert('owners', { id: 'own_1', name: 'Owner', email: 'o@x.test',
+  password_hash: 'h', salt: 's', iterations: 60000, role: 'owner', created_at: 1 });
+ const token = 'the-round-14-token';
+ await store.insert('sessions', { id: 'ses_1', owner_id: 'own_1', token_hash: await auth.hashToken(token),
+  created_at: 1, expires_at: 2 });
+ // The legacy shape cannot be inserted through the schema any more, which is
+ // exactly why the pass reads raw rows.
+ const legacy = [{ id: 'ses_2', owner_id: 'own_1', token: 'legacy-token', created_at: 1, expires_at: 2 }];
+ const result = await migrations.run(store, { rawSessions: async () => legacy });
+ assert.equal(result.count, 1);
+ assert.equal(result.results[0].migrated, 1);
+ const rows = store.all('sessions');
+ assert.equal(rows.length, 2, 'the legacy row is replaced, not duplicated');
+ const migrated = rows.find((row) => row.id === 'ses_2');
+ assert.equal(migrated.token, undefined, 'the plaintext token is gone');
+ assert.equal(migrated.token_hash, await auth.hashToken('legacy-token'));
+ // And the device that holds that token still signs in with it.
+ const found = await store.first('sessions', { token_hash: await auth.hashToken('legacy-token') });
+ assert.ok(found, 'the migrated session still resolves');
+ const plan = await migrations.plan(store);
+ assert.equal(plan.to, 2);
+ assert.equal(plan.count, 1);
+});

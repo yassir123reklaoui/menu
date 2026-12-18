@@ -1,0 +1,75 @@
+// Platform migrations (round 15). The guest app has carried `schemaVersion`
+// migrations since round 1; this is the same discipline for the platform's own
+// tables, which until now had no stored data worth migrating.
+//
+// What changed in round 15 that needs a pass over existing rows:
+//   - `sessions.token` became `sessions.token_hash`. The token itself is no
+//     longer stored anywhere, so an existing row's plaintext token is hashed in
+//     place and then dropped: the device that holds that token keeps working
+//     (the API hashes what it is presented), and the table stops being a list
+//     of live credentials.
+//
+// The DDL for the new columns and tables is in platform/schema.sql (a fresh
+// database gets it from there). This module owns the JS pass, because SQLite
+// cannot compute a SHA-256 inside an UPDATE. It works through the store
+// interface, so it runs against the in-memory adapter in tests and against D1
+// in production unchanged.
+(function (root) {
+ const isNode = typeof module !== 'undefined' && module.exports;
+ const auth = isNode ? require('./auth.js') : root.MenuPlatformAuth;
+
+ const VERSION = 2;
+ const MIGRATIONS = [{
+  version: 2,
+  name: 'round-15-session-token-hash',
+  description: 'Hash every stored session token in place; keep the sessions alive.',
+  // Run against a database that still has a plaintext `token` column. `rawSessions`
+  // is how the caller reads that legacy column (the store's own reads only
+  // expose columns the current schema knows about).
+  async apply(store, opts) {
+   const given = opts || {};
+   const hash = typeof given.hashToken === 'function' ? given.hashToken : auth.hashToken;
+   const rows = given.rawSessions
+    ? await given.rawSessions()
+    : await store.all('sessions');
+   let migrated = 0; let skipped = 0;
+   for (const row of rows) {
+    const plain = typeof row.token === 'string' ? row.token : '';
+    if (!plain) { skipped += 1; continue; }
+    if (typeof row.token_hash === 'string' && row.token_hash) { skipped += 1; continue; }
+    const next = {
+     id: row.id, owner_id: row.owner_id, token_hash: await hash(plain),
+     created_at: row.created_at, expires_at: row.expires_at,
+    };
+    if (row.restaurant_id) { next.restaurant_id = row.restaurant_id; next.role = row.role || null; }
+    await store.remove('sessions', row.id);
+    const inserted = await store.insert('sessions', next);
+    if (!inserted.ok) { skipped += 1; continue; }
+    migrated += 1;
+   }
+   return { version: 2, migrated, skipped, total: rows.length };
+  },
+ }];
+
+ // plan(store) -> what would run. No clock, no writes.
+ async function plan(store) {
+  const pending = MIGRATIONS.map((entry) => ({ version: entry.version, name: entry.name,
+   description: entry.description }));
+  return { from: VERSION - pending.length, to: VERSION, pending, count: pending.length };
+ }
+ // run(store, opts) -> runs every migration in order. `only` limits it to one
+ // version, which is what a test or a manual repair uses.
+ async function run(store, opts) {
+  const given = opts || {};
+  const results = [];
+  for (const entry of MIGRATIONS) {
+   if (Number.isInteger(given.only) && given.only !== entry.version) continue;
+   results.push({ version: entry.version, name: entry.name, ...(await entry.apply(store, given)) });
+  }
+  return { to: VERSION, results, count: results.length };
+ }
+
+ const api = { VERSION, MIGRATIONS, plan, run };
+ if (isNode) module.exports = api;
+ root.MenuPlatformMigrations = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

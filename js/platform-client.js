@@ -734,7 +734,8 @@
    session, setSession, clearSession, signedIn,
    register, signIn, signOut, refreshSession, requestReset, confirmReset,
    publishMenu, uploadPhoto, postEvent, analytics, serverRestaurants, serverMenu,
-   guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, orderStatus,
+   guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, guestConflicts,
+   rotateGuestCode, orderStatus,
    mergeOrders, mergeOrderPoll: mergeOrders, normalizeOrderStatus,
    CONFIG_KEY, SESSION_KEY,
   };
@@ -743,6 +744,20 @@
  // The default instance is built lazily so a config written after this script
  // loads is still honoured on first use (and refresh() re-reads it after).
  let fallback = null;
+ // Round 15: the conflict history the platform keeps for this profile, and a
+ // fresh device-link code. Both are guest-scoped and need no session.
+ async function guestConflicts(code) {
+  const wanted = cleanCodeValue(code);
+  if (!wanted) return { ok: false, reason: 'no-code' };
+  return request('/api/guest/' + encodeURIComponent(wanted) + '/conflicts');
+ }
+ async function rotateGuestCode(code) {
+  const wanted = cleanCodeValue(code);
+  if (!wanted) return { ok: false, reason: 'no-code' };
+  return request('/api/guest/code/rotate', { method: 'POST', body: { code: wanted } });
+ }
+ function cleanCodeValue(value) { return String(value === undefined || value === null ? '' : value).trim().toUpperCase(); }
+
  function instance() {
   if (!fallback) fallback = createClient();
   return fallback;
@@ -779,6 +794,8 @@
   guestShared: (shareId) => instance().guestShared(shareId),
   guestExport: (code) => instance().guestExport(code),
   guestDelete: (code, opts) => instance().guestDelete(code, opts),
+  guestConflicts: (code) => instance().guestConflicts(code),
+  rotateGuestCode: (code) => instance().rotateGuestCode(code),
   orderStatus: (orderId) => instance().orderStatus(orderId),
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;

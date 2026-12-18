@@ -1240,7 +1240,15 @@ let serverMenuView = null, guestAccount = null;
   const src = photoOf(item, kind);
   if (src) img.src = src;
   const srcset = MenuDiscovery && MenuDiscovery.photoSrcset ? MenuDiscovery.photoSrcset(item) : '';
-  if (srcset) { img.srcset = srcset; if (sizes) img.sizes = sizes; }
+  if (srcset) {
+   img.srcset = srcset;
+   // Round 15: a srcset without sizes makes the browser assume 100vw, so a
+   // thumbnail downloads the hero. The sizes value comes from the surface.
+   img.sizes = sizes || (MenuDiscovery && MenuDiscovery.photoSizes ? MenuDiscovery.photoSizes(kind) : '');
+  }
+  // The intrinsic ratio keeps the card from jumping while the photo loads.
+  const variant = item && item.photoVariants && item.photoVariants[kind === 'hero' ? 'hero1280' : (kind === 'thumb' ? 'thumb320' : 'card640')];
+  if (variant && variant.width && variant.height) { img.width = variant.width; img.height = variant.height; }
   img.dataset.photoVariant = kind || 'card';
   return src;
  }
@@ -2260,6 +2268,7 @@ let serverMenuView = null, guestAccount = null;
   // the fetch is skipped and the home says so.
   loadServerRestaurants(true).then(() => { if (homeMode) renderDiscovery(); }).catch(() => {});
   renderAccountBox();
+  renderAccountHistory();
  }
 
 // ---- round 13: server discovery, read-only server menus, guest account ------
@@ -2430,6 +2439,27 @@ function conflictName(conflict) {
   entry.slug === conflict.id || entry.profileId === conflict.id || entry.id === conflict.id);
  return card ? card.name : conflict.id;
 }
+// Round 15 (guest v3): the platform keeps the history of what clashed between
+// two devices and how it was settled, so the account sheet can show it after
+// the fact instead of only while a conflict is open on this device.
+async function renderAccountHistory() {
+ const box = $('account-history');
+ if (!box) return;
+ const code = guestAccountInstance().code();
+ if (!code || !MenuPlatformClient.configured()) { box.hidden = true; return; }
+ const result = await MenuPlatformClient.guestConflicts(code);
+ const conflicts = (result && result.ok && result.payload && result.payload.conflicts) || [];
+ box.hidden = !conflicts.length;
+ if (!conflicts.length) return;
+ setText('account-history-title', 'guest.r15.conflicts');
+ setText('account-history-note', 'guest.r15.conflictsHint');
+ const list = $('account-history-list');
+ list.innerHTML = '';
+ for (const entry of conflicts.slice(0, 20)) {
+  list.appendChild(el('li', 'account-conflict', t('guest.r15.' + (entry.resolved ? 'kept' : 'removed')) +
+   ' · ' + entry.summary));
+ }
+}
 function renderAccountConflicts() {
  const box = $('account-conflicts');
  if (!box) return;
@@ -2557,6 +2587,19 @@ function renderAccountBox() {
  setText('account-share-note', configured ? 'accountShareNote' : 'accountShareOffline');
  setText('account-share-btn', 'accountShareBtn');
  $('account-share-btn').disabled = !configured || !state.savedRestaurants.length;
+ const rotateBtn = $('account-rotate-btn');
+ if (rotateBtn) {
+  rotateBtn.textContent = t('guest.r15.rotate');
+  rotateBtn.addEventListener('click', async () => {
+   const current = guestAccountInstance().code();
+   if (!current) return;
+   const result = await MenuPlatformClient.rotateGuestCode(current);
+   if (!result || !result.ok) { announce(t('accountSyncOffline')); return; }
+   try { guestAccountInstance().adoptCode(result.payload.code); } catch (e) { /* storage */ }
+   announce(t('guest.r15.rotated'));
+   renderAll();
+  });
+ }
  setText('account-share-copy', 'accountShareCopy');
  $('account-share-copy').hidden = !accountShareLink;
  const linkLine = $('account-share-link');

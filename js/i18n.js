@@ -1828,7 +1828,7 @@
 // four locales, so the parity test still holds.
 const R15 = {
  en: {
-  'admin.r15.publishing':'Publishing', 'admin.r15.scheduleTitle':'Scheduled publishes',
+  'admin.tab.publishing':'Publishing','admin.r15.publishing':'Publishing', 'admin.r15.scheduleTitle':'Scheduled publishes',
   'admin.r15.scheduleHint':'A draft version can go live at a set time. A manager proposes; the owner approves.',
   'admin.r15.draft':'Save as draft version', 'admin.r15.scheduleAt':'Go live at',
   'admin.r15.propose':'Schedule publish', 'admin.r15.approve':'Approve', 'admin.r15.cancel':'Cancel schedule',
@@ -1849,7 +1849,7 @@ const R15 = {
   'guest.r15.readyLink':'Order ready? Open WhatsApp',
  },
  ar: {
-  'admin.r15.publishing':'النشر', 'admin.r15.scheduleTitle':'نشر مجدول',
+  'admin.tab.publishing':'النشر','admin.r15.publishing':'النشر', 'admin.r15.scheduleTitle':'نشر مجدول',
   'admin.r15.scheduleHint':'يمكن نشر نسخة مسودة في وقت محدد. المدير يقترح والمالك يوافق.',
   'admin.r15.draft':'حفظ كنسخة مسودة', 'admin.r15.scheduleAt':'النشر في',
   'admin.r15.propose':'جدولة النشر', 'admin.r15.approve':'موافقة', 'admin.r15.cancel':'إلغاء الجدولة',
@@ -1870,7 +1870,7 @@ const R15 = {
   'guest.r15.readyLink':'طلبك جاهز؟ افتح واتساب',
  },
  fr: {
-  'admin.r15.publishing':'Publication', 'admin.r15.scheduleTitle':'Publications programmées',
+  'admin.tab.publishing':'Publication','admin.r15.publishing':'Publication', 'admin.r15.scheduleTitle':'Publications programmées',
   'admin.r15.scheduleHint':'Un brouillon peut être publié à une heure donnée. Le gérant propose, le propriétaire approuve.',
   'admin.r15.draft':'Enregistrer comme brouillon', 'admin.r15.scheduleAt':'Publier à',
   'admin.r15.propose':'Programmer', 'admin.r15.approve':'Approuver', 'admin.r15.cancel':'Annuler',
@@ -1891,7 +1891,7 @@ const R15 = {
   'guest.r15.readyLink':'Commande prête ? Ouvrir WhatsApp',
  },
  es: {
-  'admin.r15.publishing':'Publicación', 'admin.r15.scheduleTitle':'Publicaciones programadas',
+  'admin.tab.publishing':'Publicación','admin.r15.publishing':'Publicación', 'admin.r15.scheduleTitle':'Publicaciones programadas',
   'admin.r15.scheduleHint':'Un borrador puede publicarse a una hora fija. El encargado propone y el dueño aprueba.',
   'admin.r15.draft':'Guardar como borrador', 'admin.r15.scheduleAt':'Publicar a las',
   'admin.r15.propose':'Programar', 'admin.r15.approve':'Aprobar', 'admin.r15.cancel':'Cancelar',

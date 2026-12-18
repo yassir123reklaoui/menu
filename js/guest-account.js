@@ -212,6 +212,13 @@
    } catch (e) { /* a full quota must not lose the in-memory code */ }
    return clean;
   }
+  // Round 15: a rotated device-link code replaces the stored one. The profile
+  // and the saved lists do not move; only the key to them changes, and the old
+  // key stops working at the platform on the same call.
+  function adoptCode(value) {
+   const next = setCode(value);
+   return { ok: !!next, code: next };
+  }
   function remember(order) {
    const current = state();
    const candidate = guestSync.cleanOrder(order);
@@ -394,7 +401,7 @@
    setCode(clean);
    return await sync();
   }
-  return { state, applyState, code, setCode, sync, link, remember, save, favourites, newestOrder,
+  return { state, applyState, code, setCode, adoptCode, sync, link, remember, save, favourites, newestOrder,
    conflicts, resolveConflict, resolveAllConflicts, share, openShared, saveShared,
    exportData, deleteData, deleteAccount: deleteData, keys: {
    SAVED_KEY, FAVOURITES_KEY, LAST_ORDER_KEY, CODE_KEY, CONFLICTS_KEY,
