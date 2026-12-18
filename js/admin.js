@@ -552,7 +552,7 @@
   box.hidden = false;
   const registry = MenuMenu.profiles();
   box.innerHTML = '';
-  const select = el('select', { 'aria-label': 'Active menu profile' }, registry.profiles.map((profile) =>
+  const select = el('select', { 'aria-label': TT('Active menu profile') }, registry.profiles.map((profile) =>
    el('option', { value: profile.id, selected: profile.id === registry.activeId, text: profile.name })));
   select.addEventListener('change', () => {
    if (!confirmDiscard('Switch profile')) { select.value = registry.activeId; return; }
@@ -2494,16 +2494,16 @@
   const loaded = { ...loadedCloses, closes };
   const active = closes.filter((c) => c.day === today && !c.reopenedAtMs).pop();
   const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Daily close & Z-report' }),
+   el('h2', { text: TT('Daily close & Z-report') }),
    el('p', { class: 'small muted', text: 'Freezes today (' + today + ', ' + tz + ') into a close record. The order log is untouched; last ' + MenuClose.CAP + ' closes kept.' }),
   ]);
-  if (loaded.notice) card.appendChild(el('p', { class: 'status-line error', text: 'Saved closes were corrupt and have been discarded.' }));
+  if (loaded.notice) card.appendChild(el('p', { class: 'status-line error', text: TT('Saved closes were corrupt and have been discarded.') }));
   if (active) {
    card.appendChild(el('p', { text: 'Today is closed: ' + active.count + ' orders · ' + fmt(active.totalMinor) +
     ' · closed ' + MenuHours.formatDayTime(consoleZone(), active.closedAtMs, 'en') }));
    card.appendChild(el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: 'Print Z-report', onclick: () => printClose(active) }),
-    el('button', { class: 'btn', text: 'Reopen today', onclick: () => {
+    el('button', { class: 'btn primary', text: TT('Print Z-report'), onclick: () => printClose(active) }),
+    el('button', { class: 'btn', text: TT('Reopen today'), onclick: () => {
      const result = MenuClose.reopen(closes, today, Date.now());
      if (!result.ok) { setStatus('Cannot reopen: ' + result.reason, 'error'); return; }
      saveScopedCloses(result.closes); setStatus('Day reopened (recorded)', 'ok'); renderOrders();
@@ -2511,7 +2511,7 @@
    ]));
   } else {
    card.appendChild(el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: 'Close the day', onclick: () => {
+    el('button', { class: 'btn primary', text: TT('Close the day'), onclick: () => {
      const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur, profileId: activeId(), dayparts: doc.dayparts || [] });
      if (!result.ok) { setStatus('Already closed today — reopen first', 'error'); return; }
      saveScopedCloses(result.closes);
@@ -2521,7 +2521,7 @@
    ]));
   }
   if (active && Array.isArray(active.byDaypart) && active.byDaypart.length) {
-   card.appendChild(el('h3', { class: 'small muted', text: 'Today by daypart' }));
+   card.appendChild(el('h3', { class: 'small muted', text: TT('Today by daypart') }));
    for (const row of active.byDaypart) {
     card.appendChild(el('p', { class: 'small', text: (row.daypartId ? MenuDayparts.nameOf({ name: row.name }, 'en') : 'Outside dayparts') +
      ' · ' + row.count + ' orders · ' + fmt(row.totalMinor) }));
@@ -2529,12 +2529,12 @@
   }
   const past = closes.slice(-7).reverse();
   if (past.length) {
-   card.appendChild(el('h3', { class: 'small muted', text: 'Recent closes' }));
+   card.appendChild(el('h3', { class: 'small muted', text: TT('Recent closes') }));
    for (const c of past) {
     card.appendChild(el('div', { class: 'order-row' }, [
      el('p', { class: 'small', text: c.day + ' · ' + c.count + ' orders · ' + fmt(c.totalMinor) +
       (c.reopenedAtMs ? ' · reopened' : '') + (c.reopenCount ? ' · reopens ' + c.reopenCount : '') }),
-     el('button', { class: 'btn', text: 'Print Z-report', onclick: () => printClose(c) }),
+     el('button', { class: 'btn', text: TT('Print Z-report'), onclick: () => printClose(c) }),
     ]));
    }
   }
@@ -2547,17 +2547,17 @@
   const log = { ...loadedBookings, bookings: scoped(loadedBookings.bookings) };
   const groups = MenuBookings.upcoming(log.bookings, Date.now(), tz);
   const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Table bookings (this device)' }),
+   el('h2', { text: TT('Table bookings (this device)') }),
    el('p', { class: 'small muted', text: 'Requests guests sent from this device. Confirming does not block menu ordering. Kept locally, cap ' + MenuBookings.cap() + '.' }),
   ]);
-  if (log.notice) card.appendChild(el('p', { class: 'status-line error', text: 'Saved bookings were corrupt or oversized and have been discarded.' }));
+  if (log.notice) card.appendChild(el('p', { class: 'status-line error', text: TT('Saved bookings were corrupt or oversized and have been discarded.') }));
   const section = (title, items) => {
    card.appendChild(el('h3', { class: 'small muted', text: title }));
    if (!items.length) card.appendChild(el('p', { class: 'muted', text: 'None.' }));
    for (const b of items) {
     const actions = [];
-    if (b.status !== 'confirmed') actions.push(el('button', { class: 'btn primary', text: 'Confirm', onclick: () => { MenuBookings.setStatus(b.id, 'confirmed'); renderBookings(); } }));
-    if (b.status !== 'declined') actions.push(el('button', { class: 'btn danger', text: 'Decline', onclick: () => { MenuBookings.setStatus(b.id, 'declined'); renderBookings(); } }));
+    if (b.status !== 'confirmed') actions.push(el('button', { class: 'btn primary', text: TT('Confirm'), onclick: () => { MenuBookings.setStatus(b.id, 'confirmed'); renderBookings(); } }));
+    if (b.status !== 'declined') actions.push(el('button', { class: 'btn danger', text: TT('Decline'), onclick: () => { MenuBookings.setStatus(b.id, 'declined'); renderBookings(); } }));
     card.appendChild(el('div', { class: 'order-row' }, [
      el('p', { class: 'small', text: MenuHours.formatDayTime(consoleZone(), b.atMs, 'en') + ' · ' + b.party + ' guests · ' +
       b.name + ' · ' + b.phone + ' · ' + b.status + (b.note ? ' · ' + b.note : '') }),
@@ -2572,7 +2572,7 @@
  function renderTranslations() {
   const report = MenuTranslations.missing(doc);
   const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Translations' }),
+   el('h2', { text: TT('Translations') }),
    el('p', { class: 'small muted', text: report.total === 0
     ? 'Every localized field is filled in all four languages.'
     : report.total + ' missing field(s): ' + LOCALES.map((code) => LOCALE_NAMES[code] + ' ' + report.byLanguage[code]).join(' · ') +
@@ -2592,12 +2592,12 @@
     card.appendChild(el('div', { class: 'translation-row' }, [
      el('p', { class: 'small', text: field.kind + ' · ' + field.label + ' · missing ' + LOCALE_NAMES[field.language] }),
      el('div', { class: 'row-actions' }, [
-      field.itemId ? el('button', { class: 'btn', text: 'Jump to item', onclick: () => {
+      field.itemId ? el('button', { class: 'btn', text: TT('Jump to item'), onclick: () => {
        activateTab('items');
        const target = document.getElementById('item-' + field.itemId);
        if (target) { target.open = true; target.scrollIntoView({ block: 'center' }); }
       } }) : null,
-      el('button', { class: 'btn', text: 'Copy from English', onclick: () => {
+      el('button', { class: 'btn', text: TT('Copy from English'), onclick: () => {
        const result = MenuTranslations.copyField(doc, field);
        doc = result.doc;
        if (commit('Copied ' + result.filled + ' field(s)')) renderAll();
@@ -2624,14 +2624,14 @@
   if (!Array.isArray(doc.restaurant.offers)) doc.restaurant.offers = [];
   const list = doc.restaurant.offers;
   const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Offers and promo codes' }),
+   el('h2', { text: TT('Offers and promo codes') }),
    el('p', { class: 'small muted', text: 'A percent is a whole number 1–100 of the subtotal, rounded half-up to the minor unit. ' +
     'A fixed amount is in ' + doc.restaurant.currency + '. One discount per order: the best valid offer, or the code the guest typed. ' +
     'Leave the code empty for an offer that applies automatically.' }),
   ]);
-  if (!list.length) card.appendChild(el('p', { class: 'muted', text: 'No offers yet.' }));
+  if (!list.length) card.appendChild(el('p', { class: 'muted', text: TT('No offers yet.') }));
   list.forEach((offer, index) => card.appendChild(renderOffer(offer, index)));
-  card.appendChild(el('button', { class: 'btn primary', text: '+ Add offer', onclick: () => {
+  card.appendChild(el('button', { class: 'btn primary', text: TT('+ Add offer'), onclick: () => {
    const n = list.length + 1;
    list.push({ id: 'offer-' + n, code: '', kind: 'percent', value: 10, minSubtotalMinor: 0, from: '', to: '', active: true,
     name: { en: 'Offer ' + n, ar: 'عرض ' + n, fr: 'Offre ' + n, es: 'Oferta ' + n } });
@@ -2671,7 +2671,7 @@
    ]),
    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: TT('Name, per language') }), localizedInputs(offer.name, () => commit())]),
    el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn danger', text: 'Delete offer', onclick: () => {
+    el('button', { class: 'btn danger', text: TT('Delete offer'), onclick: () => {
      if (!window.confirm('Delete this offer?')) return;
      list.splice(index, 1); commit('Offer deleted'); renderOffers();
     } }),
@@ -2686,7 +2686,7 @@
  function bars(title, rows) {
   const box = el('div', { class: 'card' }, [el('h2', { text: title })]);
   const max = rows.reduce((top, row) => Math.max(top, row.value), 0);
-  if (!max) { box.appendChild(el('p', { class: 'muted', text: 'No orders in this period.' })); return box; }
+  if (!max) { box.appendChild(el('p', { class: 'muted', text: TT('No orders in this period.') })); return box; }
   const list = el('div', { class: 'bars' });
   for (const row of rows) {
    list.appendChild(el('div', { class: 'bar-row' }, [
@@ -2699,7 +2699,7 @@
  }
  function ranked(title, items, value) {
   const box = el('div', { class: 'card' }, [el('h2', { text: title })]);
-  if (!items.length) { box.appendChild(el('p', { class: 'muted', text: 'No orders in this period.' })); return box; }
+  if (!items.length) { box.appendChild(el('p', { class: 'muted', text: TT('No orders in this period.') })); return box; }
   const list = el('ol', { class: 'ranked' });
   for (const item of items) list.appendChild(el('li', {}, [el('span', { text: item.name }), el('b', { text: value(item) })]));
   box.appendChild(list); return box;
@@ -3511,9 +3511,9 @@ function r14MaybeLoad() {
     'Days and hours are in ' + doc.restaurant.timezone + '. ' +
     'Revenue is the order total the guest owed: after discount, including tax and service, queued orders included. ' +
     'Top items by revenue use line totals before discount, tax and service.' }),
-   report.total.count ? null : el('p', { class: 'muted', text: 'No orders in this period.' }),
+   report.total.count ? null : el('p', { class: 'muted', text: TT('No orders in this period.') }),
    report.total.count && report.byDay.filter((day) => day.count > 0).length < 2
-    ? el('p', { class: 'muted', text: 'Only one day of data so far.' }) : null,
+    ? el('p', { class: 'muted', text: TT('Only one day of data so far.') }) : null,
    el('div', { class: 'grid' }, [
     stat(T('orders'), String(report.total.count)), stat(T('revenue'), fmt(report.total.revenueMinor)),
     stat(T('averageOrder'), fmt(report.averageMinor)),
@@ -3532,8 +3532,8 @@ function r14MaybeLoad() {
    return fmt(item.revenueMinor) + (m && m.complete ? ' · margin ' + fmt(m.marginMinor) + ' (' + m.marginPct + '%)' : ' · cost incomplete');
   }));
   if (report.byDaypart && report.byDaypart.length) {
-   const dpCard = el('div', { class: 'card' }, [el('h2', { text: 'Revenue by daypart' }),
-    el('p', { class: 'small muted', text: 'Each order is attributed to the daypart active when it was placed, at the price the guest paid.' })]);
+   const dpCard = el('div', { class: 'card' }, [el('h2', { text: TT('Revenue by daypart') }),
+    el('p', { class: 'small muted', text: TT('Each order is attributed to the daypart active when it was placed, at the price the guest paid.') })]);
    for (const row of report.byDaypart) {
     const name = row.daypartId ? MenuDayparts.nameOf({ name: row.name }, 'en') : 'Outside dayparts';
     const prices = (row.topItems || []).flatMap((i) => (i.prices || []).map((p) => i.name + ' @ ' + (p.unitMinor === null ? '—' : fmt(p.unitMinor)) + ' ×' + p.qty)).join(' · ');
@@ -3543,12 +3543,12 @@ function r14MaybeLoad() {
   }
   const closedRows = MenuClose.compare(scopedCloses(), scopedOrders(),
    { nowMs: Date.now(), days: analyticsDays, tz: doc.restaurant.timezone });
-  const closedCard = el('div', { class: 'card' }, [el('h2', { text: 'Closed days vs live log' })]);
+  const closedCard = el('div', { class: 'card' }, [el('h2', { text: TT('Closed days vs live log') })]);
   for (const row of closedRows.filter((entry) => entry.closed || entry.liveCount > 0)) {
    closedCard.appendChild(el('p', { class: 'small', text: row.day + ' · live ' + row.liveCount + ' orders · ' + fmt(row.liveTotalMinor) +
     (row.closed ? ' · closed ' + row.closed.count + ' · ' + fmt(row.closed.totalMinor) + (row.matches ? ' · matches' : ' · differs') : ' · not closed') }));
   }
-  if (closedCard.children.length === 1) closedCard.appendChild(el('p', { class: 'muted', text: 'No closed days in this window.' }));
+  if (closedCard.children.length === 1) closedCard.appendChild(el('p', { class: 'muted', text: TT('No closed days in this window.') }));
   panel.appendChild(closedCard);
  }
  let digestWeeksAgo = 0;
@@ -3721,7 +3721,7 @@ function r14MaybeLoad() {
    el('option', { value: tableValue, selected: printTable === tableValue, text: 'Table ' + tableValue })));
   tableSelect.addEventListener('change', () => { printTable = tableSelect.value; });
   panel.appendChild(el('div', { class: 'card' }, [
-   el('h2', { text: 'Printable menu sheet and poster' }),
+   el('h2', { text: TT('Printable menu sheet and poster') }),
    el('p', { class: 'small muted', text: 'The sheet lists categories, items, prices and allergen tags, ' +
     'without dish photos. The poster carries the restaurant name, the table QR and the share-link QR ' +
     '(when the link fits a QR code). Pick the language first; Arabic prints right-to-left.' }),
@@ -3767,9 +3767,9 @@ function r14MaybeLoad() {
  function renderRevisions() {
   const panel = $('panel-revisions'); panel.innerHTML = '';
   const revs = MenuMenu.listRevisions(); const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Menu revisions' }),
+   el('h2', { text: TT('Menu revisions') }),
    el('p', { class: 'small muted', text: 'Every committed change, last ' + MenuMenu.REV_MAX + ' kept. Restoring records a new revision.' }),
-  ]); if (!revs.length) card.appendChild(el('p', { class: 'muted', text: 'No revisions yet.' }));
+  ]); if (!revs.length) card.appendChild(el('p', { class: 'muted', text: TT('No revisions yet.') }));
   revs.forEach((rev, index) => {
    const previous = revs[index + 1];
    const healthText = Number.isInteger(rev.health)
@@ -3798,14 +3798,14 @@ function r14MaybeLoad() {
   const exportArea = el('textarea', { rows: '10', readonly: 'readonly', style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
   exportArea.value = json; panel.appendChild(el('div', { class: 'card' }, [
    el('h2', { text: TT('Export') }),
-   el('p', { class: 'small muted', text: 'Restaurant, categories, items and photos as one JSON document.' }),
+   el('p', { class: 'small muted', text: TT('Restaurant, categories, items and photos as one JSON document.') }),
    el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: 'Download JSON', onclick: () => {
+    el('button', { class: 'btn primary', text: TT('Download JSON'), onclick: () => {
      const blob = new Blob([workingJSON()], { type: 'application/json' });
      const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
      link.download = 'menu-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(link); link.click();
      setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0); setStatus('Exported ' + link.download, 'ok');
-    } }), el('button', { class: 'btn', text: 'Copy to clipboard', onclick: () => {
+    } }), el('button', { class: 'btn', text: TT('Copy to clipboard'), onclick: () => {
      navigator.clipboard.writeText(workingJSON()).then(
       () => setStatus('Copied', 'ok'), () => setStatus('Copy failed — select the text instead', 'error')
      );
@@ -3818,12 +3818,12 @@ function r14MaybeLoad() {
    reader.onload = () => { importArea.value = String(reader.result || ''); }; reader.readAsText(file);
   }); panel.appendChild(el('div', { class: 'card' }, [
    el('h2', { text: TT('Import') }),
-   el('p', { class: 'small muted', text: 'Invalid files are rejected whole; the current menu is kept.' }),
+   el('p', { class: 'small muted', text: TT('Invalid files are rejected whole; the current menu is kept.') }),
    fileInput, importArea, el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: 'Import and replace', onclick: () => {
+    el('button', { class: 'btn primary', text: TT('Import and replace'), onclick: () => {
      const result = MenuMenu.importJSON(importArea.value); if (!result.ok) { showErrors(result.errors); return; }
      doc = clone(MenuMenu.getMenu()); setStatus('Imported', 'ok'); renderAll();
-    } }), el('button', { class: 'btn danger', text: 'Reset to demo menu', onclick: () => {
+    } }), el('button', { class: 'btn danger', text: TT('Reset to demo menu'), onclick: () => {
      if (!window.confirm('Replace the current menu with the demo menu?')) return;
      MenuMenu.resetToSeed(); doc = clone(MenuMenu.getMenu()); setStatus('Reset to demo', 'ok'); renderAll();
     } }),
@@ -3834,7 +3834,7 @@ function r14MaybeLoad() {
  let pendingSheet = null;
  function renderSheetImport() {
   const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Import from a spreadsheet' }),
+   el('h2', { text: TT('Import from a spreadsheet') }),
    el('p', { class: 'small muted', text: 'Paste rows from Excel, Numbers or Google Sheets (tab or comma separated). ' +
     'The first row may be a header: category, name, description, price, allergens, diet. Add name_ar / name_fr / name_es ' +
     '(and desc_ar and so on) for per-language text. Prices follow the currency rules (' + doc.restaurant.currency + '). ' +
@@ -3870,7 +3870,7 @@ function r14MaybeLoad() {
    });
    out.appendChild(el('div', { class: 'row-actions' }, [
     importButton,
-    el('label', { class: 'field-inline' }, [el('span', { text: 'Replace: drop dishes not in the paste' }), replace]),
+    el('label', { class: 'field-inline' }, [el('span', { text: TT('Replace: drop dishes not in the paste') }), replace]),
    ]));
   };
   draw(pendingSheet ? pendingSheet.result : null);
@@ -3881,7 +3881,7 @@ function r14MaybeLoad() {
     pendingSheet = { text: area.value, result };
     draw(result);
    } }),
-   el('button', { class: 'btn', text: 'Clear paste', onclick: () => { area.value = ''; pendingSheet = null; draw(null); } }),
+   el('button', { class: 'btn', text: TT('Clear paste'), onclick: () => { area.value = ''; pendingSheet = null; draw(null); } }),
   ]), out);
   return card;
  }
@@ -3895,7 +3895,7 @@ function r14MaybeLoad() {
  function renderRecipe(item) {
   const wrap = el('div', { class: 'recipe-box' });
   const m = MenuCosts.margin(item, doc.ingredients || []);
-  wrap.appendChild(el('h3', { class: 'small muted', text: 'Recipe & margin' }));
+  wrap.appendChild(el('h3', { class: 'small muted', text: TT('Recipe & margin') }));
   wrap.appendChild(el('p', { class: 'small margin-line', text: m.complete
    ? 'Plate cost ' + fmtMinor(m.costMinor) + ' · margin ' + fmtMinor(m.marginMinor) +
      (m.marginPct !== null ? ' (' + m.marginPct + '%)' : '')
@@ -3914,11 +3914,11 @@ function r14MaybeLoad() {
     el('button', { class: 'btn danger', text: TT('Remove'), onclick: () => { item.recipe.splice(i, 1); commit('Recipe saved'); renderItems(); } })]));
   });
   if ((doc.ingredients || []).length) {
-   wrap.appendChild(el('button', { class: 'btn', text: '+ Add ingredient', onclick: () => {
+   wrap.appendChild(el('button', { class: 'btn', text: TT('+ Add ingredient'), onclick: () => {
     item.recipe.push({ ingredientId: doc.ingredients[0].id, qty: 1 }); commit('Recipe saved'); renderItems();
    } }));
   } else {
-   wrap.appendChild(el('p', { class: 'small muted', text: 'Add ingredients in Costs & margin first.' }));
+   wrap.appendChild(el('p', { class: 'small muted', text: TT('Add ingredients in Costs & margin first.') }));
   }
   return wrap;
  }
@@ -3928,7 +3928,7 @@ function r14MaybeLoad() {
   const fc = MenuCosts.foodCost(doc);
   const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), doc.restaurant.timezone) });
   const summary = el('div', { class: 'card' }, [
-   el('h2', { text: 'Costs & margin' }),
+   el('h2', { text: TT('Costs & margin') }),
    el('p', { class: 'small muted', text: 'Plate cost is computed from recipes, never typed. ' +
     'Food cost ' + (fc.pct === null ? '—' : fc.pct + '%') + ' over ' + fc.completeCount + ' costed dish(es); ' +
     fc.incompleteCount + ' incomplete (excluded). Menu health ' + health.score + ' / 100.' }),
@@ -3936,7 +3936,7 @@ function r14MaybeLoad() {
   if (health.deductions.length) summary.appendChild(el('p', { class: 'small muted',
    text: health.deductions.length + ' health fix(es) listed above the tabs — each jumps to the tab that fixes it.' }));
   panel.appendChild(summary);
-  const card = el('div', { class: 'card' }, [el('h2', { text: 'Ingredients' })]);
+  const card = el('div', { class: 'card' }, [el('h2', { text: TT('Ingredients') })]);
   doc.ingredients.forEach((ing, index) => {
    const box = el('div', { class: 'ingredient-row' });
    box.appendChild(el('div', { class: 'field-inline' }, [el('span', { text: TT('Name, per language') }),
@@ -3950,7 +3950,7 @@ function r14MaybeLoad() {
     commit('Ingredient saved'); renderCosts();
    });
    const cost = ing.unitCostMinor === null || ing.unitCostMinor === undefined
-    ? el('span', { class: 'small muted', text: 'unpriced' })
+    ? el('span', { class: 'small muted', text: TT('unpriced') })
     : moneyInput(ing.unitCostMinor, (minor) => { ing.unitCostMinor = minor; commit('Ingredient saved'); renderCosts(); renderItems(); });
    const priced = el('input', { type: 'checkbox', checked: ing.unitCostMinor !== null && ing.unitCostMinor !== undefined });
    priced.addEventListener('change', () => {
@@ -3959,19 +3959,19 @@ function r14MaybeLoad() {
    box.append(el('div', { class: 'grid' }, [
     field('Purchase unit (g, ml, piece…)', unit),
     field('Cost per N units (empty = 1)', per),
-    el('label', { class: 'field-inline' }, [el('span', { text: 'Priced' }), priced]),
+    el('label', { class: 'field-inline' }, [el('span', { text: TT('Priced') }), priced]),
     field('Unit cost (' + doc.restaurant.currency + ')', cost),
-   ]), el('button', { class: 'btn danger', text: 'Delete ingredient', onclick: () => {
+   ]), el('button', { class: 'btn danger', text: TT('Delete ingredient'), onclick: () => {
     doc.ingredients.splice(index, 1); commit('Ingredient deleted'); renderCosts(); renderItems();
    } }));
    card.appendChild(box);
   });
-  card.appendChild(el('button', { class: 'btn primary', text: '+ Add ingredient', onclick: () => {
+  card.appendChild(el('button', { class: 'btn primary', text: TT('+ Add ingredient'), onclick: () => {
    doc.ingredients.push({ id: 'ing-' + Date.now().toString(36), name: { en: 'New ingredient' }, unit: 'g', unitCostMinor: null });
    commit('Ingredient added'); renderCosts();
   } }));
   panel.appendChild(card);
-  const rank = el('div', { class: 'card' }, [el('h2', { text: 'Most / least profitable' })]);
+  const rank = el('div', { class: 'card' }, [el('h2', { text: TT('Most / least profitable') })]);
   for (const dir of ['desc', 'asc']) {
    rank.appendChild(el('h3', { class: 'small muted', text: dir === 'desc' ? 'Most profitable' : 'Least profitable' }));
    const list = el('ol', { class: 'ranked' });
@@ -3988,15 +3988,15 @@ function r14MaybeLoad() {
   const loaded = MenuService.loadLog();
   const board = MenuService.board(loaded.requests, { profileId: activeId(), nowMs: Date.now(), tz: doc.restaurant.timezone });
   const card = el('div', { class: 'card' }, [
-   el('h2', { text: 'Service requests today' }),
+   el('h2', { text: TT('Service requests today') }),
    el('p', { class: 'small muted', text: board.counts.waiting + ' waiting · ' + board.counts.acknowledged +
     ' acknowledged · ' + board.counts.done + ' done. Requests are logged on the guest device and sent by WhatsApp; this board shows this device.' }),
   ]);
-  if (loaded.notice) card.appendChild(el('p', { class: 'status-line error', text: 'Saved service requests were corrupt and have been discarded.' }));
-  if (!board.rows.length) card.appendChild(el('p', { class: 'muted', text: 'No service requests today.' }));
+  if (loaded.notice) card.appendChild(el('p', { class: 'status-line error', text: TT('Saved service requests were corrupt and have been discarded.') }));
+  if (!board.rows.length) card.appendChild(el('p', { class: 'muted', text: TT('No service requests today.') }));
   for (const row of board.rows) {
    const actions = [];
-   if (row.state === 'waiting') actions.push(el('button', { class: 'btn primary', text: 'Acknowledge', onclick: () => { MenuService.transitionById(row.id, 'ack'); renderService(); renderToday(); } }));
+   if (row.state === 'waiting') actions.push(el('button', { class: 'btn primary', text: TT('Acknowledge'), onclick: () => { MenuService.transitionById(row.id, 'ack'); renderService(); renderToday(); } }));
    if (row.state === 'acknowledged') actions.push(el('button', { class: 'btn primary', text: TT('Done'), onclick: () => { MenuService.transitionById(row.id, 'done'); renderService(); renderToday(); } }));
    if (row.state !== 'waiting') actions.push(el('button', { class: 'btn', text: 'Undo', onclick: () => { MenuService.transitionById(row.id, 'undo'); renderService(); renderToday(); } }));
    card.appendChild(el('div', { class: 'order-row' }, [
@@ -4015,13 +4015,13 @@ function r14MaybeLoad() {
   });
   const card = el('div', { class: 'card' }, [
    el('h2', { text: TT('Feedback') }),
-   el('p', { class: 'small muted', text: 'Ratings stay on the device that took the order; this tab shows this device.' }),
+   el('p', { class: 'small muted', text: TT('Ratings stay on the device that took the order; this tab shows this device.') }),
    el('div', { class: 'row-actions' }, [7, 30].map((d) => el('button', {
     class: 'btn' + (feedbackDays === d ? ' primary' : ''), text: 'Last ' + d + ' days',
     onclick: () => { feedbackDays = d; renderFeedback(); },
    }))),
   ]);
-  if (!agg.count) card.appendChild(el('p', { class: 'muted', text: 'No ratings in this period.' }));
+  if (!agg.count) card.appendChild(el('p', { class: 'muted', text: TT('No ratings in this period.') }));
   else {
    card.appendChild(el('div', { class: 'grid' }, [
     stat('Average', agg.average.toFixed(1) + ' ★'), stat('Ratings', String(agg.count)),
@@ -4082,7 +4082,7 @@ function downloadText(filename, text, type) {
   box.innerHTML = '';
   if (!consoleLocked) return;
   const pinInput = el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password',
-   'aria-label': 'Owner PIN', placeholder: 'PIN (4–8 digits)', class: 'lock-pin' });
+   'aria-label': TT('Owner PIN'), placeholder: 'PIN (4–8 digits)', class: 'lock-pin' });
   const message = el('p', { class: 'small lock-message', role: 'alert', text: lockMessage });
   const tick = () => {
    const remaining = pinAttempts.lockedUntilMs - Date.now();
@@ -4114,13 +4114,13 @@ function downloadText(filename, text, type) {
   };
   pinInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') unlock(); });
   box.appendChild(el('div', { class: 'card console-card lock-card' }, [
-   el('h2', { text: 'Owner console locked' }),
+   el('h2', { text: TT('Owner console locked') }),
    el('p', { class: 'small muted', text: 'Enter the owner PIN to open the full console, or continue as staff ' +
     '(Orders, Service and Bookings only). This is a convenience lock for a shared device, not account security.' }),
    el('div', { class: 'row-actions' }, [
     pinInput,
     el('button', { class: 'btn primary', text: TT('Unlock'), onclick: unlock }),
-    el('button', { class: 'btn', text: 'Continue as staff', onclick: () => enterStaff() }),
+    el('button', { class: 'btn', text: TT('Continue as staff'), onclick: () => enterStaff() }),
    ]),
    message,
   ]));
@@ -4155,7 +4155,7 @@ function downloadText(filename, text, type) {
  function renderLock() {
   const panel = $('panel-lock'); if (!panel) return; panel.innerHTML = '';
   const card = el('div', { class: 'card console-card' }, [
-   el('h2', { text: 'Lock & staff' }),
+   el('h2', { text: TT('Lock & staff') }),
    el('p', { class: 'small muted', text: pinRecord
     ? 'A PIN is set. Reloading the console shows the lock screen; staff can still open Orders, Service and Bookings without it.'
     : 'No PIN is set, so the console opens straight into the owner view. Set one to get a lock screen on reload.' }),
@@ -4170,7 +4170,7 @@ function downloadText(filename, text, type) {
    const again = pinField('Repeat PIN', 'new-password');
    card.append(el('div', { class: 'grid console-grid' }, [next.wrap, again.wrap]),
     el('div', { class: 'row-actions' }, [
-     el('button', { class: 'btn primary', text: 'Set PIN', onclick: () => {
+     el('button', { class: 'btn primary', text: TT('Set PIN'), onclick: () => {
       if (next.input.value !== again.input.value) { fail('The two PINs do not match.'); return; }
       const created = MenuPin.createRecord(next.input.value, { nowMs: Date.now() });
       if (!created.ok) { fail('PIN must be 4–8 digits.'); return; }
@@ -4185,7 +4185,7 @@ function downloadText(filename, text, type) {
    const again = pinField('Repeat new PIN', 'new-password');
    card.append(el('div', { class: 'grid console-grid' }, [current.wrap, next.wrap, again.wrap]),
     el('div', { class: 'row-actions' }, [
-     el('button', { class: 'btn primary', text: 'Change PIN', onclick: () => {
+     el('button', { class: 'btn primary', text: TT('Change PIN'), onclick: () => {
       if (next.input.value !== again.input.value) { fail('The two new PINs do not match.'); return; }
       const changed = MenuPin.change(pinRecord, current.input.value, next.input.value, { nowMs: Date.now() });
       if (!changed.ok) {
@@ -4195,7 +4195,7 @@ function downloadText(filename, text, type) {
       pinRecord = changed.record; MenuStore.save('pin', pinRecord);
       setStatus('PIN changed.', 'ok'); renderLock();
      } }),
-     el('button', { class: 'btn danger', text: 'Remove PIN', onclick: () => {
+     el('button', { class: 'btn danger', text: TT('Remove PIN'), onclick: () => {
       const removed = MenuPin.remove(pinRecord, current.input.value);
       if (!removed.ok) { fail('Current PIN is wrong; the PIN stays.'); return; }
       pinRecord = null; ownerUnlocked = true; consoleLocked = false;
@@ -4203,11 +4203,11 @@ function downloadText(filename, text, type) {
       pinAttempts = MenuPin.normalizeState(null); savePinAttempts();
       setStatus('PIN removed.', 'ok'); renderAll(); activateTab('lock');
      } }),
-     el('button', { class: 'btn', text: 'Lock now', onclick: () => lockNow() }),
+     el('button', { class: 'btn', text: TT('Lock now'), onclick: () => lockNow() }),
     ]));
   }
   card.append(error, el('div', { class: 'row-actions' }, [
-   el('button', { class: 'btn', text: 'Switch to staff view', onclick: () => enterStaff() }),
+   el('button', { class: 'btn', text: TT('Switch to staff view'), onclick: () => enterStaff() }),
   ]));
   panel.appendChild(card);
  }
@@ -4251,7 +4251,7 @@ function downloadText(filename, text, type) {
      new Date(model.exportedAtMs).toLocaleString('en-GB') + ').';
   box.appendChild(el('div', { class: 'backup-banner' }, [
    el('span', { text: '⚠ ' + text }),
-   el('button', { class: 'btn', text: 'Back up now', onclick: () => activateTab('backup') }),
+   el('button', { class: 'btn', text: TT('Back up now'), onclick: () => activateTab('backup') }),
   ]));
  }
  let pendingBackup = null; // { plan, diff, problems, counts }
@@ -4261,7 +4261,7 @@ function downloadText(filename, text, type) {
   if (!pendingBackup) return wrap;
   const { plan, diff, problems } = pendingBackup;
   if (problems.length) {
-   wrap.appendChild(el('p', { class: 'small', text: 'This file cannot be restored:' }));
+   wrap.appendChild(el('p', { class: 'small', text: TT('This file cannot be restored:') }));
    const list = el('ul', { class: 'error-list inline-errors' });
    for (const problem of problems) list.appendChild(el('li', { text: problem }));
    wrap.appendChild(list);
@@ -4277,7 +4277,7 @@ function downloadText(filename, text, type) {
    }
   }
   if (diff) {
-   wrap.appendChild(el('h3', { class: 'small muted', text: 'What would change on this device' }));
+   wrap.appendChild(el('h3', { class: 'small muted', text: TT('What would change on this device') }));
    for (const section of diff.sections) {
     wrap.appendChild(el('p', { class: 'small diff-row', text: section.key + ': ' + section.current +
      ' here → ' + section.incoming + ' in file · +' + section.added + ' added · ' +
@@ -4287,7 +4287,7 @@ function downloadText(filename, text, type) {
     'Restoring replaces every section above with the file\u2019s copy.' }));
   }
   const applyButton = el('button', {
-   class: 'btn primary', text: 'Restore this backup (replaces this device)',
+   class: 'btn primary', text: TT('Restore this backup (replaces this device)'),
    disabled: !plan || !plan.ok || problems.length > 0,
    onclick: () => {
     if (!window.confirm('Replace this device\u2019s menus, orders and logs with the backup file? ' +
@@ -4368,7 +4368,7 @@ function downloadText(filename, text, type) {
   const marker = MenuBackupState.loadMarker(MenuStore);
   const model = MenuBackupState.reminder(device, marker);
   panel.appendChild(el('div', { class: 'card console-card' }, [
-   el('h2', { text: 'Backup this device' }),
+   el('h2', { text: TT('Backup this device') }),
    el('p', { class: 'small muted', text: 'One file with every profile, menu, revision, order, booking, close, ' +
     'service request, rating and queued order on this device. The PIN is never in it. ' +
     (marker ? 'Last exported ' + new Date(marker.exportedAtMs).toLocaleString('en-GB') + '.'
@@ -4377,7 +4377,7 @@ function downloadText(filename, text, type) {
    model.show ? el('p', { class: 'small backup-banner', text: 'Unsaved since the last export: ' +
     model.unsavedOrders + ' order(s), ' + model.unsavedRevisions + ' revision(s).' }) : null,
    el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: 'Download device backup', onclick: () => {
+    el('button', { class: 'btn primary', text: TT('Download device backup'), onclick: () => {
      const fresh = gatherDevice();
      const file = MenuBackup.build(fresh, { nowMs: Date.now() });
      downloadText('menu-backup-' + new Date().toISOString().slice(0, 10) + '.json',
@@ -4400,13 +4400,13 @@ function downloadText(filename, text, type) {
    reader.readAsText(file);
   });
   const restore = el('div', { class: 'card console-card' }, [
-   el('h2', { text: 'Restore a backup' }),
+   el('h2', { text: TT('Restore a backup') }),
    el('p', { class: 'small muted', text: 'The file is checked whole first (checksum, sections, counts) and previewed ' +
     'against this device. A corrupt or newer file is refused with nothing written; a passing file replaces this ' +
     'device only when you confirm.' }),
    fileInput, area,
    el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn', text: 'Preview restore', onclick: () => {
+    el('button', { class: 'btn', text: TT('Preview restore'), onclick: () => {
      previewBackupText(area.value); renderBackup();
     } }),
     el('button', { class: 'btn', text: TT('Clear'), onclick: () => { pendingBackup = null; backupText = ''; renderBackup(); } }),
@@ -4471,7 +4471,7 @@ function downloadText(filename, text, type) {
   const totalMinor = rows.reduce((sum, row) => sum + (row.costMinor || 0), 0);
   // -- shelf counts --
   const shelf = el('div', { class: 'card console-card' }, [
-   el('h2', { text: 'Stock & purchase' }),
+   el('h2', { text: TT('Stock & purchase') }),
    el('p', { class: 'small muted', text: 'On-hand, reorder level and supplier per ingredient, in its purchase unit. ' +
     'Empty on-hand means "not counted" and the purchase list says so instead of guessing zero. ' +
     'Ingredient names, units and prices live in Costs & margin.' }),
@@ -4482,7 +4482,7 @@ function downloadText(filename, text, type) {
    shelf.appendChild(list);
   }
   if (!doc.ingredients.length) {
-   shelf.appendChild(el('p', { class: 'muted', text: 'No ingredients yet — add them in Costs & margin, then count the shelf here.' }));
+   shelf.appendChild(el('p', { class: 'muted', text: TT('No ingredients yet — add them in Costs & margin, then count the shelf here.') }));
   }
   for (const ing of doc.ingredients) {
    shelf.appendChild(el('div', { class: 'ingredient-row stock-row' }, [
@@ -4498,7 +4498,7 @@ function downloadText(filename, text, type) {
   panel.appendChild(shelf);
   // -- purchase run --
   const run = el('div', { class: 'card console-card' }, [
-   el('h2', { text: 'Purchase list' }),
+   el('h2', { text: TT('Purchase list') }),
    el('div', { class: 'row-actions stock-mode' }, [
     el('button', { class: 'btn' + (stockMode === 'covers' ? ' primary' : ''), text: 'By covers',
      onclick: () => { stockMode = 'covers'; renderStock(); } }),
@@ -4511,7 +4511,7 @@ function downloadText(filename, text, type) {
       stockCovers = n; renderStock();
      }, 'Covers per dish'))
      : field('Days of orders', (() => {
-      const select = el('select', { 'aria-label': 'Days of orders' },
+      const select = el('select', { 'aria-label': TT('Days of orders') },
        [7, 14, 30].map((d) => el('option', { value: String(d), selected: stockVolumeDays === d, text: 'Last ' + d + ' days' })));
       select.addEventListener('change', () => { stockVolumeDays = Number(select.value); renderStock(); });
       return select;
@@ -4530,7 +4530,7 @@ function downloadText(filename, text, type) {
     MenuI18n.pickName(row.name, 'en') + ' (' + row.problems.join(', ') + ')').join('; ') +
     '. Their quantities are real; their costs are not counted in the total.' }));
   }
-  if (!rows.length) run.appendChild(el('p', { class: 'muted', text: 'Nothing to buy: stock covers the run and sits above every reorder level.' }));
+  if (!rows.length) run.appendChild(el('p', { class: 'muted', text: TT('Nothing to buy: stock covers the run and sits above every reorder level.') }));
   for (const group of purchase.groups) {
    const groupNode = el('div', { class: 'purchase-group' }, [
     el('h3', { class: 'small muted', text: (group.supplier || 'No supplier') + ' · ' + fmtMinor(group.totalMinor) +
@@ -4561,23 +4561,23 @@ function downloadText(filename, text, type) {
    format: (minor) => fmtMinor(minor),
   });
   run.appendChild(el('div', { class: 'row-actions' }, [
-   el('button', { class: 'btn', text: 'Copy list', onclick: () => {
+   el('button', { class: 'btn', text: TT('Copy list'), onclick: () => {
     if (!navigator.clipboard) { setStatus('Clipboard not available', 'error'); return; }
     navigator.clipboard.writeText(listText()).then(
      () => setStatus('Purchase list copied', 'ok'),
      () => setStatus('Copy failed', 'error'));
    } }),
-   el('button', { class: 'btn', text: 'Print list', onclick: () => {
+   el('button', { class: 'btn', text: TT('Print list'), onclick: () => {
     const sheet = $('print-sheet'); sheet.innerHTML = '';
     sheet.appendChild(el('pre', { class: 'purchase-print', text: listText() }));
     document.body.classList.add('print-mode'); window.print();
    } }),
-   el('button', { class: 'btn', text: 'Download CSV', onclick: () => {
+   el('button', { class: 'btn', text: TT('Download CSV'), onclick: () => {
     downloadText('purchase-list-' + new Date().toISOString().slice(0, 10) + '.csv',
      MenuPantry.toCSV(rows), 'text/csv');
     setStatus('Purchase list CSV downloaded', 'ok');
    } }),
-   el('button', { class: 'btn', text: 'Reset run quantities', onclick: () => {
+   el('button', { class: 'btn', text: TT('Reset run quantities'), onclick: () => {
     runOverrides = {}; receivingInputs = {}; renderStock();
    } }),
   ]));
@@ -4587,7 +4587,7 @@ function downloadText(filename, text, type) {
  }
  function varianceCard(result) {
   const card = el('div', { class: 'card console-card variance-card' }, [
-   el('h2', { text: 'Last delivery variance' }),
+   el('h2', { text: TT('Last delivery variance') }),
    el('p', { class: 'small muted', text: result.summary }),
   ]);
   for (const row of result.variance) {
@@ -4610,13 +4610,13 @@ function downloadText(filename, text, type) {
  function renderReceiving(rows) {
   const buyRows = rows.filter((row) => row.buyQty > 0);
   const card = el('div', { class: 'card console-card receiving-card' }, [
-   el('h2', { text: 'Receive a delivery' }),
+   el('h2', { text: TT('Receive a delivery') }),
    el('p', { class: 'small muted', text: 'Record what actually arrived against this purchase run: quantity received ' +
     'and the actual unit price paid. Stock rises by what arrived and the revision names the delivery; ' +
     'cancelling changes nothing.' }),
   ]);
   if (!buyRows.length) {
-   card.appendChild(el('p', { class: 'muted', text: 'Nothing on the purchase list to receive against.' }));
+   card.appendChild(el('p', { class: 'muted', text: TT('Nothing on the purchase list to receive against.') }));
    return card;
   }
   for (const row of buyRows) {
@@ -4638,7 +4638,7 @@ function downloadText(filename, text, type) {
    ]));
   }
   card.appendChild(el('div', { class: 'row-actions' }, [
-   el('button', { class: 'btn primary', text: 'Record delivery', onclick: () => {
+   el('button', { class: 'btn primary', text: TT('Record delivery'), onclick: () => {
     const entries = [];
     for (const row of buyRows) {
      const typed = receivingInputs[row.ingredientId] || {};
@@ -4669,7 +4669,7 @@ function downloadText(filename, text, type) {
     runOverrides = {}; receivingInputs = {};
     renderStock(); renderCosts();
    } }),
-   el('button', { class: 'btn danger', text: 'Cancel delivery', onclick: () => {
+   el('button', { class: 'btn danger', text: TT('Cancel delivery'), onclick: () => {
     const result = MenuReceiving.receive({ ingredients: doc.ingredients, rows, received: [], cancelled: true });
     receivingInputs = {};
     setStatus(result.summary + '.', 'ok');
@@ -4714,7 +4714,7 @@ function downloadText(filename, text, type) {
   if (rule.kind === 'percent') {
    // No min: a negative percent is a discount, the common case.
    const input = el('input', { type: 'number', step: '1', class: 'qty-input',
-    value: String(rule.value), 'aria-label': 'Percent change' });
+    value: String(rule.value), 'aria-label': TT('Percent change') });
    input.addEventListener('change', () => {
     const n = Number(input.value);
     if (!Number.isInteger(n)) { setStatus('Percent must be a whole number, e.g. -20 or 15.', 'error'); renderDayparts(); return; }
@@ -4739,18 +4739,18 @@ function downloadText(filename, text, type) {
  }
  function renderDaypartRules(daypart, index) {
   const wrap = el('div', { class: 'daypart-rules' }, [
-   el('h3', { class: 'small muted', text: 'Price rules (an item rule beats a category rule)' }),
+   el('h3', { class: 'small muted', text: TT('Price rules (an item rule beats a category rule)') }),
   ]);
   const price = daypart.price || {};
   const entries = [];
   for (const id of Object.keys(price.categories || {})) entries.push(['categories', id, price.categories[id]]);
   for (const id of Object.keys(price.items || {})) entries.push(['items', id, price.items[id]]);
-  if (!entries.length) wrap.appendChild(el('p', { class: 'small muted', text: 'No price rules: base prices apply.' }));
+  if (!entries.length) wrap.appendChild(el('p', { class: 'small muted', text: TT('No price rules: base prices apply.') }));
   for (const [scope, targetId, rule] of entries) {
    const target = scope === 'categories'
     ? doc.categories.find((cat) => cat.id === targetId)
     : doc.items.find((item) => item.id === targetId);
-   const kindSelect = el('select', { 'aria-label': 'Rule kind' },
+   const kindSelect = el('select', { 'aria-label': TT('Rule kind') },
     [['percent', 'Percent %'], ['fixed', 'Fixed change'], ['set', 'Set price']].map(([value, label]) =>
      el('option', { value, selected: rule.kind === value, text: label })));
    kindSelect.addEventListener('change', () => editDaypart(index, (dp) => {
@@ -4763,16 +4763,16 @@ function downloadText(filename, text, type) {
     ruleValueInput(rule, (value) => editDaypart(index, (dp) => {
      dp.price[scope][targetId] = { kind: rule.kind, value };
     }, 'Daypart price rule saved')),
-    el('button', { class: 'btn danger', text: 'Remove rule', onclick: () => editDaypart(index, (dp) => {
+    el('button', { class: 'btn danger', text: TT('Remove rule'), onclick: () => editDaypart(index, (dp) => {
      delete dp.price[scope][targetId];
     }, 'Daypart price rule removed') }),
    ]));
   }
-  const scopeSelect = el('select', { 'aria-label': 'New rule scope' }, [
+  const scopeSelect = el('select', { 'aria-label': TT('New rule scope') }, [
    el('option', { value: 'categories', text: TT('Category') }),
    el('option', { value: 'items', text: 'Item' }),
   ]);
-  const targetSelect = el('select', { 'aria-label': 'New rule target' });
+  const targetSelect = el('select', { 'aria-label': TT('New rule target') });
   const fillTargets = () => {
    targetSelect.innerHTML = '';
    const source = scopeSelect.value === 'categories' ? doc.categories : doc.items;
@@ -4784,7 +4784,7 @@ function downloadText(filename, text, type) {
   fillTargets();
   wrap.appendChild(el('div', { class: 'row-actions' }, [
    scopeSelect, targetSelect,
-   el('button', { class: 'btn', text: '+ Add price rule', onclick: () => {
+   el('button', { class: 'btn', text: TT('+ Add price rule'), onclick: () => {
     if (!targetSelect.value) { setStatus('Nothing to price yet.', 'error'); return; }
     editDaypart(index, (dp) => {
      if (!dp.price) dp.price = {};
@@ -4799,7 +4799,7 @@ function downloadText(filename, text, type) {
   const details = el('details', { class: 'hide-picker' }, [
    el('summary', { class: 'small', text: label + ' (' + hidden.length + ' hidden)' }),
   ]);
-  if (!entries.length) details.appendChild(el('p', { class: 'small muted', text: 'Nothing here yet.' }));
+  if (!entries.length) details.appendChild(el('p', { class: 'small muted', text: TT('Nothing here yet.') }));
   for (const entry of entries) {
    const box = el('input', { type: 'checkbox', checked: hidden.indexOf(entry.id) !== -1 });
    box.addEventListener('change', () => onToggle(entry.id, box.checked));
@@ -4823,8 +4823,8 @@ function downloadText(filename, text, type) {
    for (const message of daypartErrors) list.appendChild(el('li', { text: message }));
    intro.appendChild(list);
   }
-  if (!doc.dayparts.length) intro.appendChild(el('p', { class: 'muted', text: 'No dayparts: guests always see the full menu at base prices.' }));
-  intro.appendChild(el('button', { class: 'btn primary', text: '+ Add daypart', onclick: () => {
+  if (!doc.dayparts.length) intro.appendChild(el('p', { class: 'muted', text: TT('No dayparts: guests always see the full menu at base prices.') }));
+  intro.appendChild(el('button', { class: 'btn primary', text: TT('+ Add daypart'), onclick: () => {
    let n = doc.dayparts.length + 1;
    while (doc.dayparts.some((dp) => dp.id === 'daypart-' + n)) n += 1;
    commitDayparts(clone(doc.dayparts).concat([{
@@ -4840,9 +4840,9 @@ function downloadText(filename, text, type) {
    const nameCandidate = clone(daypart.name && typeof daypart.name === 'object' ? daypart.name : { en: daypart.name || '' });
    card.appendChild(el('div', { class: 'field-inline' }, [el('span', { text: TT('Name, per language') }),
     localizedInputs(nameCandidate, () => editDaypart(index, (dp) => { dp.name = clone(nameCandidate); }, 'Daypart saved'))]));
-   const from = el('input', { type: 'time', value: daypart.from || '', 'aria-label': 'Starts at' });
+   const from = el('input', { type: 'time', value: daypart.from || '', 'aria-label': TT('Starts at') });
    from.addEventListener('change', () => editDaypart(index, (dp) => { dp.from = from.value; }, 'Daypart saved'));
-   const to = el('input', { type: 'time', value: daypart.to || '', 'aria-label': 'Ends at' });
+   const to = el('input', { type: 'time', value: daypart.to || '', 'aria-label': TT('Ends at') });
    to.addEventListener('change', () => editDaypart(index, (dp) => { dp.to = to.value; }, 'Daypart saved'));
    card.appendChild(el('div', { class: 'grid console-grid' }, [field('From', from), field('To', to)]));
    const days = Array.isArray(daypart.days) && daypart.days.length ? daypart.days : WEEKDAYS;
@@ -4871,7 +4871,7 @@ function downloadText(filename, text, type) {
     }, 'Daypart saved')));
    card.appendChild(renderDaypartRules(daypart, index));
    card.appendChild(el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn danger', text: 'Delete daypart', onclick: () => {
+    el('button', { class: 'btn danger', text: TT('Delete daypart'), onclick: () => {
      const candidate = clone(doc.dayparts);
      candidate.splice(index, 1);
      commitDayparts(candidate, 'Daypart deleted');
@@ -4884,14 +4884,14 @@ function downloadText(filename, text, type) {
  function renderDaypartPreview() {
   const tz = doc.restaurant.timezone;
   if (!previewDate) previewDate = MenuDayparts.dayKeyFor(Date.now(), tz);
-  const dateInput = el('input', { type: 'date', value: previewDate, 'aria-label': 'Preview date' });
+  const dateInput = el('input', { type: 'date', value: previewDate, 'aria-label': TT('Preview date') });
   dateInput.addEventListener('change', () => { previewDate = dateInput.value; renderDayparts(); });
-  const timeInput = el('input', { type: 'time', value: previewTime, 'aria-label': 'Preview time' });
+  const timeInput = el('input', { type: 'time', value: previewTime, 'aria-label': TT('Preview time') });
   timeInput.addEventListener('change', () => { previewTime = timeInput.value; renderDayparts(); });
   const minutes = MenuDayparts.minutesOf(previewTime);
   const view = MenuDayparts.guestMenu(doc, { dayKey: previewDate, minutes: minutes === null ? 0 : minutes });
   const card = el('div', { class: 'card console-card daypart-preview' }, [
-   el('h2', { text: 'Guest preview' }),
+   el('h2', { text: TT('Guest preview') }),
    el('p', { class: 'small muted', text: 'What a guest sees at the chosen moment (' + tz + '). ' +
     (view.daypart
      ? 'Active: ' + MenuDayparts.nameOf(view.daypart, 'en') + ' (' + view.daypart.from + '–' + view.daypart.to + '), ' +
@@ -4904,7 +4904,7 @@ function downloadText(filename, text, type) {
   for (const category of view.categories) {
    list.appendChild(el('h3', { class: 'small muted', text: MenuI18n.pickName(category.name, 'en') || category.id }));
    const items = view.items.filter((item) => item.categoryId === category.id);
-   if (!items.length) list.appendChild(el('p', { class: 'small muted', text: 'No dishes visible.' }));
+   if (!items.length) list.appendChild(el('p', { class: 'small muted', text: TT('No dishes visible.') }));
    for (const item of items) {
     list.appendChild(el('p', { class: 'small preview-row', text: (MenuI18n.pickName(item.name, 'en') || item.id) +
      ' — ' + fmtMinor(item.priceMinor) +
@@ -4912,7 +4912,7 @@ function downloadText(filename, text, type) {
       ? ' (was ' + fmtMinor(item.basePriceMinor) + ')' : '') }));
    }
   }
-  if (!view.categories.length) list.appendChild(el('p', { class: 'muted', text: 'The guest menu is empty at that moment.' }));
+  if (!view.categories.length) list.appendChild(el('p', { class: 'muted', text: TT('The guest menu is empty at that moment.') }));
   card.appendChild(list);
   return card;
  }
