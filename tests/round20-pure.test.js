@@ -14,9 +14,10 @@ const {
 test('exports: the documented surface, and the UMD global agrees', () => {
  assert.deepEqual(Object.keys(round20).sort(), [
   'DIGEST_CHANNELS', 'DIGEST_REASON_KEYS', 'DISH_SAFETY_REASONS', 'MAX_HANDS',
-  'QUEUE_STATES', 'ROSTER_VERSION', 'digestDeliveryPlan', 'digestReasonKey',
-  'digestSchedule', 'digestSubject', 'dishScheduleSafety', 'nextDigestAt',
-  'normalizeDigestSchedule', 'normalizeRoster', 'queueCardState', 'rosterComparison',
+  'QUEUE_STATES', 'ROSTER_VERSION', 'allergenIds', 'digestDeliveryPlan',
+  'digestReasonKey', 'digestSchedule', 'digestSubject', 'dishScheduleSafety',
+  'nextDigestAt', 'normalizeDigestSchedule', 'normalizeRoster', 'queueCardState',
+  'rosterComparison',
  ]);
  assert.equal(globalThis.MenuRound20, round20);
  assert.equal(digestSchedule, normalizeDigestSchedule, 'one normaliser, two names');

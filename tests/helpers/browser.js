@@ -53,7 +53,7 @@ function staticFile(urlPath) {
 // startServer() -> {origin, api, store, sent, close()}
 async function startServer(opts) {
   const given = opts || {};
-  const now = given.nowMs || Date.now();
+  let now = given.nowMs || Date.now();
   const store = createMemoryStore({ now: () => now });
   await seedDemo(store, { nowMs: now });
   const sent = [];
@@ -88,6 +88,7 @@ async function startServer(opts) {
   return {
     origin: 'http://127.0.0.1:' + port,
     api, store, sent,
+    advance: (ms) => { now += ms; },
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }

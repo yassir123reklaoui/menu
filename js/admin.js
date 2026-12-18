@@ -6019,7 +6019,25 @@ function renderDishVersionsCard() {
     }),
   ]));
  }
- // Scheduled dish changes, and what each one produced.
+ // The allergen a dropped key names, in the console's language. An allergen
+// nobody has translated yet reads as words ('tree nuts'), never as its key.
+function allergenLabel(value) {
+ const id = MenuRound20.allergenIds([value])[0] || '';
+ if (!id) return '';
+ const label = T('allergen.' + id);
+ return label === 'allergen.' + id ? id.replace(/_/g, ' ') : label;
+}
+// The dish a scheduled row names: its translated name when the console knows
+// the dish, its id's last segment when it does not.
+function dishLabel(itemId) {
+ const id = String(itemId || '');
+ const local = id.split(':').pop();
+ const item = doc.items.find((entry) => entry.id === id)
+  || doc.items.find((entry) => String(entry.id).split(':').pop() === local);
+ const name = item && item.name ? MenuI18n.pickName(item.name, consoleLang) : '';
+ return name || local;
+}
+// Scheduled dish changes, and what each one produced.
  if ((publishingState.dishSchedules || []).length) {
   card.appendChild(el('h3', { text: TX('admin.r19.scheduledTitle', 'Scheduled dish changes') }));
   if (publishingState.dishNextAtMs) {
@@ -6031,7 +6049,8 @@ function renderDishVersionsCard() {
    const safetyReasons = ((row.safety && row.safety.reasons) || []).map((reason) =>
     reason === 'missing-category' ? TX('admin.r20.safetyMissingCategory', 'its category is missing')
     : reason === 'allergen-dropped' ? TX('admin.r20.safetyAllergenDropped',
-      'an allergen was dropped ({list})', { list: ((row.safety.droppedAllergens) || []).join(', ') })
+      'an allergen was dropped ({list})', { list: ((row.safety.droppedAllergens) || [])
+       .map(allergenLabel).filter(Boolean).join(', ') })
     : reason === 'price-zero' ? TX('admin.r20.safetyPriceZero', 'its price is zero')
     : TX('admin.r20.safetyPriceInvalid', 'its price is invalid')).join('; ');
    const statusText = row.status === 'held'
@@ -6045,7 +6064,7 @@ function renderDishVersionsCard() {
       : TX('admin.r19.scheduleCancelled', 'cancelled');
    const line = el('p', { class: 'small dish-schedule-row',
     text: MenuHours.formatDayTime(consoleZone(), row.atMs, consoleLang) + ' · '
-     + String(row.itemId).split(':').pop() + ' · ' + statusText });
+     + dishLabel(row.itemId) + ' · ' + statusText });
    if (row.status === 'held') {
     line.appendChild(publishingAction(TX('admin.r20.scheduleApprove', 'Approve anyway'), 'primary', async () => {
      const result = await r14Api(r14Path('/menu/dish-schedules/'

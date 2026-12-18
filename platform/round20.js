@@ -54,6 +54,12 @@
   }
   return out;
  }
+ // The same normalisation for a bare list of keys, so the console can turn a
+ // dropped allergen into its translated label with one spelling of the key
+ // ('tree-nuts', 'Tree Nuts' and 'tree_nuts' are one allergen).
+ function allergenIds(list) {
+  return [...allergenSet({ allergens: list })].sort();
+ }
 
  function categoryIds(categories) {
   if (categories === undefined || categories === null) return null; // not supplied: cannot verify
@@ -493,7 +499,7 @@
 
  const api = {
   ROSTER_VERSION, MAX_HANDS, DIGEST_CHANNELS, QUEUE_STATES, DISH_SAFETY_REASONS,
-  DIGEST_REASON_KEYS, digestReasonKey,
+  DIGEST_REASON_KEYS, digestReasonKey, allergenIds,
   dishScheduleSafety,
   normalizeRoster, rosterComparison,
   normalizeDigestSchedule, digestSchedule, nextDigestAt, digestSubject, digestDeliveryPlan,

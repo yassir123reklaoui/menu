@@ -89,7 +89,9 @@ test('review-01: the push deep link lands on the card, in EN and AR', async (t) 
 async function openConsole(page, server, lang) {
   const signed = await server.api.handle({ method: 'POST', path: '/api/sessions',
     body: { email: 'owner@cafe-atlas.test', password: 'atlas-demo-2026' }, headers: {} });
-  await page.goto(server.origin + '/admin.html', 900);
+  // Storage first, from a page on the same origin: the console reads the
+  // language once, when its script loads.
+  await page.goto(server.origin + '/index.html?view=menu', 900);
   await page.evaluate(`(() => {
     localStorage.setItem('menu.v1.platformUrl', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(server.origin)} }));
     localStorage.setItem('menu.v1.lang', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(lang || 'en')} }));
@@ -134,6 +136,51 @@ test('review-04: "send now" keeps the typed address and sends it', async (t) => 
     assert.ok(patch < run, 'the save happens before the send');
     const kept = await page.evaluate(`document.querySelector('.digest-email').value`);
     assert.equal(kept, 'owner@cafe-atlas.test', 'the address is still in the field');
+  } finally {
+    if (page) await page.close();
+    await server.close();
+  }
+});
+
+// A scheduled dish change that drops an allergen, held by the run-due pass.
+async function seedHeldSchedule(server) {
+  const data = require('../js/data.js');
+  const signed = await server.api.handle({ method: 'POST', path: '/api/sessions',
+    body: { email: 'owner@cafe-atlas.test', password: 'atlas-demo-2026' }, headers: {} });
+  const auth = { authorization: 'Bearer ' + signed.body.token };
+  const doc = JSON.parse(JSON.stringify({ restaurant: data.RESTAURANT, categories: data.CATEGORIES, items: data.ITEMS }));
+  const published = await server.api.handle({ method: 'PUT', path: '/api/restaurants/cafe-atlas/menu', body: doc, headers: auth });
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  const draft = JSON.parse(JSON.stringify(doc));
+  draft.items.find((item) => item.id === 'briouat').allergens = ['sesame'];
+  const version = await server.api.handle({ method: 'POST', path: '/api/restaurants/' + published.body.restaurant.id + '/menu/versions', body: draft, headers: auth });
+  assert.equal(version.status, 201, JSON.stringify(version.body));
+  const base = '/api/restaurants/' + published.body.restaurant.id;
+  const made = await server.api.handle({ method: 'POST',
+    path: base + '/menu/versions/' + version.body.version.id + '/dishes/briouat/schedule',
+    body: { atMs: Date.now() + 60000 }, headers: auth });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  server.advance(120000);
+  const run = await server.api.handle({ method: 'POST', path: base + '/menu/dish-schedules/run-due', body: {}, headers: auth });
+  assert.equal(run.body.results[0].held, true, JSON.stringify(run.body));
+}
+
+test('review-06: the held-dish line names the dish and its allergens in Arabic', async (t) => {
+  if (skipWithoutChrome(t)) return;
+  const server = await startServer();
+  let page = null;
+  try {
+    await seedHeldSchedule(server);
+    page = await openBrowser({ width: 390, height: 844 });
+    await openConsole(page, server, 'ar');
+    const line = await page.waitFor(`(() => {
+      const row = document.querySelector('.dish-schedule-row');
+      return row ? row.innerText.replace(/\\s+/g, ' ').trim() : null;
+    })()`, 9000);
+    assert.ok(line, 'no scheduled-dish row');
+    assert.match(line, /بريوات/, 'the dish is named in Arabic: ' + line);
+    assert.match(line, /الغلوتين/, 'the dropped allergen is named in Arabic: ' + line);
+    assert.equal(/briouat|gluten|nuts/.test(line), false, 'no id slug or allergen key on screen: ' + line);
   } finally {
     if (page) await page.close();
     await server.close();

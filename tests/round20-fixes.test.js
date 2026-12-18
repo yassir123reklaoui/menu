@@ -169,3 +169,19 @@ test('review-05: every digest reason code reads as a sentence in all four langua
   assert.equal(admin.indexOf("reason: delivery.lastReason"), -1, 'no raw code in the last-result line');
   assert.equal(admin.indexOf("reason: result.payload.reason"), -1, 'no raw code in the refused line');
 });
+
+test('review-06: a held dish reads as its name and its allergens as words', async () => {
+  const round20 = require('../platform/round20.js');
+  assert.deepEqual(round20.allergenIds(['Gluten', 'tree-nuts', 'NUTS']), ['gluten', 'nuts', 'tree_nuts']);
+  const i18n = require('../js/i18n.js');
+  assert.equal(i18n.t('ar', 'allergen.gluten'), 'الغلوتين');
+  const admin = read('js/admin.js');
+  // The dropped list goes through the translated label, not the raw keys.
+  assert.ok(admin.indexOf('.map(allergenLabel).filter(Boolean).join(\', \')') > 0, 'allergens are labelled');
+  assert.match(admin, /function allergenLabel\(value\) \{[\s\S]{0,300}T\('allergen\.' \+ id\)/);
+  assert.match(admin, /function allergenLabel\(value\) \{[\s\S]{0,400}id\.replace\(\/_\/g, ' '\)/);
+  // The dish is named by its name, not by its id slug.
+  assert.ok(admin.indexOf('+ dishLabel(row.itemId) + ') > 0, 'the dish is named');
+  assert.equal(admin.indexOf("+ String(row.itemId).split(':').pop() +"), -1, 'no id slug in the row');
+  assert.match(admin, /function dishLabel\(itemId\) \{[\s\S]{0,400}MenuI18n\.pickName\(item\.name, consoleLang\)/);
+});
