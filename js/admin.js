@@ -185,8 +185,8 @@
    chip('Today', strip.todayCount + ' orders · ' + fmt(strip.todayRevenueMinor), 'orders'),
    chip('Top today', strip.topItem ? strip.topItem.name + ' ×' + strip.topItem.qty : '—', 'analytics'),
    chip('Queued unsent', String(strip.queued), 'orders'),
-   chip('Service waiting', String(MenuService.waitingCount(MenuService.loadLog().requests,
-    { profileId: activeId(), fromMs: Date.now() - 86400000 })), 'service'),
+   chip('Service waiting', String(MenuService.waitingToday(MenuService.loadLog().requests,
+    { profileId: activeId(), nowMs: Date.now(), tz })), 'service'),
    chip('Menu health', MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) }).score + ' / 100', 'costs'),
    chip('Running offers', String(strip.runningOffers), 'offers'),
    chip('Last revision', strip.lastRevisionAtMs
@@ -1142,7 +1142,7 @@
   const panel = $('panel-digest'); if (!panel) return;
   panel.innerHTML = '';
   const digest = MenuDigest.build({
-   orders: scopedOrders(), bookings: scopedBookings(), closes: scopedCloses(), ratings: loadFeedback().filter((r) => !r.profileId || r.profileId === activeId()),
+   orders: scopedOrders(), bookings: scopedBookings(), closes: scopedCloses(), ratings: scopedFeedback(),
    menu: doc, nowMs: Date.now(), tz: doc.restaurant.timezone, weeksAgo: digestWeeksAgo,
   });
   const fmt = (minor) => MenuMoney.formatMoney(minor, doc.restaurant.currency, 'en');
@@ -1152,10 +1152,11 @@
    text: offset === 0 ? 'This week' : 'Last week',
    onclick: () => { digestWeeksAgo = offset; renderDigest(); },
   }));
-  const ratingAgg = MenuFeedback.aggregate(loadFeedback(), {
-   days: 7, nowMs: Date.now() - digestWeeksAgo * 7 * 86400000, tz: doc.restaurant.timezone, profileId: activeId(),
-  });
-  const ratingLine = 'Rating: ' + (ratingAgg.count ? ratingAgg.average.toFixed(1) + ' over ' + ratingAgg.count : 'no ratings yet');
+  // The card and the copied text must quote the same figure: the digest's
+  // own Monday-Sunday rating, not a rolling 7 days that reaches into the
+  // previous week (round-8 defect).
+  const ratingLine = 'Rating: ' + (digest.rating.count
+   ? digest.rating.average.toFixed(1) + ' over ' + digest.rating.count : 'no ratings yet');
   const shareText = MenuDigest.text(digest, {
    lang: 'en', title: label('digestTitle'), orders: label('digestOrders'), revenue: label('digestRevenue'),
    average: label('digestAverage'), busiestDay: label('digestBusiestDay'), busiestHour: label('digestBusiestHour'),
@@ -1468,6 +1469,9 @@
 
  // Round 8: costs, service board, feedback.
  function loadFeedback() { const v = MenuStore.load('feedback', []); return Array.isArray(v) ? v : []; }
+ // Ratings follow the same profile rule as every other log: a record with no
+ // profileId is legacy data for the first profile, never shared by all.
+ function scopedFeedback() { return scoped(loadFeedback()); }
  function fmtMinor(n) { return MenuMoney.formatMoney(n, doc.restaurant.currency, 'en'); }
  function renderRecipe(item) {
   const wrap = el('div', { class: 'recipe-box' });
@@ -1590,8 +1594,8 @@
  let feedbackDays = 30;
  function renderFeedback() {
   const panel = $('panel-feedback'); if (!panel) return; panel.innerHTML = '';
-  const agg = MenuFeedback.aggregate(loadFeedback(), {
-   days: feedbackDays, nowMs: Date.now(), tz: doc.restaurant.timezone, profileId: activeId(),
+  const agg = MenuFeedback.aggregate(scopedFeedback(), {
+   days: feedbackDays, nowMs: Date.now(), tz: doc.restaurant.timezone,
   });
   const card = el('div', { class: 'card' }, [
    el('h2', { text: 'Feedback' }),

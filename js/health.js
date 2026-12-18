@@ -136,7 +136,9 @@
    return true;
   });
  }
- const TIME = /^([01]?\d|2[0-4]):([0-5]\d)$/;
+ // 00:00-23:59, plus 24:00 as the one past-midnight end hours.parseTime
+ // accepts. 24:30 is not a time and must not earn the hours points.
+ const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$|^24:00$/;
  function hasHours(menu) {
   const hours = object(menu && menu.restaurant && menu.restaurant.hours) || {};
   return Object.keys(hours).some((day) => list(hours[day]).some((range) =>

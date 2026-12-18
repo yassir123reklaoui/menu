@@ -104,7 +104,10 @@
    comment: cleanComment(rating.comment),
    atMs: rating.atMs,
   };
-  const index = entries.findIndex((entry) => entry && entry.orderId === clean.orderId);
+  // Keyed by order AND profile: two cafés on one device can carry the same
+  // order id after an import, and one must not overwrite the other's rating.
+  const index = entries.findIndex((entry) => entry && entry.orderId === clean.orderId &&
+   profileOf(entry) === profileOf(clean));
   if (index === -1) entries.push(clean);
   else entries[index] = clean;
   return entries;

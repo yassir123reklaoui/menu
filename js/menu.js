@@ -108,7 +108,21 @@
     });
    }
   }
-  const pp = photoProblem(item.photo); if (pp) E(at + '.photo: ' + pp); if (item.allergens !== undefined) {
+  const pp = photoProblem(item.photo); if (pp) E(at + '.photo: ' + pp);
+  // Round 9: a bundled demo photo is a RELATIVE path in the repository, so it
+  // loads from file:// and never reaches the network. The owner's own photo
+  // (the data URL in .photo) always wins over it.
+  if (item.photoUrl !== undefined && item.photoUrl !== null && item.photoUrl !== '') {
+   if (typeof item.photoUrl !== 'string' || !/^[A-Za-z0-9_./-]+\.(webp|jpe?g|png|avif)$/i.test(item.photoUrl) ||
+    item.photoUrl.indexOf('..') !== -1 || item.photoUrl.charAt(0) === '/' || /^[a-z]+:/i.test(item.photoUrl)) {
+    E(at + '.photoUrl: must be a relative image path such as photos/dish.webp');
+   }
+  }
+  if (item.special !== undefined && typeof item.special !== 'boolean') E(at + '.special: must be true or false');
+  if (item.rating !== undefined && (!Number.isFinite(item.rating) || item.rating < 0 || item.rating > 5)) {
+   E(at + '.rating: must be a number from 0 to 5');
+  }
+  if (item.allergens !== undefined) {
    if (!Array.isArray(item.allergens)) E(at + '.allergens: must be an array');
    else {
     item.allergens.forEach((a) => {
