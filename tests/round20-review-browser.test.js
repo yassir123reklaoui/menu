@@ -325,3 +325,27 @@ test('review-10: a dine-in ready card names the table, not the counter', async (
     await server.close();
   }
 });
+
+test('review-12: the first queue read announces nothing', async (t) => {
+  if (skipWithoutChrome(t)) return;
+  const server = await startServer();
+  let page = null;
+  try {
+    const made = await server.api.handle({ method: 'POST', path: '/api/restaurants/cafe-atlas/orders',
+      body: { id: 'q-a', table: '3', lines: [{ itemId: 'couscous', qty: 1 }] }, headers: {} });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    await server.api.handle({ method: 'POST', path: '/api/restaurants/cafe-atlas/orders',
+      body: { id: 'q-b', table: '5', lines: [{ itemId: 'msemen', qty: 1 }] }, headers: {} });
+    page = await openBrowser();
+    await configure(page, server, 'en');
+    await page.goto(server.origin + '/index.html?order=q-b', 1200);
+    await page.waitFor(`!document.getElementById('tracking-queue').hidden`, 9000);
+    const said = await page.evaluate(`[...document.querySelectorAll('[aria-live]')]
+      .map((node) => (node.textContent || '').trim()).filter(Boolean).join(' | ')`);
+    assert.equal(/moved up/i.test(said), false, 'first read announced: ' + said);
+    assert.equal(/تقدّمت/.test(said), false);
+  } finally {
+    if (page) await page.close();
+    await server.close();
+  }
+});

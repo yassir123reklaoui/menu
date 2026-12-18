@@ -3591,6 +3591,9 @@ async function deleteGuestData() {
   if (result && result.ok) {
    const move = MenuLiveBoard.movement(trackingLive.lastQueue, result);
    const wasReady = !!(trackingLive.lastQueue && trackingLive.lastQueue.status === 'ready');
+   // Review fix 12: "you moved up" needs a place to have moved from. The first
+   // read of a queue is where the guest already is, not progress.
+   const hadPlace = !!(trackingLive.lastQueue && Number.isFinite(trackingLive.lastQueue.position));
    trackingLive = { ...trackingLive, queue: result, queueAtMs: Date.now(),
     lastQueue: { position: result.position, readyInMinutes: result.readyInMinutes,
      status: result.payload && result.payload.status } };
@@ -3598,7 +3601,7 @@ async function deleteGuestData() {
    if (result.state === 'ready' && !wasReady) {
     announce(t('guest.r20.queueReadyHead'));
    }
-   if (move.improved && result.position) {
+   if (hadPlace && move.improved && result.position) {
     announce(t('guest.r19.queueMoved', { position: result.position }));
    }
   } else {
