@@ -49,7 +49,7 @@ credited here anyway):
 | mains | 6542792 — sliced grilled steak |
 | drinks | 13307546 — orange juice on a wooden board |
 | desserts | 19526811 — layered cake slice on a white plate |
-| pizza | 35760004 — pizza slice on a pale surface |
+| pizza | 10880324 — margherita pizza, overhead |
 | salads | 3743537 — salad bowl, overhead |
 | tagine | 36984667 — vegetable tagine, overhead |
 | pastries | 28869021 — croissant on parchment |

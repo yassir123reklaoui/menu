@@ -8,7 +8,7 @@ SPEC = [
     ('mains',     '6542792',  1.45, -0.03,  0.00),
     ('drinks',    '13307546', 1.10, -0.05,  0.00),
     ('desserts',  '19526811', 1.10,  0.00,  0.00, 0.55),
-    ('pizza',     '35760004', 1.05,  0.00,  0.00),
+    ('pizza',     '10880324', 1.12,  0.00,  0.00),
     ('salads',    '3743537',  1.50,  0.00,  0.00),
     ('tagine',    '36984667', 1.10,  0.00,  0.00),
     ('pastries',  '28869021', 1.00,  0.00,  0.00, 0.20),
@@ -94,5 +94,5 @@ for i, (spec, t) in enumerate(zip(SPEC, tiles)):
     small = t.resize((cell - 16, cell - 16), Image.LANCZOS)
     sheet.paste(small, (x + 8, y + 8), small)
     d.text((x + 8, y + cell + 4), spec[0], fill=(59, 16, 53))
-sheet.save('/tmp/shots/cat-set-12.png')
+sheet.save('/tmp/shots/cat-set-13.png')
 print('ok', [(s[0], os.path.getsize(f'/tmp/cat2/{s[0]}.webp')) for s in SPEC])
