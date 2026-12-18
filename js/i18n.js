@@ -3675,6 +3675,9 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "Valid to": "صالح حتى",
   "WhatsApp (digits, international)": "واتساب (أرقام، دولي)",
   "…and ": "…و",
+  "Undo is device-only: a platform order moves forward only.": "التراجع على هذا الجهاز فقط: طلب المنصة يتقدم فقط.",
+  "No message is stored for this order, so there is nothing to send.": "لا رسالة محفوظة لهذا الطلب، فليس هناك ما يُرسل.",
+  "This order has no id yet, so it has no tracking link.": "لا معرّف لهذا الطلب بعد، فلا رابط تتبع له.",
   },
   fr: {
   "Health −": "Santé −",
@@ -4038,6 +4041,9 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "Valid to": "Valable au",
   "WhatsApp (digits, international)": "WhatsApp (chiffres, international)",
   "…and ": "…et ",
+  "Undo is device-only: a platform order moves forward only.": "L'annulation est locale : une commande de plateforme avance seulement.",
+  "No message is stored for this order, so there is nothing to send.": "Aucun message n'est enregistré pour cette commande : il n'y a rien à envoyer.",
+  "This order has no id yet, so it has no tracking link.": "Cette commande n'a pas encore d'identifiant, donc pas de lien de suivi.",
   },
   es: {
   "Health −": "Salud −",
@@ -4401,6 +4407,9 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "Valid to": "Válido hasta",
   "WhatsApp (digits, international)": "WhatsApp (dígitos, internacional)",
   "…and ": "…y ",
+  "Undo is device-only: a platform order moves forward only.": "Deshacer es solo local: un pedido de plataforma solo avanza.",
+  "No message is stored for this order, so there is nothing to send.": "No hay mensaje guardado para este pedido, así que no hay nada que enviar.",
+  "This order has no id yet, so it has no tracking link.": "Este pedido aún no tiene identificador, así que no tiene enlace de seguimiento.",
   },
  };
  const api = { t, dirFor, pickName, isLocale, STRINGS, LOCALES, SOURCE_TEXT };

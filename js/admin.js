@@ -2414,14 +2414,14 @@
       text: kitchenActionLabel(action),
       disabled: !action.enabled,
       'aria-disabled': action.enabled ? 'false' : 'true',
-      title: action.enabled ? '' : action.reason,
+      title: action.enabled ? '' : TT(action.reason),
       onclick: () => runAction(order, action),
      }));
     }
     const notes = [];
     for (const action of card.actions) {
-     if (action.kind === 'note') notes.push(action.reason);
-     if (action.kind !== 'error' && !action.enabled && action.reason) notes.push(action.label + ': ' + action.reason);
+     if (action.kind === 'note') notes.push(TT(action.reason));
+     if (action.kind !== 'error' && !action.enabled && action.reason) notes.push(TT(action.label) + ': ' + TT(action.reason));
     }
     col.appendChild(el('div', { class: 'board-card' }, [
      el('p', {}, [el('span', { class: 'status-pill', text: T('status.' + card.status) }),
@@ -2436,7 +2436,7 @@
       ' · ' + MenuHours.formatDayTime(consoleZone(), card.atMs, consoleLang) +
       (boardEstimateText(order) ? ' · ' + boardEstimateText(order) : '') }),
      actionRow,
-     card.error ? el('span', { class: 'action-error', text: card.error }) : '',
+     card.error ? el('span', { class: 'action-error', text: TT(card.error) }) : '',
      notes.length ? el('span', { class: 'action-note', text: notes.join(' ') }) : '',
     ]));
    }
