@@ -187,7 +187,7 @@
    el('span', { class: 'small muted profile-note', text: 'Each profile is a full menu with its own revisions. Orders, bookings and closes are tagged with the profile that took them.' }),
   );
  }
- const ALL_PANELS = ['inbox', 'settings', 'categories', 'items', 'tables', 'orders', 'bookings',
+ const ALL_PANELS = ['inbox', 'platform', 'settings', 'categories', 'items', 'tables', 'orders', 'bookings',
   'service', 'costs', 'stock', 'dayparts', 'feedback', 'offers', 'analytics', 'digest',
   'share', 'print', 'revisions', 'backup', 'lock', 'data'];
  function hashPanel() {
@@ -280,6 +280,13 @@
  // both, the inbox is honestly this device only.
  const platformState = { remoteOrders: null, error: '', lastPollMs: 0, polling: false, refreshedRef: '' };
  function platformToken() {
+  // Round 13: the session in MenuPlatformClient is the token source; the
+  // round-12 key is still read as a fallback for a console that signed in
+  // before this round.
+  try {
+   const session = MenuPlatformClient.session();
+   if (session && session.token) return session.token;
+  } catch (e) { /* no client */ }
   const raw = MenuStore.load('platformToken', '');
   return typeof raw === 'string' ? raw.trim() : '';
  }
@@ -1341,21 +1348,20 @@
     renderItems();
    }
   };
-  if (!platformReadable() || typeof fetch !== 'function') { keepLocal(''); return; }
-  const base = MenuPlatformClient.baseUrl();
+  if (!platformReadable()) { keepLocal(''); return; }
   const contentType = (dataUrl.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
-  fetch(base + '/api/restaurants/' + encodeURIComponent(platformRef()) + '/photos', {
-   method: 'POST',
-   headers: { 'content-type': 'application/json', authorization: 'Bearer ' + platformToken() },
-   body: JSON.stringify({ itemId: item.id, contentType, dataUrl }),
-  }).then((response) => (response && response.ok ? response.json() : null))
-   .then((payload) => {
-    const url = payload && (payload.url || (payload.photo && payload.photo.url));
+  // Round 13: the route exists now (/api/restaurants/:ref/photos) and the
+  // client owns the session, the 401 refresh and the error shape, so the
+  // console makes one call instead of hand-rolling a fetch.
+  MenuPlatformClient.uploadPhoto(platformRef(), { itemId: item.id, contentType, dataUrl })
+   .then((result) => {
+    const url = result && result.ok && result.payload && result.payload.photo
+     ? result.payload.photo.url : '';
     if (url && MenuPhotos.photoFieldFor(url) === 'photoUrl' && applyPhotoPatch(item, { src: url })) {
      if (commit(T('admin.photo.uploadedPlatform'))) renderItems();
      return;
     }
-    keepLocal(T('admin.photo.platformFallback'));
+    keepLocal(result && result.error ? T('admin.photo.platformFallback') + ' (' + result.error + ')' : T('admin.photo.platformFallback'));
    }).catch(() => keepLocal(T('admin.photo.platformFallback')));
  }
  function renderPhoto(item) {
@@ -1960,6 +1966,258 @@
   for (const item of items) list.appendChild(el('li', {}, [el('span', { text: item.name }), el('b', { text: value(item) })]));
   box.appendChild(list); return box;
  }
+
+// ---- round 13: the platform panel ------------------------------------------
+// Accounts (register / sign in / sign out / reset), menu publish, photo upload
+// status and analytics v2. Everything the console needs to reach the platform
+// lives here; the guest page never shows any of it.
+const platformView = { mode: 'signin', message: '', error: '', busy: false, publish: null, funnel: null, resetToken: '', days: 7 };
+function platformSessionOwner() {
+ try {
+  const session = MenuPlatformClient.session();
+  return session && session.owner ? session.owner : null;
+ } catch (e) { return null; }
+}
+function platformFormValue(id) { const node = $(id); return node ? String(node.value || '').trim() : ''; }
+function platformStatusText() {
+ if (!platformConfigured()) return T('admin.platform.unconfigured');
+ const session = platformSessionOwner();
+ if (!session) return T('admin.platform.configuredNoSession');
+ return T('admin.platform.signedInAs', { email: session.email || session.name || '' });
+}
+function platformAccountCard() {
+ const card = el('div', { class: 'card' }, [el('h2', { text: T('admin.platform.account') }),
+  el('p', { class: 'small muted', text: platformStatusText() })]);
+ const owner = platformSessionOwner();
+ if (owner) {
+  card.appendChild(el('div', { class: 'row-actions' }, [
+   el('button', { class: 'btn danger', text: T('admin.platform.signOut'), onclick: async () => {
+    platformView.busy = true; renderPlatform();
+    const result = await MenuPlatformClient.signOut();
+    platformView.busy = false;
+    platformView.message = result.ok ? T('admin.platform.signedOut') : T('admin.platform.signOutFailed');
+    renderPlatform();
+   } }),
+  ]));
+  return card;
+ }
+ const modes = [['signin', T('admin.platform.signIn')], ['register', T('admin.platform.register')], ['reset', T('admin.platform.reset')]];
+ card.appendChild(el('div', { class: 'row-actions' }, modes.map(([mode, label]) => el('button', {
+  class: 'btn' + (platformView.mode === mode ? ' primary' : ''), text: label,
+  'aria-pressed': String(platformView.mode === mode),
+  onclick: () => { platformView.mode = mode; platformView.error = ''; platformView.message = ''; renderPlatform(); },
+ }))));
+ const email = el('input', { type: 'email', id: 'platform-email', autocomplete: 'username', placeholder: 'owner@example.com', dir: 'ltr' });
+ if (platformView.mode === 'register') {
+  card.appendChild(field(T('admin.platform.name'), el('input', { type: 'text', id: 'platform-name', autocomplete: 'name' })));
+ }
+ card.appendChild(field(T('admin.platform.email'), email));
+ if (platformView.mode !== 'reset') {
+  card.appendChild(field(T('admin.platform.password'), el('input', { type: 'password', id: 'platform-password', autocomplete: platformView.mode === 'register' ? 'new-password' : 'current-password', dir: 'ltr' })));
+ }
+ if (platformView.mode === 'reset') {
+  card.appendChild(el('p', { class: 'small muted', text: T('admin.platform.resetNote') }));
+  card.appendChild(field(T('admin.platform.resetToken'), el('input', { type: 'text', id: 'platform-reset-token', dir: 'ltr', value: platformView.resetToken || '' })));
+  if (platformView.resetToken) {
+   card.appendChild(field(T('admin.platform.newPassword'), el('input', { type: 'password', id: 'platform-new-password', autocomplete: 'new-password', dir: 'ltr' })));
+  }
+ }
+ const action = el('button', { class: 'btn primary', text: platformView.busy ? T('admin.platform.working')
+  : platformView.mode === 'register' ? T('admin.platform.createAccount')
+   : platformView.mode === 'reset' ? (platformView.resetToken ? T('admin.platform.confirmReset') : T('admin.platform.requestReset'))
+    : T('admin.platform.signIn'), disabled: platformView.busy });
+ action.addEventListener('click', async () => {
+  platformView.busy = true; platformView.error = ''; platformView.message = '';
+  renderPlatform();
+  let result;
+  if (platformView.mode === 'register') {
+   result = await MenuPlatformClient.register({
+    name: platformFormValue('platform-name'), email: platformFormValue('platform-email'), password: platformFormValue('platform-password'),
+   });
+  } else if (platformView.mode === 'reset') {
+   if (platformView.resetToken) {
+    result = await MenuPlatformClient.confirmReset({ token: platformView.resetToken, password: platformFormValue('platform-new-password') });
+    if (result.ok) { platformView.resetToken = ''; platformView.mode = 'signin'; platformView.message = T('admin.platform.resetDone'); }
+   } else {
+    result = await MenuPlatformClient.requestReset(platformFormValue('platform-email'));
+    if (result.ok) {
+     const token = result.payload && result.payload.resetToken;
+     if (token) { platformView.resetToken = token; platformView.message = T('admin.platform.resetTokenLocal'); }
+     else platformView.message = T('admin.platform.resetNoEmail');
+    }
+   }
+  } else {
+   result = await MenuPlatformClient.signIn({ email: platformFormValue('platform-email'), password: platformFormValue('platform-password') });
+   if (result.ok) platformView.message = T('admin.platform.welcome', { email: (result.owner && result.owner.email) || '' });
+  }
+  platformView.busy = false;
+  if (result && !result.ok) {
+   platformView.error = result.skipped ? T('admin.platform.offline')
+    : (result.error || T('admin.platform.failed'));
+  }
+  renderPlatform();
+  renderInbox(); renderToday();
+ });
+ card.appendChild(el('div', { class: 'row-actions' }, [action]));
+ return card;
+}
+function platformPublishCard() {
+ const card = el('div', { class: 'card' }, [
+  el('h2', { text: T('admin.platform.publish') }),
+  el('p', { class: 'small muted', text: T('admin.platform.publishNote') }),
+ ]);
+ const slugInput = el('input', { type: 'text', id: 'platform-slug', dir: 'ltr', value: doc.restaurant.slug || activeId() });
+ card.appendChild(field(T('admin.platform.slug'), slugInput));
+ const publish = el('button', { class: 'btn primary', text: T('admin.platform.publishNow'),
+  disabled: platformView.busy || !platformSessionOwner() });
+ publish.addEventListener('click', async () => {
+  platformView.busy = true; platformView.error = ''; platformView.message = '';
+  renderPlatform();
+  const slug = platformFormValue('platform-slug');
+  const result = await MenuPlatformClient.publishMenu(slug, savedDoc());
+  platformView.busy = false;
+  if (result.ok) {
+   platformView.publish = result.published || null;
+   // The published slug is worth keeping on the document: the guest card and
+   // the order sync both address the restaurant by it.
+   if (slug && doc.restaurant.slug !== slug) {
+    doc.restaurant.slug = slug; commit('Published as ' + slug);
+   }
+   platformView.message = T('admin.platform.published', {
+    items: result.published ? result.published.items.created + result.published.items.updated : 0,
+    categories: result.published ? result.published.categories.created + result.published.categories.updated : 0,
+   });
+  } else {
+   platformView.error = result.skipped ? T('admin.platform.offline') : (result.error || T('admin.platform.failed'));
+  }
+  renderPlatform();
+ });
+ card.appendChild(el('div', { class: 'row-actions' }, [publish]));
+ if (!platformSessionOwner()) card.appendChild(el('p', { class: 'small muted', text: T('admin.platform.publishNeedsSession') }));
+ if (platformView.publish) {
+  const published = platformView.publish;
+  card.appendChild(el('p', { class: 'small', text: T('admin.platform.publishResult', {
+   slug: published.slug || '',
+   items: published.items.created + published.items.updated,
+   categories: published.categories.created + published.categories.updated,
+   removed: published.items.removed + published.categories.removed,
+  }) }));
+ }
+ card.appendChild(el('p', { class: 'small muted', text: T('admin.platform.uploadNote') }));
+ return card;
+}
+function funnelRow(label, bucket) {
+ return el('tr', {}, [
+  el('th', { text: label, scope: 'row' }),
+  el('td', { text: String(bucket.device) }),
+  el('td', { text: String(bucket.api) }),
+  el('td', { text: String(bucket.total) }),
+ ]);
+}
+function platformFunnelCard() {
+ const card = el('div', { class: 'card' }, [
+  el('h2', { text: T('admin.platform.funnel') }),
+  el('p', { class: 'small muted', text: T('admin.platform.funnelNote') }),
+ ]);
+ const days = [7, 30, 90].map((value) => el('button', {
+  class: 'btn' + (platformView.days === value ? ' primary' : ''), text: T('admin.platform.days', { n: value }),
+  onclick: () => { platformView.days = value; loadFunnel(); },
+ }));
+ card.appendChild(el('div', { class: 'row-actions' }, days.concat([el('button', {
+  class: 'btn', text: T('admin.platform.refresh'), onclick: () => loadFunnel(),
+ })])));
+ const model = platformView.funnel;
+ if (!model) {
+  card.appendChild(el('p', { class: 'muted small', text: platformReadable() ? T('admin.platform.funnelIdle') : T('admin.platform.funnelNeedsSession') }));
+  return card;
+ }
+ const table = el('table', { class: 'funnel-table' }, [
+  el('thead', {}, [el('tr', {}, [
+   el('th', { text: T('admin.platform.step'), scope: 'col' }),
+   el('th', { text: T('admin.platform.device'), scope: 'col' }),
+   el('th', { text: T('admin.platform.api'), scope: 'col' }),
+   el('th', { text: T('admin.platform.total'), scope: 'col' }),
+  ])]),
+  el('tbody', {}, [
+   funnelRow(T('admin.platform.views'), model.totals.views),
+   funnelRow(T('admin.platform.opens'), model.totals.opens),
+   funnelRow(T('admin.platform.orders'), model.totals.orders),
+  ]),
+ ]);
+ card.appendChild(table);
+ const pct = (value) => (value === null ? '—' : value + '%');
+ card.appendChild(el('p', { class: 'small muted', text: T('admin.platform.conversion', {
+  viewToOpen: pct(model.conversion.viewToOpen), openToOrder: pct(model.conversion.openToOrder),
+ }) }));
+ card.appendChild(el('p', { class: 'small', text: T('admin.platform.repeat', {
+  guests: model.repeat.guests, repeat: model.repeat.repeatGuests,
+  rate: pct(model.repeat.repeatRate),
+ }) }));
+ if (model.byDaypart.length) {
+  card.appendChild(el('h3', { text: T('admin.platform.byDaypart') }));
+  card.appendChild(el('table', { class: 'funnel-table' }, [el('tbody', {}, model.byDaypart.slice(0, 6).map((cut) =>
+   el('tr', {}, [
+    el('th', { scope: 'row', text: cut.daypartId ? cut.daypartId : T('admin.platform.untagged') }),
+    el('td', { text: String(cut.views.total) }), el('td', { text: String(cut.opens.total) }), el('td', { text: String(cut.orders.total) }),
+   ])))]));
+ }
+ if (model.byCuisine.length) {
+  card.appendChild(el('h3', { text: T('admin.platform.byCuisine') }));
+  card.appendChild(el('table', { class: 'funnel-table' }, [el('tbody', {}, model.byCuisine.slice(0, 6).map((cut) =>
+   el('tr', {}, [
+    el('th', { scope: 'row', text: cut.cuisine ? T('cuisine.' + cut.cuisine) : T('admin.platform.untagged') }),
+    el('td', { text: String(cut.views.total) }), el('td', { text: String(cut.opens.total) }), el('td', { text: String(cut.orders.total) }),
+   ])))]));
+ }
+ return card;
+}
+async function loadFunnel() {
+ platformView.funnel = null;
+ renderPlatform();
+ const local = MenuPlatformFunnel.clean(MenuStore.load('funnelEvents', []));
+ const localOrders = MenuPlatformFunnel.eventsFromOrders(scopedOrders(), {
+  source: 'device', deviceId: MenuStore.load('deviceId', 'console'),
+ });
+ let apiEvents = [];
+ let note = '';
+ if (platformReadable()) {
+  const result = await MenuPlatformClient.analytics(platformRef(), { days: platformView.days });
+  if (result.ok && result.payload) apiEvents = Array.isArray(result.payload.events) ? result.payload.events : [];
+  else if (!result.ok) note = result.skipped ? T('admin.platform.offline') : (result.error || T('admin.platform.failed'));
+ } else note = T('admin.platform.funnelNeedsSession');
+ platformView.funnel = MenuPlatformFunnel.build({
+  events: local.concat(localOrders, apiEvents), days: platformView.days,
+  nowMs: Date.now(), tz: doc.restaurant.timezone,
+ });
+ platformView.funnelNote = note;
+ renderPlatform();
+}
+function renderPlatform() {
+ const panel = $('panel-platform'); if (!panel) return;
+ panel.innerHTML = '';
+ const connection = el('div', { class: 'card' }, [
+  el('h2', { text: T('admin.platform.title') }),
+  el('p', { class: 'small muted', text: T('admin.platform.intro') }),
+  field(T('admin.platform.url'), el('input', { type: 'text', id: 'platform-url', dir: 'ltr',
+   value: MenuPlatformClient.baseUrl() || '', placeholder: 'https://platform.example' })),
+ ]);
+ const saveUrl = el('button', { class: 'btn', text: T('admin.platform.saveUrl'), onclick: async () => {
+  const value = platformFormValue('platform-url');
+  MenuStore.save('platformUrl', value);
+  await MenuPlatformClient.refresh();
+  platformView.message = T('admin.platform.urlSaved');
+  renderPlatform();
+ } });
+ connection.appendChild(el('div', { class: 'row-actions' }, [saveUrl]));
+ connection.appendChild(el('p', { class: 'small', text: platformStatusText() }));
+ panel.appendChild(connection);
+ if (platformView.message) panel.appendChild(el('p', { class: 'status-line', text: platformView.message }));
+ if (platformView.error) panel.appendChild(el('p', { class: 'status-line error', text: platformView.error }));
+ panel.appendChild(platformAccountCard());
+ panel.appendChild(platformPublishCard());
+ panel.appendChild(platformFunnelCard());
+}
+
  function renderAnalytics() {
   const panel = $('panel-analytics'); panel.innerHTML = '';
   const report = MenuAnalytics.report(scopedOrders(), {
@@ -3402,7 +3660,7 @@ function downloadText(filename, text, type) {
   renderSettings(); renderCategories(); renderItems(); renderTables(); renderOrders(); renderOffers();
   renderProfiles(); renderBookings(); renderService(); renderCosts(); renderFeedback(); renderAnalytics(); renderDigest(); renderShare(); renderPrint();
   renderStock(); renderDayparts(); renderBackup(); renderLock();
-  renderRevisions(); renderData();
+  renderRevisions(); renderData(); renderPlatform();
   renderBackupReminder();
  }
  $('tabs').addEventListener('click', (event) => {

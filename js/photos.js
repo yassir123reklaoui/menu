@@ -173,9 +173,15 @@
     IMAGE_EXT.test(url.pathname);
   } catch (e) { return false; }
  }
+ // A relative image path is `photos/dish.webp` or, from round 13, a path the
+ // platform itself serves (`/api/photos/<key>.webp`): a single leading slash,
+ // never a protocol-relative `//host` and never `..`.
  function isRelativeImagePath(src) {
-  return /^[A-Za-z0-9_./-]+\.(webp|jpe?g|png|avif)$/i.test(src) &&
-   src.indexOf('..') === -1 && src.charAt(0) !== '/' && !/^[a-z]+:/i.test(src);
+  const value = String(src === undefined || src === null ? '' : src);
+  if (!/^[A-Za-z0-9_./-]+\.(webp|jpe?g|png|avif)$/i.test(value)) return false;
+  if (value.indexOf('..') !== -1) return false;
+  if (value.charAt(0) === '/' && value.charAt(1) === '/') return false;
+  return !/^[a-z]+:/i.test(value);
  }
  function photoFieldFor(src) {
   if (/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(src)) return 'photo';

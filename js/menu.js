@@ -138,9 +138,11 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
   // (the data URL in .photo) always wins over it. Round 12: an https image
   // URL (object storage) is the other honest reference.
   if (item.photoUrl !== undefined && item.photoUrl !== null && item.photoUrl !== '') {
+   // Round 13: a platform-served photo is a root-relative path
+   // (/api/photos/<key>.webp) — one leading slash, never `//host`, never `..`.
    const relative = typeof item.photoUrl === 'string' &&
     /^[A-Za-z0-9_./-]+\.(webp|jpe?g|png|avif)$/i.test(item.photoUrl) &&
-    item.photoUrl.indexOf('..') === -1 && item.photoUrl.charAt(0) !== '/' && !/^[a-z]+:/i.test(item.photoUrl);
+    item.photoUrl.indexOf('..') === -1 && item.photoUrl.charAt(1) !== '/' && !/^[a-z]+:/i.test(item.photoUrl);
    if (!relative && !isHttpsImageUrl(item.photoUrl)) {
     E(at + '.photoUrl: must be a relative image path such as photos/dish.webp or an https image URL');
    }

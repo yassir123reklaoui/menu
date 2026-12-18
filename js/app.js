@@ -38,6 +38,11 @@
  // deep link that named no restaurant on this device (stated on the home).
  let homeCuisine = '', homeSavedOnly = false, homeMissingSlug = '';
  let savedRestaurants = MenuDiscovery.cleanSaved(MenuStore.load('savedRestaurants', []));
+// Round 13: restaurants the platform knows (cards), a server-only menu that is
+// open right now (read-only, never written to storage), and the guest's
+// account-lite instance (created lazily so a file:// page never touches it).
+let serverRows = [], serverCards = [], serverNotice = '', serverLoading = false, serverFetchedMs = 0;
+let serverMenuView = null, guestAccount = null;
  let homeView = MenuStore.load('discoveryView', 'list') === 'map' ? 'map' : 'list';
  const deepSlug = (params.get('r') || '').trim().slice(0, 80);
  let heroIndex = 0, heroTimer = null, heroPaused = false;
@@ -668,6 +673,10 @@
     currency: menu.restaurant.currency, lines: orderLines(), timing: timingValue(), message, status: 'queued' });
    // Round 12: the order joins the platform sync queue under its own id. It
    // stays queued in the local log until a configured platform answers.
+   if (appended.order) {
+    try { guestAccountInstance().remember(appended.order); } catch (e) { /* no storage */ }
+    recordEvent('order', { orderId: appended.order.id, daypart: currentDaypartId() });
+   }
    if (appended.order) markOrderSync(appended.order.id, {
     platformRestaurantId: platformRefFor(appended.order), syncState: 'queued', synced: false,
    });
@@ -1029,15 +1038,49 @@
   if (report.clamped) parts.push(t('reorderClamped'));
   return parts.join(' · ');
  }
+ // Round 13: the re-order plan rebuilds the cart at today's prices and names
+ // every line that changed (price, options, gone, sold out, clamped).
+ function reorderLineText(line) {
+  if (line.status === 'price-changed') return t('reorderLinePrice', { was: money(line.wasUnitMinor), now: money(line.unitMinor) });
+  if (line.status === 'options-changed') return t('reorderLineOptions');
+  if (line.status === 'changed') return t('reorderLineChanged', { was: money(line.wasUnitMinor), now: money(line.unitMinor) });
+  if (line.status === 'unavailable') return t('reorderLineUnavailable');
+  if (line.status === 'missing') return t('reorderLineMissing');
+  if (line.status === 'clamped') return t('reorderLineClamped', { n: line.qty });
+  return t('reorderLineOk');
+ }
+ function reorderPlanText(plan) {
+  const summary = plan.summary;
+  if (!summary.restoredLines) return t('reorderNone');
+  const parts = [t('reorderRestored', { n: summary.restoredLines })];
+  if (summary.missing) parts.push(t('reorderMissing', { n: summary.missing }));
+  if (summary.unavailable) parts.push(t('reorderUnavailable', { n: summary.unavailable }));
+  if (summary.optionsChanged) parts.push(t('reorderOptions', { n: summary.optionsChanged }));
+  if (summary.priceChanged) parts.push(t('reorderPrices', { n: summary.priceChanged }));
+  if (summary.clamped) parts.push(t('reorderClamped'));
+  if (summary.deltaMinor) {
+   parts.push(t(summary.deltaMinor > 0 ? 'reorderDeltaUp' : 'reorderDeltaDown', { amount: money(Math.abs(summary.deltaMinor)) }));
+  }
+  return parts.join(' · ');
+ }
  function startReorder(order) {
-  const rebuilt = MenuFavourites.rebuild(order, itemsById(), {
+  const plan = MenuReorder.plan(order, itemsById(), {
    nowMs: Date.now(), tz: menu.restaurant.timezone,
   });
-  pendingReorder = rebuilt.report.restoredLines ? rebuilt : null;
+  pendingReorder = plan.summary.restoredLines ? plan : null;
   const box = $('reorder-box');
   box.hidden = false;
-  $('reorder-report').textContent = reorderReportText(rebuilt.report) +
+  $('reorder-report').textContent = reorderPlanText(plan) +
    (pendingReorder ? ' ' + t('reorderConfirm') : '');
+  const list = $('reorder-lines');
+  list.innerHTML = '';
+  for (const line of plan.lines) {
+   const row = el('li', 'reorder-line is-' + line.status);
+   row.append(el('span', 'reorder-line-name', line.name + ' × ' + line.qty),
+    el('span', 'reorder-line-status', reorderLineText(line)));
+   list.appendChild(row);
+  }
+  list.hidden = plan.lines.length === 0;
   setText('reorder-confirm', 'reorderReplace');
   setText('reorder-cancel', 'cancel');
   $('reorder-confirm').hidden = !pendingReorder;
@@ -1048,13 +1091,36 @@
   fab.hidden = count === 0; $('cart-fab-count').textContent = count; setText('cart-fab-label','cart');
   updateTabCount(count);
  }
+ // Round 13 (owner QA): an open panel locks the page behind it and closing
+ // puts the scroll back exactly where it was, so the tab bar and the content
+ // are where the guest left them.
+ let scrollLockY = null;
+ function lockScroll() {
+  if (scrollLockY !== null) return;
+  const y = window.scrollY || window.pageYOffset || 0;
+  scrollLockY = y;
+  document.body.style.top = '-' + y + 'px';
+  document.body.classList.add('is-scroll-locked');
+ }
+ function unlockScroll() {
+  if (scrollLockY === null) return;
+  const y = scrollLockY;
+  scrollLockY = null;
+  document.body.classList.remove('is-scroll-locked');
+  document.body.style.top = '';
+  window.scrollTo(0, y);
+ }
  function openPanel(which) {
   document.body.classList.add('has-panel');
+  lockScroll();
   lastFocus = document.activeElement; $(which + '-overlay').hidden = false;
   const panel = $(which); panel.classList.add('is-open'); panel.setAttribute('aria-hidden', 'false'); $(which + '-close').focus();
  }
  function closePanel(which) {
-  if (!document.querySelector('.drawer.is-open, .sheet.is-open')) document.body.classList.remove('has-panel');
+  if (!document.querySelector('.drawer.is-open, .sheet.is-open')) {
+   document.body.classList.remove('has-panel');
+   unlockScroll();
+  }
   $(which + '-overlay').hidden = true; const panel = $(which); panel.classList.remove('is-open');
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); lastFocus = null;
   panel.setAttribute('aria-hidden', 'true');
@@ -1642,7 +1708,11 @@
    profiles, docs, feedback: feedbackByProfile(profiles), lang, nowMs: Date.now(),
    seed: { profileId: profileId(), name: pick(menu.restaurant.name), doc: menu, feedback: loadFeedback() },
   });
-  return cards;
+  // Round 13: a server restaurant the owner published appears here too, once,
+  // deduped by slug against this device's own documents.
+  if (!serverRows.length) return cards;
+  serverCards = serverRows.map((row) => MenuDiscovery.serverCard(row, null, { lang, nowMs: Date.now() }));
+  return MenuDiscovery.mergeCards(cards, serverCards);
  }
  function distanceText(km) {
   if (km === null || km === undefined) return '';
@@ -1656,6 +1726,7 @@
    ? MenuDiscovery.cleanSaved(savedRestaurants).filter((id) => ids.indexOf(id) === -1)
    : MenuDiscovery.toggleSaved(savedRestaurants, card.slug || card.profileId);
   MenuStore.save('savedRestaurants', savedRestaurants);
+  try { guestAccountInstance().save(savedRestaurants); } catch (e) { /* no storage */ }
   announce(t(wasSaved ? 'savedRemoved' : 'savedAdded', { name: card.name }));
   renderDiscovery();
  }
@@ -1824,8 +1895,13 @@
   // A deep link that named nothing on this device is stated, not swallowed.
   const notice = $('discovery-notice');
   if (notice) {
-   notice.hidden = !homeMissingSlug;
-   notice.textContent = homeMissingSlug ? t('restaurantNotFound', { slug: homeMissingSlug }) : '';
+   // A deep link that named nothing, and an honest line about the server list
+   // (unconfigured, or unreachable) — never a silent half-list.
+   const lines = [];
+   if (homeMissingSlug) lines.push(t('restaurantNotFound', { slug: homeMissingSlug }));
+   if (serverNotice) lines.push(t(serverNotice));
+   notice.hidden = !lines.length;
+   notice.textContent = lines.join(' ');
   }
   const note = $('near-note');
   if (homeNotice) {
@@ -1914,6 +1990,7 @@
   } catch (e) { /* file:// */ }
  }
  function openHome() {
+  closeServerMenu();
   homeMode = true;
   writeUrl((searchParams) => { searchParams.delete('r'); searchParams.delete('view'); });
   renderAll();
@@ -1922,6 +1999,15 @@
   if (title) title.focus && title.focus();
  }
  function openRestaurant(profileId_, card) {
+  // A server-only restaurant has no profile here: fetch its menu and draw it
+  // read-only instead of switching this device's document.
+  if (card && card.readOnly && !card.profileId) {
+   recordEvent('discovery-view', { cuisine: (card.cuisines || [])[0] || '', restaurantSlug: card.slug });
+   openServerMenu(card);
+   return;
+  }
+  closeServerMenu();
+  if (card) recordEvent('discovery-view', { cuisine: (card.cuisines || [])[0] || '' });
   if (profileId_ && profileId_ !== profileId()) {
    const result = MenuMenu.switchProfile(profileId_);
    if (!result || !result.ok) { announce(t('restaurantUnavailable')); return; }
@@ -1990,13 +2076,216 @@
    homeSavedOnly = !homeSavedOnly;
    renderDiscovery();
   });
+  // Round 13: the server's restaurants join this device's list. Unconfigured,
+  // the fetch is skipped and the home says so.
+  loadServerRestaurants(true).then(() => { if (homeMode) renderDiscovery(); }).catch(() => {});
+  renderAccountBox();
  }
+
+// ---- round 13: server discovery, read-only server menus, guest account ------
+function safeStorage() { try { return window.localStorage || null; } catch (e) { return null; } }
+function deviceId() {
+ let id = MenuStore.load('deviceId', '');
+ if (typeof id !== 'string' || id.length < 4) {
+  id = 'dev-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  MenuStore.save('deviceId', id);
+ }
+ return id;
+}
+function guestAccountInstance() {
+ if (!guestAccount) {
+  guestAccount = MenuGuestAccount.create({ storage: safeStorage(), client: MenuPlatformClient });
+ }
+ return guestAccount;
+}
+function currentDaypartId() {
+ return view && view.daypart && view.daypart.id ? view.daypart.id : '';
+}
+// One funnel event, kept on this device (the console counts those separately
+// from the API's) and posted to the platform when one is configured. A failed
+// post is not an error the guest sees: the local row still counts.
+function recordEvent(type, extra) {
+ const event = {
+  id: 'dev:' + type + ':' + Date.now() + ':' + Math.random().toString(36).slice(2, 8),
+  type, atMs: Date.now(), source: 'device', deviceId: deviceId(),
+  cuisine: (menu.restaurant.cuisines || [])[0] || '', daypart: currentDaypartId(),
+  ...(extra || {}),
+ };
+ const log = MenuPlatformFunnel.clean(MenuStore.load('funnelEvents', [])).concat([event]).slice(-2000);
+ MenuStore.save('funnelEvents', log);
+ const ref = (extra && extra.restaurantSlug) || menu.restaurant.slug || profileId();
+ if (ref && MenuPlatformClient.configured()) {
+  try { MenuPlatformClient.postEvent(ref, event).catch(() => {}); } catch (e) { /* offline */ }
+ }
+ return event;
+}
+// The server list: fetched once on load, then at most once a minute, and only
+// when a platform is configured. Unconfigured, the home says so instead of
+// pretending the list is complete.
+async function loadServerRestaurants(force) {
+ if (!MenuPlatformClient.configured()) {
+  serverNotice = 'serverUnconfigured';
+  serverCards = [];
+  return false;
+ }
+ if (serverLoading) return false;
+ if (!force && serverFetchedMs && Date.now() - serverFetchedMs < 60000) return false;
+ serverLoading = true;
+ const query = {};
+ if (homeOrigin && typeof homeOrigin.lat === 'number') { query.lat = homeOrigin.lat; query.lng = homeOrigin.lng; }
+ const result = await MenuPlatformClient.serverRestaurants(query);
+ serverLoading = false;
+ serverFetchedMs = Date.now();
+ if (!result.ok) { serverNotice = 'serverUnavailable'; return false; }
+ serverNotice = '';
+ serverRows = result.restaurants;
+ serverCards = serverRows.map((row) => MenuDiscovery.serverCard(row, null, { lang, nowMs: Date.now() }));
+ return true;
+}
+// A server-only restaurant has no local document: its menu is fetched and
+// drawn read-only (browse only, nothing written into this device's storage).
+async function openServerMenu(card) {
+ const result = await MenuPlatformClient.serverMenu(card.slug);
+ if (!result.ok || !result.menu) { announce(t('serverMenuUnavailable')); return; }
+ serverMenuView = { card, restaurant: result.restaurant || {}, menu: result.menu };
+ homeMode = false; homeMissingSlug = '';
+ writeUrl((searchParams) => { searchParams.set('r', card.slug); searchParams.delete('view'); });
+ recordEvent('menu-open', { cuisine: (card.cuisines || [])[0] || '', restaurantSlug: card.slug });
+ renderAll();
+ window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+function moneyFor(minor, currency) {
+ return MenuMoney.formatMoney(minor, currency || menu.restaurant.currency, lang);
+}
+function serverItemRow(item, currency) {
+ const row = el('div', 'item server-item');
+ const main = el('div', 'item-main');
+ const media = el('span', 'item-media');
+ if (item.photo) {
+  const img = el('img', 'item-photo');
+  img.src = item.photo; img.alt = MenuI18n.pickName(item.alt, lang) || ''; img.loading = 'lazy'; img.decoding = 'async';
+  img.width = 640; img.height = 480; media.appendChild(img); main.classList.add('has-photo');
+ } else media.appendChild(photoPlaceholder(item));
+ const body = el('div', 'item-body');
+ body.append(el('h3', '', MenuI18n.pickName(item.name, lang)), el('p', '', MenuI18n.pickName(item.desc, lang)));
+ const meta = el('div', 'item-meta');
+ meta.appendChild(el('span', 'price', moneyFor(item.priceMinor, currency)));
+ for (const allergen of item.allergens || []) meta.appendChild(el('span', 'allergen-tag', t('allergen.' + allergen)));
+ body.appendChild(meta);
+ main.append(media, body, el('span', 'add-hint', item.available === false ? t('unavailable') : t('serverViewOnly')));
+ row.appendChild(main);
+ if (item.available === false) row.classList.add('unavailable');
+ return row;
+}
+function renderServerMenu() {
+ const container = $('menu'); container.innerHTML = '';
+ const snap = serverMenuView;
+ if (!snap) return 0;
+ document.body.classList.add('is-server-menu');
+ const note = $('readonly-note');
+ if (note) {
+  note.hidden = false;
+  note.textContent = t('serverMenuReadOnly', { name: MenuI18n.pickName(snap.restaurant.name, lang) || snap.card.name });
+ }
+ const hero = el('section', 'server-hero');
+ if (snap.card.photo) {
+  const img = el('img', 'server-hero-photo');
+  img.src = snap.card.photo; img.alt = ''; img.decoding = 'async'; img.width = 1100; img.height = 700;
+  hero.appendChild(img);
+ }
+ const copy = el('div', 'server-hero-copy');
+ copy.append(el('p', 'server-hero-kicker', t('serverMenuKicker')),
+  el('h2', '', MenuI18n.pickName(snap.restaurant.name, lang) || snap.card.name));
+ const bits = [snap.restaurant.city, snap.card.open ? t('open') : t('closed')].filter(Boolean);
+ if (bits.length) copy.appendChild(el('p', 'muted small', bits.join(' · ')));
+ hero.appendChild(copy);
+ container.appendChild(hero);
+ const currency = snap.restaurant.currency || snap.card.currency;
+ const byCategory = new Map((snap.menu.categories || []).map((category) => [category.id, []]));
+ const loose = [];
+ for (const item of snap.menu.items || []) {
+  const bucket = byCategory.get(item.categoryId);
+  if (bucket) bucket.push(item); else loose.push(item);
+ }
+ let shown = 0;
+ for (const category of snap.menu.categories || []) {
+  const items = byCategory.get(category.id) || [];
+  if (!items.length) continue;
+  const section = el('section', 'server-section');
+  section.appendChild(el('h2', '', MenuI18n.pickName(category.name, lang)));
+  for (const item of items) { section.appendChild(serverItemRow(item, currency)); shown += 1; }
+  container.appendChild(section);
+ }
+ if (loose.length) {
+  const section = el('section', 'server-section');
+  section.appendChild(el('h2', '', t('menu')));
+  for (const item of loose) { section.appendChild(serverItemRow(item, currency)); shown += 1; }
+  container.appendChild(section);
+ }
+ const empty = $('menu-empty');
+ empty.hidden = shown > 0;
+ if (!shown) {
+  $('menu-empty-art').innerHTML = MenuIllustrations.get('menu');
+  $('menu-empty-title').textContent = t('emptyMenuTitle');
+  $('menu-empty-hint').textContent = t('emptyMenuHint');
+ }
+ return shown;
+}
+function closeServerMenu() {
+ if (!serverMenuView) return;
+ serverMenuView = null;
+ document.body.classList.remove('is-server-menu');
+ const note = $('readonly-note'); if (note) note.hidden = true;
+}
+// The account-lite box in My orders: the code this device holds, a sync
+// button, and a field to type another device's code.
+function renderAccountBox() {
+ const box = $('account-box'); if (!box) return;
+ const account = guestAccountInstance();
+ const state = account.state();
+ const code = account.code();
+ const configured = MenuPlatformClient.configured();
+ setText('account-title', 'accountTitle');
+ $('account-note').textContent = configured
+  ? t(code ? 'accountNoteCode' : 'accountNoteNew', { saved: state.savedRestaurants.length, favourites: state.favourites.length })
+  : t('accountNoteOffline');
+ const codeLine = $('account-code');
+ codeLine.hidden = !code;
+ codeLine.textContent = code ? t('accountCodeLine', { code }) : '';
+ $('account-copy').hidden = !code || !configured;
+ $('account-sync').disabled = !configured;
+ setText('account-sync', 'accountSync');
+ setText('account-copy', 'accountCopy');
+ setText('account-link-toggle', 'accountLink');
+ setText('account-link-label', 'accountLinkLabel');
+ $('account-code-input').placeholder = t('accountLinkPlaceholder');
+ setText('account-link-save', 'accountLinkSave');
+}
+async function syncGuestAccount(code) {
+ const account = guestAccountInstance();
+ const result = code ? await account.link(code) : await account.sync();
+ if (result && result.ok) {
+  const state = account.state();
+  savedRestaurants = MenuDiscovery.cleanSaved(state.savedRestaurants);
+  MenuStore.save('savedRestaurants', savedRestaurants);
+  favourites = MenuFavourites.clean(state.favourites);
+  MenuStore.save('favourites', favourites);
+  renderAll();
+  announce(t('accountSynced', { saved: savedRestaurants.length, favourites: favourites.length }));
+ } else {
+  announce(t(result && result.reason === 'unknown-code' ? 'accountCodeUnknown' : 'accountSyncFailed'));
+ }
+ return result;
+}
+
  function renderAll() {
   applyTheme(MenuStore.load('theme', ''));
   refreshDaypart();
   renderHeader(); renderLangSelect(); renderStatus(); renderClosure(); renderAllergens(); renderDiet();
-  renderSearch(); renderCatNav(); renderMenu(); renderSpecials(); renderHeroSpecial(); renderCart(); renderFab();
-  renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery();
+  renderSearch();
+  if (serverMenuView) { renderServerMenu(); } else { renderCatNav(); renderMenu(); renderSpecials(); renderHeroSpecial(); }
+  renderCart(); renderFab();
+  renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery(); renderAccountBox();
  }
  $('lang-select').addEventListener('change', (event) => {
   lang = event.target.value; MenuStore.save('lang', lang); renderAll();
@@ -2060,7 +2349,27 @@
   saveCart(); renderCart(); renderFab(); openPanel('cart');
  });
  $('reorder-cancel').addEventListener('click', () => {
-  pendingReorder = null; $('reorder-box').hidden = true;
+  pendingReorder = null; $('reorder-box').hidden = true; $('reorder-lines').hidden = true;
+ });
+ // Round 13: the guest account-lite box.
+ $('account-sync').addEventListener('click', () => { syncGuestAccount(''); });
+ $('account-copy').addEventListener('click', () => {
+  const code = guestAccountInstance().code();
+  if (!code || !navigator.clipboard) return;
+  navigator.clipboard.writeText(code).then(() => announce(t('accountCopied')), () => announce(code));
+ });
+ $('account-link-toggle').addEventListener('click', () => {
+  const form = $('account-link-form');
+  form.hidden = !form.hidden;
+  if (!form.hidden) $('account-code-input').focus();
+ });
+ $('account-link-save').addEventListener('click', async () => {
+  const value = $('account-code-input').value.trim();
+  if (!value) return;
+  await syncGuestAccount(value);
+ });
+ $('account-code-input').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); $('account-link-save').click(); }
  }); for (const radio of document.querySelectorAll('input[name="timing"]')) {
   radio.addEventListener('change', (event) => {
    timing.mode = event.target.value; renderTiming(); refreshCheckout();
