@@ -75,7 +75,7 @@ face and card language kept; the references' dark purple was not adopted):
   travelling rail glow, a ripple and scale beat on add, a pop on both cart
   badges, and sheets that follow the finger with resistance.
 - **Photos**: 11 local WebP files under `photos/`, each under 120 KB and
-  556 KB in total, referenced by relative path so they load from `file://`.
+  533 KB in total, referenced by relative path so they load from `file://`.
   Credits are in `photos/CREDITS.md`.
 - Every earlier guest feature still runs: filters, search, cart, WhatsApp
   order, tracking, profiles, prep pill, service requests, split bill (new),
@@ -137,7 +137,7 @@ tests; the console surfaces for them are **not yet wired** (see Remaining).
   `tests/round9-pin-dayparts-backup.test.js` (25),
   `tests/round9-review.test.js` (7).
 - i18n parity: **321 keys** in EN/AR/FR/ES, RTL checked by the existing test.
-- JS total (js/*.js + sw.js): 620,529 bytes. The runaway guard was raised
+- JS total (js/*.js + sw.js): 623,927 bytes. The runaway guard was raised
   deliberately from 560,000 to 700,000 (the owner cancelled the byte cap).
 - Version 9.0.0 in `package.json`, `version.json`, `sw.js` and the guest app.
 - No runtime CDN, no build step, no backend; everything loads from `file://`.
