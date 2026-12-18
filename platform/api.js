@@ -110,7 +110,7 @@
  const dishHistory = isNode ? require('./dish-history.js') : root.MenuDishHistory;
  const round20 = isNode ? require('./round20.js') : root.MenuRound20;
 
- const VERSION = '20.1.0';
+ const VERSION = '21.0.0';
  const PHOTO_PREFIX = '/api/photos/';
  const ORDER_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
  const ORDER_TRANSITIONS = orderSync && orderSync.ORDER_TRANSITIONS ? orderSync.ORDER_TRANSITIONS : {
