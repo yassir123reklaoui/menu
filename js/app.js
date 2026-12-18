@@ -978,7 +978,7 @@
    const media = el('div', 'special-media');
    const photo = photoOf(item);
    if (photo) {
-    const img = el('img', 'special-photo'); img.src = photo; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+    const img = el('img', 'special-photo'); img.src = photo; img.alt = ''; img.loading = 'eager'; img.decoding = 'async';
     img.width = 800; img.height = 600; media.appendChild(img);
    } else media.appendChild(photoPlaceholder(item));
    const body = el('div', 'special-body');
