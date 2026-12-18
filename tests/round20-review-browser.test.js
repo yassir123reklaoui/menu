@@ -216,3 +216,43 @@ test('review-07: the owner-email field matches every other console field', async
     await server.close();
   }
 });
+
+test('review-08: the "Send weekly" toggle keeps its size and sits with its label', async (t) => {
+  if (skipWithoutChrome(t)) return;
+  const server = await startServer();
+  let page = null;
+  try {
+    for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+      page = await openBrowser(size);
+      await openConsole(page, server, 'en');
+      const toggle = await page.evaluate(`(() => {
+        const box = document.querySelector('.digest-delivery input[type=checkbox]');
+        if (!box) return null;
+        const label = box.parentElement;
+        const boxRect = box.getBoundingClientRect();
+        const labelRect = label.getBoundingClientRect();
+        const text = [...label.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+        const range = document.createRange();
+        if (text) range.selectNodeContents(text);
+        const textRect = text ? range.getBoundingClientRect() : null;
+        return { boxWidth: Math.round(boxRect.width), boxHeight: Math.round(boxRect.height),
+          boxTop: Math.round(boxRect.top), boxBottom: Math.round(boxRect.bottom),
+          labelHeight: Math.round(labelRect.height), labelWidth: Math.round(labelRect.width),
+          textTop: textRect ? Math.round(textRect.top) : null, textBottom: textRect ? Math.round(textRect.bottom) : null };
+      })()`);
+      assert.ok(toggle, size.width + ': the toggle is on screen');
+      assert.ok(toggle.boxWidth <= 30, size.width + ': checkbox is its own size, not ' + toggle.boxWidth + 'px');
+      assert.ok(toggle.boxHeight >= 16 && toggle.boxHeight <= 30, size.width + ': checkbox height ' + toggle.boxHeight);
+      assert.ok(toggle.labelHeight <= 34, size.width + ': label is one line (' + toggle.labelHeight + 'px)');
+      if (toggle.textTop !== null) {
+        assert.ok(toggle.boxTop < toggle.textBottom && toggle.boxBottom > toggle.textTop,
+          size.width + ': checkbox and words share a line');
+      }
+      await page.close();
+      page = null;
+    }
+  } finally {
+    if (page) await page.close();
+    await server.close();
+  }
+});

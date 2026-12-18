@@ -1294,7 +1294,7 @@
     (() => {
      const box = el('input', { type: 'checkbox', checked: restaurant.pricesIncludeTax === true });
      box.addEventListener('change', () => { restaurant.pricesIncludeTax = box.checked; commit('Tax display saved'); });
-     return el('label', { class: 'field-inline' }, [el('span', { text: 'Menu prices include tax' }), box]);
+     return el('label', { class: 'field-inline field-check' }, [el('span', { text: 'Menu prices include tax' }), box]);
     })(),
    ]),
    el('p', { class: 'small muted', text: 'Prices are stored as integer minor units (' + MenuMoney.currencyExponent(restaurant.currency) + ' decimals for ' + restaurant.currency + ').' }),
@@ -5739,7 +5739,7 @@ function renderDigestDelivery(model) {
  const email = el('input', { type: 'email', class: 'field digest-email',
   value: settings.email || '', autocomplete: 'email',
   'aria-label': TX('admin.r20.digestAddress', 'Owner email') });
- box.appendChild(el('label', { class: 'field-inline' },
+ box.appendChild(el('label', { class: 'field-inline field-check' },
   [enabled, TX('admin.r20.digestEnabled', 'Send weekly')]));
  box.appendChild(el('div', { class: 'digest-delivery-grid' }, [
   el('label', { class: 'field-inline' }, [TX('admin.r20.digestChannel', 'Channel'), channel]),

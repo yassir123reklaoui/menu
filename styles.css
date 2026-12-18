@@ -507,6 +507,17 @@ select, input[type="text"], input[type="url"], input[type="number"], input[type=
 .field-inline { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
 
 .field-inline input, .field-inline select { width: 100%; }
+/* Review fix 8: a checkbox in a field label is a toggle, not a field. It keeps
+   its natural size instead of taking the whole grid row, and .field-check puts
+   the label text on the same line. The digest form's "Send weekly" was a
+   324px-wide checkbox with its words on the row below (974px at 1280). */
+.field-inline input[type="checkbox"], .field-inline input[type="radio"] {
+  inline-size: 20px; block-size: 20px; width: auto; min-inline-size: 20px;
+  accent-color: var(--accent); justify-self: start; margin: 0; flex: 0 0 auto;
+}
+.field-inline.field-check { display: inline-flex; align-items: center; gap: 8px;
+  cursor: pointer; color: var(--ink); font-size: 0.95rem; }
+.field-inline.field-check input[type="checkbox"] { order: -1; }
 
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block-start: 10px; }
 
