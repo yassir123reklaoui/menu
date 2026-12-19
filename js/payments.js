@@ -4,6 +4,9 @@
 // card and what is still owed instead of guessing from totals.
 (function (root) {
  const VERSION = 1, TENDERS = ['cash', 'card'];
+ // A bill can carry one tender for every share or a mix of them; 'mixed' is a
+ // fact about the bill, not about one share, so clean() keeps it.
+ const BILL_TENDERS = ['cash', 'card', 'mixed'];
  const text = (v) => String(v === undefined || v === null ? '' : v).trim();
  function clean(value) {
   if (!value || typeof value !== 'object') return { status: 'unpaid', tender: '', amountMinor: 0, atMs: null, shares: [] };
@@ -14,7 +17,7 @@
    paid: !!(share && share.paid),
    tender: TENDERS.includes(share && share.tender) ? share.tender : '',
   }));
-  const tender = TENDERS.includes(value.tender) ? value.tender : '';
+  const tender = BILL_TENDERS.includes(value.tender) ? value.tender : '';
   return {
    status: value.status === 'paid' ? 'paid' : 'unpaid',
    tender,
@@ -31,7 +34,14 @@
   const amount = Number.isFinite(Number(o.amountMinor)) ? Math.max(0, Math.round(Number(o.amountMinor))) : current.amountMinor;
   return { ...current, status: 'paid', tender, amountMinor: amount, atMs: Number.isFinite(Number(o.atMs)) ? Number(o.atMs) : Date.now() };
  }
- function unpay(value) { const current = clean(value); return { ...current, status: 'unpaid', tender: '', atMs: null }; }
+ // Undoing a payment undoes all of it: a split bill that was paid share by
+ // share would otherwise keep its paid shares, and the close would count money
+ // the owner just un-recorded.
+ function unpay(value) {
+  const current = clean(value);
+  const shares = current.shares.map((share) => ({ ...share, paid: false, tender: '' }));
+  return { ...current, status: 'unpaid', tender: '', amountMinor: 0, atMs: null, shares };
+ }
  // A split bill: the shares come from the split module's arithmetic, and each
  // one is paid on its own, with its own tender.
  function setShares(value, shares) {
@@ -90,7 +100,7 @@
   }
   return totals;
  }
- const api = { VERSION, TENDERS, clean, record, unpay, setShares, payShare, reconcile };
+ const api = { VERSION, TENDERS, BILL_TENDERS, clean, record, unpay, setShares, payShare, reconcile };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuPayments = api;
 })(typeof window !== 'undefined' ? window : globalThis);
