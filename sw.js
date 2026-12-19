@@ -1,9 +1,10 @@
 // SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
-const VERSION = '22.0.0'; const CACHE = 'menu-v' + VERSION;
+const VERSION = '23.0.0'; const CACHE = 'menu-v' + VERSION;
 const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg',
  'photos/hero-1.webp','photos/hero-2.webp','photos/hero-3.webp','platform/order-sync.js','platform/funnel.js','platform/guest-sync.js',
  'platform/live-board.js','platform/kitchen-analytics.js','platform/dish-history.js','platform/round20.js','platform/round22.js']
- 'platform/live-board.js','platform/kitchen-analytics.js','platform/dish-history.js','platform/round20.js']
+ .concat(['money','i18n','ui-state','tables','reservations','payments','customers','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','kitchen','bookings','translations','matrix','close','profiles','tracking','prep','digest','illustrations','render-chunks','costs','health','service','feedback','outbox','pantry','split','pin','dayparts','backup','receiving','backupstate','photos','discovery','inbox','platform-client','guest-account','reorder','offline-queue','focus-trap','app','qr','admin'].map((n) => 'js/' + n + '.js'));
+
 self.addEventListener('install', (e) => {
  e.waitUntil(caches.open(CACHE).then(async (c) => { const results = await Promise.allSettled(SHELL.map((u) => c.add(u))); const missing = SHELL.filter((u, i) => results[i].status !== 'fulfilled'); if (missing.length) { const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); for (const client of clients) client.postMessage({ type: 'precache-holes', missing }); throw new Error('precache holes: ' + missing.join(',')); } }));
 }); self.addEventListener('activate', (e) => {

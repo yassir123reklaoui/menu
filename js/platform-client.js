@@ -481,6 +481,32 @@
     idempotent: result.payload.idempotent === true, synced: true };
   }
   // Owner-side read (the API requires a session): opts { token, sinceMs }.
+  // Round 23: the audit trail and the staff list the platform already keeps.
+  async function audit(restaurantId, opts) {
+   const reason = skipReason();
+   if (reason) return { ...skipped(reason), rows: [] };
+   const ref = text(restaurantId);
+   if (!ref) return { ok: false, skipped: true, reason: 'no-restaurant', status: 0, rows: [] };
+   const given = opts || {};
+   const params = [];
+   if (given.action) params.push('action=' + encodeURIComponent(given.action));
+   if (given.actor) params.push('actor=' + encodeURIComponent(given.actor));
+   params.push('limit=' + Math.round(Number(given.limit) || 50));
+   const result = await request('/api/restaurants/' + encodeURIComponent(ref) + '/audit?' + params.join('&'));
+   if (!result || !result.ok) return { ok: false, status: (result && result.status) || 0, reason: (result && result.reason) || 'network', rows: [] };
+   const body = result.body || {};
+   return { ok: true, rows: Array.isArray(body.audit) ? body.audit : (Array.isArray(body.rows) ? body.rows : []) };
+  }
+  async function staff(restaurantId) {
+   const reason = skipReason();
+   if (reason) return { ...skipped(reason), members: [], invites: [] };
+   const ref = text(restaurantId);
+   if (!ref) return { ok: false, skipped: true, reason: 'no-restaurant', status: 0, members: [], invites: [] };
+   const result = await request('/api/restaurants/' + encodeURIComponent(ref) + '/staff');
+   if (!result || !result.ok) return { ok: false, status: (result && result.status) || 0, reason: (result && result.reason) || 'network', members: [], invites: [] };
+   const body = result.body || {};
+   return { ok: true, members: Array.isArray(body.members) ? body.members : [], invites: Array.isArray(body.invites) ? body.invites : [] };
+  }
   async function listOrders(restaurantId, opts) {
    const reason = skipReason();
    if (reason) return { ...skipped(reason), orders: [] };
@@ -874,6 +900,8 @@
   uploadPhoto: (ref, input) => instance().uploadPhoto(ref, input),
   postEvent: (ref, event) => instance().postEvent(ref, event),
   analytics: (ref, opts) => instance().analytics(ref, opts),
+  audit: (ref, opts) => instance().audit(ref, opts),
+  staff: (ref) => instance().staff(ref),
   serverRestaurants: (query) => instance().serverRestaurants(query),
   serverMenu: (slug) => instance().serverMenu(slug),
   guestSync: (input) => instance().guestSync(input),
