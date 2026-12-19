@@ -3645,3 +3645,34 @@ body:not(.admin) .hero-meta .badge { grid-column: span 4; font-size: 0.72rem; pa
   body:not(.admin) .hero-meta .badge { font-size: 0.66rem; letter-spacing: 0; padding-inline: 8px; }
   body:not(.admin) .hero-meta .chip { font-size: 0.78rem; padding-inline: 12px; }
 }
+
+/* Short viewports: the hero must never clip its own content. The description
+   line goes, the title and price tighten, and the track keeps enough height for
+   the title, the price pill and the CTA to sit fully inside the card. */
+@media (max-height: 700px) {
+  body:not(.admin) .hero-track { height: clamp(290px, 52vh, 430px); }
+  body:not(.admin) .hero-copy .hero-sub,
+  body:not(.admin) .hero-copy .hero-kicker + .hero-title { margin-block: 0; }
+  body:not(.admin) .hero-copy .hero-sub { display: none; }
+  body:not(.admin) .hero-copy #hero-special-name { font-size: clamp(1.45rem, 6.4vw, 1.95rem); }
+  body:not(.admin) .hero-copy .hero-price { font-size: 0.86rem; padding: 4px 12px; }
+  body:not(.admin) .hero-copy .hero-cta { min-height: 46px; margin-top: 8px; padding-inline: 20px; }
+  body:not(.admin) .hero-copy { padding-block-end: 14px; }
+}
+
+/* At short heights the hero is sized by its own content: the active slide is
+   in flow, so the card grows to hold the title, the price pill and the CTA
+   instead of clipping them, and the photo still fills the box behind them. */
+@media (max-height: 700px) {
+  body:not(.admin) .hero-track { height: auto; min-height: 300px; }
+  body:not(.admin) .hero-slide.is-active { position: relative; inset: auto; }
+  body:not(.admin) .hero-slide.is-active .hero-photo { position: absolute; inset: 0; }
+  body:not(.admin) .hero-copy { padding-block: 96px 16px; }
+}
+
+/* The short hero is content-sized but compact enough that the strip and the
+   chips still clear the nav: 240px of card, 56px of headroom over the copy. */
+@media (max-height: 700px) {
+  body:not(.admin) .hero-track { min-height: 240px; }
+  body:not(.admin) .hero-copy { padding-block: 56px 12px; }
+}
