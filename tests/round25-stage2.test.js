@@ -112,11 +112,15 @@ test('round25 stage2: the booking sheet is a full-width form with one gold actio
       const cta = sheet.querySelector('.primary, .btn.primary');
       if (!fields.length || !cta) return null;
       const widths = fields.map((el) => Math.round(el.getBoundingClientRect().width));
-      return { fields: fields.length, minField: Math.min(...widths), ctaText: (cta.textContent || '').trim().slice(0, 40) };
+      const cr = cta.getBoundingClientRect();
+      return { fields: fields.length, minField: Math.min(...widths), ctaText: (cta.textContent || '').trim().slice(0, 40),
+        ctaBottom: Math.round(cr.bottom), vh: window.innerHeight, ctaH: Math.round(cr.height) };
     })()`, 5000);
     assert.ok(out, 'the booking sheet opened with its fields and its action');
     assert.ok(out.minField >= 280, 'every field spans the sheet: ' + out.minField);
     assert.ok(out.ctaText.length > 0, 'the action is labelled');
+    assert.ok(out.ctaBottom <= out.vh + 1, 'the action is reachable without scrolling the sheet: ' + out.ctaBottom + ' of ' + out.vh);
+    assert.ok(out.ctaH >= 44, 'and it is a full-size target');
   } finally { await page.close(); await server.close(); }
 });
 

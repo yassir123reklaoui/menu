@@ -3973,6 +3973,13 @@ body:not(.admin) #booking .slot { min-height: 40px; padding: 8px 14px; border-ra
 body:not(.admin) #booking .slot[aria-pressed="true"] { background: var(--gold); color: var(--accent-ink); border-color: var(--gold); }
 body:not(.admin) #booking .field input, body:not(.admin) #booking .field select,
 body:not(.admin) #booking .field textarea { min-height: 46px; border-radius: 14px; }
+/* The sheet is taller than a phone, so the action rides the bottom edge of the
+   scrolling body: it is reachable without hunting for it under the note field. */
+body:not(.admin) #booking .booking-box { padding-block-end: 4px; }
+body:not(.admin) #booking #booking-send {
+  position: sticky; inset-block-end: 0; z-index: 2;
+  margin-block: 6px 0; box-shadow: 0 -10px 22px var(--bg);
+}
 /* The orders list: each order is a card whose text has the full width and whose
    actions sit under it, wrapping — five buttons beside a sentence squeezed the
    sentence into a 110px column. */
