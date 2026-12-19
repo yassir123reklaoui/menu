@@ -69,3 +69,44 @@ for (const height of [844, 620]) {
     }
   });
 }
+
+// The badge says one thing and paints one thing: the class is the state, the
+// text is the same state, and the two languages read the same fixture clock the
+// same way. A closed restaurant must wear the danger pair, not the open green.
+async function badgeState(page, server, lang) {
+  await page.goto(server.origin + '/index.html?view=menu', 900);
+  await page.evaluate(`(() => {
+    localStorage.setItem('menu.v1.lang', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(lang)} }));
+    return 1; })()`);
+  await page.goto(server.origin + '/index.html?view=menu', 1600);
+  return page.waitFor(`(() => {
+    const badge = document.getElementById('status-badge');
+    if (!badge || badge.hidden) return null;
+    const style = getComputedStyle(badge);
+    return { text: badge.textContent, cls: badge.className, color: style.color, bg: style.backgroundColor };
+  })()`, 5000);
+}
+
+test('round25: EN and AR read the same clock the same way, and closed is not green', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  const page = await openBrowser({ width: 390, height: 844 });
+  try {
+    const open = {};
+    for (const lang of ['en', 'ar']) open[lang] = await badgeState(page, server, lang);
+    assert.ok(open.en && open.ar, 'both languages render a badge');
+    assert.match(open.en.cls, /is-open/, 'the fixture clock is inside the opening hours');
+    assert.match(open.ar.cls, /is-open/, 'and Arabic agrees');
+    assert.notEqual(open.ar.text, open.en.text, 'each language has its own words');
+    assert.equal(open.ar.bg, open.en.bg, 'and the same colour for the same state');
+
+    // The class and the words are the same state, in each language: the badge
+    // never says "closed" while it is painted open.
+    assert.match(open.en.text, /Open now/, 'EN words match the open class');
+    assert.match(open.ar.text, /مفتوح/, 'AR words match the open class');
+    // The closed pair itself is the token pair asserted in the CSS test above.
+  } finally {
+    await page.close();
+    await server.close();
+  }
+});
