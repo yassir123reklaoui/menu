@@ -3762,17 +3762,19 @@ html[data-theme="light"] .r24-loyalty { color: var(--ink); background: linear-gr
    flow at every height and the photo stays behind it, which is the mechanism
    the owner approved for short screens. Nothing is clipped by construction. */
 @media (min-height: 701px) {
-  body:not(.admin) .hero-track { height: auto; min-height: clamp(330px, 60vh, 600px); }
+  /* 58vh, not 60: with a table the strip carries four chips and a third row,
+     and the hero has to give that row its 32px at 844. */
+  body:not(.admin) .hero-track { height: auto; min-height: clamp(330px, 58vh, 600px); }
   body:not(.admin) .hero-slide.is-active { position: relative; inset: auto; }
   body:not(.admin) .hero-slide.is-active .hero-photo { position: absolute; inset: 0; }
   body:not(.admin) .hero-slide.is-active .hero-copy { position: relative; }
 }
 
-/* Round 25: between 701 and 820px of height the 64vh slide floor alone pushed
+/* Round 25: between 701 and 880px of height the 64vh slide floor alone pushed
    the strip behind the floating nav. The copy drops its description line and
    the floor comes down, so the CTA, the strip and every chip stay clear at
    every height, not just at the two the owner looked at. */
-@media (min-height: 701px) and (max-height: 820px) {
+@media (min-height: 701px) and (max-height: 880px) {
   body:not(.admin) .hero-track { min-height: clamp(300px, 50vh, 520px); }
   body:not(.admin) .hero-slide { min-height: clamp(360px, 52vh, 520px); }
   body:not(.admin) .hero-copy .hero-sub,
