@@ -15,15 +15,26 @@
   return d.length > 9 ? d.slice(-9) : d;
  }
  function cleanName(value) { return String(value === undefined || value === null ? '' : value).trim().slice(0, 40); }
+ // An order that was cancelled is not a visit and not spend: counting it would
+ // report a customer who never ate as the best customer of the week.
+ const VOID = ['cancelled', 'canceled', 'void', 'refunded'];
+ function isVoid(order) {
+  if (!order) return true;
+  if (order.cancelled === true) return true;
+  return VOID.includes(String(order.status || '').trim().toLowerCase());
+ }
  function record(orders) {
   const list = Array.isArray(orders) ? orders : [];
   const map = new Map();
   for (const order of list) {
    if (!order || !Number.isFinite(Number(order.atMs))) continue;
+   if (isVoid(order)) continue;
    const key = phoneKey(order.guestPhone);
    const name = cleanName(order.guestName);
    if (!key && !name) continue;
-   const id = key || 'name:' + name.toLowerCase();
+   // A phone is an identity; a name is not. Two guests called Sara are two
+   // people, so a phoneless order stands on its own and is never a repeat.
+   const id = key || 'order:' + (String(order.id || '') || String(order.atMs));
    const row = map.get(id) || { id, key, name, orders: 0, spendMinor: 0, firstAtMs: order.atMs, lastAtMs: order.atMs, dishes: new Map(), tables: new Set() };
    row.orders += 1;
    row.spendMinor += Math.max(0, Math.round(Number(order.totalMinor) || 0));
@@ -51,7 +62,7 @@
    lastAtMs: row.lastAtMs,
    tables: [...row.tables],
    favourites: [...row.dishes.values()].sort((a, b) => b.qty - a.qty || (a.name < b.name ? -1 : 1)).slice(0, 3),
-   repeat: row.orders > 1,
+   repeat: !!row.key && row.orders > 1,
   })).sort((a, b) => b.lastAtMs - a.lastAtMs || b.orders - a.orders);
  }
  function summary(orders) {
@@ -60,7 +71,7 @@
   const spend = rows.reduce((n, row) => n + row.spendMinor, 0);
   return { customers: rows.length, repeat, orders: rows.reduce((n, row) => n + row.orders, 0), spendMinor: spend };
  }
- const api = { VERSION, phoneKey, cleanName, record, summary };
+ const api = { VERSION, phoneKey, cleanName, isVoid, record, summary };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuCustomers = api;
 })(typeof window !== 'undefined' ? window : globalThis);
