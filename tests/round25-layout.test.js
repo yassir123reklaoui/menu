@@ -95,18 +95,63 @@ test('round25: EN and AR read the same clock the same way, and closed is not gre
     const open = {};
     for (const lang of ['en', 'ar']) open[lang] = await badgeState(page, server, lang);
     assert.ok(open.en && open.ar, 'both languages render a badge');
-    assert.match(open.en.cls, /is-open/, 'the fixture clock is inside the opening hours');
-    assert.match(open.ar.cls, /is-open/, 'and Arabic agrees');
+    // The badge reads the real clock, so the state depends on when the suite
+    // runs. What must hold at any hour is that both languages read the same
+    // clock the same way: same class, same colour, and words that match the
+    // state rather than contradicting it.
+    assert.match(open.en.cls, /is-open|is-closed/, 'the badge carries a state');
+    assert.equal(open.en.cls, open.ar.cls, 'and Arabic reads the same state');
     assert.notEqual(open.ar.text, open.en.text, 'each language has its own words');
     assert.equal(open.ar.bg, open.en.bg, 'and the same colour for the same state');
-
-    // The class and the words are the same state, in each language: the badge
-    // never says "closed" while it is painted open.
-    assert.match(open.en.text, /Open now/, 'EN words match the open class');
-    assert.match(open.ar.text, /مفتوح/, 'AR words match the open class');
+    const isOpen = /is-open/.test(open.en.cls);
+    assert.match(open.en.text, isOpen ? /Open now/ : /Closed now/, 'EN words match the class');
+    assert.match(open.ar.text, isOpen ? /مفتوح/ : /مغلق/, 'AR words match the class');
     // The closed pair itself is the token pair asserted in the CSS test above.
   } finally {
     await page.close();
     await server.close();
   }
 });
+
+// The home must not scroll sideways at 390. #discovery is a grid, and an auto
+// track grew to the width of the List/Map/Saved row: in Arabic that row was
+// 417px wide starting at x = -51, so "المحفوظة" was cut by 49px at the left
+// edge and the body scrolled 451 against a 390 viewport. The track is
+// minmax(0, 1fr) now, so the row takes the width it is given.
+for (const [lang, dir] of [['en', 'ltr'], ['ar', 'rtl']]) {
+  test('round25: the home does not overflow sideways at 390, ' + lang, async (t) => {
+    if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+    const server = await startServer();
+    const page = await openBrowser({ width: 390, height: 844 });
+    try {
+      await page.goto(server.origin + '/index.html', 900);
+      await page.evaluate(`(() => {
+        localStorage.setItem('menu.v1.lang', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(lang)} }));
+        localStorage.setItem('menu.v1.theme', JSON.stringify({ schemaVersion: 1, value: 'dark' }));
+        return 1; })()`);
+      await page.goto(server.origin + '/index.html', 2600);
+      const out = await page.waitFor(`(() => {
+        const tools = document.querySelector('.discovery-tools');
+        if (!tools) return null;
+        const t = tools.getBoundingClientRect();
+        const btns = [...document.querySelectorAll('.view-toggle button, #saved-filter')];
+        return { dir: document.documentElement.dir, vw: innerWidth,
+          bodyScrollW: document.body.scrollWidth,
+          toolsLeft: Math.round(t.left), toolsRight: Math.round(t.right),
+          btns: btns.map((b) => { const r = b.getBoundingClientRect();
+            return { text: b.textContent.trim(), clipped: b.scrollWidth > b.clientWidth + 1,
+              left: Math.round(r.left), right: Math.round(r.right) }; }) };
+      })()`, 8000);
+      assert.ok(out, 'the home rendered its tools row');
+      assert.equal(out.dir, dir, 'the page reads in ' + dir);
+      assert.equal(out.bodyScrollW, out.vw, 'the page does not scroll sideways: ' + out.bodyScrollW + ' vs ' + out.vw);
+      assert.ok(out.toolsLeft >= -1 && out.toolsRight <= out.vw + 1,
+        'the tools row is inside the viewport: ' + out.toolsLeft + '..' + out.toolsRight);
+      assert.equal(out.btns.length, 3, 'list, map and saved are all there');
+      for (const btn of out.btns) {
+        assert.ok(btn.left >= -1 && btn.right <= out.vw + 1, btn.text + ' is inside the viewport');
+        assert.ok(!btn.clipped, btn.text + ' reads in full');
+      }
+    } finally { await page.close(); await server.close(); }
+  });
+}
