@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuKitchen, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos, MenuPlatformClient } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuKitchen, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos, MenuPlatformClient, MenuTill, MenuWaitlist } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -2389,6 +2389,135 @@ function applyConsoleLang() {
    ]),
    el('p', { class: 'small muted', text: T('admin.r23.closeNote') }),
   ]));
+  renderTill(panel, totals, fmt);
+  renderWaitlist(panel);
+ }
+ // The waitlist (round 25): the queue at the door, quoted from the floor the
+ // owner is looking at and seated onto a table that actually fits.
+ function renderWaitlist(panel) {
+  let list = MenuWaitlist.clean(MenuStore.load('waitlist', []));
+  const save = (next) => { list = MenuWaitlist.clean(next); MenuStore.save('waitlist', list); renderFloor(); };
+  const floorNow = floorTables();
+  const stats = MenuWaitlist.stats(list, Date.now());
+  const card = el('div', { class: 'card' }, [
+   el('h2', { text: T('admin.r25.wait') }),
+   el('p', { class: 'small muted', text: T('admin.r25.waitNow', {
+    waiting: stats.waiting, guests: stats.guestsWaiting,
+    avg: stats.averageWaitMinutes === null ? '—' : stats.averageWaitMinutes }) }),
+  ]);
+  const name = el('input', { type: 'text', maxlength: '40', placeholder: T('admin.r25.waitName'), style: 'width:130px',
+   'aria-label': T('admin.r25.waitName') });
+  const size = el('input', { type: 'number', min: '1', max: '40', value: '2', style: 'width:64px',
+   'aria-label': T('admin.r25.waitSize') });
+  const quoteLine = el('p', { class: 'small' });
+  const refreshQuote = () => {
+   const q = MenuWaitlist.quote(list, MenuTables, floorNow, { partySize: Number(size.value) || 2 });
+   quoteLine.textContent = q.fits
+    ? (q.waitMinutes === 0 ? T('admin.r25.waitReady') : T('admin.r25.waitQuote', { n: q.waitMinutes }))
+    : T('admin.r25.waitNoTable');
+  };
+  size.addEventListener('input', refreshQuote);
+  refreshQuote();
+  card.appendChild(el('div', { class: 'row-actions' }, [name, size,
+   el('button', { class: 'btn primary', text: T('admin.r25.waitAdd'), onclick: () => {
+    const result = MenuWaitlist.add(list, { name: name.value, partySize: Number(size.value), atMs: Date.now() });
+    if (!result.ok) { setStatus(T('admin.r25.waitName'), 'error'); return; }
+    save(result.list);
+   } })]));
+  card.appendChild(quoteLine);
+  const queue = MenuWaitlist.queue(list);
+  if (!queue.length) card.appendChild(el('p', { class: 'empty', text: T('admin.r25.waitEmpty') }));
+  for (const row of queue) {
+   const fits = floorNow.filter((table) => table.state === 'free' && table.seats >= row.partySize);
+   const pick = el('select', { 'aria-label': T('admin.r25.waitSeat') + ' ' + row.name });
+   pick.appendChild(el('option', { value: '', text: T('admin.r25.waitSeat') }));
+   for (const table of fits) pick.appendChild(el('option', { value: table.id, text: table.label }));
+   const actions = [];
+   if (row.state === 'waiting') actions.push(el('button', { class: 'btn', text: T('admin.r25.waitCall'), onclick: () => {
+    save(MenuWaitlist.move(list, row.id, 'called', { atMs: Date.now() }).list);
+   } }));
+   actions.push(pick);
+   actions.push(el('button', { class: 'btn primary', text: T('admin.r25.waitSeated'), onclick: () => {
+    if (!pick.value) { setStatus(T('admin.r25.waitSeat'), 'error'); return; }
+    const moved = MenuWaitlist.move(list, row.id, 'seated', { tableId: pick.value, atMs: Date.now() });
+    if (!moved.ok) { setStatus(T('admin.r25.waitSeat'), 'error'); return; }
+    const sat = MenuTables.seat(floorNow, pick.value, { partySize: row.partySize, override: true });
+    if (sat.ok) { saveFloorTables(sat.tables); }
+    save(moved.list);
+   } }));
+   actions.push(el('button', { class: 'btn', text: T('admin.r25.waitNoShow'), onclick: () => {
+    save(MenuWaitlist.move(list, row.id, 'no-show', { atMs: Date.now() }).list);
+   } }));
+   card.appendChild(el('div', { class: 'order-row' }, [
+    el('p', { class: 'small', text: row.name + ' · ' + row.partySize + ' · ' + T('admin.r25.' + (row.state === 'no-show' ? 'waitNoShowState' : row.state === 'waiting' ? 'waitWaiting' : 'waitCalled'))
+     + (row.priority ? ' · ' + T('admin.r25.waitPriority') : '') }),
+    el('div', { class: 'row-actions' }, actions),
+   ]));
+  }
+  panel.appendChild(card);
+ }
+ // The till (round 25): the shift's drawer, opened with a float, moved with
+ // cash in and out, and closed on a counted figure the owner typed. The
+ // expected figure comes from the payments above, never from a guess.
+ function tillSession() { return MenuTill.clean(MenuStore.load('tillSession', null)); }
+ function saveTillSession(session) { MenuStore.save('tillSession', MenuTill.clean(session)); }
+ function saveTillHistory(session) {
+  MenuStore.save('tillHistory', MenuTill.history(MenuStore.load('tillHistory', []), session));
+ }
+ function renderTill(panel, totals, fmt) {
+  const session = tillSession();
+  const sum = session ? MenuTill.summary(session, totals) : null;
+  const card = el('div', { class: 'card' }, [el('h2', { text: T('admin.r25.till') })]);
+  if (!session || !sum.open) {
+   if (sum) {
+    card.appendChild(el('p', { class: 'small', text: T('admin.r25.tillClosed', {
+     time: MenuHours.formatDayTime(consoleZone(), sum.closedAtMs, 'en'), counted: fmt(sum.countedMinor || 0),
+     variance: fmt(sum.varianceMinor || 0) }) }));
+   }
+   const floatInput = el('input', { type: 'number', min: '0', step: '1', value: '200', style: 'width:110px',
+    'aria-label': T('admin.r25.tillFloat') });
+   card.appendChild(el('div', { class: 'row-actions' }, [
+    el('label', { class: 'small' }, [document.createTextNode(T('admin.r25.tillFloat') + ' '), floatInput]),
+    el('button', { class: 'btn primary', text: T('admin.r25.tillOpen'), onclick: () => {
+     saveTillSession(MenuTill.open({ floatMinor: Math.round(Number(floatInput.value) * 100) }));
+     renderFloor();
+    } }),
+   ]));
+   const history = MenuTill.history(MenuStore.load('tillHistory', []), null).slice(-3).reverse();
+   if (history.length) {
+    const drift = MenuTill.drift(history);
+    card.appendChild(el('p', { class: 'small muted', text: T('admin.r25.tillDrift', {
+     sessions: drift.sessions, net: fmt(drift.netVarianceMinor) }) }));
+   }
+   panel.appendChild(card);
+   return;
+  }
+  card.appendChild(el('p', { class: 'small', text: T('admin.r25.tillOpenLine', {
+   float: fmt(sum.floatMinor), expected: fmt(sum.expectedMinor), cash: fmt(sum.cashSalesMinor),
+   card: fmt(sum.cardSalesMinor) }) }));
+  const amount = el('input', { type: 'number', min: '0', step: '1', value: '0', style: 'width:100px',
+   'aria-label': T('admin.r25.tillAmount') });
+  const note = el('input', { type: 'text', maxlength: '40', style: 'width:130px',
+   'aria-label': T('admin.r25.tillNote'), placeholder: T('admin.r25.tillNote') });
+  const move = (kind) => () => {
+   const result = MenuTill.move(tillSession(), kind, Math.round(Number(amount.value) * 100), { note: note.value });
+   if (!result.ok) { setStatus(T('admin.r25.tillRefused'), 'error'); return; }
+   saveTillSession(result.session); renderFloor();
+  };
+  card.appendChild(el('div', { class: 'row-actions' }, [amount, note,
+   el('button', { class: 'btn', text: T('admin.r25.tillIn'), onclick: move('in') }),
+   el('button', { class: 'btn', text: T('admin.r25.tillOut'), onclick: move('out') })]));
+  const counted = el('input', { type: 'number', min: '0', step: '1', style: 'width:110px',
+   'aria-label': T('admin.r25.tillCounted') });
+  card.appendChild(el('div', { class: 'row-actions' }, [
+   el('label', { class: 'small' }, [document.createTextNode(T('admin.r25.tillCounted') + ' '), counted]),
+   el('button', { class: 'btn primary', text: T('admin.r25.tillClose'), onclick: () => {
+    const result = MenuTill.close(tillSession(), { countedMinor: Math.round(Number(counted.value) * 100), totals });
+    if (!result.ok) { setStatus(T('admin.r25.tillNeedCount'), 'error'); return; }
+    saveTillSession(result.session); saveTillHistory(result.session); renderFloor();
+   } }),
+  ]));
+  panel.appendChild(card);
  }
  // The staff panel: who is on the team, and what the platform recorded.
  let staffView = { loaded: false, loading: false, error: '', rows: [], members: [], invites: [] };
