@@ -87,7 +87,10 @@ test('desktop uses the width: multi-column discovery, wider hero, roomier menu',
  // grid inside it and shrank every card to ~106px. The sections now carry the
  // columns; the desktop block keeps #menu out of a grid of its own.
  assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}#menu \{[^}]*display: block/);
- assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}\.menu section \{[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
+ // Round 25: a short category on a wide screen left a fixed grid's columns
+ // empty, so the section is a wrapping flex row whose cards grow to fill it.
+ assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}#menu > section \{ display: flex; flex-wrap: wrap/);
+ assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}#menu > section > \.item \{ flex: 1 1 240px/);
  assert.match(css, /\.hero-track \{ aspect-ratio: 21 \/ 9/);
  assert.match(css, /html \{ background: var\(--bg\); \}/);
 });

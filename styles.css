@@ -2178,7 +2178,7 @@ body.is-server-menu #search-bar, body.is-server-menu .allergen-bar, body.is-serv
      section grid inside it and shrank every card to ~106px at 1280. */
   #menu { display: block; }
   #menu > section { break-inside: avoid; }
-  .menu section { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .menu section { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
   .item { margin-block: 0 10px; }
   .tabbar { max-width: 660px; margin-inline: auto; border-start-start-radius: 24px; border-start-end-radius: 24px; border-inline: 1px solid var(--line); }
   .cart-fab { inset-inline-end: 50%; transform: translateX(50%); bottom: calc(92px + env(safe-area-inset-bottom)); }
@@ -2187,7 +2187,7 @@ body.is-server-menu #search-bar, body.is-server-menu .allergen-bar, body.is-serv
 }
 @media (min-width: 1240px) {
   /* Four cards across a wide desktop, each wide enough for a price. */
-  .menu section { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .menu section { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 }
 
 /* 12. Skeletons and empty states: the same shape on both widths. */
@@ -3869,3 +3869,120 @@ body:not(.admin) .sheet-body { padding-inline: 18px; }
 /* A card is as tall as its own content: the grid stretches its children, which
    left the shorter card in a row with a band of nothing above its Add. */
 body:not(.admin) .item { align-self: start; }
+
+/* Round 25, stage 1 review — the three fixes the owner asked for.
+   (1) Two cards in a row share one height, and the price and the Add sit on the
+   card's bottom edge, so a card with three allergen chips lines up with a card
+   that has one. */
+body:not(.admin) .item { align-self: stretch; }
+body:not(.admin) .item-main { height: 100%; }
+body:not(.admin) .item-body { flex: 1 1 auto; }
+body:not(.admin) .item .item-meta { margin-block-start: auto; align-items: flex-end; }
+
+/* (2) A dish with no photo gets a drawn plate, the same gold on cream and on
+   black, with the dish's initial as a monogram. */
+body:not(.admin) .photo-placeholder {
+  position: relative; display: grid; place-items: center; width: 100%; height: 100%;
+  background:
+   radial-gradient(circle at 50% 42%, rgba(232, 180, 74, 0.28), transparent 62%),
+   linear-gradient(160deg, #2a2118 0%, #1a140e 100%);
+  color: var(--gold);
+}
+html[data-theme="light"] body:not(.admin) .photo-placeholder {
+  background:
+   radial-gradient(circle at 50% 42%, rgba(184, 134, 42, 0.22), transparent 62%),
+   linear-gradient(160deg, #fff3dc 0%, #f3e2c4 100%);
+  color: var(--gold-ink);
+}
+body:not(.admin) .photo-placeholder .plate { width: 74%; height: 74%; display: block; }
+body:not(.admin) .photo-placeholder .plate-letter {
+  position: absolute; inset-block-start: 10px; inset-inline-start: 12px;
+  font-family: var(--display); font-size: 0.95rem; font-weight: 700; opacity: 0.9;
+}
+
+/* (3) A short category fills its row instead of leaving an empty column. */
+@media (min-width: 900px) {
+  /* A category with two dishes filled two of four columns and left a hole. The
+     section is a wrapping flex row instead: the heading takes the full width
+     and the cards share what is left, however many there are. */
+  #menu > section { display: flex; flex-wrap: wrap; gap: 16px; }
+  #menu > section > h2, #menu > section > .section-head { flex: 0 0 100%; }
+  #menu > section > .item { flex: 1 1 240px; max-width: 100%; }
+}
+/* The price is the card's bottom line in every card: the chips wrap above it,
+   so a card with three chips and a card with one put the price on one line. */
+body:not(.admin) .item .item-meta { flex-wrap: wrap; row-gap: 6px; }
+body:not(.admin) .item .price { order: 2; flex: 0 0 100%; }
+
+/* =========================================================================
+   Round 25, stage 2 — the cart drawer, the orders screen and the booking
+   sheet, in the same system as the home: one column, opaque panels, the money
+   at the bottom and the gold action last.
+   ========================================================================= */
+
+/* The drawer is a column: the head stays, the body scrolls, the foot is the
+   money and the one gold action. It used to stack every field into a sticky
+   foot, so the CTA fell below the fold. */
+body:not(.admin) .drawer { display: flex; flex-direction: column; background: var(--card); }
+body:not(.admin) .drawer-head { flex: 0 0 auto; }
+body:not(.admin) .drawer-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 18px; }
+body:not(.admin) .drawer-foot {
+  position: static; flex: 0 0 auto; padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--line); background: var(--card);
+}
+body:not(.admin) .drawer-foot .total-row strong, body:not(.admin) #cart-total { font-size: 1.3rem; font-weight: 900; color: var(--gold-ink); }
+body:not(.admin) .drawer-foot .btn.primary, body:not(.admin) .drawer-foot .primary {
+  width: 100%; min-height: 52px; border-radius: 999px; font-weight: 800;
+  background: linear-gradient(135deg, #f6d9a0, var(--gold) 55%, #c98f2e); color: #241a05;
+  box-shadow: 0 12px 26px var(--glow-strong);
+}
+
+/* A cart line is a row: 56px of photo, the name and its options beside it, the
+   stepper and the line amount on the row under them. The grid here lost to the
+   #cart-lines rule above (an id beats a class), so the flex row is the one that
+   draws; only the photo frame is set here. */
+body:not(.admin) .cart-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+body:not(.admin) .cart-lines img, body:not(.admin) .cart-lines .line-thumb {
+  width: 56px; height: 56px; border-radius: 14px; object-fit: cover; display: block;
+}
+body:not(.admin) .line-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+body:not(.admin) .line-side strong { color: var(--gold-ink); font-weight: 800; }
+body:not(.admin) .stepper { border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+body:not(.admin) .stepper button { min-width: 36px; min-height: 36px; border: 0; background: transparent; color: var(--ink); font-size: 1.1rem; }
+@media (max-width: 430px) { body:not(.admin) .cart-lines img, body:not(.admin) .cart-lines .line-thumb { width: 48px; height: 48px; } }
+
+/* An order is a card: the time, table and state on one line, what was ordered
+   under it, then the actions as their own wrapping row. */
+body:not(.admin) #my-orders .order-row, body:not(.admin) .orders-list .order-row {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--card-2);
+}
+body:not(.admin) #my-orders .order-row > p, body:not(.admin) .orders-list .order-row > p { margin: 0; width: 100%; line-height: 1.5; }
+body:not(.admin) #my-orders .order-row .row-actions, body:not(.admin) .orders-list .order-row .row-actions {
+  flex-wrap: wrap; gap: 8px; justify-content: flex-start;
+}
+body:not(.admin) #my-orders .order-row .btn, body:not(.admin) .orders-list .order-row .btn { min-height: 36px; padding-inline: 12px; font-size: 0.84rem; }
+body:not(.admin) .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--gold-ink); font-weight: 800; font-size: 0.78rem; }
+
+/* The booking sheet: the slots are chips in a grid, the fields are full width,
+   and the WhatsApp action is the one gold thing at the end. */
+body:not(.admin) #booking .slots, body:not(.admin) #booking .slot-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+body:not(.admin) #booking .slot { min-height: 40px; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card-2); color: var(--ink); font-weight: 700; }
+body:not(.admin) #booking .slot[aria-pressed="true"] { background: var(--gold); color: var(--accent-ink); border-color: var(--gold); }
+body:not(.admin) #booking .field input, body:not(.admin) #booking .field select,
+body:not(.admin) #booking .field textarea { min-height: 46px; border-radius: 14px; }
+/* The orders list: each order is a card whose text has the full width and whose
+   actions sit under it, wrapping — five buttons beside a sentence squeezed the
+   sentence into a 110px column. */
+body:not(.admin) .order-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+body:not(.admin) .order-list > li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--card-2);
+}
+body:not(.admin) .order-list > li > p,
+body:not(.admin) .order-list > li > div:not(.row-actions) { flex: 1 1 100%; margin: 0; line-height: 1.5; }
+body:not(.admin) .order-list > li .btn { min-height: 36px; padding-inline: 12px; font-size: 0.84rem; }
+body:not(.admin) .order-list > li .row-actions,
+body:not(.admin) .order-list > li > .order-actions { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }

@@ -77,7 +77,15 @@ for (const [lang, theme] of [['en', 'dark'], ['ar', 'light']]) {
           .find((el) => el && el !== rail);
         if (!card || !media || !add || !rail || !other) return null;
         const c = card.getBoundingClientRect(), a = add.getBoundingClientRect(), m = media.getBoundingClientRect();
+        // Round 25: cards in one row share a height, so a card with a short name
+        // is as tall as its neighbour. The compact-body bound applies to the row,
+        // and every card in a row must match.
+        const row = [...document.querySelectorAll('#menu .item')]
+          .filter((el) => Math.abs(el.getBoundingClientRect().top - c.top) < 2)
+          .map((el) => Math.round(el.getBoundingClientRect().height));
+        const rowTallest = Math.max(...row), rowShortest = Math.min(...row);
         return {
+          rowTallest, rowShortest,
           cardH: Math.round(c.height), mediaH: Math.round(m.height),
           addInside: a.bottom <= c.bottom + 1 && a.top >= c.top && a.right <= c.right + 1 && a.left >= c.left - 1,
           addBottomGap: Math.round(c.bottom - a.bottom),
@@ -90,7 +98,8 @@ for (const [lang, theme] of [['en', 'dark'], ['ar', 'light']]) {
       assert.ok(out, lang + ' rendered a card, a rail and an add');
       assert.ok(out.addInside, 'the gold Add is inside its own card');
       assert.ok(out.addBottomGap <= 16, 'the Add sits in the card corner, not on a dead foot: ' + out.addBottomGap);
-      assert.ok(out.cardH <= out.mediaH + 220, 'the card is its photo plus a compact body: ' + out.cardH + ' for a ' + out.mediaH + ' photo');
+      assert.equal(out.rowTallest, out.rowShortest, 'cards in a row share one height: ' + out.rowTallest + ' vs ' + out.rowShortest);
+      assert.ok(out.rowTallest <= out.mediaH + 240, 'the row is its photo plus a compact body: ' + out.rowTallest + ' for a ' + out.mediaH + ' photo');
       assert.ok(out.chosen > out.neighbour, 'the chosen category tile stands up: ' + out.chosen + ' vs ' + out.neighbour);
       for (const key of ['ratioTitle', 'ratioPrice', 'ratioDesc']) {
         assert.ok(out[key] >= 4.5, key + ' clears AA in ' + theme + ': ' + out[key]);

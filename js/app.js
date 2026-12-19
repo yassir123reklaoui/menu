@@ -824,6 +824,13 @@ function renderMenu() {
    const item = byId[line.itemId]; if (!item) continue;
    const problem = problems.get(line.key);
    const li = el('li', problem ? 'line-unavailable' : ''); const left = el('div'); const name = el('div');
+   // Round 25 stage 2: a cart line shows the dish, like every other row in the
+   // menu. The frame is there before the photo decodes so the line never jumps.
+   const thumb = el('span', 'line-thumb');
+   const thumbImg = el('img'); thumbImg.alt = ''; thumbImg.loading = 'lazy';
+   setPhoto(thumbImg, item, 'thumb', '56px');
+   thumbImg.style.objectPosition = MenuPhotos.objectPosition(MenuPhotos.focalOf(item, 'thumb'));
+   thumb.appendChild(thumbImg); li.appendChild(thumb);
    name.className = 'line-name'; name.textContent = pick(item.name);
    left.appendChild(name);
    if (problem) {
@@ -1305,24 +1312,30 @@ function renderMenu() {
   }
   for (const o of orders) {
    const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(o.atMs);
-   const li = el('li', '', when + (o.table ? ' · ' + t('table') + ' ' + isolateText(o.table) : '') +
+   // Round 25 stage 2: the sentence is its own block, the actions its own row.
+   // Bare text nodes next to buttons let a short order pull its actions onto the
+   // sentence line, which reads as a jumble at 390 in Arabic.
+   const li = el('li');
+   li.appendChild(el('p', 'order-line', when + (o.table ? ' · ' + t('table') + ' ' + isolateText(o.table) : '') +
     ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent') + ' · ' + t('status.' + kitchenStatusOf(o)) +
     (o.platformUpdatedAtMs ? ' · ' + t('trackingLastUpdated', { time: isolateText(formatWhen(o.platformUpdatedAtMs)) }) : '') +
-    ' · ' + t(orderIsSynced(o) ? 'orderSynced' : platformConfigured() ? 'orderSyncPending' : 'orderLocalOnly'));
+    ' · ' + t(orderIsSynced(o) ? 'orderSynced' : platformConfigured() ? 'orderSyncPending' : 'orderLocalOnly')));
+   const actions = el('div', 'order-actions');
    const print = el('button', 'btn', t('printTicket')); print.addEventListener('click', () => printTicket(o));
-   li.appendChild(print);
+   actions.appendChild(print);
    const track = el('button', 'btn', t('trackingCopy'));
    track.addEventListener('click', () => copyTracking(o));
-   li.appendChild(track);
+   actions.appendChild(track);
    const watch = el('button', 'btn', t('trackingWatch'));
    watch.addEventListener('click', () => openTrackingOrder(o));
-   li.appendChild(watch);
+   actions.appendChild(watch);
    const receipt = el('button', 'btn', t('receipt'));
    receipt.addEventListener('click', () => renderReceipt(o));
-   li.appendChild(receipt);
+   actions.appendChild(receipt);
    const again = el('button', 'btn', t('orderAgain'));
    again.addEventListener('click', () => startReorder(o));
-   li.appendChild(again);
+   actions.appendChild(again);
+   li.appendChild(actions);
    if (o.status === 'queued' && o.message) {
     const btn = el('button', 'btn', t('resend')); btn.addEventListener('click', () => {
      const target = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, o.message);
@@ -1330,7 +1343,7 @@ function renderMenu() {
      if (MenuOutbox.handoffStatus(opened) === 'sent') MenuOrders.markSent(o.id);
      else { saveOutbox(MenuOutbox.enqueue(loadOutbox(), o).entries); announce(t('queuedNote')); }
      renderMyOrders();
-    }); li.appendChild(btn);
+    }); actions.appendChild(btn);
    }
    list.appendChild(li);
   }
@@ -1579,12 +1592,24 @@ function renderMenu() {
   return src;
  }
  // A missing photo is a designed placeholder, never a broken image.
+ // A dish with no photo still has to look like a dish. The fallback is a drawn
+ // plate — rim, well, cutlery and steam — in the same warm gold on both themes,
+ // with the dish's own initial as a monogram so two dishes never look identical.
  function photoPlaceholder(item) {
   const box = el('span', 'photo-placeholder');
   box.setAttribute('aria-hidden', 'true');
   const letter = (pick(item.name) || '?').trim().charAt(0).toUpperCase();
-  box.appendChild(el('span', 'photo-letter', letter));
-  box.appendChild(el('span', 'photo-mark'));
+  const plate = el('span', 'plate');
+  plate.innerHTML = '<svg viewBox="0 0 120 120" width="100%" height="100%" fill="none" aria-hidden="true">' +
+   '<circle cx="60" cy="60" r="46" stroke="currentColor" stroke-width="2" opacity=".55"/>' +
+   '<circle cx="60" cy="60" r="34" stroke="currentColor" stroke-width="1.5" opacity=".35"/>' +
+   '<circle cx="60" cy="60" r="22" fill="currentColor" opacity=".10"/>' +
+   '<path d="M60 30c0 6-5 8-5 13s5 7 5 7 5-2 5-7-5-7-5-13z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" opacity=".8"/>' +
+   '<path d="M34 84c8 6 18 9 26 9s18-3 26-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/>' +
+   '<path d="M24 40v10M20 40v6a4 4 0 0 0 8 0v-6M96 40v14M92 40c0 6 8 6 8 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>' +
+   '</svg>';
+  const monogram = el('span', 'plate-letter', letter);
+  box.append(plate, monogram);
   return box;
  }
  // Round 10 badges, all from real local data: the owner's special flag,
@@ -3269,8 +3294,24 @@ async function deleteGuestData() {
  return result;
 }
 
+ // Round 25: the cart drawer's footer is the money and the one gold action.
+ // The promo, the guest details and the timing belong in the scrolling body;
+ // keeping them in the footer pushed the CTA below the fold on a phone.
+ function tidyCartDrawer() {
+  const foot = document.querySelector('#cart .drawer-foot');
+  const body = document.querySelector('#cart .drawer-body');
+  if (!foot || !body || foot.dataset.tidy === '1') return;
+  foot.dataset.tidy = '1';
+  const total = foot.querySelector('.total-row:not(.small-row)');
+  const cta = [...foot.children].reverse().find((el) => el.matches('button, a.btn, .btn.primary'));
+  for (const child of [...foot.children]) {
+   if (child === total || child === cta) continue;
+   body.appendChild(child);
+  }
+ }
  function renderAll() {
   applyTheme(MenuStore.load('theme', ''));
+  tidyCartDrawer();
   refreshDaypart();
   renderHeader(); renderLangSelect(); renderStatus(); renderClosure(); renderAllergens(); renderDiet();
   renderSearch();
