@@ -19,6 +19,7 @@ test('premium assets are present and correctly loaded by the guest shell', () =>
  assert.ok(html.indexOf('js/premium-assets.js') < html.indexOf('js/app.js'));
  assert.ok(app.includes('if (premiumIcon && !categoryPhoto)'));
  assert.ok(html.includes('class="discovery-hero-photo" src="photos/hero-1.webp"'), 'the discovery hero reuses the bundled food photograph');
+ assert.ok(html.includes('class="premium-cart-icon" src="assets/premium-icons/cart.svg"'), 'central cart icon uses new asset');
  for (const icon of ['all','burger','cart','coffee','dessert','pasta','pizza','salad']) {
   const body = fs.readFileSync(path.join(root,'assets','premium-icons',icon+'.svg'),'utf8');
   assert.ok(body.includes('<svg '));

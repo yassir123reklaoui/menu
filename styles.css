@@ -4802,3 +4802,9 @@ body:not(.admin) .rail-tile.has-premium-icon:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   body:not(.admin) .rail-tile .rail-premium-icon { transition: none; transform: none !important; }
 }
+
+/* The central ordering action uses the new premium cart artwork. */
+body:not(.admin) .tabbar-center-btn .premium-cart-icon {
+  display: block; width: 38px; height: 38px; border-radius: 50%;
+  object-fit: contain; pointer-events: none;
+}
