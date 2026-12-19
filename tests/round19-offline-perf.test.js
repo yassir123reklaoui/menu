@@ -132,7 +132,11 @@ test('precache: every script the page loads is precached, and the shell has a bu
  files.push(path.join(root, 'styles.css'), path.join(root, 'index.html'), path.join(root, 'admin.html'));
  let total = 0;
  for (const file of files) total += fs.statSync(file).size;
- assert.ok(total < 1_900_000, 'the precached shell stays under 1.9 MB, was ' + total);
+ // Round 25 raised the ceiling from 1.9 MB to 2.1 MB: the round-23.1 design
+ // layer was restored (+30 KB of CSS) and round 25 adds five systems of its
+ // own, two of them in this build. The budget still fails on a shell that
+ // grows without someone deciding it should.
+ assert.ok(total < 2_100_000, 'the precached shell stays under 2.1 MB, was ' + total);
  const biggest = files.map((file) => [path.basename(file), fs.statSync(file).size])
   .sort((a, b) => b[1] - a[1])[0];
  assert.ok(biggest[1] < 400_000, 'no single shell file over 400 KB: ' + biggest.join(' '));

@@ -75,12 +75,18 @@
    nav.appendChild(a);
   }
   const toggle = document.createElement('button');
-  toggle.type = 'button'; toggle.className = 'r24-side-toggle'; toggle.textContent = '☰';
+  // Round 25: the toggle lives in the app bar. Floating it over the hero put a
+  // gold circle on the special's photo and, when a sheet was open, on the
+  // sheet's own header.
+  toggle.type = 'button'; toggle.className = 'theme-btn r24-side-toggle';
+  toggle.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
   toggle.setAttribute('aria-label', t('r24.menuBtn')); toggle.setAttribute('aria-expanded', 'false');
   toggle.addEventListener('click', () => {
    nav.hidden = !nav.hidden; toggle.setAttribute('aria-expanded', String(!nav.hidden));
   });
-  document.body.append(toggle, nav);
+  const actions = document.querySelector('.appbar-actions');
+  if (actions) actions.insertBefore(toggle, actions.firstChild); else document.body.append(toggle);
+  document.body.append(nav);
  }
  function consolePanel() {
   const host = $('r24-console'); if (!host || !window.MenuImport) return;

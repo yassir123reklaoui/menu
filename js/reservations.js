@@ -26,14 +26,20 @@
     createdAtMs: Number.isFinite(Number(row.createdAtMs)) ? Number(row.createdAtMs) : Number(row.atMs),
    }));
  }
+ // A booking that is closed (declined, cancelled, no-show) is history: it takes
+ // no table, and a seated booking is already at one.
+ const OPEN_FOR_TABLE = ['requested', 'confirmed'];
  function transition(list, id, next, opts) {
   const o = opts || {}, rows = clean(list);
   const row = rows.find((entry) => entry.id === id);
   if (!row) return { ok: false, reason: 'missing', reservations: rows };
   if (!(LEGAL[row.state] || []).includes(next)) return { ok: false, reason: 'illegal', reservations: rows, from: row.state };
+  // Seating means a table is taken: a booking with no table has nowhere to sit,
+  // and saying it is seated would leave the floor and the booking disagreeing.
+  if (next === 'seated' && !row.tableId) return { ok: false, reason: 'no-table', reservations: rows };
   return {
    ok: true,
-   reservations: rows.map((entry) => (entry.id === id ? { ...entry, state: next, tableId: next === 'seated' ? entry.tableId : entry.tableId } : entry)),
+   reservations: rows.map((entry) => (entry.id === id ? { ...entry, state: next } : entry)),
   };
  }
  // Which tables are still free at a time, counting confirmed and seated
@@ -71,6 +77,7 @@
   const o = opts || {}, rows = clean(reservations);
   const row = rows.find((entry) => entry.id === bookingId);
   if (!row) return { ok: false, reason: 'missing', reservations: rows };
+  if (!OPEN_FOR_TABLE.includes(row.state)) return { ok: false, reason: 'closed', reservations: rows, state: row.state };
   const table = tablesModule.byId(tables, tableId);
   if (!table) return { ok: false, reason: 'no-table', reservations: rows };
   if (table.seats < row.partySize) return { ok: false, reason: 'too-small', reservations: rows, seats: table.seats };
@@ -84,7 +91,7 @@
   return clean(list).filter((row) => ['requested', 'confirmed'].includes(row.state) && row.atMs >= nowMs - 3600000)
    .sort((a, b) => a.atMs - b.atMs).slice(0, limit || 50);
  }
- const api = { VERSION, STATES, LEGAL, clean, transition, availability, tablesFreeAt, assignTable, upcoming };
+ const api = { VERSION, STATES, LEGAL, OPEN_FOR_TABLE, clean, transition, availability, tablesFreeAt, assignTable, upcoming };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuReservations = api;
 })(typeof window !== 'undefined' ? window : globalThis);

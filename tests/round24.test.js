@@ -65,8 +65,8 @@ test('round24 i18n exact in four languages; luxury CSS both themes', () => {
   for (const key of Object.keys(i18n.STRINGS.en).filter((k) => k.startsWith('r24.')))
    assert.notEqual(i18n.t(lang, key), key, lang + '.' + key);
  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
- assert.match(css, /round 24: black \+ gold luxury/);
+ assert.match(css, /Round 24's own additions, kept on top of the round-23\.1 system/);
  assert.match(css, /html\[data-theme="light"\] body:not\(\.admin\)/);
- assert.match(css, /\.rail-icon \{ border-radius:50%/);
+ assert.match(css, /\.rail-icon \{ border-radius: 50%/);
  assert.match(css, /\.r24-side \{/);
 });
