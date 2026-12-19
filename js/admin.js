@@ -2403,7 +2403,7 @@ function applyConsoleLang() {
    el('h2', { text: T('admin.r25.wait') }),
    el('p', { class: 'small muted', text: T('admin.r25.waitNow', {
     waiting: stats.waiting, guests: stats.guestsWaiting,
-    avg: stats.averageWaitMinutes === null ? '—' : stats.averageWaitMinutes }) }),
+    avg: stats.averageWaitMinutes === null ? '—' : stats.averageWaitMinutes + ' ' + T('admin.r25.waitMin') }) }),
   ]);
   const name = el('input', { type: 'text', maxlength: '40', placeholder: T('admin.r25.waitName'), style: 'width:130px',
    'aria-label': T('admin.r25.waitName') });
