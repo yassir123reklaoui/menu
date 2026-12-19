@@ -195,6 +195,7 @@
         <button id="my-orders-refresh" class="btn" type="button"></button>
         <span id="my-orders-refreshed" class="small muted" role="status"></span>
       </div>
+      <div id="my-orders-state" class="surface-state" hidden></div>
       <ul id="my-orders-list" class="order-list"></ul>
       <div id="outbox-box" hidden>
         <h2 id="outbox-title"></h2>
@@ -208,6 +209,7 @@
       <div id="account-box" class="account-box">
         <h2 id="account-title"></h2>
         <p id="account-note" class="muted small"></p>
+        <div id="account-state" class="surface-state" hidden></div>
         <p id="account-code" class="account-code" hidden></p>
         <div class="row-actions">
           <button id="account-sync" class="btn primary" type="button"></button>
@@ -515,6 +517,7 @@
 
   <script src="js/money.js"></script>
   <script src="js/i18n.js"></script>
+  <script src="js/ui-state.js"></script>
   <script src="js/store.js"></script>
   <script src="js/data.js"></script>
   <script src="js/tags.js"></script>

@@ -757,6 +757,27 @@ function applyConsoleLang() {
   }
   return platformConfigured() ? T('admin.inbox.platformNoToken') : T('admin.inbox.deviceOnly');
  }
+ // Round 22: the platform note is a state, not a caption. Reading the platform
+ // takes a moment and can fail, so the note says which of the three it is and
+ // carries the retry itself; the local rows stay on screen underneath.
+ function platformNoteEl(extraClass) {
+  const box = el('div', { class: 'inbox-platform-note' + (extraClass ? ' ' + extraClass : '') });
+  if (platformReadable() && platformState.error) {
+   box.appendChild(el('p', { class: 'small muted', text: T('admin.inbox.platformError', { reason: platformState.error }) }));
+   const retry = el('button', { class: 'btn btn-sm', type: 'button', text: TT('Try again') });
+   retry.addEventListener('click', () => {
+    retry.disabled = true;
+    retry.textContent = TT('Checking the platform…');
+    pollPlatform(true).then(() => { renderInbox(); renderOrders(); renderToday(); });
+   });
+   box.appendChild(retry);
+  } else if (platformReadable() && platformState.polling) {
+   box.appendChild(el('p', { class: 'small muted', text: TT('Checking the platform…') }));
+  } else {
+   box.appendChild(el('p', { class: 'small muted', text: platformNoteText() }));
+  }
+  return box;
+ }
  // One poll: fetch platform orders, keep them for mergePoll. Local-only
  // items are never dropped by a poll (mergePoll unions by id).
  function pollPlatform(force) {
@@ -902,7 +923,7 @@ function applyConsoleLang() {
   const card = el('div', { class: 'card console-card inbox-card' }, [
    el('h2', { text: T('admin.inbox.title') }),
    el('p', { class: 'small muted', text: T('admin.inbox.hint') }),
-   el('p', { class: 'small muted inbox-platform-note', text: platformNoteText() }),
+   platformNoteEl(),
   ]);
   if (role !== 'staff') {
    const namesInput = el('input', {
@@ -2244,9 +2265,9 @@ function applyConsoleLang() {
      yesterday: orderCount(sum.yesterday.count), yesterdayAmount: fmt(sum.yesterday.revenueMinor) }) }),
    el('p', { class: 'small muted', text: TX('admin.r21.ordersHolds',
     'Log holds {n}, totals in integer minor units.', { n: orderCount(log.orders.length) }) }),
-   el('p', { class: 'small muted orders-platform-note', text: platformReadable() && platformState.remoteOrders
-    ? T('admin.orders.platformNote', { n: platformState.remoteOrders.length })
-    : platformNoteText() }),
+   platformReadable() && platformState.remoteOrders && !platformState.error
+    ? el('p', { class: 'small muted orders-platform-note', text: T('admin.orders.platformNote', { n: platformState.remoteOrders.length }) })
+    : platformNoteEl('orders-platform-note'),
    field(TX('admin.r21.ordersCap', 'Keep at most (orders)'), capInput), el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: TX('admin.r21.ordersCsv', 'Download CSV'), onclick: () => {
      const blob = new Blob([MenuOrders.toCSV(log.orders, MenuStore.load('outbox', []))], { type: 'text/csv' });

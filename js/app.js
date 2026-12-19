@@ -80,12 +80,31 @@ let serverMenuView = null, guestAccount = null;
   if (hint) box.appendChild(el('p', 'muted', hint));
   return box;
  }
- function profileId() { try { return MenuMenu.activeProfile().id; } catch (e) { return ''; } }
+ // Round 22: the two shapes a surface that waits on the network shows. The
+// words are the guest's language, the shapes are the design system's, and the
+// retry is always in the same place: inside the error, where the eye is.
+function stateSkeleton(opts) {
+ const o = opts || {};
+ return MenuUiState.skeleton({ label: o.label || t('loading'), rows: o.rows, inline: o.inline });
+}
+function stateError(opts) {
+ const o = opts || {};
+ return MenuUiState.error({ title: o.title, message: o.message, inline: o.inline,
+  retryLabel: t('retry'), retryingLabel: t('retrying'), onRetry: o.onRetry });
+}
+function setStateBox(box, node) {
+ if (!box) return;
+ box.innerHTML = '';
+ if (node) { box.appendChild(node); box.hidden = false; } else { box.hidden = true; }
+}
+function profileId() { try { return MenuMenu.activeProfile().id; } catch (e) { return ''; } }
  let trackingView = null;
  // Round 14 live tracking + account v2 view state.
  let trackingLive = { source: 'device', unreachable: false, loading: false, orderId: '',
   queue: null, queueAtMs: 0, lastQueue: null };
  let trackingTimer = null, ordersRefreshAtMs = 0, ordersRefreshing = false;
+// Round 22: what the two network waits on the guest side are doing right now.
+let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, accountSyncError = '';
  let accountShareLink = '', sharedListView = null;
  function resolveLang() {
   const locales = menu.restaurant.locales || MenuI18n.LOCALES; const fromUrl = params.get('lang');
@@ -1153,7 +1172,9 @@ function renderMenu() {
    return { ok: false, skipped: true, reason: 'unconfigured' };
   }
   if (!navigator.onLine) {
+   ordersRefreshError = 'offline';
    if (note) note.textContent = t('trackingUnreachableLocal');
+   renderMyOrders();
    return { ok: false, skipped: true, reason: 'offline' };
   }
   if (ordersRefreshing) return { ok: false, skipped: true, reason: 'busy' };
@@ -1161,8 +1182,10 @@ function renderMenu() {
    return { ok: true, skipped: true, reason: 'fresh' };
   }
   ordersRefreshing = true;
+  ordersRefreshError = '';
   const button = $('my-orders-refresh');
   if (button) button.disabled = true;
+  renderMyOrders();
   try {
    const local = MenuOrders.loadLog().orders;
    const recent = local.slice(-10).filter((order) => order && order.id);
@@ -1183,6 +1206,7 @@ function renderMenu() {
      }
     }
    }
+   ordersRefreshError = answered ? '' : 'network';
    if (note) {
     note.textContent = answered
      ? t('ordersRefreshedAt', { time: isolateText(formatWhen(ordersRefreshAtMs)) })
@@ -1191,7 +1215,9 @@ function renderMenu() {
    renderMyOrders();
    return { ok: answered > 0, answered, checked: recent.length };
   } catch (e) {
+   ordersRefreshError = 'network';
    if (note) note.textContent = t('trackingUnreachableLocal');
+   renderMyOrders();
    return { ok: false, reason: 'network' };
   } finally {
    ordersRefreshing = false;
@@ -1202,6 +1228,27 @@ function renderMenu() {
   setText('my-orders-title','myOrders'); setText('status-device-note','statusDeviceNote'); const list = $('my-orders-list'); list.innerHTML = '';
   const refreshBtn = $('my-orders-refresh');
   if (refreshBtn) { refreshBtn.textContent = t('ordersRefresh'); refreshBtn.disabled = !platformConfigured() || ordersRefreshing; }
+  // Round 22: checking is a wait and a failure is a failure: the list keeps
+  // what this device has, and the state line says which one is happening.
+  const stateBox = $('my-orders-state');
+  if (stateBox) {
+   const list = $('my-orders-list');
+   if (ordersRefreshing) {
+    setStateBox(stateBox, stateSkeleton({ label: t('loadingOrders'), rows: 0, inline: true }));
+    if (list) list.setAttribute('aria-busy', 'true');
+   } else if (ordersRefreshError) {
+    setStateBox(stateBox, stateError({
+     title: t('ordersFailed'),
+     message: ordersRefreshError === 'offline' ? t('offlineRetry') : t('staleDevice'),
+     inline: true,
+     onRetry: () => { refreshOrderStatuses(true).catch(() => {}); },
+    }));
+    if (list) list.removeAttribute('aria-busy');
+   } else {
+    setStateBox(stateBox, null);
+    if (list) list.removeAttribute('aria-busy');
+   }
+  }
   // The sync truth, stated plainly: local-only, waiting, or synced.
   const syncNote = $('sync-note');
   if (syncNote) {
@@ -2326,9 +2373,21 @@ function renderMenu() {
    // (unconfigured, or unreachable) — never a silent half-list.
    const lines = [];
    if (homeMissingSlug) lines.push(t('restaurantNotFound', { slug: homeMissingSlug }));
-   if (serverNotice) lines.push(t(serverNotice));
-   notice.hidden = !lines.length;
-   notice.textContent = lines.join(' ');
+   if (serverNotice && serverNotice !== 'serverUnavailable') lines.push(t(serverNotice));
+   notice.innerHTML = '';
+   if (serverNotice === 'serverUnavailable') {
+    // Round 22: an unreachable server is a failure, not a caption. It says so
+    // and carries its own retry; the device's own restaurants stay on screen.
+    notice.appendChild(stateError({
+     title: t('restaurantsFailed'),
+     message: t('loadFailedBody'),
+     onRetry: () => { serverFetchedMs = 0; loadServerRestaurants(true).then(() => renderDiscovery()).catch(() => {}); },
+    }));
+    notice.hidden = false;
+   } else {
+    notice.hidden = !lines.length;
+    notice.textContent = lines.join(' ');
+   }
   }
   const note = $('near-note');
   if (homeNotice) {
@@ -2573,12 +2632,24 @@ async function loadServerRestaurants(force) {
 // A server-only restaurant has no local document: its menu is fetched and
 // drawn read-only (browse only, nothing written into this device's storage).
 async function openServerMenu(card) {
- const result = await MenuPlatformClient.serverMenu(card.slug);
- if (!result.ok || !result.menu) { announce(t('serverMenuUnavailable')); return; }
- serverMenuView = { card, restaurant: result.restaurant || {}, menu: result.menu };
+ // Round 22: opening another restaurant's menu is a fetch, so it waits and it
+ // can fail. The menu area says which of the two is happening, and the failure
+ // keeps the retry for the same card instead of a toast over a blank page.
+ serverMenuView = null;
+ serverMenuPending = { card, failed: false };
  homeMode = false; homeMissingSlug = '';
  writeUrl((searchParams) => { searchParams.set('r', card.slug); searchParams.delete('view'); });
  recordEvent('menu-open', { cuisine: (card.cuisines || [])[0] || '', restaurantSlug: card.slug });
+ renderAll();
+ const result = await MenuPlatformClient.serverMenu(card.slug);
+ if (!result.ok || !result.menu) {
+  serverMenuPending = { card, failed: true };
+  renderAll();
+  announce(t('serverMenuFailed'));
+  return;
+ }
+ serverMenuPending = null;
+ serverMenuView = { card, restaurant: result.restaurant || {}, menu: result.menu };
  renderAll();
  window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
@@ -2608,7 +2679,20 @@ function serverItemRow(item, currency) {
 function renderServerMenu() {
  const container = $('menu'); container.innerHTML = '';
  const snap = serverMenuView;
- if (!snap) return 0;
+ if (!snap) {
+  const pending = serverMenuPending;
+  if (!pending) return 0;
+  document.body.classList.add('is-server-menu');
+  container.appendChild(pending.failed
+   ? stateError({
+    title: t('serverMenuFailed'),
+    message: t('serverMenuFailedBody'),
+    onRetry: () => { openServerMenu(pending.card).catch(() => {}); },
+   })
+   : stateSkeleton({ label: t('loadingMenu'), rows: 4 }));
+  const emptyBox = $('menu-empty'); if (emptyBox) emptyBox.hidden = true;
+  return 0;
+ }
  document.body.classList.add('is-server-menu');
  const note = $('readonly-note');
  if (note) {
@@ -2660,8 +2744,8 @@ function renderServerMenu() {
  return shown;
 }
 function closeServerMenu() {
- if (!serverMenuView) return;
- serverMenuView = null;
+ if (!serverMenuView && !serverMenuPending) return;
+ serverMenuView = null; serverMenuPending = null;
  document.body.classList.remove('is-server-menu');
  const note = $('readonly-note'); if (note) note.hidden = true;
 }
@@ -3032,6 +3116,17 @@ function renderAccountBox() {
  setText('account-share-open-btn', 'accountShareOpenBtn');
  $('account-share-open-btn').disabled = !configured;
  renderAccountConsent(code, configured);
+ const accountState = $('account-state');
+ if (accountState) {
+  if (accountSyncing) setStateBox(accountState, stateSkeleton({ label: t('loadingAccount'), rows: 0, inline: true }));
+  else if (accountSyncError) setStateBox(accountState, stateError({
+   title: t('accountFailed'),
+   message: accountSyncError === 'unknown-code' ? t('accountCodeUnknown') : t('loadFailedBody'),
+   inline: true,
+   onRetry: () => { syncGuestAccount('').catch(() => {}); },
+  }));
+  else setStateBox(accountState, null);
+ }
  setText('account-data-title', 'accountDataTitle');
  setText('account-data-note', code && configured ? 'accountDataNote' : 'accountDataNoteLocal');
  setText('account-export-download', 'accountExportDownload');
@@ -3045,7 +3140,11 @@ function renderAccountBox() {
 }
 async function syncGuestAccount(code) {
  const account = guestAccountInstance();
+ // Round 22: a sync is a wait; a failed one says why and offers the retry.
+ accountSyncing = true; accountSyncError = '';
+ renderAccountBox();
  const result = code ? await account.link(code) : await account.sync();
+ accountSyncing = false;
  if (result && result.ok) {
   const state = account.state();
   savedRestaurants = MenuDiscovery.cleanSaved(state.savedRestaurants);
@@ -3059,6 +3158,8 @@ async function syncGuestAccount(code) {
    announce(t('accountSynced', { saved: savedRestaurants.length, favourites: favourites.length }));
   }
  } else {
+  accountSyncError = (result && result.reason) || 'network';
+  renderAccountBox();
   announce(t(result && result.reason === 'unknown-code' ? 'accountCodeUnknown' : 'accountSyncFailed'));
  }
  return result;
@@ -3113,7 +3214,7 @@ async function deleteGuestData() {
   refreshDaypart();
   renderHeader(); renderLangSelect(); renderStatus(); renderClosure(); renderAllergens(); renderDiet();
   renderSearch();
-  if (serverMenuView) { renderServerMenu(); } else { renderCatNav(); renderMenu(); renderSpecials(); renderHeroSpecial(); }
+  if (serverMenuView || serverMenuPending) { renderServerMenu(); } else { renderCatNav(); renderMenu(); renderSpecials(); renderHeroSpecial(); }
   renderCart(); renderFab();
   renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery(); renderAccountBox(); renderPushOptIn();
   if (trackingView && !$('tracking').hidden) renderTracking();

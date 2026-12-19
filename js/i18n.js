@@ -3438,6 +3438,8 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
  // and a missing entry simply stays English on screen.
  const SOURCE_TEXT = {
   ar: {
+  "Checking the platform…": "جارٍ التحقق من المنصة…",
+  "Try again": "حاول مرة أخرى",
   "Health −": "الصحة −",
   "Restaurant": "المطعم",
   "Name, per language": "الاسم، لكل لغة",
@@ -3839,6 +3841,8 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "No daypart is active then: the full menu at base prices.": "لا فترة نشطة حينها: القائمة كاملة بالأسعار الأساسية.",
   },
   fr: {
+  "Checking the platform…": "Vérification de la plateforme…",
+  "Try again": "Réessayer",
   "Health −": "Santé −",
   "Restaurant": "Restaurant",
   "Name, per language": "Nom, par langue",
@@ -4240,6 +4244,8 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "No daypart is active then: the full menu at base prices.": "Aucun moment n'est actif alors : la carte complète aux prix de base.",
   },
   es: {
+  "Checking the platform…": "Comprobando la plataforma…",
+  "Try again": "Reintentar",
   "Health −": "Salud −",
   "Restaurant": "Restaurante",
   "Name, per language": "Nombre, por idioma",
@@ -4641,6 +4647,85 @@ for (const code of Object.keys(R20)) Object.assign(STRINGS[code], R20[code]);
   "No daypart is active then: the full menu at base prices.": "Ninguna franja está activa entonces: el menú completo a precios base.",
   },
  };
- const api = { t, dirFor, pickName, isLocale, STRINGS, LOCALES, SOURCE_TEXT };
+ 
+// Round 22 task 2: the words the loading and error shapes need. Kept together
+// so a surface can never borrow an English fragment for a state it renders.
+const R22 = {
+ en: {
+  loading: 'Loading…',
+  loadingRestaurants: 'Loading restaurants…',
+  loadingMenu: 'Loading the menu…',
+  loadingOrders: 'Checking your orders…',
+  loadingAccount: 'Syncing your account…',
+  loadFailedTitle: 'That did not load',
+  loadFailedBody: 'The server did not answer. Your device still works.',
+  retry: 'Try again',
+  retrying: 'Trying again…',
+  offlineRetry: 'You are offline. Check the connection and try again.',
+  restaurantsFailed: 'The restaurant list did not load',
+  serverMenuFailed: 'That menu did not load',
+  serverMenuFailedBody: 'The restaurant’s menu could not be fetched. Try again in a moment.',
+  ordersFailed: 'Your order status did not load',
+  accountFailed: 'The sync did not finish',
+  staleDevice: 'Showing what this device has.',
+ },
+ ar: {
+  loading: 'جارٍ التحميل…',
+  loadingRestaurants: 'جارٍ تحميل المطاعم…',
+  loadingMenu: 'جارٍ تحميل القائمة…',
+  loadingOrders: 'جارٍ التحقق من طلباتك…',
+  loadingAccount: 'جارٍ مزامنة حسابك…',
+  loadFailedTitle: 'تعذّر التحميل',
+  loadFailedBody: 'لم يستجب الخادم. جهازك ما زال يعمل.',
+  retry: 'حاول مرة أخرى',
+  retrying: 'جارٍ المحاولة…',
+  offlineRetry: 'أنت دون اتصال. تحقّق من الاتصال ثم حاول مرة أخرى.',
+  restaurantsFailed: 'تعذّر تحميل قائمة المطاعم',
+  serverMenuFailed: 'تعذّر تحميل هذه القائمة',
+  serverMenuFailedBody: 'لم نتمكن من جلب قائمة المطعم. حاول بعد قليل.',
+  ordersFailed: 'تعذّر تحميل حالة طلباتك',
+  accountFailed: 'لم تكتمل المزامنة',
+  staleDevice: 'يُعرض ما هو محفوظ على هذا الجهاز.',
+ },
+ fr: {
+  loading: 'Chargement…',
+  loadingRestaurants: 'Chargement des restaurants…',
+  loadingMenu: 'Chargement de la carte…',
+  loadingOrders: 'Vérification de vos commandes…',
+  loadingAccount: 'Synchronisation de votre compte…',
+  loadFailedTitle: 'Le chargement a échoué',
+  loadFailedBody: "Le serveur n'a pas répondu. Votre appareil fonctionne toujours.",
+  retry: 'Réessayer',
+  retrying: 'Nouvel essai…',
+  offlineRetry: 'Vous êtes hors ligne. Vérifiez la connexion, puis réessayez.',
+  restaurantsFailed: "La liste des restaurants n'a pas pu être chargée",
+  serverMenuFailed: "Cette carte n'a pas pu être chargée",
+  serverMenuFailedBody: 'La carte du restaurant est indisponible. Réessayez dans un instant.',
+  ordersFailed: "Le statut de vos commandes n'a pas pu être chargé",
+  accountFailed: "La synchronisation n'a pas abouti",
+  staleDevice: 'Affichage de ce que contient cet appareil.',
+ },
+ es: {
+  loading: 'Cargando…',
+  loadingRestaurants: 'Cargando restaurantes…',
+  loadingMenu: 'Cargando la carta…',
+  loadingOrders: 'Comprobando tus pedidos…',
+  loadingAccount: 'Sincronizando tu cuenta…',
+  loadFailedTitle: 'No se pudo cargar',
+  loadFailedBody: 'El servidor no respondió. Tu dispositivo sigue funcionando.',
+  retry: 'Reintentar',
+  retrying: 'Reintentando…',
+  offlineRetry: 'Estás sin conexión. Revisa la conexión y vuelve a intentarlo.',
+  restaurantsFailed: 'No se pudo cargar la lista de restaurantes',
+  serverMenuFailed: 'No se pudo cargar esta carta',
+  serverMenuFailedBody: 'No se pudo obtener la carta del restaurante. Inténtalo en un momento.',
+  ordersFailed: 'No se pudo cargar el estado de tus pedidos',
+  accountFailed: 'La sincronización no terminó',
+  staleDevice: 'Se muestra lo que hay en este dispositivo.',
+ },
+};
+for (const code of Object.keys(R22)) Object.assign(STRINGS[code], R22[code]);
+
+const api = { t, dirFor, pickName, isLocale, STRINGS, LOCALES, SOURCE_TEXT };
  if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuI18n = api;
 })(typeof window !== 'undefined' ? window : globalThis);
