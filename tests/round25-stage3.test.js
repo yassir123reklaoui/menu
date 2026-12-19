@@ -57,23 +57,84 @@ for (const lang of ['en', 'ar']) {
       const line = await page.waitFor(`(() => {
         const li = document.querySelector('#cart-lines li');
         if (!li) return null;
-        const name = li.querySelector('.line-name').getBoundingClientRect();
+        const name = li.querySelector('.line-name');
+        const nameBox = name.getBoundingClientRect();
+        const liBox = li.getBoundingClientRect();
         const side = li.querySelector('.line-side');
+        const sideBox = side.getBoundingClientRect();
         const stepper = side.querySelector('.stepper').getBoundingClientRect();
         const price = side.querySelector('strong').getBoundingClientRect();
-        const li_r = li.getBoundingClientRect();
-        return { nameLeft: Math.round(name.left), liLeft: Math.round(li_r.left), dir: document.documentElement.dir,
-          stepperTop: Math.round(stepper.top), priceTop: Math.round(price.top),
-          stepperBottom: Math.round(stepper.bottom), priceBottom: Math.round(price.bottom),
-          priceRight: Math.round(price.right), liRight: Math.round(li_r.right),
-          priceLeft: Math.round(price.left), liLeftEdge: Math.round(li_r.left) };
+        return { dir: document.documentElement.dir, vw: innerWidth,
+          nameText: name.textContent.trim(), nameW: Math.round(nameBox.width), liW: Math.round(liBox.width),
+          nameClipped: name.scrollWidth > name.clientWidth + 1,
+          nameBottom: Math.round(nameBox.bottom), sideTop: Math.round(sideBox.top),
+          stepperTop: Math.round(stepper.top), stepperBottom: Math.round(stepper.bottom),
+          stepperStart: Math.round(stepper.left), stepperEnd: Math.round(stepper.right),
+          priceStart: Math.round(price.left), priceEnd: Math.round(price.right),
+          priceTop: Math.round(price.top), priceBottom: Math.round(price.bottom),
+          sideLeft: Math.round(sideBox.left), sideRight: Math.round(sideBox.right) };
       })()`, 6000);
       assert.ok(line, 'a cart line rendered');
-      const overlaps = line.stepperTop < line.priceBottom && line.priceTop < line.stepperBottom;
-      assert.ok(overlaps, 'the stepper and the price share one line: ' + JSON.stringify(line));
-      const endGap = line.dir === 'rtl' ? Math.abs(line.priceLeft - line.liLeftEdge) : Math.abs(line.priceRight - line.liRight);
-      assert.ok(endGap < 24, 'and the price sits on the end edge: ' + endGap);
-      if (line.dir === 'ltr') assert.ok(line.nameLeft - line.liLeft < 90, 'the name starts at the row start');
+      assert.ok(!line.nameClipped, 'the dish name is never cut: ' + line.nameText + ' in ' + line.nameW + 'px');
+      if (line.vw <= 640) {
+        // Phone: name owns its line, the controls take the row beneath.
+        assert.ok(line.nameW >= line.liW * 0.6, 'the name has the row width: ' + line.nameW + ' of ' + line.liW);
+        assert.ok(line.sideTop >= line.nameBottom - 2, 'the controls sit under the name: ' + line.sideTop + ' vs ' + line.nameBottom);
+        // In RTL the start edge is the right one: the stepper sits there and the
+        // price takes the far edge.
+        const startGap = line.dir === 'rtl' ? Math.abs(line.stepperEnd - line.sideRight) : Math.abs(line.stepperStart - line.sideLeft);
+        const endGap = line.dir === 'rtl' ? Math.abs(line.priceStart - line.sideLeft) : Math.abs(line.priceEnd - line.sideRight);
+        assert.ok(startGap < 24, 'the stepper starts at the start edge: ' + startGap);
+        assert.ok(endGap < 24, 'the price ends at the end edge: ' + endGap);
+      } else {
+        assert.ok(line.stepperTop < line.priceBottom && line.priceTop < line.stepperBottom,
+          'on desktop the controls share the name line');
+      }
     } finally { await page.close(); await server.close(); }
   });
 }
+
+// The desktop branch above only runs off a phone, so the assertion it holds
+// was never exercised. This case makes it real: at 1280 the drawer is still
+// 480px wide and the media query at 900 puts the controls back on the name's
+// line. The name still may not be cut, and it keeps most of the row.
+test('round25 stage3: on desktop the controls share the name line, name not cut', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  const page = await openBrowser({ width: 1280, height: 900 });
+  try {
+    await page.goto(server.origin + '/index.html?view=menu', 900);
+    await page.evaluate(seed('en'));
+    await page.goto(server.origin + '/index.html?view=menu', 2000);
+    await page.evaluate(`(() => { document.getElementById('tab-order').click(); return 1; })()`);
+    await sleep(900);
+    const line = await page.waitFor(`(() => {
+      const li = document.querySelector('#cart-lines li');
+      if (!li) return null;
+      const nameEl = li.querySelector('.line-name');
+      const name = nameEl.getBoundingClientRect();
+      const liBox = li.getBoundingClientRect();
+      const side = li.querySelector('.line-side');
+      const sideBox = side.getBoundingClientRect();
+      const stepper = side.querySelector('.stepper').getBoundingClientRect();
+      const price = side.querySelector('strong').getBoundingClientRect();
+      return { vw: innerWidth, nameText: nameEl.textContent.trim(),
+        nameW: Math.round(name.width), liW: Math.round(liBox.width),
+        nameClipped: nameEl.scrollWidth > nameEl.clientWidth + 1,
+        nameTop: Math.round(name.top), nameBottom: Math.round(name.bottom),
+        nameRight: Math.round(name.right), sideLeft: Math.round(sideBox.left),
+        sideTop: Math.round(sideBox.top),
+        stepperTop: Math.round(stepper.top), stepperBottom: Math.round(stepper.bottom),
+        priceTop: Math.round(price.top), priceBottom: Math.round(price.bottom) };
+    })()`, 6000);
+    assert.ok(line, 'a cart line rendered at 1280');
+    assert.ok(line.vw > 640, 'the desktop case really is off a phone: ' + line.vw);
+    assert.ok(!line.nameClipped, 'the dish name is never cut: ' + line.nameText + ' in ' + line.nameW + 'px');
+    assert.ok(line.nameW > 120, 'the name still has room: ' + line.nameW + 'px');
+    assert.ok(line.nameRight <= line.sideLeft + 2, 'the name and the controls do not overlap');
+    assert.ok(line.stepperTop < line.priceBottom && line.priceTop < line.stepperBottom,
+      'the stepper and the price share one line');
+    assert.ok(line.sideTop < line.nameBottom,
+      'and the controls share the name line: ' + line.sideTop + ' vs ' + line.nameBottom);
+  } finally { await page.close(); await server.close(); }
+});

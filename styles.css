@@ -2188,7 +2188,12 @@ body.is-server-menu #search-bar, body.is-server-menu .allergen-bar, body.is-serv
   /* A full cart fits a desktop drawer without scrolling: the name and phone
      share a row, the lines are tighter, and the promo field is one tap away. */
   .drawer .guest-grid { grid-template-columns: 1fr 1fr; }
-  .drawer .cart-lines li { padding-block: 6px; }
+  /* With room, the controls sit on the name's line again. */
+  body:not(.admin) #cart-lines li {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-areas: "thumb name side"; align-items: center; padding-block: 6px;
+  }
+  body:not(.admin) #cart-lines li .line-side { justify-content: flex-end; width: auto; }
   [dir="rtl"] .cart-fab { transform: translateX(50%); }
   .server-hero-photo { max-height: 52vh; }
 }
@@ -3486,21 +3491,42 @@ body:not(.admin) .drawer-foot .primary[disabled] {
   background: var(--card-2); color: var(--muted); opacity: 1; border: 1px solid var(--line);
 }
 
-/* A cart line at phone width: thumbnail and text on the first row, quantity and
-   amount on the second, so the amount is never pushed off the drawer's edge. */
+/* A cart line at phone width: the photo, then the name on its own full-width
+   line (it may wrap, it is never cut), then the stepper at the start edge and
+   the price at the end edge on the row beneath. Squeezing the name into a
+   third column to keep the controls beside it truncated it to "Chick...".
+   A single-row grid with a shrinkable name column is the regression this
+   block prevents; tests/round25-stage3.test.js guards it. */
 body:not(.admin) #cart-lines li {
-  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center;
-  gap: 6px 10px; padding-block: 10px;
+  display: grid; grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-areas: "thumb name" "thumb side";
+  align-items: start; gap: 8px 10px; padding-block: 10px;
 }
-body:not(.admin) #cart-lines li > div:not(.line-side) { min-width: 0; }
-/* The name reads from the start edge; the stepper and the price share one line
-   on the end edge, the way the reference reads. */
+body:not(.admin) #cart-lines li > .line-thumb { grid-area: thumb; align-self: center; }
+body:not(.admin) #cart-lines li > div:not(.line-side) { grid-area: name; min-width: 0; }
+body:not(.admin) #cart-lines li .line-name { overflow-wrap: anywhere; }
+/* The name reads from the start edge; the stepper and the price share the row
+   beneath it, the way the reference reads. */
 body:not(.admin) #cart-lines li .line-side {
-  display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 10px;
+  grid-area: side; display: flex; flex-direction: row; align-items: center;
+  justify-content: space-between; gap: 10px; width: 100%;
 }
-body:not(.admin) #cart-lines li .line-side strong { min-width: 78px; text-align: end; }
+body:not(.admin) #cart-lines li .line-side strong { min-width: 78px; white-space: nowrap; text-align: end; }
 body:not(.admin) #cart-lines li .stepper button { min-width: 32px; min-height: 32px; }
 body:not(.admin) #cart-lines li .line-side strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* The same one-row rule also sits in the desktop section above. It is repeated
+   here because the phone rule above it has equal specificity and would
+   otherwise win on source order at every width: with the rule only up there,
+   the desktop drawer kept the two-row layout and never got the controls back
+   on the name's line. This is the last word on the cart line. */
+@media (min-width: 900px) {
+  body:not(.admin) #cart-lines li {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-areas: "thumb name side"; align-items: center;
+  }
+  body:not(.admin) #cart-lines li .line-side { justify-content: flex-end; width: auto; }
+}
 
 /* Light-mode status and accent values, set here so every pair the AA audit
    checks is decided by this one block: deeper gold for text and accents, deep
@@ -3995,7 +4021,7 @@ body:not(.admin) #booking #booking-send {
 /* The form fits a phone in one screen: date and time share a row, guests and
    name share a row, phone and note take the full width. */
 body:not(.admin) #booking .booking-box {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px;
 }
 body:not(.admin) #booking .booking-box > .field:nth-of-type(5),
 body:not(.admin) #booking .booking-box > .field:nth-of-type(6),
@@ -4249,7 +4275,7 @@ body:not(.admin) .profile-card, body:not(.admin) .info-card {
 }
 body:not(.admin) #booking .booking-box { gap: 12px; }
 body:not(.admin) #booking .field {
-  display: grid; gap: 6px; padding: 12px; border-radius: 18px;
+  display: grid; gap: 6px; padding: 10px; border-radius: 18px;
   background: var(--r241-panel-2); border: 1px solid var(--line);
 }
 body:not(.admin) #booking .slot[aria-pressed="true"] {
@@ -4398,7 +4424,11 @@ body.admin .btn.primary, body.admin .primary {
   color: #241a05; border-color: #a8731c; font-weight: 900;
 }
 body.admin .btn:not(.primary) { background: var(--card-2); color: var(--ink); border-color: var(--line); }
-body.admin input, body.admin select, body.admin textarea {
+/* A checkbox or radio in a field label is a toggle, not a field (round 20
+   review fix 8): the 44px field floor made the digest's "Send weekly" a 44px
+   tall box. The label carries the tap target, the control keeps its size. */
+body.admin input:not([type="checkbox"]):not([type="radio"]),
+body.admin select, body.admin textarea {
   min-height: 44px; border-radius: 14px; background: var(--card);
   color: var(--ink); border: 1px solid var(--line); padding: 10px 12px;
 }
