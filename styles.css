@@ -3084,3 +3084,13 @@ html[dir="rtl"] .item h3 { line-height: 1.5; }
 .focal-preview .muted, .focal-preview .small.muted, .focal-preview .small {
   color: var(--cream);
 }
+
+/* =========================================================================
+   Round 22, task 5: the guest search.
+   The box existed and filtered dish names in one language. It now matches every
+   language the menu carries and the categories themselves, orders the matches
+   by relevance, says how many it found, and marks a category the query names.
+   ========================================================================= */
+.search-count { margin: var(--s2) 0 0; }
+.rail-tile.is-search-hit { box-shadow: 0 0 0 2px var(--gold), 0 10px 22px rgba(42, 15, 51, 0.16); }
+.rail-tile.is-search-hit .rail-label { font-weight: 800; }

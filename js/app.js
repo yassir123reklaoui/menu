@@ -476,8 +476,11 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
   const nav = $('cat-nav'); nav.innerHTML = ''; nav.setAttribute('aria-label', t('menu'));
   const entries = [{ id: '', name: t('allSections') }, { id: '__fav', name: t('favourites') }]
    .concat(categories().map((category) => ({ id: category.id, name: pick(category.name) })));
+  const hitIds = new Set(MenuSearch.normalize(query)
+   ? MenuSearch.filterCategories(categories(), query).map((category) => category.id) : []);
   entries.forEach((entry, index) => {
    const tile = el('button', 'rail-tile'); tile.type = 'button';
+   if (hitIds.has(entry.id)) tile.classList.add('is-search-hit');
    tile.setAttribute('aria-pressed', String(activeCat === entry.id));
    const icon = el('span', 'rail-icon'); icon.setAttribute('aria-hidden', 'true');
    // Round 17: a category carries its own tile photo (the owner's pick), and
@@ -574,6 +577,32 @@ function renderMenu() {
   const favOnly = activeCat === '__fav';
   const hiddenCount = selection.hiddenCount;
   let shownCount = 0;
+  // Round 22: a real search. The matches are ordered by relevance (a name that
+  // starts with the query first), a category the query names is offered as a
+  // hit of its own, and the count is on screen instead of only announced.
+  const searching = !!MenuSearch.normalize(query);
+  const hits = searching
+   ? MenuSearch.search(view.items, view.categories, query, lang)
+   : { items: [], categories: [] };
+  if (searching) {
+   const order = new Map(hits.items.map((item, index) => [item.id, index]));
+   for (const section of selection.sections) {
+    section.items = section.items.slice().sort((a, b) => {
+     const ai = order.has(a.id) ? order.get(a.id) : Number.MAX_SAFE_INTEGER;
+     const bi = order.has(b.id) ? order.get(b.id) : Number.MAX_SAFE_INTEGER;
+     return ai - bi;
+    });
+   }
+  }
+  const countLine = $('search-count');
+  if (countLine) {
+   countLine.hidden = !searching;
+   if (searching) {
+    const categoryHits = hits.categories.map((category) => pick(category.name)).join(' · ');
+    countLine.textContent = t('searchCount', { n: shownCount || hits.items.length })
+     + (categoryHits ? ' · ' + categoryHits : '');
+   }
+  }
   // Round 19: every card is built by one function, and the list is filled a
   // chunk at a time, so a 300-dish menu paints its first screen immediately
   // instead of blocking on every node.

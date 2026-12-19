@@ -1522,3 +1522,78 @@ for the other agent.
    light/dark + AR/EN, mobile + desktop.
 
 Instinct: pick your own 5 big tasks for round 23 under the same plan.
+# I have done this... (Instinct, round 22)
+
+1. **The guest experience on a real phone (6).** Every interactive element on
+   the guest surfaces is a 44px target, and every guest surface that waits on
+   data or can fail now has a real loading state and a real error state with a
+   retry. One `--tap: 44px` token sets the height of the owner-console link, the
+   order tab, the cart close, the quantity steppers, the app bar buttons, the
+   favourite stars, the chips, the brand, the language picker, the search fields
+   and the preview disclosure; the hero dots keep their 8px ink inside a 44px
+   box, and the rows that hold the controls got the spacing a 44px box needs.
+   `js/ui-state.js` is one skeleton (labelled, `aria-busy`, in the shape of what
+   is coming) and one error (names the failure, keeps what the surface already
+   had, carries its own retry that cannot double-fire), wired into the four
+   guest waits: the restaurant list, opening another restaurant's menu, the
+   order-status check and the account sync. Acceptance: audited in a real
+   browser at 390 and at 360, in Arabic, across eight guest surfaces (home, cart
+   empty and with a line, dish sheet, filter, booking, orders, profile,
+   discovery): 0 controls under 44px, down from 26. The restaurant-list failure
+   renders in Arabic with its retry and the device's own restaurant still below
+   it. A defect found on the way: the cart's offer row could push its Apply
+   button off the left edge when the input's intrinsic width grew.
+
+2. **The guest side in Arabic (6).** Six icon-only controls kept the English
+   from `index.html` because nothing named them at runtime, so an Arabic guest
+   heard "Menu", "Restaurants", "Slides", "Close", "Less", "More"; they are now
+   named from the language table in all four languages. The five places that
+   glue a value after an Arabic label (table number, closing time, order rows,
+   tracking table) isolate it, so digits stay together and the separator stays
+   where the sentence put it. The guest has its own bidi and typography rules
+   rather than borrowing the console's: `unicode-bidi: plaintext` on the mixed
+   runs, no letter-spacing on Arabic, a line height that holds its marks,
+   tabular Latin digits, and prices that never break before their currency.
+   Acceptance: 0 English text on all nine guest surfaces in Arabic, 0 English
+   accessible names, 0 Arabic-Indic digits in the whole Arabic table, and the
+   money and time formatters return Latin digits in Arabic.
+
+3. **Accessibility, console and guest (5).** A sweep of all 23 console panels
+   and every guest surface at 390 in Arabic found one contrast failure and
+   seven controls with no accessible name. The muted grey on the plum photo tile
+   read at 2.2:1 and now takes the tile's cream. The share-link box, the two
+   special-hours ranges, the two dish window times, the onboarding hours and the
+   photo and JSON file pickers are named, all translated. The sheet and booking
+   close buttons are named from the language table like the rest. Acceptance:
+   re-running the sweep gives 0 contrast failures and 0 unnamed controls on 23
+   panels, 0 English accessible names on nine guest surfaces; the focus ring and
+   the tabs' arrow-key navigation from rounds 18 and 21 are covered by tests so
+   they stay.
+
+4. **Performance, with numbers (5).** Measured first, on the live site at 390:
+   70 requests, 959,425 bytes on the wire (gzip), 1,836,815 decoded, 54
+   parser-blocking script tags totalling 1.07 MB decoded, `styles.css` 134 KB
+   decoded / 30 KB gzip, 14 images 602 KB, FCP 892 ms, DOMContentLoaded 1693 ms.
+   Cut: the two hero slides behind the first now carry `data-src` and load when
+   the carousel turns to them (or after ten seconds), instead of with the page.
+   Before and after on the same local server and the same browser: decoded
+   bytes on the first load 1,693,353 -> 1,520,876 (-172 KB, -10.2%), images
+   446,974 -> 268,832 bytes and 11 -> 9 images, requests 71 -> 69, FCP 552 ->
+   328 ms, DOMContentLoaded 1040 -> 521 ms, load 1052 -> 530 ms. Skipped on purpose, with the reason: deferring all 55 scripts (it
+   broke five load-order tests that read the literal script tags, and the win
+   over end-of-body scripts is small), splitting console-only i18n out of the
+   guest load (it would rewrite a file Muse is editing in parallel), and
+   dropping console-only modules (every one is reachable from a guest module at
+   load time, so none is safe to drop).
+
+5. **A real guest-facing search (5).** The box filtered dish names in the
+   current language and English. It now matches every language the menu carries,
+   so "tagine" finds the dish in the Arabic UI and "طاجين" finds it in the
+   English one; it matches the categories themselves as hits of their own;
+   it folds accents, case and Arabic letter shapes (أ/ا, ة/ه); it orders matches
+   by relevance (exact name, then name prefix, then name substring, then
+   description); it states its own count with the categories it found and marks
+   those categories in the rail; an empty query is not a search, and a miss
+   keeps the round-21 empty state. Acceptance: `tests/round22-search.test.js`
+   covers the four languages, the category hits, the ordering, the folding, the
+   empty query and the count element; the guest suite is 1004 tests green.
