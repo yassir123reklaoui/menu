@@ -1597,3 +1597,61 @@ Instinct: pick your own 5 big tasks for round 23 under the same plan.
    keeps the round-21 empty state. Acceptance: `tests/round22-search.test.js`
    covers the four languages, the category hits, the ordering, the folding, the
    empty query and the count element; the guest suite is 1004 tests green.
+
+---
+
+# I have done this ... (Instinct, round 23, v23.0.0)
+
+1. **Tables as real objects (5).** A table is now a record — label, seat count,
+   zone, state (free, seated, reserved) — not a label in a comma list. The list
+   round 2 shipped migrates on first read, so an owner who never opens the
+   panel keeps exactly the tables they had. Seating a party is refused, not
+   forced: a party larger than the table or a table already seated stays where
+   it is and says why. Every table carries its own QR link built from the same
+   base URL as before. `js/tables.js` is pure (make/clean/migrate/seat/free/
+   stats/qrLink) with tests; the Floor panel in the console renders the grid
+   with seats, zone, party size, Seat, Clear and QR per table, plus add-table.
+   Acceptance: 8 migrated tables render in Arabic at 390 with no JS errors
+   (`/downloads/r23-floor-ar-390.png`) and the desktop grid in English
+   (`/downloads/r23-floor-en-1440.png`).
+
+2. **Reservations as a workflow (5).** A booking has a state (requested,
+   confirmed, seated, declined, cancelled, no-show) with legal transitions only
+   — a request cannot jump to seated, a confirmed booking is not declined.
+   Availability is measured against real capacity: a slot lists the tables that
+   actually fit the party and are not held by a confirmed or seated booking.
+   Assigning a table checks the seat count and clashes inside the booking
+   window. `js/reservations.js` is pure and tested; the Floor panel's Bookings
+   card offers Confirm, Decline, an assignment picker of fitting free tables,
+   and Seat now, which also seats the table. Acceptance: tests cover the
+   illegal transition, the held table excluded from availability, the
+   too-small assignment and the clash; the panel renders in Arabic at 390.
+
+3. **Payment recording (5).** An order is paid or unpaid, in cash or by card,
+   recorded on the order row itself; a split bill is paid share by share, and
+   only becomes paid when every share is. The daily close reads the recorded
+   payments: cash at close, card at close and what is still owed, each from the
+   orders marked paid rather than inferred from totals. `js/payments.js` is
+   pure (clean/record/unpay/setShares/payShare/reconcile) and tested, including
+   the split that is half paid. Acceptance: the reconcile test sums cash, card
+   and outstanding across a paid order, a card order, an unpaid order and a
+   half-paid split; the Floor panel shows the three close figures with the
+   note that they come from recorded payments.
+
+4. **A staff console (5).** The platform already wrote `audit_log` rows and
+   exposed `GET /restaurants/:id/audit` and `/staff`; nothing in the console
+   read them. `js/platform-client.js` gains `audit()` and `staff()`, and the
+   new Staff & audit tab reads both, with the loading skeleton, the error and
+   the retry from round 22's ui-state module, the member list, and an honest
+   line when no platform is signed in. Acceptance: the tab renders in Arabic at
+   390 with the signed-out line and the empty audit state, and no JS errors.
+
+5. **Customer records (5).** A customer is an aggregation over the order log:
+   one record per phone (the last nine digits, so 0707240496, +212707240496 and
+   00212707240496 are one guest), with order count, spend, average, last visit,
+   the tables they sat at, their favourite dishes and a repeat flag. The phone
+   never leaves the device and is never stored raw anywhere new, which honours
+   the platform's deliberate salted-hash policy. `js/customers.js` is pure and
+   tested; the Orders panel carries the customers card. Acceptance: the
+   aggregation test proves two spellings of one phone fold into one record with
+   the right spend and favourite dish, and a one-order guest is not repeat.
