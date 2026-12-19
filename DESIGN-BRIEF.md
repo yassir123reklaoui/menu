@@ -35,3 +35,12 @@ the guest menu should feel like those references, not a form with cards.
   without scrolling past two screens; screenshot compared against references.
 - No-photo seed still looks intentional (illustrated fallbacks, no empty grey boxes).
 - Arabic RTL mirrors hero/tiles/nav; contrast AA on badges and prices.
+
+## Owner reference (19 Dec 2026)
+Yasser's target look: black + gold luxury — script logo, warm restaurant
+photography, circular category icons with gold glow on selected, photo-first
+dish cards with gold Add pills and heart, dish detail sheet (big photo, price,
+rating from real data only, qty stepper, gold Add to Cart), cart drawer with
+thumbnails/steppers/totals/gold checkout, 3D category carousel with glowing
+centre card, side menu drawer. Same design in LIGHT mode too (cream/ivory
+surfaces, gold accents, dark text) — both themes first-class.
