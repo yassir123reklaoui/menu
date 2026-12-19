@@ -24,6 +24,7 @@ Owner: Yasser. He judges. Target: a real, global product — not arena work.
 - Premium visual-first per `DESIGN-BRIEF.md`; inline SVG/CSS only, no CDN.
 - Money in integer minor units; versioned persistence with migration.
 - Full test suite green before merge; add tests for new work and for every fix.
+- **Every merge that changes shipped code bumps the version forward** in `version.json`, `sw.js` (`VERSION`, which names the cache), `package.json` and the pins, and any new file the shell loads goes into the `sw.js` precache list. A merge without the bump leaves every returning visitor on the old cache, which reads as "the site did not update".
 - Verify mobile (390px) and desktop, Arabic RTL and English.
 - Never fake data (numbers, ratings, availability); state limits honestly.
 - No secrets in repo or chat.
