@@ -9,7 +9,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 function order(html) {
-  return [...html.matchAll(/<script src="js\/([a-z0-9-]+)\.js"><\/script>/g)].map((m) => m[1]);
+  return [...html.matchAll(/<script (?:defer )?src="js\/([a-z0-9-]+)\.js"><\/script>/g)].map((m) => m[1]);
 }
 
 // Each entry: a module and the modules it reads at load time.

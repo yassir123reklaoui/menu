@@ -1779,10 +1779,23 @@ function renderMenu() {
    dots.appendChild(dot);
   }
  }
- function showSlide(index) {
+  // Round 22: the two slides behind the first are a third of the first load and
+ // nobody sees them until the carousel turns. They carry data-src and are given
+ // a real src when the carousel reaches them, or once the page has been idle.
+ function hydrateHeroSlide(index) {
+  const img = document.querySelector('.hero-slide[data-slide="' + index + '"] .hero-photo');
+  if (!img || !img.dataset || !img.dataset.src) return;
+  img.src = img.dataset.src;
+  delete img.dataset.src;
+ }
+ function hydrateAllHeroSlides() {
+  for (const img of document.querySelectorAll('.hero-photo[data-src]')) hydrateHeroSlide(img.closest('.hero-slide').dataset.slide);
+ }
+function showSlide(index) {
   const slides = [...document.querySelectorAll('.hero-slide')];
   if (!slides.length) return;
   heroIndex = (index + slides.length) % slides.length;
+  hydrateHeroSlide(heroIndex);
   slides.forEach((slide, i) => {
    slide.classList.toggle('is-active', i === heroIndex);
    slide.setAttribute('aria-hidden', String(i !== heroIndex));
@@ -3232,7 +3245,13 @@ async function deleteGuestData() {
   renderMyOrders(); renderMyBookings(); renderTabbar(); renderHeroDots(); renderDiscovery(); renderAccountBox(); renderPushOptIn();
   if (trackingView && !$('tracking').hidden) renderTracking();
  }
- $('lang-select').addEventListener('change', (event) => {
+ // Round 22: the rest of the hero arrives after the page is usable, never
+// before: an idle callback, or a timeout where the browser has none.
+// The carousel hydrates a slide when it turns to it; this is only the safety
+// net for a guest who never lets it turn, and it waits long enough not to be
+// part of the first load.
+setTimeout(hydrateAllHeroSlides, 10000);
+$('lang-select').addEventListener('change', (event) => {
   lang = event.target.value; MenuStore.save('lang', lang); renderAll();
  }); $('search-input').addEventListener('input', (event) => {
   query = event.target.value; renderSearch(); announce(t('searchCount', { n: renderMenu() }));

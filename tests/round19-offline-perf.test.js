@@ -118,7 +118,7 @@ test('precache: every script the page loads is precached, and the shell has a bu
  const shell = sw.slice(sw.indexOf('const SHELL'), sw.indexOf('self.addEventListener'));
  const scripts = new Set();
  for (const html of [index, admin]) {
-  for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) scripts.add(match[1]);
+  for (const match of html.matchAll(/<script (?:defer )?src="([^"]+)"><\/script>/g)) scripts.add(match[1]);
  }
  for (const script of scripts) {
   const name = script.replace(/^\.\//, '');
