@@ -522,8 +522,14 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
    const categoryPhoto = categoryPhotoOf(categoryEntry);
    const tileItem = entry.id && entry.id !== '__fav' && !categoryPhoto
     ? view.items.find((item) => item.categoryId === entry.id && photoOf(item)) : null;
-   const tilePhoto = categoryPhoto || photoOf(tileItem, 'thumb');
-   if (tilePhoto) {
+   const premiumIcon = entry.id === '__fav' ? '' : MenuPremiumAssets.categoryIcon(entry.id, entry.name);
+   const tilePhoto = categoryPhoto || (!premiumIcon ? photoOf(tileItem, 'thumb') : '');
+   if (premiumIcon && !categoryPhoto) {
+    const image = el('img', 'rail-premium-icon');
+    image.src = premiumIcon; image.alt = ''; image.width = 96; image.height = 96;
+    image.loading = 'lazy'; image.decoding = 'async';
+    icon.appendChild(image); tile.classList.add('has-premium-icon');
+   } else if (tilePhoto) {
     const img = el('img', 'rail-photo');
     if (categoryPhoto) {
      img.src = categoryPhoto; img.width = 64; img.height = 64;

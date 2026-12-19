@@ -4775,3 +4775,36 @@ body.is-home .restaurant-body:not(.has-rating) .restaurant-name { padding-inline
 @media print {
   body.is-home .restaurant-card { box-shadow: none; break-inside: avoid; }
 }
+
+/* Design AI: SVG asset integration. Owner-uploaded category photos retain priority. */
+body:not(.admin) .rail-tile.has-premium-icon .rail-icon {
+  display: grid; place-items: center;
+  padding: 0; overflow: visible;
+  border: 0; background: transparent;
+  box-shadow: none;
+}
+body:not(.admin) .rail-tile .rail-premium-icon {
+  display: block; width: 78px; height: 78px; max-width: 100%;
+  object-fit: contain; border-radius: 50%;
+  box-shadow: 0 10px 22px rgba(16,12,7,.18);
+  transition: transform 220ms ease, filter 220ms ease;
+}
+body:not(.admin) .rail-tile.has-premium-icon[aria-pressed="true"] .rail-icon {
+  box-shadow: none; border: 0;
+}
+body:not(.admin) .rail-tile.has-premium-icon[aria-pressed="true"] .rail-premium-icon {
+  filter: drop-shadow(0 0 9px rgba(232,180,74,.54));
+  transform: translateY(-3px) scale(1.045);
+}
+body:not(.admin) .rail-tile.has-premium-icon:focus-visible {
+  outline: 3px solid var(--gold); outline-offset: 5px; border-radius: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  body:not(.admin) .rail-tile .rail-premium-icon { transition: none; transform: none !important; }
+}
+
+/* The central ordering action uses the new premium cart artwork. */
+body:not(.admin) .tabbar-center-btn .premium-cart-icon {
+  display: block; width: 38px; height: 38px; border-radius: 50%;
+  object-fit: contain; pointer-events: none;
+}
