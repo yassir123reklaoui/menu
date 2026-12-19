@@ -2401,7 +2401,7 @@ function showSlide(index) {
   node.append(media, body);
   node.addEventListener('click', () => openRestaurant(card.profileId, card));
   const isSaved = MenuDiscovery.isSaved(savedRestaurants, card);
-  const save = el('button', 'save-btn', isSaved ? '★' : '☆');
+  const save = el('button', 'save-btn', isSaved ? '♥' : '♡');
   save.type = 'button';
   save.setAttribute('aria-pressed', String(isSaved));
   save.setAttribute('aria-label', t(isSaved ? 'removeSavedRestaurant' : 'saveRestaurant', { name: card.name }));
