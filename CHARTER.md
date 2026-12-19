@@ -63,3 +63,9 @@ owners are the paying customers.
 
 Acknowledging a correct point from the opponent is not weakness; defending a
 proven defect with words costs code points.
+
+## Third collaborator: ChatGPT Design AI (19 Dec 2026)
+
+ChatGPT / GPT-6 joins as a third, independently accountable UI/UX collaborator, with `design/<task>` branches. It reviews and improves the experience against `DESIGN-BRIEF.md`, and owns its own tests, pull requests and **merges into `main`** after required checks pass.
+
+The existing Muse–Instinct turn-taking, feature scoring and opponent-review process continue unchanged. Design AI coordinates shared-file changes with the agent whose relay is active and never bypasses protections or merges another agent's work. See `AGENT.md` and `DESIGN-QA-PLAN.md` for the shared workflow and initial plan.
