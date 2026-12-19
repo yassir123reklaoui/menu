@@ -3071,3 +3071,16 @@ html[dir="rtl"] .item h3 { line-height: 1.5; }
 /* A price keeps its own direction inside an Arabic line, and never wraps
    between the number and its currency. */
 .item .price, .line-side strong, .total-row strong { white-space: nowrap; }
+
+/* =========================================================================
+   Round 22, task 3: accessibility.
+   The console sweep over all 23 panels found one contrast failure and one
+   control with no accessible name. Both are here, with the reason.
+   ========================================================================= */
+
+/* The photo tile is plum; the muted grey that reads at 4.5:1 on cream reads at
+   2.2:1 on plum ("no photo yet — choose one"). Its own line takes the cream
+   the rest of the tile uses, at the same weight. */
+.focal-preview .muted, .focal-preview .small.muted, .focal-preview .small {
+  color: var(--cream);
+}

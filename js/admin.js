@@ -1172,8 +1172,8 @@ function applyConsoleLang() {
     } }),
    );
   } else if (step === 2) {
-   const from = el('input', { type: 'time', value: fields.hoursFrom || '' });
-   const to = el('input', { type: 'time', value: fields.hoursTo || '' });
+   const from = el('input', { type: 'time', value: fields.hoursFrom || '', 'aria-label': TT('Opening time') });
+   const to = el('input', { type: 'time', value: fields.hoursTo || '', 'aria-label': TT('Closing time') });
    from.addEventListener('input', () => { fields.hoursFrom = from.value; saveDraft(); });
    to.addEventListener('input', () => { fields.hoursTo = to.value; saveDraft(); });
    body.append(
@@ -1529,8 +1529,10 @@ function applyConsoleLang() {
    });
    const list = el('div', { class: 'hours-ranges' });
    ranges.forEach((range, ri) => {
-    const start = el('input', { type: 'time', value: range[0] });
-    const end = el('input', { type: 'time', value: range[1] });
+    // Round 22: these two sit in a row of unlabelled controls, so the range's
+    // own hours name them.
+    const start = el('input', { type: 'time', value: range[0], 'aria-label': TT('Opening time') });
+    const end = el('input', { type: 'time', value: range[1], 'aria-label': TT('Closing time') });
     start.addEventListener('change', () => { ranges[ri][0] = start.value; commit('Special hours saved'); });
     end.addEventListener('change', () => { ranges[ri][1] = end.value; commit('Special hours saved'); });
     list.append(start, el('span', { text: '–' }), end, el('button', {
@@ -1562,7 +1564,8 @@ function applyConsoleLang() {
   const row = el('div', { class: 'hours-day' }, [el('strong', { text: DAY_LABELS[day] })]);
   const list = el('div', { class: 'hours-ranges' });
   if (!ranges.length) list.appendChild(el('span', { class: 'small muted', text: TT('Closed') })); ranges.forEach((range, index) => {
-   const start = el('input', { type: 'time', value: range[0] }); const end = el('input', { type: 'time', value: range[1] });
+   const start = el('input', { type: 'time', value: range[0], 'aria-label': TT('Opening time') });
+   const end = el('input', { type: 'time', value: range[1], 'aria-label': TT('Closing time') });
    start.addEventListener('change', () => { ranges[index][0] = start.value; commit(); });
    end.addEventListener('change', () => { ranges[index][1] = end.value; commit(); });
    const remove = el('button', { class: 'btn danger', text: '×', onclick: () => {
@@ -1602,7 +1605,7 @@ function applyConsoleLang() {
    strip.appendChild(button);
   }
   row.appendChild(strip);
-  const input = el('input', { type: 'file', accept: 'image/*' });
+  const input = el('input', { type: 'file', accept: 'image/*', 'aria-label': TT('Choose a photo') });
   input.addEventListener('change', () => {
    const file = input.files && input.files[0]; if (!file) return;
    Promise.all([processPhoto(file), processPhotoVariants(file).catch(() => null)])
@@ -1802,7 +1805,7 @@ function applyConsoleLang() {
      el('label', { class: 'field-inline' }, [el('span', { text: TT('Category') }), categorySelect]),
      el('label', { class: 'field-inline' }, [el('span', { text: TT('Available') }), available]),
      (() => {
-      const from = el('input', { type: 'time', value: item.availableFrom || '' });
+      const from = el('input', { type: 'time', value: item.availableFrom || '', 'aria-label': TT('Available from') });
       from.addEventListener('change', () => {
        if (from.value) item.availableFrom = from.value; else delete item.availableFrom;
        commit('Availability saved'); renderItems();
@@ -1810,7 +1813,7 @@ function applyConsoleLang() {
       return el('label', { class: 'field-inline' }, [el('span', { text: TT('Available from (empty = all day)') }), from]);
      })(),
      (() => {
-      const to = el('input', { type: 'time', value: item.availableTo || '' });
+      const to = el('input', { type: 'time', value: item.availableTo || '', 'aria-label': TT('Available until') });
       to.addEventListener('change', () => {
        if (to.value) item.availableTo = to.value; else delete item.availableTo;
        commit('Availability saved'); renderItems();
@@ -2109,7 +2112,7 @@ function applyConsoleLang() {
     downloadText('photo-prompts.csv', MenuPhotos.promptExport('csv'), 'text/csv') }),
   ]));
   // -- upload --
-  const input = el('input', { type: 'file', accept: 'image/*' });
+  const input = el('input', { type: 'file', accept: 'image/*', 'aria-label': TT('Choose a photo') });
   input.addEventListener('change', () => {
    const file = input.files && input.files[0]; if (!file) return;
    Promise.all([processPhoto(file), processPhotoVariants(file).catch(() => null)])
@@ -3719,7 +3722,7 @@ function r14MaybeLoad() {
    renderToday();
    const tooLong = link.length > MenuShare.MAX_LINK;
    out.innerHTML = '';
-   const area = el('textarea', { rows: '3', readonly: 'readonly', style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.78rem' });
+   const area = el('textarea', { rows: '3', readonly: 'readonly', 'aria-label': TT('Share link'), style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.78rem' });
    area.value = link;
    out.appendChild(area);
    out.appendChild(el('div', { class: 'row-actions share-actions' }, [
@@ -3845,7 +3848,7 @@ function r14MaybeLoad() {
  }
  function renderData() {
   const panel = $('panel-data'); panel.innerHTML = ''; const json = workingJSON();
-  const exportArea = el('textarea', { rows: '10', readonly: 'readonly', style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
+  const exportArea = el('textarea', { rows: '10', readonly: 'readonly', 'aria-label': TT('Menu JSON document'), style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
   exportArea.value = json; panel.appendChild(el('div', { class: 'card' }, [
    el('h2', { text: TT('Export') }),
    el('p', { class: 'small muted', text: TT('Restaurant, categories, items and photos as one JSON document.') }),
@@ -3863,7 +3866,7 @@ function r14MaybeLoad() {
    ]), exportArea,
   ]));
   const importArea = el('textarea', { rows: '8', placeholder: TT('Paste a menu JSON document here'), style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
-  const fileInput = el('input', { type: 'file', accept: '.json,application/json' }); fileInput.addEventListener('change', () => {
+  const fileInput = el('input', { type: 'file', accept: '.json,application/json', 'aria-label': TT('Choose a JSON file') }); fileInput.addEventListener('change', () => {
    const file = fileInput.files && fileInput.files[0]; if (!file) return; const reader = new FileReader();
    reader.onload = () => { importArea.value = String(reader.result || ''); }; reader.readAsText(file);
   }); panel.appendChild(el('div', { class: 'card' }, [
@@ -4445,7 +4448,7 @@ function downloadText(filename, text, type) {
    style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
   area.value = backupText;
   area.addEventListener('input', () => { backupText = area.value; });
-  const fileInput = el('input', { type: 'file', accept: '.json,application/json' });
+  const fileInput = el('input', { type: 'file', accept: '.json,application/json', 'aria-label': TT('Choose a JSON file') });
   fileInput.addEventListener('change', () => {
    const file = fileInput.files && fileInput.files[0]; if (!file) return;
    const reader = new FileReader();

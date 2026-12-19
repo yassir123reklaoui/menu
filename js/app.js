@@ -378,7 +378,8 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
   // guest's language, once per render.
   const named = {
    'home-btn': 'restaurants', 'hero-dots': 'slides', 'filter-close': 'close',
-   'info-close': 'close', 'sheet-minus': 'less', 'sheet-plus': 'more',
+   'info-close': 'close', 'sheet-close': 'close', 'booking-close': 'close',
+   'sheet-minus': 'less', 'sheet-plus': 'more',
   };
   for (const [id, key] of Object.entries(named)) {
    const node = $(id); if (node) node.setAttribute('aria-label', t(key));
