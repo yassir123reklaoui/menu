@@ -917,3 +917,6 @@ Rules that hold across the round:
   them from there — `lines_json` is not a column and reading it yields zero.
 - A physical side property in styles.css fails the suite; layout stays
   logical so RTL is the same code path as LTR.
+
+## Round 22
+`platform/round22.js` pure rules (digest history/recipients, roster totals, bulk safety + price jump, collect code/ready expiry, precache check, scope URL) shared by API, console and guest. Orders gain `arrived_at`; digest history capped in `digest_delivery_json.history`.

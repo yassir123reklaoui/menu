@@ -126,6 +126,7 @@ CREATE TABLE IF NOT EXISTS orders (
   -- Round 15 kitchen SLA (all optional: pre-round-15 orders have none).
   prep_started_at INTEGER,
   ready_at        INTEGER,
+  arrived_at      INTEGER,
   sla_minutes     INTEGER CHECK (sla_minutes IS NULL OR (sla_minutes BETWEEN 1 AND 240)),
   late_flagged_at INTEGER,
   guest_key_hash TEXT CHECK (guest_key_hash IS NULL OR length(guest_key_hash) <= 64),

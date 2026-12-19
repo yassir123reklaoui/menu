@@ -182,11 +182,11 @@ test('queue: ready order reports ready state, table and deep link', async () => 
  assert.equal(queue.body.ready, true);
  assert.equal(queue.body.table, '7');
  assert.equal(queue.body.position, null);
- assert.equal(queue.body.deepLink, '/index.html?order=ord-ready');
+ assert.equal(queue.body.deepLink, 'index.html?order=ord-ready');
  const note = notify.build({ kind: 'order-ready',
   order: { id: 'ord-ready', table: '7', guestPhone: '212600111222' },
   restaurant: { name: { en: 'Café Atlas' } }, lang: 'en' });
- assert.equal(note.push.url, '/index.html?order=ord-ready',
+ assert.equal(note.push.url, 'index.html?order=ord-ready',
   'push opens the tracking card directly');
 });
 
@@ -203,5 +203,5 @@ test('wiring: guest accepts ?track=, ready card, offline replay on load', () => 
  assert.match(read('index.html'), /platform\/round20\.js/);
  assert.match(read('admin.html'), /platform\/round20\.js/);
  assert.match(read('sw.js'), /platform\/round20\.js/);
- assert.equal(JSON.parse(read('version.json')).version, '21.0.0');
+ assert.equal(JSON.parse(read('version.json')).version, '22.0.0');
 });

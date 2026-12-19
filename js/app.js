@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '21.0.0';
+ let slots = [], lastFocus = null; const VERSION = '22.0.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -176,6 +176,10 @@ let serverMenuView = null, guestAccount = null;
   return window.MenuOfflineQueue
    ? MenuOfflineQueue.clean(MenuStore.load('offlineActions', [])) : [];
  }
+ function lineQtyOf(key) {
+  const line = cart.lines.find((entry) => entry.key === key);
+  return line ? line.qty : 0;
+ }
  function cartQtyOf(itemId) {
   return cart.lines.filter((line) => line.itemId === itemId)
    .reduce((sum, line) => sum + line.qty, 0);
@@ -250,7 +254,13 @@ let serverMenuView = null, guestAccount = null;
   note.hidden = !count;
   if (count) note.textContent = t('guest.r18.offlineQueued', { n: count });
  }
+ let replayInFlight = null;
  async function replayOfflineQueue() {
+  if (replayInFlight) return replayInFlight;
+  replayInFlight = replayOfflineQueueOnce().finally(() => { replayInFlight = null; });
+  return replayInFlight;
+ }
+ async function replayOfflineQueueOnce() {
   const queue = loadOfflineQueue();
   if (!queue.length || !window.MenuOfflineQueue) return;
   // Favourites sync first, so the queue resolves against what the other
@@ -266,18 +276,19 @@ let serverMenuView = null, guestAccount = null;
   // specific option set, and by dish for an action that never had one.
   const totals = {};
   for (const line of freshLines) {
-   if (line.key) totals[line.key] = (totals[line.key] || 0) + line.qty;
-   totals[line.itemId] = (totals[line.itemId] || 0) + line.qty;
+   const slot = line.key || line.itemId;
+   totals[slot] = (totals[slot] || 0) + line.qty;
   }
   const resolved = MenuOfflineQueue.resolve(queue,
-   { cart: totals, favourites });
+   { cart: totals, favourites, favouriteMeta: MenuStore.load('favouriteMeta', {}) });
   favourites = MenuFavourites.clean(resolved.favourites);
   MenuStore.save('favourites', favourites);
   for (const row of resolved.results) {
    if (row.action.kind !== 'cart') continue;
    const slot = row.action.slot || row.action.itemId;
    const line = cart.lines.find((entry) => entry.key === slot)
-    || cart.lines.find((entry) => entry.itemId === row.action.itemId);
+    || (slot === row.action.itemId
+     ? cart.lines.find((entry) => entry.itemId === row.action.itemId) : null);
    const current = line ? line.qty : 0;
    if (row.final === current) continue;
    if (line) {
@@ -315,6 +326,8 @@ let serverMenuView = null, guestAccount = null;
  function toggleFavourite(item) {
   const wasFavourite = MenuFavourites.has(favourites, item.id);
   favourites = MenuFavourites.toggle(favourites, item.id);
+  const meta = MenuStore.load('favouriteMeta', {});
+  meta[item.id] = Date.now(); MenuStore.save('favouriteMeta', meta);
   queueOffline('favourite', item.id, wasFavourite, !wasFavourite);
   MenuStore.save('favourites', favourites);
   renderCatNav(); renderMenu(); renderSpecials();
@@ -620,10 +633,11 @@ function renderMenu() {
  }
  function addFromSheet() {
   if (!sheet || !itemStatus(sheet.item).available) return;
-  const baseQty = cartQtyOf(sheet.item.id);
+  const lineKey = MenuCart.lineKey(sheet.item.id, sheet.choices, sheet.note);
+  const baseQty = lineQtyOf(lineKey);
   cart = MenuCart.addLine(cart, sheet.item.id, sheet.qty, { choices: sheet.choices, note: sheet.note });
-  queueOffline('cart', sheet.item.id, baseQty, cartQtyOf(sheet.item.id),
-   { key: MenuCart.lineKey(sheet.item.id, sheet.choices, sheet.note),
+  queueOffline('cart', sheet.item.id, baseQty, lineQtyOf(lineKey),
+   { key: lineKey,
     choices: sheet.choices, note: sheet.note });
   snapshotPrices(); saveCart(); const name = pick(sheet.item.name); const itemId = sheet.item.id;
   // Capture the button's box before the sheet closes, so the dot starts where
@@ -765,17 +779,17 @@ function renderMenu() {
    }
    const side = el('div', 'line-side'); const stepper = el('div', 'stepper'); const minus = el('button');
    minus.textContent = '−'; minus.setAttribute('aria-label', t('remove')); minus.addEventListener('click', () => {
-    const baseQty = cartQtyOf(line.itemId);
+    const baseQty = line.qty;
     cart = MenuCart.setLineQty(cart, line.key, line.qty - 1);
-    queueOffline('cart', line.itemId, baseQty, cartQtyOf(line.itemId),
+    queueOffline('cart', line.itemId, baseQty, lineQtyOf(line.key),
      { key: line.key, choices: line.choices, note: line.note });
     saveCart(); renderCart(); renderFab();
     announce(t('cart') + ': ' + MenuCart.cartCount(cart));
    }); const qty = el('b', '', line.qty); const plus = el('button');
    plus.textContent = '+'; plus.setAttribute('aria-label', t('add')); plus.addEventListener('click', () => {
-    const baseQty = cartQtyOf(line.itemId);
+    const baseQty = line.qty;
     cart = MenuCart.setLineQty(cart, line.key, line.qty + 1);
-    queueOffline('cart', line.itemId, baseQty, cartQtyOf(line.itemId),
+    queueOffline('cart', line.itemId, baseQty, lineQtyOf(line.key),
      { key: line.key, choices: line.choices, note: line.note });
     saveCart(); renderCart(); renderFab();
     announce(t('cart') + ': ' + MenuCart.cartCount(cart));
@@ -1595,10 +1609,11 @@ function renderMenu() {
   const groups = MenuOptions.groupsFor(item);
   const choices = MenuOptions.defaultChoices(item);
   if (MenuOptions.missingGroups(item, choices).length) { openSheet(item); return; }
-  const baseQty = cartQtyOf(item.id);
+  const lineKey = MenuCart.lineKey(item.id, choices, '');
+  const baseQty = lineQtyOf(lineKey);
   cart = MenuCart.addLine(cart, item.id, 1, { choices });
-  queueOffline('cart', item.id, baseQty, cartQtyOf(item.id),
-   { key: MenuCart.lineKey(item.id, choices, ''), choices });
+  queueOffline('cart', item.id, baseQty, lineQtyOf(lineKey),
+   { key: lineKey, choices });
   snapshotPrices(); saveCart(); renderCart(); renderFab(); flashAdded(item.id);
   flyToCart(source); popBadge();
   announce(t('added', { name: pick(item.name) }));
@@ -3174,6 +3189,14 @@ async function deleteGuestData() {
   renderAll();
  });
  $('tracking-refresh').addEventListener('click', () => { refreshTracking().catch(() => {}); });
+ const arrivedButton = $('tracking-arrived');
+ if (arrivedButton) arrivedButton.addEventListener('click', async () => {
+  if (!trackingView || !trackingView.i) return;
+  arrivedButton.disabled = true;
+  const result = await MenuPlatformClient.guestArrived(trackingView.i).catch(() => null);
+  if (result && result.ok) { announce(t('guest.r22.arrivedDone')); refreshQueuePosition().catch(() => {}); }
+  else { arrivedButton.disabled = false; announce(t('trackingUnreachableLocal')); }
+ });
  $('my-orders-refresh').addEventListener('click', () => { refreshOrderStatuses(true).catch(() => {}); });
  // Round 13: the guest account-lite box.
  $('account-sync').addEventListener('click', () => { syncGuestAccount(''); });
@@ -3341,6 +3364,10 @@ async function deleteGuestData() {
  if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (event) => {
    const data = event.data || {};
+   if (data.type === 'precache-holes') {
+    announce(t('guest.r22.precacheHoles', { n: (data.missing || []).length }));
+    return;
+   }
    if (data.type !== 'offline-queue') return;
    // The queue survives a worker update because it lives in versioned storage,
    // not in the worker: a replay always reads it fresh.
@@ -3540,9 +3567,26 @@ async function deleteGuestData() {
    readyBar.style.setProperty('--done', '0%');
    $('tracking-queue-stations').textContent = '';
    $('tracking-queue-note').textContent = '';
+   const handOff = (queue && queue.handOff) || (window.MenuRound22
+    ? MenuRound22.readyCardState({ id: snap && snap.i, status: 'ready', table }, Date.now()) : null);
+   const collect = $('tracking-collect');
+   if (collect) {
+    collect.hidden = !(handOff && handOff.collectCode);
+    collect.textContent = handOff && handOff.collectCode
+     ? t('guest.r22.collectCode', { code: handOff.collectCode }) : '';
+   }
+   const arrivedBtn = $('tracking-arrived');
+   if (arrivedBtn) {
+    const arrived = handOff && handOff.arrivedAtMs;
+    arrivedBtn.hidden = false;
+    arrivedBtn.disabled = !!arrived;
+    arrivedBtn.textContent = arrived ? t('guest.r22.arrivedDone') : t('guest.r22.imHere');
+   }
    return;
   }
   box.classList.remove('is-ready');
+  const collectEl = $('tracking-collect'); if (collectEl) collectEl.hidden = true;
+  const arrivedEl = $('tracking-arrived'); if (arrivedEl) arrivedEl.hidden = true;
   const finished = !snap || ['served', 'done', 'cancelled'].indexOf(status) !== -1;
   if (!queue || !queue.ok || queue.position === null || finished) { box.hidden = true; return; }
   revealQueueCard(box);
@@ -3647,6 +3691,10 @@ async function deleteGuestData() {
   trackingTimer = null;
   if (!platformConfigured()) return;
   trackingTimer = setInterval(() => {
+   const status = trackingView ? MenuTracking.currentStatus(trackingView) : '';
+   if (['done', 'served', 'cancelled'].indexOf(status) !== -1) {
+    clearInterval(trackingTimer); trackingTimer = null; return;
+   }
    if (document.visibilityState === 'visible' && !$('tracking').hidden) {
     refreshTracking().catch(() => {});
    } else {

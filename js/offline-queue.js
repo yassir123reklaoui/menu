@@ -102,7 +102,13 @@
    if (action.kind === 'favourite') {
     const now = favourites.has(action.itemId);
     let outcome; let winner;
-    if (now === action.desired) { outcome = 'already'; winner = 'same'; }
+    // Boolean has no third value, so a clash is temporal: the other device
+    // re-decided after this action was queued (meta timestamp newer).
+    const meta = state.favouriteMeta && state.favouriteMeta[action.itemId];
+    const redecided = Number.isFinite(meta) && action.atMs && meta > action.atMs
+     && now !== action.desired;
+    if (redecided) { outcome = 'conflict'; winner = 'other-device'; }
+    else if (now === action.desired) { outcome = 'already'; winner = 'same'; }
     else if (now === action.base) {
      if (action.desired) favourites.add(action.itemId);
      else favourites.delete(action.itemId);
@@ -135,14 +141,17 @@
  // must settle themselves, because another device set a third value while this
  // one was offline. Round 18 announced the winner and moved on; round 19 keeps
  // the decision open until the guest picks a side.
- function favouriteConflicts(queue, favourites) {
+ function favouriteConflicts(queue, favourites, favouriteMeta) {
   const held = new Set(Array.isArray(favourites) ? favourites : []);
   const out = [];
   for (const action of clean(queue)) {
    if (action.kind !== 'favourite') continue;
    const now = held.has(action.itemId);
-   if (now === action.desired) continue;
-   if (now === action.base) continue;
+   const meta = favouriteMeta && favouriteMeta[action.itemId];
+   const redecided = Number.isFinite(meta) && action.atMs && meta > action.atMs
+    && now !== action.desired;
+   if (!redecided && now === action.desired) continue;
+   if (!redecided && now === action.base) continue;
    out.push({ id: action.itemId, desired: action.desired, current: now,
     queuedAtMs: action.atMs });
   }

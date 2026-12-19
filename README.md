@@ -295,3 +295,6 @@ rollback and diff, server-validated order lifecycle with guest tracking,
 photo variants (thumb/card/hero) with storage report and unused cleanup,
 guest sync conflicts/shared saved lists/export/delete, and owner-QA fixes
 (hero card, drawer scroll, scroll-lock release, tabbar active/restore).
+
+## Round 22 (Muse, own tasks)
+Digest history/test/second recipient, roster intelligence, bulk dish safety, guest collect/arrival, offline precache integrity + design pass. v22.0.0. See ROUND-22.md.

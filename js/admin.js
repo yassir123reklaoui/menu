@@ -5805,6 +5805,9 @@ function renderDigestDelivery(model) {
  const hour = el('input', { type: 'number', min: '0', max: '23', class: 'field digest-hour',
   value: String(settings.hour), inputmode: 'numeric',
   'aria-label': TX('admin.r20.digestHour', 'Hour') });
+ const managerEmail = el('input', { type: 'email', class: 'field digest-manager-email',
+  value: settings.managerEmail || '', autocomplete: 'email',
+  'aria-label': TX('admin.r22.digestManager', 'Manager email (second recipient)') });
  const email = el('input', { type: 'email', class: 'field digest-email',
   value: settings.email || '', autocomplete: 'email',
   'aria-label': TX('admin.r20.digestAddress', 'Owner email') });
@@ -5815,6 +5818,7 @@ function renderDigestDelivery(model) {
   el('label', { class: 'field-inline' }, [TX('admin.r20.digestWeekday', 'Day'), weekday]),
   el('label', { class: 'field-inline' }, [TX('admin.r20.digestHour', 'Hour'), hour]),
   el('label', { class: 'field-inline' }, [TX('admin.r20.digestAddress', 'Owner email'), email]),
+  el('label', { class: 'field-inline' }, [TX('admin.r22.digestManager', 'Manager email (second recipient)'), managerEmail]),
  ]));
  if (delivery.nextAtMs) {
   box.appendChild(el('p', { class: 'small muted', text: TX('admin.r20.digestNext',
@@ -5829,7 +5833,7 @@ function renderDigestDelivery(model) {
  const saveDigestForm = () => r14Api(r14Path(''), { method: 'PATCH', body: {
   digestDelivery: { enabled: enabled.checked, channel: channel.value,
    weekday: Number(weekday.value), hour: Number(hour.value), minute: 0,
-   email: email.value } } });
+   email: email.value, managerEmail: managerEmail.value } } });
  box.appendChild(el('div', { class: 'row-actions' }, [
   publishingAction(TX('admin.r20.digestSave', 'Save delivery'), 'primary', async () => {
    const patched = await saveDigestForm();
@@ -5851,7 +5855,39 @@ function renderDigestDelivery(model) {
    result.payload.delivered ? 'ok' : 'error');
    await loadPublishing(); renderPublishing();
   }),
+  publishingAction(TX('admin.r22.digestTest', 'Send test'), '', async () => {
+   const saved = await saveDigestForm();
+   if (!saved.ok) { setStatus(r14FailText(saved), 'error'); return; }
+   const result = await r14Api(r14Path('/kitchen/digest-delivery/run'),
+    { method: 'POST', body: { force: true, test: true } });
+   setStatus(result.ok && result.payload.delivered
+    ? TX('admin.r22.digestTestSent', 'Test digest sent (weekly slot unchanged).')
+    : TX('admin.r20.digestRefused', 'Not sent: {reason}', { reason: digestReasonText(result.payload && result.payload.reason) }),
+   result.ok && result.payload.delivered ? 'ok' : 'error');
+   await loadPublishing(); renderPublishing();
+  }),
+  publishingAction(TX('admin.r22.digestHistoryCsv', 'Export history CSV'), '', () => {
+   const csv = window.MenuRound22 ? MenuRound22.digestCsvExport((delivery.history || {}).rows || []) : '';
+   const blob = new Blob([csv], { type: 'text/csv' });
+   const link = document.createElement('a');
+   link.href = URL.createObjectURL(blob); link.download = 'digest-history.csv';
+   document.body.appendChild(link); link.click();
+   setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0);
+  }),
  ]));
+ const historyRows = ((delivery.history || {}).rows || []).slice(0, 8);
+ if (historyRows.length) {
+  const list = el('ul', { class: 'digest-history' });
+  for (const row of historyRows) {
+   list.appendChild(el('li', { class: 'small muted', text: TX('admin.r22.digestHistoryRow',
+    '{time} · {channel} · {result}{test}',
+    { time: MenuHours.formatDayTime(consoleZone(), row.atMs, consoleLang),
+     channel: row.channel, result: row.delivered ? TX('admin.r22.sent', 'sent') : digestReasonText(row.reason),
+     test: row.test ? ' · ' + TX('admin.r22.testLabel', 'test') : '' }) }));
+  }
+  box.appendChild(el('h4', { text: TX('admin.r22.digestHistory', 'Delivery history') }));
+  box.appendChild(list);
+ }
  return box;
 }
 // Round 20 task 4: the staffing hint becomes a saved per-hour roster, and
@@ -5911,10 +5947,41 @@ function renderRoster(model) {
   setStatus(TX('admin.r20.rosterSaved', 'Roster saved.'), 'ok');
   await loadPublishing(); renderPublishing();
  };
+ const totals = roster.totals || (window.MenuRound22 ? MenuRound22.rosterTotals(rows) : null);
+ if (totals && totals.stations.length) {
+  for (const station of totals.stations) {
+   box.appendChild(el('p', { class: 'small roster-total', text: TX('admin.r22.rosterTotal',
+    '{station}: planned {planned} hands-hours · needed {needed}',
+    { station: stationLabel(station.station), planned: station.plannedHandsHours,
+     needed: station.neededHandsHours }) }));
+  }
+  for (const warning of totals.warnings) {
+   box.appendChild(el('p', { class: 'small roster-warning', role: 'status',
+    text: TX('admin.r22.rosterZeroWarning',
+     '{hour}:00 {station}: no hands planned but measured load needs {needed}.',
+     { hour: warning.hour, station: stationLabel(warning.station), needed: warning.neededHands }) }));
+  }
+ }
  box.appendChild(el('div', { class: 'row-actions' }, [
   publishingAction(TX('admin.r20.rosterAdd', 'Add to roster'), '', () =>
    save([{ hour: Number(addHour.value), station: addStation.value, hands: addHands }])),
   publishingAction(TX('admin.r20.rosterSave', 'Save roster'), 'primary', () => save()),
+  publishingAction(TX('admin.r22.rosterCopy', 'Copy roster to next week'), '', async () => {
+   const plan = window.MenuRound22
+    ? MenuRound22.rosterCopyForward(roster.plan, Date.now() + 7 * 86400000) : roster.plan;
+   const patched = await r14Api(r14Path(''), { method: 'PATCH', body: { staffingRoster: plan } });
+   setStatus(patched.ok ? TX('admin.r22.rosterCopied', 'Roster copied forward.') : r14FailText(patched),
+    patched.ok ? 'ok' : 'error');
+   if (patched.ok) { await loadPublishing(); renderPublishing(); }
+  }),
+  publishingAction(TX('admin.r22.rosterCsv', 'Export roster CSV'), '', () => {
+   const csv = window.MenuRound22 ? MenuRound22.rosterCsv(rows) : '';
+   const blob = new Blob([csv], { type: 'text/csv' });
+   const link = document.createElement('a');
+   link.href = URL.createObjectURL(blob); link.download = 'station-roster.csv';
+   document.body.appendChild(link); link.click();
+   setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0);
+  }),
  ]));
  return box;
 }
