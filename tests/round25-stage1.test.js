@@ -1,0 +1,129 @@
+// Round 25, stage 1: the guest home, the dish cards, the category carousel and
+// the dish sheet, held to the owner's reference and to WCAG AA in both themes.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromeBinary, startServer, openBrowser, sleep } = require('./helpers/browser.js');
+
+const NO_CHROME = !chromeBinary();
+const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+
+test('round25 stage1: the card, the rail and the sheet are one system in the stylesheet', () => {
+  // The photo is the card's top, at a ratio, with the gold Add in its corner.
+  assert.match(css, /\.item-media \{[\s\S]{0,160}?aspect-ratio: 4 \/ 3/);
+  assert.match(css, /\.item \.add-hint \{[\s\S]{0,120}?position: absolute;[\s\S]{0,80}?inset-block-end: 10px/);
+  // The 76px card foot that left a dead band is gone.
+  assert.match(css, /\.item \{ padding: 0; \}/);
+  // The rail is a carousel: depth, snap, and a raised chosen tile in both directions.
+  assert.match(css, /\.rail \{[\s\S]{0,200}?perspective: 900px/);
+  assert.match(css, /\.rail \{[\s\S]{0,300}?scroll-snap-type: x mandatory/);
+  assert.match(css, /\.rail-tile\[aria-pressed="true"\] \{[\s\S]{0,120}?translateY\(-6px\) scale\(1\.06\)/);
+  assert.match(css, /html\[dir="rtl"\] body:not\(\.admin\) \.rail-tile \{ transform: rotateY\(-10deg\)/);
+  // The sheet's photo and CTA carry the same scale as the home.
+  assert.match(css, /\.sheet-photo \{ aspect-ratio: 16 \/ 10/);
+  assert.match(css, /\.sheet-foot \.primary \{ min-height: 52px/);
+});
+
+const CONTRAST = `(function () {
+  const parse = (value) => {
+    const m = String(value).match(/rgba?\\(([^)]+)\\)/);
+    if (!m) return null;
+    const parts = m[1].split(',').map((n) => parseFloat(n));
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+  };
+  const lum = (c) => {
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const over = (fg, bg) => ({ r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a), a: 1 });
+  window.__ratio = (fgSel, bgSel) => {
+    const fgEl = document.querySelector(fgSel), bgEl = document.querySelector(bgSel);
+    if (!fgEl || !bgEl) return null;
+    const fg = parse(getComputedStyle(fgEl).color);
+    const bg = parse(getComputedStyle(bgEl).backgroundColor);
+    if (!fg || !bg) return null;
+    const solid = bg.a < 1 ? over(bg, { r: 11, g: 9, b: 8, a: 1 }) : bg;
+    const front = fg.a < 1 ? over(fg, solid) : fg;
+    const l1 = lum(front), l2 = lum(solid);
+    return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100;
+  };
+  return true;
+})()`;
+
+async function open(page, server, lang, theme) {
+  await page.goto(server.origin + '/index.html?view=menu', 900);
+  await page.evaluate(`(() => {
+    localStorage.setItem('menu.v1.lang', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(lang)} }));
+    localStorage.setItem('menu.v1.theme', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(theme)} }));
+    return 1; })()`);
+  await page.goto(server.origin + '/index.html?view=menu', 2000);
+  await page.evaluate(CONTRAST);
+}
+
+for (const [lang, theme] of [['en', 'dark'], ['ar', 'light']]) {
+  test('round25 stage1: cards, carousel and contrast at 390, ' + lang + ' ' + theme, async (t) => {
+    if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+    const server = await startServer();
+    const page = await openBrowser({ width: 390, height: 844 });
+    try {
+      await open(page, server, lang, theme);
+      const out = await page.waitFor(`(() => {
+        const card = document.querySelector('#menu .item');
+        const media = card && card.querySelector('.item-media');
+        const add = card && card.querySelector('.add-hint');
+        const rail = document.querySelector('.rail-tile[aria-pressed="true"] .rail-icon');
+        const other = [...document.querySelectorAll('.rail-tile')].map((el) => el.querySelector('.rail-icon'))
+          .find((el) => el && el !== rail);
+        if (!card || !media || !add || !rail || !other) return null;
+        const c = card.getBoundingClientRect(), a = add.getBoundingClientRect(), m = media.getBoundingClientRect();
+        return {
+          cardH: Math.round(c.height), mediaH: Math.round(m.height),
+          addInside: a.bottom <= c.bottom + 1 && a.top >= c.top && a.right <= c.right + 1 && a.left >= c.left - 1,
+          addBottomGap: Math.round(c.bottom - a.bottom),
+          chosen: Math.round(rail.getBoundingClientRect().width), neighbour: Math.round(other.getBoundingClientRect().width),
+          ratioTitle: window.__ratio('#menu .item h3', '#menu .item'),
+          ratioPrice: window.__ratio('#menu .item .price', '#menu .item'),
+          ratioDesc: window.__ratio('#menu .item-body p', '#menu .item'),
+        };
+      })()`, 6000);
+      assert.ok(out, lang + ' rendered a card, a rail and an add');
+      assert.ok(out.addInside, 'the gold Add is inside its own card');
+      assert.ok(out.addBottomGap <= 16, 'the Add sits in the card corner, not on a dead foot: ' + out.addBottomGap);
+      assert.ok(out.cardH <= out.mediaH + 220, 'the card is its photo plus a compact body: ' + out.cardH + ' for a ' + out.mediaH + ' photo');
+      assert.ok(out.chosen > out.neighbour, 'the chosen category tile stands up: ' + out.chosen + ' vs ' + out.neighbour);
+      for (const key of ['ratioTitle', 'ratioPrice', 'ratioDesc']) {
+        assert.ok(out[key] >= 4.5, key + ' clears AA in ' + theme + ': ' + out[key]);
+      }
+    } finally {
+      await page.close();
+      await server.close();
+    }
+  });
+}
+
+test('round25 stage1: the dish sheet CTA is inside the phone', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  const page = await openBrowser({ width: 390, height: 844 });
+  try {
+    await open(page, server, 'en', 'dark');
+    await page.evaluate(`(() => { const b = document.querySelector('#menu .item .add-hint'); if (b) b.click(); return 1; })()`);
+    await sleep(900); // the sheet slides and its photo lays out before the footer settles
+    const out = await page.waitFor(`(() => {
+      const sheet = document.getElementById('sheet');
+      const cta = sheet && sheet.querySelector('.sheet-foot .primary');
+      if (!sheet || !sheet.classList.contains('is-open') || !cta) return null;
+      const r = cta.getBoundingClientRect();
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), vh: window.innerHeight,
+        w: Math.round(r.width), photo: !!sheet.querySelector('.sheet-photo') };
+    })()`, 5000);
+    assert.ok(out, 'the sheet opened with its CTA');
+    assert.ok(out.bottom <= out.vh, 'the CTA is fully on screen: ' + out.bottom + ' of ' + out.vh);
+    assert.ok(out.w >= 200, 'the CTA is the sheet footer, not a small pill');
+    assert.equal(out.photo, true, 'the sheet carries the dish photo');
+  } finally {
+    await page.close();
+    await server.close();
+  }
+});
