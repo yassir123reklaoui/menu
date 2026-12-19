@@ -3035,3 +3035,39 @@ a.admin-link, #admin-link {
 .state-busy { margin: 0; color: var(--muted); font-size: var(--t-sm); }
 .state-busy.is-inline { margin-block: var(--s1); }
 #discovery-notice:has(.state-error) { display: block; }
+
+/* =========================================================================
+   Round 22, task 2: the guest side in Arabic.
+   Round 21 gave the console its direction, its face and its line height; the
+   guest side kept the Latin defaults and let mixed runs reorder. These are the
+   guest's own rules, and the console's are left where they are.
+   ========================================================================= */
+
+/* A value glued after an Arabic label is its own run: the digits of a price, a
+   time or a table number stay together and the separator stays where the
+   sentence put it. `plaintext` lets each run follow its own first strong
+   character, which is what a price and a time need. */
+.item .price, .item-meta, .hero-meta .chip, .hero-meta .table-chip,
+.status-pill, .status-badge, .line-options, .line-note, .line-reason,
+.order-row, .order-row span, .tracking-card p, .readonly-note, .daypart-note,
+.near-note, .prep-estimate, .field-label, #guest-note, #offer-note,
+.state-error-body, .state-loading-label, .server-hero-copy p, .server-item .item-meta {
+  unicode-bidi: plaintext;
+}
+
+/* Arabic typography on the guest side: no letter-spacing on Arabic, a line
+   height that can hold its marks, and Latin digits everywhere so a price, a
+   time and a table number never mix two numeral systems on one screen. */
+html[dir="rtl"] .brand-name, html[dir="rtl"] .hero-title,
+html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3,
+html[dir="rtl"] .chip, html[dir="rtl"] .tabbar-label { letter-spacing: 0; }
+html[dir="rtl"] .item-body, html[dir="rtl"] .hero-sub,
+html[dir="rtl"] .sheet-body, html[dir="rtl"] .drawer-body { line-height: 1.8; }
+html[dir="rtl"] .item h3 { line-height: 1.5; }
+.item .price, .line-side strong, .total-row strong, #cart-total,
+.tracking-current, .order-row, .slot-note, .prep-estimate {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+/* A price keeps its own direction inside an Arabic line, and never wraps
+   between the number and its currency. */
+.item .price, .line-side strong, .total-row strong { white-space: nowrap; }

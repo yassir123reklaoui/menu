@@ -4725,6 +4725,17 @@ const R22 = {
  },
 };
 for (const code of Object.keys(R22)) Object.assign(STRINGS[code], R22[code]);
+// Round 22 task 2 (Arabic): the labels a screen reader reads on the guest side.
+// They were English in index.html and nothing translated them at runtime, so an
+// Arabic guest heard "Menu", "Restaurants", "Slides", "Close", "Less", "More".
+const R22B = {
+ en: { restaurants: 'Restaurants', slides: 'Slides', less: 'Less', more: 'More' },
+ ar: { restaurants: 'المطاعم', slides: 'الشرائح', less: 'أقل', more: 'أكثر' },
+ fr: { restaurants: 'Restaurants', slides: 'Diapositives', less: 'Moins', more: 'Plus' },
+ es: { restaurants: 'Restaurantes', slides: 'Diapositivas', less: 'Menos', more: 'Más' },
+};
+for (const code of Object.keys(R22B)) Object.assign(STRINGS[code], R22B[code]);
+
 
 const api = { t, dirFor, pickName, isLocale, STRINGS, LOCALES, SOURCE_TEXT };
  if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuI18n = api;

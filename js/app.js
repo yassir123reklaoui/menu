@@ -369,10 +369,22 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
   $('tabbar').setAttribute('aria-label', t('sections'));
   $('hero-track').setAttribute('aria-label', t('menu'));
   document.title = name; const label = $('table-label'); label.hidden = !table;
-  label.textContent = table ? t('table') + ' ' + table : ''; $('lang-select').setAttribute('aria-label', t('lang'));
+  label.textContent = table ? t('table') + ' ' + isolateText(table) : ''; $('lang-select').setAttribute('aria-label', t('lang'));
   setText('admin-link','ownerConsole'); setText('my-orders-btn','myOrders'); setText('book-btn','bookTable');
   setText('call-waiter-btn','callWaiter'); setText('ask-bill-btn','askBill');
   $('call-waiter-btn').hidden = !table; $('ask-bill-btn').hidden = !table; $('cart-close').setAttribute('aria-label', t('close'));
+  // Round 22: the names a screen reader reads were left in English by
+  // index.html. Every icon-only control on the guest side is named here, in the
+  // guest's language, once per render.
+  const named = {
+   'home-btn': 'restaurants', 'hero-dots': 'slides', 'filter-close': 'close',
+   'info-close': 'close', 'sheet-minus': 'less', 'sheet-plus': 'more',
+  };
+  for (const [id, key] of Object.entries(named)) {
+   const node = $(id); if (node) node.setAttribute('aria-label', t(key));
+  }
+  const brandLink = document.querySelector('a.brand');
+  if (brandLink) brandLink.setAttribute('aria-label', t('menu'));
   setText('offline-banner','offline'); setText('update-text','updateReady'); setText('update-reload','reload');
   $('admin-link').href = 'admin.html' + (lang === 'en' ? '' : '?lang=' + lang);
  }
@@ -400,7 +412,7 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
   }
   if (state.open) {
    badge.textContent = state.closesAtMs
-    ? t('open') + ' · ' + t('closesAt', { time: MenuHours.formatTime(menu.restaurant.timezone, state.closesAtMs, lang) })
+    ? t('open') + ' · ' + t('closesAt', { time: isolateText(MenuHours.formatTime(menu.restaurant.timezone, state.closesAtMs, lang)) })
     : t('open');
   } else if (state.closure) {
    badge.textContent = t('closedHoliday', { reason: pick(state.closure.reason) || t('holidayClosure') });
@@ -1101,7 +1113,7 @@ function renderMenu() {
   const model = MenuFeedback.receiptModel(order, menu, { lang });
   const card = el('div', 'receipt-card');
   card.appendChild(el('h2', '', t('receipt') + ' · ' + (model.restaurantName || pick(menu.restaurant.name))));
-  if (model.table) card.appendChild(el('p', 'small muted', t('table') + ' ' + model.table));
+  if (model.table) card.appendChild(el('p', 'small muted', t('table') + ' ' + isolateText(model.table)));
   for (const line of model.lines) {
    card.appendChild(el('div', 'total-row small-row', line.qty + ' × ' + line.name +
     (line.optionsLabel ? ' (' + line.optionsLabel + ')' : '')));
@@ -1263,7 +1275,7 @@ function renderMenu() {
   }
   for (const o of orders) {
    const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(o.atMs);
-   const li = el('li', '', when + (o.table ? ' · ' + t('table') + ' ' + o.table : '') +
+   const li = el('li', '', when + (o.table ? ' · ' + t('table') + ' ' + isolateText(o.table) : '') +
     ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent') + ' · ' + t('status.' + kitchenStatusOf(o)) +
     (o.platformUpdatedAtMs ? ' · ' + t('trackingLastUpdated', { time: isolateText(formatWhen(o.platformUpdatedAtMs)) }) : '') +
     ' · ' + t(orderIsSynced(o) ? 'orderSynced' : platformConfigured() ? 'orderSyncPending' : 'orderLocalOnly'));
@@ -3577,7 +3589,7 @@ async function deleteGuestData() {
    sourceEl.className = 'small ' + (trackingLive.unreachable ? 'tracking-unreachable' : 'muted');
    sourceEl.dataset.source = live ? 'platform' : 'device';
   }
-  $('tracking-table').textContent = snap.b ? t('trackingTable') + ' ' + snap.b : '';
+  $('tracking-table').textContent = snap.b ? t('trackingTable') + ' ' + isolateText(snap.b) : '';
   $('tracking-placed').textContent = snap.t ? t('trackingPlaced') + ' · ' +
    isolateText(new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short',
     numberingSystem: 'latn', timeZone: zone }).format(snap.t)) : '';
