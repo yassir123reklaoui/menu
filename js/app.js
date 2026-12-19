@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '25.1.0';
+ let slots = [], lastFocus = null; const VERSION = '24.1.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -2235,7 +2235,7 @@ function showSlide(index) {
   const tab = $('tabbar'); if (!tab) return;
   // Round 17: the bar always shows where you are — a freshly opened menu is
   // the Menu tab, not five identical muted items.
-  if (!document.querySelector('#tabbar .is-active')) setActiveTab('menu');
+  setActiveTab(homeMode ? 'home' : 'menu');
   tab.addEventListener('click', (event) => {
    const item = event.target.closest('[data-tab]');
    const centre = event.target.closest('#tab-order');
@@ -2380,7 +2380,7 @@ function showSlide(index) {
     '★ ' + card.rating.average.toFixed(1) + ' · ' + t('ratingCount', { n: card.rating.count })));
   }
   media.appendChild(badges);
-  const body = el('span', 'restaurant-body');
+  const body = el('span', 'restaurant-body' + (card.rating ? ' has-rating' : ''));
   body.appendChild(el('span', 'restaurant-name', card.name));
   const meta = el('span', 'restaurant-meta');
   if (card.city) meta.appendChild(el('span', 'restaurant-city', card.city));
