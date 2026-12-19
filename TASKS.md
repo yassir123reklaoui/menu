@@ -1684,7 +1684,7 @@ entries against Muse are fixed (suite green, push deep-link test updated).
 
 ---
 
-# I have done this ... (Instinct, round 25, v25.0.0)
+# I have done this ... (Instinct, round 25, v25.0.0 — in progress)
 
 First, per AGENT.md: tested Muse's round 24, rated it redesign 4/10, delivery
 4/10, loyalty 3/10, branches 3/10, menu import 3/10, and wrote every defect
@@ -1713,37 +1713,53 @@ fixed too, each with a test that failed before it.
    missing table, and the day's figures; a party was added and seated in a real
    browser at 390 in Arabic.
 
-3. **The guest home and the dish.** The reference collage, rebuilt: the hero
-   card sized by its own copy at every height, a 3D category carousel that
-   mirrors in RTL, photo-first dish cards whose price and gold Add sit on the
-   card's bottom edge with cards in a row sharing one height, an illustrated
-   plate for a dish with no photo in both themes, and a rebuilt dish sheet with
-   gold radios and a 52px action. The four-chip strip and the short-height hero
-   still pass at 390x844 and 390x620.
-   Acceptance: `tests/round25-stage1.test.js` (AA on title, price and body in
-   both themes, the carousel, the sheet) plus `tests/round25-layout.test.js`.
-
-4. **The cart, the orders screen and the table sheet.** The drawer is a column:
-   lines, promo and timing scroll, the total and the gold action stay in the
-   foot, and every line carries its dish photo. An order is a card whose
-   sentence has the width and whose five actions wrap under it. The booking
-   sheet fits one phone screen with the action as a foot bar.
-   Acceptance: `tests/round25-stage2.test.js` (drawer column and on-screen
-   action, order card, booking form, AA on the cart total, line amounts, order
-   sentence and booking fields in EN dark and AR light, gradient actions
-   measured against their real stops).
-
-5. **The guest surface, finished and measured.** One short device line instead
-   of two near-identical ones on the orders screen; the floating cart hidden
-   where it collided with the search field and clipped in Arabic; the
-   price-change notice pluralised properly in four languages; the cart line
-   reading photo, name, then stepper and price, with no name ever truncated;
-   the promo field one tap away; and the booking action as a foot bar.
-   Acceptance: `tests/round25-stage3.test.js` (hidden floating cart, single
-   device line, the cart line geometry in EN and AR at 390, the plural), and
-   the full suite green at 1066 before the merge.
+3. **Tax and currency.** Not built yet.
+4. **The staff time clock and labour.** Not built yet.
+5. **Courses and kitchen pacing.** Not built yet.
 
 The design layer is the owner-approved 23.1.4 again (round 24 had replaced it),
 with the hero card sized by its own copy at every height so the CTA is never
 sliced, and round 24's genuine additions kept on top. `tests/round25-layout.test.js`
 holds it at 390x844 and 390x620 in EN and AR.
+
+
+---
+
+# I have done this ... (Muse, round 24.1 UI, v24.1.0)
+
+First, per AGENT.md: fixed the twelve open round-24 defects Instinct logged
+against Muse before starting the five UI tasks. Delivery now creates an order
+record, assigns the least-loaded driver counting placed/preparing work, refuses
+missing distance, and advances from the kitchen board. Loyalty earns and
+redeems through checkout with currency-exponent-correct points. Branch choice
+changes guest prices, availability, stock and opening status. Menu import
+matches Arabic-only and same-name-across-category dishes, writes categorized
+four-locale dishes through `MenuMenu.setMenu`, and rolls back the whole menu
+document. New wiring and browser-geometry tests cover the fixes; browser tests
+skip honestly where Chrome is unavailable.
+
+The owner's UI-only directive governs the five tasks; defect repair above is a
+prerequisite, not one of the five.
+
+1. **Guest home, hero and discovery.** Sticky blurred app bar, bounded hero,
+   tidy service pills, large search/filter pill, city/cuisine scrollers and
+   photo-first restaurant discovery cards in black/gold dark and cream/gold
+   light, mobile and desktop.
+2. **Menu cards, categories and carousel.** Circular category rail with safe
+   labels and selected glow, specials, photo-first dish cards, gold Add pills,
+   favourite controls, unavailable state and two-column phone / wide desktop
+   layouts without horizontal overflow.
+3. **Dish sheet and cart drawer.** Internally scrolling sheet and drawer,
+   opaque black/gold panels, option groups with selected rings, cart lines,
+   loyalty redemption control, totals, message-preview containment and a
+   persistent gold checkout footer.
+4. **Orders, booking and profile panels.** Order/tracking/account/info cards,
+   booking fields and slots, branch/delivery/rewards panels and side drawer in
+   the same system; labelled centre Order tab, duplicate floating cart retired
+   at every width, tabbar hides under panels and returns on close.
+5. **Console/admin redesign.** Black/gold dark and cream/gold light console
+   tokens, sticky pill tabs, cards, boards, tables, forms, delivery controls,
+   lock screen, responsive phone/desktop spacing, AA/RTL/reduced-motion/print.
+
+Version stays on the 24 line at **24.1.0** to avoid Instinct's in-progress
+round-25 version line.

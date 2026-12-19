@@ -53,6 +53,10 @@
    // shown: the board and the digest filter by profile, and the estimate is
    // what the accuracy figure compares against.
    profileId: typeof input.profileId === 'string' && input.profileId ? input.profileId : undefined,
+   branchId: typeof input.branchId === 'string' && input.branchId ? input.branchId : undefined,
+   branchName: typeof input.branchName === 'string' ? input.branchName.slice(0, 80) : undefined,
+   delivery: input.delivery && typeof input.delivery === 'object' ? { ...input.delivery } : undefined,
+   loyalty: input.loyalty && typeof input.loyalty === 'object' ? { ...input.loyalty } : undefined,
    estimateMinutes: Number.isInteger(input.estimateMinutes) && input.estimateMinutes > 0 ? input.estimateMinutes : undefined,
    estimateBaseMinutes: Number.isInteger(input.estimateBaseMinutes) && input.estimateBaseMinutes >= 0 ? input.estimateBaseMinutes : undefined,
    statusHistory: Array.isArray(input.statusHistory) ? input.statusHistory : [{ status: 'new', atMs }], lines: (input.lines || []).map((l) => ({

@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuKitchen, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos, MenuPlatformClient, MenuTill, MenuWaitlist } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuKitchen, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos, MenuPlatformClient, MenuTill, MenuWaitlist, MenuDelivery } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -2735,17 +2735,56 @@ function applyConsoleLang() {
   const statusLabel = (status) => (status === 'done' ? T('status.served')
    : status === 'cancelled' ? TX('admin.r14.statusCancelled', 'Cancelled')
     : T('status.' + status));
+  const syncDelivery = (order, to) => {
+   if (!order || !order.delivery || !MenuDelivery) return order ? order.delivery : undefined;
+   const wanted = to === 'cancelled' ? 'cancelled' : to === 'new' ? 'placed' : to;
+   let delivery = order.delivery;
+   const path = ['placed', 'preparing', 'ready', 'picked-up', 'on-the-way', 'delivered'];
+   if (wanted === 'cancelled') {
+    const moved = MenuDelivery.transition(delivery, 'cancelled', Date.now());
+    return moved.ok ? moved.delivery : delivery;
+   }
+   while (path.indexOf(delivery.state) < path.indexOf(wanted)) {
+    const next = path[path.indexOf(delivery.state) + 1];
+    const moved = MenuDelivery.transition(delivery, next, Date.now());
+    if (!moved.ok) break;
+    delivery = moved.delivery;
+   }
+   return delivery;
+  };
   const applyLocalKitchen = (order, to) => {
    const local = log.orders.find((entry) => entry.id === order.id);
    if (!local) return;
+   const delivery = syncDelivery(local, to);
    if (to === 'cancelled') {
-    MenuOrders.update(order.id, { ...local, kitchenStatus: 'cancelled' });
+    MenuOrders.update(order.id, { ...local, kitchenStatus: 'cancelled', delivery });
     return;
    }
    const target = to === 'done' ? 'served' : to;
    const moved = MenuStatus.move(local, target, { atMs: Date.now() });
-   if (moved) MenuOrders.update(order.id, { ...moved, kitchenStatus: to });
-   else MenuOrders.update(order.id, { ...local, kitchenStatus: to });
+   if (moved) MenuOrders.update(order.id, { ...moved, kitchenStatus: to, delivery });
+   else MenuOrders.update(order.id, { ...local, kitchenStatus: to, delivery });
+  };
+  const advanceDelivery = (order) => {
+   const local = log.orders.find((entry) => entry.id === order.id);
+   if (!local || !local.delivery || !MenuDelivery) return;
+   const nextByState = { ready: 'picked-up', 'picked-up': 'on-the-way', 'on-the-way': 'delivered' };
+   const next = nextByState[local.delivery.state];
+   if (!next) return;
+   const moved = MenuDelivery.transition(local.delivery, next, Date.now());
+   if (moved.ok) MenuOrders.update(order.id, { ...local, delivery: moved.delivery });
+   renderOrders();
+  };
+  const assignDeliveryDriver = (order) => {
+   const local = log.orders.find((entry) => entry.id === order.id);
+   if (!local || !local.delivery || !MenuDelivery) return;
+   const deliveries = log.orders.filter((entry) => entry.id !== order.id).map((entry) => entry.delivery).filter(Boolean);
+   const assigned = MenuDelivery.assignDriver(MenuStore.load('deliveryDrivers', []), deliveries);
+   const delivery = assigned.ok
+    ? { ...local.delivery, driverId: assigned.driver.id, driverName: assigned.driver.name, assignmentReason: '' }
+    : { ...local.delivery, assignmentReason: assigned.reason };
+   MenuOrders.update(order.id, { ...local, delivery });
+   renderOrders();
   };
   const moveKitchen = async (order, to) => {
    if (r14ValidTransitions(order.kitchenStatus).indexOf(to) === -1) return;
@@ -2850,6 +2889,17 @@ function applyConsoleLang() {
      if (action.kind === 'note') notes.push(TT(action.reason));
      if (action.kind !== 'error' && !action.enabled && action.reason) notes.push(TT(action.label) + ': ' + TT(action.reason));
     }
+    const deliveryRow = order.delivery ? el('div', { class: 'delivery-row' }, [
+     el('p', { class: 'small', text: T('r24.deliveryState', { state: T('r24.state.' + (order.delivery.state || 'placed')) })
+      + ' · ' + (order.delivery.driverName ? T('r24.driver') + ': ' + order.delivery.driverName : T('r24.noDriver')) }),
+     el('div', { class: 'row-actions' }, [
+      !order.delivery.driverId ? el('button', { class: 'btn', text: T('r24.assignDriver'),
+       onclick: () => assignDeliveryDriver(order) }) : '',
+      ['ready', 'picked-up', 'on-the-way'].includes(order.delivery.state)
+       ? el('button', { class: 'btn primary', text: T('r24.advanceDelivery'),
+        onclick: () => advanceDelivery(order) }) : '',
+     ]),
+    ]) : '';
     col.appendChild(el('div', { class: 'board-card' }, [
      el('p', {}, [el('span', { class: 'status-pill', text: T('status.' + card.status) }),
       ' ' + (card.table ? T('table') + ' ' + card.table + ' · ' : '') +
@@ -2862,6 +2912,7 @@ function applyConsoleLang() {
      el('p', { class: 'board-age', text: TX('admin.r14.ageMinutes', '{n} min ago', { n: card.ageMinutes }) +
       ' · ' + MenuHours.formatDayTime(consoleZone(), card.atMs, consoleLang) +
       (boardEstimateText(order) ? ' · ' + boardEstimateText(order) : '') }),
+     deliveryRow,
      actionRow,
      card.error ? el('span', { class: 'action-error', text: TT(card.error) }) : '',
      notes.length ? el('span', { class: 'action-note', text: notes.join(' ') }) : '',
