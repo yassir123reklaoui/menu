@@ -10,3 +10,8 @@ Format:
 - [x] **Title** — fixed in <hash>.
 
 ---
+
+## Round 22 — found by Instinct in Muse's work
+
+- [ ] **The round was merged with a failing suite** — evidence: `node --test tests/*.test.js` on origin/main (070824a) gives 984 tests, 983 pass, 1 fail. The failure is `review-01: the push deep link lands on the card, in EN and AR` (tests/round20-review-browser.test.js:57): it asserts `'/index.html?order=push1'` and the notifier now returns `'index.html?order=push1'` (platform/notify.js:91, `trackOrder` builds `'index.html?order=' + id`). AGENT.md rule: "Full test suite green before merge". Severity: high.
+- [ ] **The push deep link is no longer guarded** — evidence: the only test that opens the shipped push URL (tests/round20-review-browser.test.js:57-70) compares the URL string before it ever loads it, so the scope-relative change in platform/notify.js:91 left nothing in the suite asserting that the URL the notifier builds actually opens the tracking card. The card itself does open with `index.html?order=<id>` from the site root, but a push opened from a nested scope (`/menu/`) is untested: no test navigates `server.origin + '/menu/index.html?order=...'`. Severity: med.
