@@ -3603,3 +3603,45 @@ html[data-theme="light"] body:not(.admin) .hero-meta .badge.is-closed {
   background: #f7dcd9; color: #8f1d14; border: 1px solid #e7b7b2;
 }
 html[data-theme="light"] body:not(.admin) .hero-meta .badge { color: #14532d; }
+
+/* The strip under the hero stays one row at 390 in every language: it scrolls
+   sideways instead of wrapping, so it cannot grow tall enough to push the
+   quick-action chips behind the floating nav. The hero gives back the height
+   on short viewports so the chips clear the nav at rest. */
+body:not(.admin) .hero-meta {
+  display: flex; flex-wrap: nowrap; align-items: center;
+  gap: 8px; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+body:not(.admin) .hero-meta::-webkit-scrollbar { display: none; }
+body:not(.admin) .hero-meta > * { flex: 0 0 auto; }
+body:not(.admin) .hero-meta .chip,
+body:not(.admin) .hero-meta .badge,
+body:not(.admin) .hero-meta .table-chip { white-space: nowrap; }
+body:not(.admin) .hero-track { height: clamp(330px, 60vh, 600px); }
+@media (max-height: 700px) {
+  body:not(.admin) .hero-track { height: clamp(250px, 46vh, 400px); }
+}
+
+/* The strip under the hero is a two-row grid, not a wrap: the table and the
+   open/closed state share the first row, the quick-action chips fill the
+   second, three across. Nothing wraps by accident, and the chips are visible
+   at rest in every language. */
+body:not(.admin) .hero-meta {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px; overflow: visible;
+}
+body:not(.admin) .hero-meta .table-chip { grid-column: span 2; }
+body:not(.admin) .hero-meta .badge { grid-column: span 4; }
+body:not(.admin) .hero-meta .chip { grid-column: span 2; }
+body:not(.admin) .hero-meta .chip,
+body:not(.admin) .hero-meta .badge,
+body:not(.admin) .hero-meta .table-chip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The status badge gets the whole width it needs at phone size rather than
+   being clipped to an ellipsis: it reads "Closed now · Opens Sat at 11:30". */
+body:not(.admin) .hero-meta .badge { grid-column: span 4; font-size: 0.72rem; padding-inline: 10px; }
+@media (max-width: 400px) {
+  body:not(.admin) .hero-meta .badge { font-size: 0.66rem; letter-spacing: 0; padding-inline: 8px; }
+  body:not(.admin) .hero-meta .chip { font-size: 0.78rem; padding-inline: 12px; }
+}
