@@ -76,7 +76,7 @@
   const card = document.createElement('div'); card.className = 'r24-loyalty';
   card.innerHTML = '<strong></strong><span></span><small></small>';
   card.querySelector('strong').textContent = t('r24.loyalty') + ' · ' + t('r24.points', { n: bal.points });
-  card.querySelector('span').textContent = t('r24.tier', { tier: bal.tier.id });
+  card.querySelector('span').textContent = t('r24.tier', { tier: t('r24.tier.' + bal.tier.id) });
   card.querySelector('small').textContent = redeem.ok
    ? t('r24.redeem', { points: redeem.points, amount: money(redeem.discountMinor) }) : t('r24.earnNote');
   host.appendChild(card);

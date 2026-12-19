@@ -14,7 +14,7 @@ test('round25 stage2: the drawer, the orders list and the booking sheet share on
   assert.match(css, /\.drawer-body \{ flex: 1 1 auto; overflow-y: auto/);
   assert.match(css, /\.drawer-foot \{[\s\S]{0,120}?position: static/);
   assert.match(css, /\.cart-lines \.line-thumb[\s\S]{0,120}?object-fit: cover/);
-  assert.match(css, /#cart-lines li \{[\s\S]{0,240}?grid-template-areas: "thumb name" "thumb side"/);
+  assert.match(css, /#cart-lines li \{[\s\S]{0,200}?grid-template-columns: 48px minmax\(0, 1fr\) auto/);
   assert.match(css, /#cart-lines li \.line-side \{[\s\S]{0,120}?justify-content: flex-end/);
   assert.match(css, /\.order-list > li \{[\s\S]{0,120}?flex-wrap: wrap/);
   assert.match(css, /\.order-list > li > \.order-actions \{[\s\S]{0,80}?display: flex; flex-wrap: wrap/);
@@ -132,19 +132,10 @@ test('round25 stage2: the booking sheet is a full-width form with one gold actio
 // background that is not fully transparent.
 const CONTRAST = `(() => {
   const parse = (value) => {
-    const s = String(value);
-    const m = s.match(/rgba?\\(([^)]+)\\)/);
-    if (m) {
-      const parts = m[1].split(',').map((n) => parseFloat(n));
-      return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
-    }
-    // Chrome serialises a color-mix() result as color(srgb r g b / a) with the
-    // channels in 0..1, and round 24.1 builds its surfaces on color-mix. Without
-    // this the ratio came back null and the AA check could not read them at all.
-    const c = s.match(/color\\(srgb ([^)]+)\\)/);
-    if (!c) return null;
-    const parts = c[1].replace('/', ' ').trim().split(/\\s+/).map(Number);
-    return { r: parts[0] * 255, g: parts[1] * 255, b: parts[2] * 255, a: parts.length > 3 ? parts[3] : 1 };
+    const m = String(value).match(/rgba?\\(([^)]+)\\)/);
+    if (!m) return null;
+    const parts = m[1].split(',').map((n) => parseFloat(n));
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
   };
   const lum = (c) => {
     const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };

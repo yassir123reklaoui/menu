@@ -27,19 +27,10 @@ test('round25 stage1: the card, the rail and the sheet are one system in the sty
 
 const CONTRAST = `(function () {
   const parse = (value) => {
-    const s = String(value);
-    const m = s.match(/rgba?\\(([^)]+)\\)/);
-    if (m) {
-      const parts = m[1].split(',').map((n) => parseFloat(n));
-      return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
-    }
-    // Chrome serialises a color-mix() result as color(srgb r g b / a) with the
-    // channels in 0..1, and round 24.1 builds its surfaces on color-mix. Without
-    // this the ratio came back null and the AA check could not read them at all.
-    const c = s.match(/color\\(srgb ([^)]+)\\)/);
-    if (!c) return null;
-    const parts = c[1].replace('/', ' ').trim().split(/\\s+/).map(Number);
-    return { r: parts[0] * 255, g: parts[1] * 255, b: parts[2] * 255, a: parts.length > 3 ? parts[3] : 1 };
+    const m = String(value).match(/rgba?\\(([^)]+)\\)/);
+    if (!m) return null;
+    const parts = m[1].split(',').map((n) => parseFloat(n));
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
   };
   const lum = (c) => {
     const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
