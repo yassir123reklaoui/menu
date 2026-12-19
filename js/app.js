@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '23.0.0';
+ let slots = [], lastFocus = null; const VERSION = '23.1.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -558,13 +558,23 @@ function itemCard(item) {
   for (const badge of badges) stack.appendChild(el('span', 'dish-badge ' + badge.cls, badge.text));
   media.appendChild(stack);
  }
- main.append(media, body, hint); main.addEventListener('click', () => openSheet(item));
+ main.append(media, body); main.addEventListener('click', () => openSheet(item));
  const star = el('button', 'fav-btn', MenuFavourites.has(favourites, item.id) ? '★' : '☆');
  star.type = 'button';
  star.setAttribute('aria-pressed', String(MenuFavourites.has(favourites, item.id)));
  star.setAttribute('aria-label', t(MenuFavourites.has(favourites, item.id) ? 'favouriteRemove' : 'favouriteAdd', { name: pick(item.name) }));
  star.addEventListener('click', () => toggleFavourite(item));
  card.append(main, star);
+ // The Add is a control of its own: on the card, next to the heart, and never
+ // a nested button inside the one that opens the sheet.
+ if (state.available) {
+  const add = el('button', 'add-hint add-btn', t('add')); add.type = 'button';
+  add.setAttribute('aria-label', t('add') + ' · ' + pick(item.name));
+  add.addEventListener('click', (event) => { event.stopPropagation(); ripple(event, add); quickAdd(item, add); });
+  card.appendChild(add);
+ } else {
+  main.appendChild(hint);
+ }
  return card;
 }
 function renderMenu() {
@@ -855,7 +865,15 @@ function renderMenu() {
     saveCart(); renderCart(); renderFab();
     announce(t('cart') + ': ' + MenuCart.cartCount(cart));
    }); stepper.append(minus, qty, plus); const amount = el('strong'); amount.textContent = money(MenuCart.lineTotalMinor(line, item));
-   side.append(stepper, amount); li.append(left, side); list.appendChild(li);
+   side.append(stepper, amount);
+   const thumb = el('span', 'line-thumb');
+   const linePhoto = photoOf(item, 'card');
+   if (linePhoto) {
+    const img = el('img'); img.alt = ''; img.width = 56; img.height = 56; img.loading = 'lazy'; img.decoding = 'async';
+    setPhoto(img, item, 'card', '56px'); img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
+    thumb.appendChild(img);
+   }
+   li.append(thumb, left, side); list.appendChild(li);
   }
   const subtotal = MenuCart.cartTotalMinor(cart, byId), priced = priceCart(subtotal);
   renderOffer(subtotal, priced); $('cart-total').textContent = money(priced.totalMinor);

@@ -2749,7 +2749,7 @@ function applyConsoleLang() {
  // actually been on the board, and how close the promise was over the window.
  function boardEstimateText(order) {
   const minutes = MenuPrep.boardEstimate(order, doc);
-  return minutes ? 'est. ' + minutes + ' min' : '';
+  return minutes ? TT('est. {n} min', { n: minutes }) : '';
  }
  function accuracyReport() {
   return MenuPrep.accuracy(scopedOrders(), {
@@ -2758,8 +2758,9 @@ function applyConsoleLang() {
  }
  function accuracyText(report) {
   if (!report || !report.count) return '—';
-  return report.meanAbsMinutes + ' min off (' + report.count + ' orders, ' +
-   report.late + ' late / ' + report.early + ' early)';
+  return TT('{n} min off ({count} orders, {late} late / {early} early)', {
+   n: report.meanAbsMinutes, count: report.count, late: report.late, early: report.early,
+  });
  }
  async function copyTracking(order) {
   const encoded = await MenuTracking.encode(order, doc.restaurant);
@@ -2793,12 +2794,13 @@ function applyConsoleLang() {
   const active = closes.filter((c) => c.day === today && !c.reopenedAtMs).pop();
   const card = el('div', { class: 'card' }, [
    el('h2', { text: TT('Daily close & Z-report') }),
-   el('p', { class: 'small muted', text: TT('Freezes today (') + today + ', ' + tz + ') into a close record. The order log is untouched; last ' + MenuClose.CAP + ' closes kept.' }),
+   el('p', { class: 'small muted', text: TT('Freezes {day} ({tz}) into a close record. The order log is untouched; last {cap} closes kept.', { day: today, tz, cap: MenuClose.CAP }) }),
   ]);
   if (loaded.notice) card.appendChild(el('p', { class: 'status-line error', text: TT('Saved closes were corrupt and have been discarded.') }));
   if (active) {
-   card.appendChild(el('p', { text: TT('Today is closed: ') + active.count + ' orders · ' + fmt(active.totalMinor) +
-    ' · closed ' + MenuHours.formatDayTime(consoleZone(), active.closedAtMs, 'en') }));
+   card.appendChild(el('p', { text: TT('Today is closed: {n} orders · {total} · closed {time}', {
+    n: active.count, total: fmt(active.totalMinor), time: MenuHours.formatDayTime(consoleZone(), active.closedAtMs, 'en'),
+   }) }));
    card.appendChild(el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: TT('Print Z-report'), onclick: () => printClose(active) }),
     el('button', { class: 'btn', text: TT('Reopen today'), onclick: () => {
@@ -2813,7 +2815,7 @@ function applyConsoleLang() {
      const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur, profileId: activeId(), dayparts: doc.dayparts || [] });
      if (!result.ok) { setStatus(TT('Already closed today — reopen first'), 'error'); return; }
      saveScopedCloses(result.closes);
-     setStatus(TT('Day closed: ') + result.close.count + ' orders · ' + fmt(result.close.totalMinor), 'ok');
+     setStatus(TT('Day closed: {n} orders · {total}', { n: result.close.count, total: fmt(result.close.totalMinor) }), 'ok');
      renderOrders();
     } }),
    ]));
@@ -2821,8 +2823,10 @@ function applyConsoleLang() {
   if (active && Array.isArray(active.byDaypart) && active.byDaypart.length) {
    card.appendChild(el('h3', { class: 'small muted', text: TT('Today by daypart') }));
    for (const row of active.byDaypart) {
-    card.appendChild(el('p', { class: 'small', text: (row.daypartId ? MenuDayparts.nameOf({ name: row.name }, 'en') : 'Outside dayparts') +
-     ' · ' + row.count + ' orders · ' + fmt(row.totalMinor) }));
+    card.appendChild(el('p', { class: 'small', text: TT('{name} · {n} orders · {total}', {
+     name: row.daypartId ? MenuDayparts.nameOf({ name: row.name }, 'en') : TT('Outside dayparts'),
+     n: row.count, total: fmt(row.totalMinor),
+    }) }));
    }
   }
   const past = closes.slice(-7).reverse();
@@ -2830,8 +2834,8 @@ function applyConsoleLang() {
    card.appendChild(el('h3', { class: 'small muted', text: TT('Recent closes') }));
    for (const c of past) {
     card.appendChild(el('div', { class: 'order-row' }, [
-     el('p', { class: 'small', text: c.day + ' · ' + c.count + ' orders · ' + fmt(c.totalMinor) +
-      (c.reopenedAtMs ? ' · reopened' : '') + (c.reopenCount ? ' · reopens ' + c.reopenCount : '') }),
+     el('p', { class: 'small', text: TT('{day} · {n} orders · {total}', { day: c.day, n: c.count, total: fmt(c.totalMinor) }) +
+      (c.reopenedAtMs ? ' · ' + TT('reopened') : '') + (c.reopenCount ? ' · ' + TT('reopens {n}', { n: c.reopenCount }) : '') }),
      el('button', { class: 'btn', text: TT('Print Z-report'), onclick: () => printClose(c) }),
     ]));
    }
