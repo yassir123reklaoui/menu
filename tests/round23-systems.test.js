@@ -42,12 +42,17 @@ test('round23: a table carries its own QR link', () => {
 });
 
 test('round23: a reservation only moves along legal edges', () => {
+ const floor = tables.migrate('1');
  const list = reservations.clean([{ id: 'r1', atMs: 1000, partySize: 2, name: 'Sara', state: 'requested' }]);
  assert.equal(reservations.transition(list, 'r1', 'seated').ok, false, 'requested cannot jump to seated');
  const confirmed = reservations.transition(list, 'r1', 'confirmed');
  assert.equal(confirmed.ok, true);
  assert.equal(reservations.transition(confirmed.reservations, 'r1', 'declined').ok, false, 'a confirmed booking is not declined');
- assert.equal(reservations.transition(confirmed.reservations, 'r1', 'seated').ok, true);
+ // Round 25 fix 3: seating needs a table, so the booking takes one first.
+ assert.equal(reservations.transition(confirmed.reservations, 'r1', 'seated').reason, 'no-table');
+ const assigned = reservations.assignTable(tables, floor, confirmed.reservations, 'r1', tables.byId(floor, '1').id);
+ assert.equal(assigned.ok, true);
+ assert.equal(reservations.transition(assigned.reservations, 'r1', 'seated').ok, true);
 });
 
 test('round23: availability counts capacity, and assignment checks seats and clashes', () => {
