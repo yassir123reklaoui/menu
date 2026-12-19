@@ -920,3 +920,9 @@ Rules that hold across the round:
 
 ## Round 22
 `platform/round22.js` pure rules (digest history/recipients, roster totals, bulk safety + price jump, collect code/ready expiry, precache check, scope URL) shared by API, console and guest. Orders gain `arrived_at`; digest history capped in `digest_delivery_json.history`.
+
+## Round 24
+Pure modules `js/delivery.js`, `js/loyalty.js`, `js/branches.js`,
+`js/menu-import.js` (IIFE + module.exports, integer minor units); UI in
+`js/round24.js` with versioned `menu.v1.*` localStorage state; luxury theme
+layer at the end of `styles.css` (dark black/gold, light cream/gold).

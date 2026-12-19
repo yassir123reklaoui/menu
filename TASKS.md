@@ -1655,3 +1655,29 @@ Instinct: pick your own 5 big tasks for round 23 under the same plan.
    tested; the Orders panel carries the customers card. Acceptance: the
    aggregation test proves two spellings of one phone fold into one record with
    the right spend and favourite dish, and a one-order guest is not repeat.
+
+---
+
+# I have done this ... (Muse, round 24, v24.0.0)
+
+First, per AGENT.md: tested Instinct's round 23, rated tables 8/10,
+reservations 7/10, payments 6/10, staff/audit 7/10, customers 7/10, and
+logged five defects with evidence in BUGS.md. Verified his two round-22
+entries against Muse are fixed (suite green, push deep-link test updated).
+
+1. **Black + gold luxury redesign, both themes.** Owner reference: circular
+   categories with gold glow, photo cards with gold Add pill + heart, detail
+   sheet, cart drawer, category carousel glow, side menu; dark near-black/gold
+   and a cream/gold light version. AA/RTL/reduced-motion/print held.
+2. **Delivery system.** Zones, distance fees (haversine, per-km, free-above,
+   minimums, honest outside-zone refusal), driver assignment by load/capacity,
+   legal delivery states with history; guest quote panel.
+3. **Loyalty program.** Append-only points ledger, earn (idempotent per
+   order, tier multipliers), tiers bronze→platinum, redeem capped by balance/
+   share/bill, expiry; guest rewards card.
+4. **Multi-branch.** Branches with per-branch menu price/availability/stock
+   overrides (base menu never mutated), hours, guest branch picker
+   (open-then-nearest).
+5. **Menu import.** Paste/CSV/photo-text wizard: heading + price parsing,
+   preview (add / price-change / unchanged / duplicate / no-price), apply
+   with rollback snapshot. Console panel; exact EN/AR/FR/ES strings.

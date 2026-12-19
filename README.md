@@ -298,3 +298,8 @@ guest sync conflicts/shared saved lists/export/delete, and owner-QA fixes
 
 ## Round 22 (Muse, own tasks)
 Digest history/test/second recipient, roster intelligence, bulk dish safety, guest collect/arrival, offline precache integrity + design pass. v22.0.0. See ROUND-22.md.
+
+## Round 24 (Muse, own tasks)
+Black+gold luxury redesign (cream light version), delivery zones/drivers,
+loyalty points/tiers, multi-branch overrides + picker, menu import wizard
+with rollback. v24.0.0. See ROUND-24.md.
