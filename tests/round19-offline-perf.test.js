@@ -214,7 +214,7 @@ test('review 4 and 5: the guest reads the queue and keeps a whole line offline',
  assert.match(app, /MenuPlatformClient\.orderQueue\(/);
  assert.match(app, /MenuLiveBoard\.stale\(\{ lastPollMs: trackingLive\.queueAtMs/,
   'the card says how old the position is');
- assert.match(app, /queueOffline\('cart', sheet\.item\.id, baseQty, cartQtyOf\(sheet\.item\.id\),\n   \{ key: MenuCart\.lineKey/,
+ assert.match(app, /queueOffline\('cart', sheet\.item\.id, baseQty, lineQtyOf\(lineKey\),\n   \{ key: lineKey/,
   'the sheet add queues its whole line');
  assert.match(app, /loadOfflineConflicts\(\)/, 'a favourite clash is kept for the guest to settle');
 });

@@ -88,7 +88,7 @@
   const link = guest ? waLink(to, title + ' — ' + body) : '';
   // Round 20: the guest page reads ?order= (and ?track= for older pushes);
   // the push must open the tracking card directly, not the menu.
-  const trackUrl = order.id ? '/index.html?order=' + encodeURIComponent(order.id) : '';
+  const trackUrl = order.id ? 'index.html?order=' + encodeURIComponent(order.id) : '';
   return {
    kind, lang, title, body, text: title + '\n' + body,
    to, channel: to ? 'whatsapp' : 'push',

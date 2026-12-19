@@ -220,6 +220,7 @@
     // ready, the promise that applied, and when the board last escalated it.
     prep_started_at: { type: 'int', required: false },
     ready_at: { type: 'int', required: false },
+    arrived_at: { type: 'int', required: false },
     sla_minutes: { type: 'int', required: false, range: [1, 240] },
     late_flagged_at: { type: 'int', required: false },
     // Round 16: which menu version this guest saw, the prep quote they were
@@ -229,6 +230,7 @@
     menu_version_id: { type: 'text', required: false },
     prep_estimate_minutes: { type: 'int', required: false, range: [0, 1440] },
     estimated_ready_at: { type: 'int', required: false },
+    arrived_at: { type: 'int', required: false },
     station_tickets_json: { type: 'json', required: true, default: {} },
     created_at: { type: 'int', required: true },
     updated_at: { type: 'int', required: true },

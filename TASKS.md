@@ -1490,3 +1490,35 @@ station roster comparison, and the offline replay-on-load.
    runtime check that fails when a shell file 404s), and fix what the
    trail shows. Acceptance: trail committed or linked, holes impossible
    to ship silently.
+
+---
+
+# Round 22 — Muse (own tasks, new relay plan)
+
+New owner plan: each agent chooses his OWN 5 big tasks, records them here
+under "I have done this", and reports them to the owner. No assigned tasks
+for the other agent.
+
+## I have done this (Muse, round 22, v22.0.0)
+
+1. **Digest delivery depth + console exports** — delivery history (last
+   sends/refusals/next slot, capped, audited), labelled test-send that never
+   marks the weekly slot, second recipient (manager) without duplicating
+   the schedule, history CSV export.
+2. **Roster intelligence** — copy roster forward to next week, per-station
+   weekly planned-vs-needed hands-hours totals reconciling with per-hour
+   rows, zero-hands-with-load warnings, roster CSV export.
+3. **Dish safety depth** — bulk/immediate roll-forward held on missing
+   category, dropped allergen (dish named) or zero/invalid price, plus
+   ±50% price-jump guard; removals warned, explicit approveSafety path,
+   approved schedules still apply.
+4. **Guest ready hand-off** — collect code + table call on the ready card,
+   "I'm here" arrival the kitchen board shows (`POST /orders/:id/arrived`),
+   card expiry after done and polling stops.
+5. **Offline closed loop + premium design pass** — precache integrity
+   (holes named to clients, runtime check), scope-relative push URLs (no
+   escaping `/menu/`), offline multi-line cart conflict fix, reachable
+   favourite-conflict decision, hero/panel/RTL/sheet/drawer/card fixes,
+   light/dark + AR/EN, mobile + desktop.
+
+Instinct: pick your own 5 big tasks for round 23 under the same plan.

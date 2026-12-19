@@ -780,6 +780,12 @@
   // route existed since round 17 but nothing read it, so a guest saw a status
   // and never their place. A missing order or a 404 is not an error: it means
   // the kitchen has not got a ticket for it, and the caller says so.
+  async function guestArrived(orderId) {
+   const wanted = text(orderId);
+   if (!wanted) return { ok: false, skipped: true, reason: 'no-order-id', status: 0 };
+   return await request('/api/orders/' + encodeURIComponent(wanted) + '/arrived',
+    { method: 'POST', body: {} });
+  }
   async function orderQueue(orderId) {
    const wanted = text(orderId);
    if (!wanted) return { ok: false, skipped: true, reason: 'no-order-id', status: 0 };
@@ -797,7 +803,7 @@
     byStation: Array.isArray(payload.byStation) ? payload.byStation : [],
     ready: payload.ready === true, state: payload.state || null,
     table: payload.table || null, mode: payload.mode || null,
-    deepLink: payload.deepLink || '',
+    deepLink: payload.deepLink || '', handOff: payload.handOff || null,
     atMs: Number.isFinite(payload.nowMs) ? payload.nowMs : null,
     payload };
   }
@@ -829,7 +835,7 @@
    register, signIn, signOut, refreshSession, requestReset, confirmReset,
    publishMenu, uploadPhoto, postEvent, analytics, serverRestaurants, serverMenu,
    guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, guestConflicts,
-   rotateGuestCode, orderStatus, orderQueue, guestConsent, guestExportFile, guestImport, guestAudit, guestKeepProfile,
+   rotateGuestCode, orderStatus, orderQueue, guestArrived, guestConsent, guestExportFile, guestImport, guestAudit, guestKeepProfile,
    pushSubscribe, pushUnsubscribe, pushState, vapidPublicKey,
    mergeOrders, mergeOrderPoll: mergeOrders, normalizeOrderStatus,
    CONFIG_KEY, SESSION_KEY,
@@ -889,6 +895,7 @@
   vapidPublicKey: () => instance().vapidPublicKey(),
   orderStatus: (orderId) => instance().orderStatus(orderId),
   orderQueue: (orderId) => instance().orderQueue(orderId),
+  guestArrived: (orderId) => instance().guestArrived(orderId),
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuPlatformClient = api;
