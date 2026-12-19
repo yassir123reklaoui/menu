@@ -679,6 +679,9 @@ details.item-card summary .price { font-size: 0.9rem; }
 .menu section { scroll-margin-top: 56px; }
 .small-row { font-size: 0.92rem; color: var(--muted); }
 .offer-box { margin-block: 12px; padding-block-start: 10px; border-block-start: 1px dashed var(--line); display: grid; gap: 6px; }
+.offer-toggle { justify-self: start; margin-block: 10px 0; padding: 8px 14px; min-height: 40px; border: 1px dashed var(--line);
+  border-radius: 999px; background: transparent; color: var(--muted); font-weight: 700; font-size: 0.86rem; }
+.offer-toggle[aria-expanded="true"] { color: var(--ink); border-style: solid; }
 .offer-row { display: flex; gap: 8px; align-items: center; }
 .offer-row input { flex: 1 1 auto; min-width: 0; }
 .offer-row .btn { width: auto; }
@@ -2182,6 +2185,10 @@ body.is-server-menu #search-bar, body.is-server-menu .allergen-bar, body.is-serv
   .item { margin-block: 0 10px; }
   .tabbar { max-width: 660px; margin-inline: auto; border-start-start-radius: 24px; border-start-end-radius: 24px; border-inline: 1px solid var(--line); }
   .cart-fab { inset-inline-end: 50%; transform: translateX(50%); bottom: calc(92px + env(safe-area-inset-bottom)); }
+  /* A full cart fits a desktop drawer without scrolling: the name and phone
+     share a row, the lines are tighter, and the promo field is one tap away. */
+  .drawer .guest-grid { grid-template-columns: 1fr 1fr; }
+  .drawer .cart-lines li { padding-block: 6px; }
   [dir="rtl"] .cart-fab { transform: translateX(50%); }
   .server-hero-photo { max-height: 52vh; }
 }
@@ -2876,7 +2883,7 @@ body:not(.admin) main, body:not(.admin) .app, body:not(.admin) footer { padding-
 #my-orders, #tracking, .menu section { scroll-margin-bottom: 120px; }
 html[data-theme="light"] body:not(.admin) { --surface-2:#f3ece3; --plum-deep:#2a0f33; --cream:#fff8ec; }
 .sheet-grip { inset-inline: 0; margin-inline: auto; transform: none; }
-[dir="rtl"] .cart-fab { transform: translateX(-50%); }
+
 html[dir="rtl"] body, html[dir="rtl"] button, html[dir="rtl"] input,
 html[dir="rtl"] select, html[dir="rtl"] textarea { letter-spacing: 0; }
 .drawer, .sheet { transition: transform .24s cubic-bezier(.2,.8,.2,1), visibility 0s linear .24s; }
@@ -3482,13 +3489,17 @@ body:not(.admin) .drawer-foot .primary[disabled] {
 /* A cart line at phone width: thumbnail and text on the first row, quantity and
    amount on the second, so the amount is never pushed off the drawer's edge. */
 body:not(.admin) #cart-lines li {
-  display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center;
-  padding-block: 12px;
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center;
+  gap: 6px 10px; padding-block: 10px;
 }
-body:not(.admin) #cart-lines li > div:not(.line-side) { flex: 1 1 140px; min-width: 0; }
+body:not(.admin) #cart-lines li > div:not(.line-side) { min-width: 0; }
+/* The name reads from the start edge; the stepper and the price share one line
+   on the end edge, the way the reference reads. */
 body:not(.admin) #cart-lines li .line-side {
-  flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 10px;
 }
+body:not(.admin) #cart-lines li .line-side strong { min-width: 78px; text-align: end; }
+body:not(.admin) #cart-lines li .stepper button { min-width: 32px; min-height: 32px; }
 body:not(.admin) #cart-lines li .line-side strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* Light-mode status and accent values, set here so every pair the AA audit
@@ -3975,11 +3986,22 @@ body:not(.admin) #booking .field input, body:not(.admin) #booking .field select,
 body:not(.admin) #booking .field textarea { min-height: 46px; border-radius: 14px; }
 /* The sheet is taller than a phone, so the action rides the bottom edge of the
    scrolling body: it is reachable without hunting for it under the note field. */
-body:not(.admin) #booking .booking-box { padding-block-end: 4px; }
+body:not(.admin) #booking .booking-box { padding-block-end: 10px; }
 body:not(.admin) #booking #booking-send {
   position: sticky; inset-block-end: 0; z-index: 2;
-  margin-block: 6px 0; box-shadow: 0 -10px 22px var(--bg);
+  margin-block: 4px 0; border-block-start: 1px solid var(--line);
+  box-shadow: 0 -14px 18px var(--bg);
 }
+/* The form fits a phone in one screen: date and time share a row, guests and
+   name share a row, phone and note take the full width. */
+body:not(.admin) #booking .booking-box {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px;
+}
+body:not(.admin) #booking .booking-box > .field:nth-of-type(5),
+body:not(.admin) #booking .booking-box > .field:nth-of-type(6),
+body:not(.admin) #booking .booking-box > #booking-slot-note,
+body:not(.admin) #booking .booking-box > #booking-problem,
+body:not(.admin) #booking .booking-box > #booking-send { grid-column: 1 / -1; }
 /* The orders list: each order is a card whose text has the full width and whose
    actions sit under it, wrapping — five buttons beside a sentence squeezed the
    sentence into a 110px column. */
@@ -3993,3 +4015,9 @@ body:not(.admin) .order-list > li > div:not(.row-actions) { flex: 1 1 100%; marg
 body:not(.admin) .order-list > li .btn { min-height: 36px; padding-inline: 12px; font-size: 0.84rem; }
 body:not(.admin) .order-list > li .row-actions,
 body:not(.admin) .order-list > li > .order-actions { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Round 25 stage 3: the floating cart is desktop chrome. On a phone the tabbar
+   cart button carries the same count and the floating one sat over the search
+   field, and in Arabic a stray translateX(-50%) pushed it off the left edge. */
+@media (max-width: 640px) { body:not(.admin) #cart-fab { display: none; } }
+body[data-tab="orders"]:not(.admin) #cart-fab { display: none; }

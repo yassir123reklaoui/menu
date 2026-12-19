@@ -738,6 +738,13 @@ function renderMenu() {
   return 'codeUnknown';
  }
  function renderOffer(subtotalMinor, priced) {
+  setText('offer-toggle', 'offerToggle');
+  // Round 25 stage 3: the promo field is optional, so it is one tap away instead
+  // of a permanent 116px block that pushed the guest fields out of the drawer.
+  const offerBox = $('offer-box'), offerToggle = $('offer-toggle');
+  if (offerBox && offerToggle && priced.offer) {
+   offerBox.hidden = false; offerToggle.setAttribute('aria-expanded', 'true');
+  }
   setText('subtotal-label','subtotal'); setText('discount-label','discount');
   setText('offer-code-label','offerCode'); setText('offer-apply','apply'); setText('offer-clear','clear');
   const shown = priced.discountMinor > 0 || priced.taxMinor > 0 || priced.serviceMinor > 0 || priced.deliveryMinor > 0;
@@ -809,7 +816,11 @@ function renderMenu() {
   const priceCheck = cartDaypart();
   const daypartNote = $('daypart-note');
   if (priceCheck.problems.length) {
-   daypartNote.hidden = false; daypartNote.textContent = t('daypartChanged', { n: priceCheck.problems.length });
+   const changed = priceCheck.problems.length;
+   // Round 25 stage 3: no "line(s)". One line is its own sentence in every
+   // language; more than one takes the counted form.
+   daypartNote.hidden = false;
+   daypartNote.textContent = changed === 1 ? t('daypartChangedOne') : t('daypartChanged', { n: changed });
   } else if (priceCheck.daypart) {
    daypartNote.hidden = false; daypartNote.textContent = t('daypartBadge', { name: MenuDayparts.nameOf(priceCheck.daypart, lang) });
   } else { daypartNote.hidden = true; daypartNote.textContent = ''; }
@@ -1274,7 +1285,12 @@ function renderMenu() {
   }
  }
  function renderMyOrders() {
-  setText('my-orders-title','myOrders'); setText('status-device-note','statusDeviceNote'); const list = $('my-orders-list'); list.innerHTML = '';
+  setText('my-orders-title','myOrders');
+  // Round 25 stage 3: the orders panel said the same thing twice. The sync note
+  // under the list states the fact once, so the device note only speaks when a
+  // platform is configured and its state is what the guest needs to know.
+  setText('status-device-note', platformConfigured() ? 'statusDeviceNote' : '');
+  const list = $('my-orders-list'); list.innerHTML = '';
   const refreshBtn = $('my-orders-refresh');
   if (refreshBtn) { refreshBtn.textContent = t('ordersRefresh'); refreshBtn.disabled = !platformConfigured() || ordersRefreshing; }
   // Round 22: checking is a wait and a failure is a failure: the list keeps
@@ -2089,6 +2105,7 @@ function showSlide(index) {
   refreshOrderStatuses(false).catch(() => {});
  }
  function setActiveTab(which) {
+  document.body.dataset.tab = which;
   document.querySelectorAll('#tabbar [data-tab]').forEach((node) => {
    const active = node.dataset.tab === which;
    node.classList.toggle('is-active', active);
@@ -3362,6 +3379,12 @@ $('lang-select').addEventListener('change', (event) => {
  }); $('cart-fab').addEventListener('click', () => { renderCart(); openPanel('cart'); });
  // The hero chip always lands the guest on the section, never toggles it away.
  $('my-orders-btn').addEventListener('click', showMyOrders);
+ // Round 25 stage 3: reveal the promo field on request.
+ $('offer-toggle').addEventListener('click', () => {
+  const box = $('offer-box'); const open = box.hidden;
+  box.hidden = !open; $('offer-toggle').setAttribute('aria-expanded', String(open));
+  if (open) $('offer-code').focus();
+ });
  $('book-btn').addEventListener('click', openBooking);
  $('booking-close').addEventListener('click', () => closePanel('booking'));
  $('booking-overlay').addEventListener('click', () => closePanel('booking'));

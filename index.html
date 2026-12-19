@@ -382,7 +382,8 @@
       <div class="total-row"><span id="total-label"></span><strong id="cart-total"></strong></div>
       <p id="prep-estimate" class="prep-estimate" hidden></p>
       <p id="tax-note" class="muted small" hidden></p>
-      <div class="offer-box">
+      <button id="offer-toggle" class="offer-toggle" type="button" aria-expanded="false" aria-controls="offer-box"></button>
+      <div class="offer-box" id="offer-box" hidden>
         <label class="field-label" for="offer-code" id="offer-code-label"></label>
         <div class="offer-row">
           <input id="offer-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">

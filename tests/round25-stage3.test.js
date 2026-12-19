@@ -1,0 +1,79 @@
+// Round 25, stage 3: the things the owner read as unfinished — a fact said
+// twice, a floating cart over the search field, "line(s)", and a cart line
+// whose stepper and price did not sit together.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromeBinary, startServer, openBrowser, sleep } = require('./helpers/browser.js');
+
+const NO_CHROME = !chromeBinary();
+const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+const i18n = fs.readFileSync(path.join(__dirname, '..', 'js', 'i18n.js'), 'utf8');
+
+test('round25 stage3: the floating cart is phone-hidden, orders-hidden and the plural is real', () => {
+  assert.match(css, /@media \(max-width: 640px\) \{ body:not\(\.admin\) #cart-fab \{ display: none; \} \}/);
+  assert.match(css, /body\[data-tab="orders"\]:not\(\.admin\) #cart-fab \{ display: none; \}/);
+  // The cart's price-change notice is the one that was on screen; it takes a
+  // real singular in every language instead of "(s)".
+  assert.doesNotMatch(i18n, /daypartChanged:[^\n]*line\(s\)/, 'no "line(s)" in the price-change notice');
+  assert.doesNotMatch(i18n, /daypartChanged:[^\n]*ligne\(s\)|daypartChanged:[^\n]*línea\(s\)/, 'and none in its translations');
+  assert.match(i18n, /daypartChangedOne:/);
+  assert.match(i18n, /offerToggle:/);
+});
+
+const seed = (lang) => `(() => {
+  localStorage.setItem('menu.v1.lang', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(lang)} }));
+  localStorage.setItem('menu.v1.cart', JSON.stringify({ schemaVersion: 1, value: { lines: [
+    { key: 'a', itemId: 'tagine', qty: 1, choices: { size: 'normal' }, note: '' },
+    { key: 'b', itemId: 'msemen', qty: 2, choices: {}, note: '' } ] } }));
+  return 1; })()`;
+
+for (const lang of ['en', 'ar']) {
+  test('round25 stage3: one device line, no floating cart over the search, cart line reads in one row, ' + lang, async (t) => {
+    if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+    const server = await startServer();
+    const page = await openBrowser({ width: 390, height: 844 });
+    try {
+      await page.goto(server.origin + '/index.html?view=menu', 900);
+      await page.evaluate(seed(lang));
+      await page.goto(server.origin + '/index.html?view=menu', 2000);
+      const fab = await page.evaluate(`(() => {
+        const el = document.getElementById('cart-fab');
+        const cs = getComputedStyle(el);
+        return { display: cs.display, right: Math.round(el.getBoundingClientRect().right), vw: innerWidth }; })()`);
+      assert.equal(fab.display, 'none', 'the floating cart is not drawn on a phone (' + lang + ')');
+      await page.evaluate(`(() => { document.querySelector('[data-tab="orders"]').click(); return 1; })()`);
+      await sleep(900);
+      const notes = await page.evaluate(`(() => {
+        const a = document.getElementById('status-device-note').textContent.trim();
+        const b = document.getElementById('sync-note').textContent.trim();
+        return { a, b, fab: getComputedStyle(document.getElementById('cart-fab')).display }; })()`);
+      assert.equal(notes.a, '', 'the device note stays quiet when the sync note states the fact');
+      assert.ok(notes.b.length > 0 && notes.b.length < 90, 'one short line says it: ' + notes.b);
+      assert.equal(notes.fab, 'none', 'and no floating cart on the orders screen');
+      await page.evaluate(`(() => { document.getElementById('tab-order').click(); return 1; })()`);
+      await sleep(900);
+      const line = await page.waitFor(`(() => {
+        const li = document.querySelector('#cart-lines li');
+        if (!li) return null;
+        const name = li.querySelector('.line-name').getBoundingClientRect();
+        const side = li.querySelector('.line-side');
+        const stepper = side.querySelector('.stepper').getBoundingClientRect();
+        const price = side.querySelector('strong').getBoundingClientRect();
+        const li_r = li.getBoundingClientRect();
+        return { nameLeft: Math.round(name.left), liLeft: Math.round(li_r.left), dir: document.documentElement.dir,
+          stepperTop: Math.round(stepper.top), priceTop: Math.round(price.top),
+          stepperBottom: Math.round(stepper.bottom), priceBottom: Math.round(price.bottom),
+          priceRight: Math.round(price.right), liRight: Math.round(li_r.right),
+          priceLeft: Math.round(price.left), liLeftEdge: Math.round(li_r.left) };
+      })()`, 6000);
+      assert.ok(line, 'a cart line rendered');
+      const overlaps = line.stepperTop < line.priceBottom && line.priceTop < line.stepperBottom;
+      assert.ok(overlaps, 'the stepper and the price share one line: ' + JSON.stringify(line));
+      const endGap = line.dir === 'rtl' ? Math.abs(line.priceLeft - line.liLeftEdge) : Math.abs(line.priceRight - line.liRight);
+      assert.ok(endGap < 24, 'and the price sits on the end edge: ' + endGap);
+      if (line.dir === 'ltr') assert.ok(line.nameLeft - line.liLeft < 90, 'the name starts at the row start');
+    } finally { await page.close(); await server.close(); }
+  });
+}

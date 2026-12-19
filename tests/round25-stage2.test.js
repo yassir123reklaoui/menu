@@ -14,7 +14,8 @@ test('round25 stage2: the drawer, the orders list and the booking sheet share on
   assert.match(css, /\.drawer-body \{ flex: 1 1 auto; overflow-y: auto/);
   assert.match(css, /\.drawer-foot \{[\s\S]{0,120}?position: static/);
   assert.match(css, /\.cart-lines \.line-thumb[\s\S]{0,120}?object-fit: cover/);
-  assert.match(css, /#cart-lines li \{[\s\S]{0,200}?flex-wrap: wrap/);
+  assert.match(css, /#cart-lines li \{[\s\S]{0,200}?grid-template-columns: 48px minmax\(0, 1fr\) auto/);
+  assert.match(css, /#cart-lines li \.line-side \{[\s\S]{0,120}?justify-content: flex-end/);
   assert.match(css, /\.order-list > li \{[\s\S]{0,120}?flex-wrap: wrap/);
   assert.match(css, /\.order-list > li > \.order-actions \{[\s\S]{0,80}?display: flex; flex-wrap: wrap/);
   assert.match(css, /\.drawer-foot \.primary \{[\s\S]{0,160}?min-height: 52px/);
@@ -113,11 +114,14 @@ test('round25 stage2: the booking sheet is a full-width form with one gold actio
       if (!fields.length || !cta) return null;
       const widths = fields.map((el) => Math.round(el.getBoundingClientRect().width));
       const cr = cta.getBoundingClientRect();
-      return { fields: fields.length, minField: Math.min(...widths), ctaText: (cta.textContent || '').trim().slice(0, 40),
+      return { fields: fields.length, minField: Math.min(...widths), maxField: Math.max(...widths), ctaText: (cta.textContent || '').trim().slice(0, 40),
         ctaBottom: Math.round(cr.bottom), vh: window.innerHeight, ctaH: Math.round(cr.height) };
     })()`, 5000);
     assert.ok(out, 'the booking sheet opened with its fields and its action');
-    assert.ok(out.minField >= 280, 'every field spans the sheet: ' + out.minField);
+    // Date and time share a row, guests and name share a row, phone and note
+    // take the full width, so the whole form fits one phone screen.
+    assert.ok(out.minField >= 140, 'a paired field still has room: ' + out.minField);
+    assert.ok(out.maxField >= 280, 'and the wide fields span the sheet: ' + out.maxField);
     assert.ok(out.ctaText.length > 0, 'the action is labelled');
     assert.ok(out.ctaBottom <= out.vh + 1, 'the action is reachable without scrolling the sheet: ' + out.ctaBottom + ' of ' + out.vh);
     assert.ok(out.ctaH >= 44, 'and it is a full-size target');
