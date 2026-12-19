@@ -15,7 +15,16 @@
   get(key, fallback) { try { const v = JSON.parse(localStorage.getItem('menu.v1.' + key)); return v == null ? fallback : v; } catch { return fallback; } },
   set(key, value) { try { localStorage.setItem('menu.v1.' + key, JSON.stringify(value)); } catch { /* private mode */ } },
  };
- const money = (minor) => (minor / 100).toFixed(2);
+ const money = (minor) => {
+  const doc = window.MenuMenu ? window.MenuMenu.getMenu() : null;
+  const currency = doc && doc.restaurant ? doc.restaurant.currency : 'MAD';
+  return window.MenuMoney ? window.MenuMoney.formatMoney(minor, currency, lang()) : (minor / 100).toFixed(2);
+ };
+ const branchOpen = (branch) => {
+  if (!branch || !branch.hours || !window.MenuClosures || !window.MenuMenu) return true;
+  const doc = window.MenuMenu.getMenu();
+  return window.MenuClosures.status({ ...doc.restaurant, hours: branch.hours }, Date.now(), doc.restaurant.timezone).open;
+ };
  const DEFAULT_BRANCHES = [
   { id: 'main', name: 'Café Atlas — Centre', city: 'Tétouan', active: true, lat: 35.5889, lng: -5.3626, overrides: {} },
   { id: 'beach', name: 'Café Atlas — Corniche', city: 'Martil', active: true, lat: 35.6167, lng: -5.2833, overrides: {} },
@@ -26,7 +35,7 @@
  ];
  function guestPanel() {
   const host = $('r24-guest'); if (!host || !window.MenuBranches) return;
-  const branches = window.MenuBranches.picker(store.get('branches', DEFAULT_BRANCHES), null, null);
+  const branches = window.MenuBranches.picker(store.get('branches', DEFAULT_BRANCHES), store.get('guestPoint', null), branchOpen);
   const chosen = store.get('branchId', branches[0] && branches[0].id);
   const ledger = store.get('loyaltyLedger', []);
   const bal = window.MenuLoyalty.balance(ledger, Date.now());
@@ -37,22 +46,31 @@
   const select = document.createElement('select'); select.id = 'r24-branch'; select.setAttribute('aria-label', t('r24.branch'));
   for (const b of branches) {
    const o = document.createElement('option'); o.value = b.id;
-   o.textContent = b.name + (b.city ? ' · ' + b.city : ''); o.selected = b.id === chosen;
+   o.textContent = b.name + (b.city ? ' · ' + b.city : '') + ' · ' + t(b.open ? 'r24.branchOpen' : 'r24.branchClosed'); o.selected = b.id === chosen;
    select.appendChild(o);
   }
-  select.addEventListener('change', () => store.set('branchId', select.value));
+  select.addEventListener('change', () => {
+   store.set('branchId', select.value);
+   window.dispatchEvent(new CustomEvent('menu:branch-change'));
+   guestPanel();
+  });
   label.appendChild(select); host.appendChild(label);
+  const branchNote = document.createElement('p'); branchNote.className = 'small muted'; branchNote.textContent = t('r24.branchApplied'); host.appendChild(branchNote);
   const row = document.createElement('div'); row.className = 'r24-row';
   const kmLabel = document.createElement('label'); kmLabel.textContent = t('r24.distanceKm');
   const km = document.createElement('input'); km.type = 'number'; km.min = '0'; km.step = '0.1'; km.value = '2'; km.id = 'r24-km';
   kmLabel.appendChild(km);
   const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn primary'; btn.textContent = t('r24.quote');
   const out = document.createElement('p'); out.className = 'r24-quote'; out.setAttribute('role', 'status');
+  const savedKm = store.get('deliveryDistanceKm', null);
+  km.value = savedKm === null || savedKm === undefined ? '' : savedKm;
   btn.addEventListener('click', () => {
-   const q = window.MenuDelivery.quote(store.get('deliveryZones', DEFAULT_ZONES), Number(km.value), 10000);
+   const distance = km.value === '' ? null : Number(km.value);
+   store.set('deliveryDistanceKm', distance);
+   const q = window.MenuDelivery.quote(store.get('deliveryZones', DEFAULT_ZONES), distance, 10000);
    out.textContent = !q.ok ? (q.reason === 'below-minimum'
      ? t('r24.belowMin', { amount: money(q.missingMinor) }) : t('r24.outside'))
-    : t('r24.fee') + ': ' + money(q.feeMinor) + ' · ' + t('r24.eta', { n: q.etaMinutes });
+    : t('r24.fee') + ': ' + money(q.feeMinor) + ' · ' + t('r24.eta', { n: q.etaMinutes }) + ' · ' + t('r24.quoteSaved');
   });
   row.append(kmLabel, btn); host.append(row, out);
   const card = document.createElement('div'); card.className = 'r24-loyalty';
@@ -92,7 +110,7 @@
   const host = $('r24-console'); if (!host || !window.MenuImport) return;
   host.innerHTML = '';
   const h = document.createElement('h2'); h.textContent = t('r24.consoleTitle'); host.appendChild(h);
-  const branches = window.MenuBranches.stats(store.get('branches', DEFAULT_BRANCHES), []);
+  const branches = window.MenuBranches.stats(store.get('branches', DEFAULT_BRANCHES), window.MenuMenu ? window.MenuMenu.getMenu().items : []);
   const summary = document.createElement('p');
   summary.textContent = t('r24.branches') + ': ' + branches.active + '/' + branches.branches
    + ' · ' + t('r24.deliveryStates') + ': ' + window.MenuDelivery.STATES.join(' → ');
@@ -105,12 +123,12 @@
   const applyBtn = document.createElement('button'); applyBtn.type = 'button'; applyBtn.className = 'btn primary';
   applyBtn.textContent = t('r24.importApply'); applyBtn.disabled = true;
   const rollbackBtn = document.createElement('button'); rollbackBtn.type = 'button'; rollbackBtn.className = 'btn';
-  rollbackBtn.textContent = t('r24.importRollback'); rollbackBtn.disabled = !store.get('importRollback', null);
+  rollbackBtn.textContent = t('r24.importRollback'); rollbackBtn.disabled = !store.get('importRollbackDoc', null);
   const out = document.createElement('div'); out.className = 'r24-import-out'; out.setAttribute('role', 'status');
   let current = null;
   previewBtn.addEventListener('click', () => {
-   const existing = store.get('importedItems', []);
-   current = window.MenuImport.preview(window.MenuImport.parse(area.value), existing);
+   const doc = window.MenuMenu.getMenu();
+   current = window.MenuImport.preview(window.MenuImport.parse(area.value), doc.items, doc.categories);
    out.textContent = t('r24.importCounts', { add: current.counts.add || 0,
     change: current.counts['price-change'] || 0, same: current.counts.unchanged || 0,
     dup: current.counts['duplicate-in-file'] || 0 })
@@ -119,16 +137,47 @@
   });
   applyBtn.addEventListener('click', () => {
    if (!current) return;
-   const result = window.MenuImport.apply(current.rows, store.get('importedItems', []));
-   store.set('importRollback', result.rollback); store.set('importedItems', result.items);
+   const doc = window.MenuMenu.getMenu();
+   const result = window.MenuImport.apply(current.rows, doc.items, null,
+    { categories: doc.categories, locale: lang() });
+   const saved = window.MenuMenu.setMenu({ ...doc, items: result.items, categories: result.categories },
+    { summary: 'Menu import' });
+   if (!saved.ok) { out.textContent = t('r24.importFailed') + ': ' + saved.errors.join('; '); return; }
+   store.set('importRollbackDoc', doc);
+   out.textContent = t('r24.importDone');
    rollbackBtn.disabled = false; applyBtn.disabled = true;
   });
   rollbackBtn.addEventListener('click', () => {
-   const rollback = store.get('importRollback', null);
-   if (rollback) { store.set('importedItems', rollback); store.set('importRollback', null); rollbackBtn.disabled = true; }
+   const rollback = store.get('importRollbackDoc', null);
+   if (rollback) {
+    const saved = window.MenuMenu.setMenu(rollback, { summary: 'Menu import rollback' });
+    if (saved.ok) { store.set('importRollbackDoc', null); rollbackBtn.disabled = true; out.textContent = t('r24.rollbackDone'); }
+    else out.textContent = t('r24.importFailed') + ': ' + saved.errors.join('; ');
+   }
   });
-  host.append(previewBtn, applyBtn, rollbackBtn, out);
+  const driverLabel = document.createElement('label'); driverLabel.textContent = t('r24.driverName');
+  const driverInput = document.createElement('input'); driverInput.type = 'text'; driverInput.id = 'r24-driver-name';
+  driverLabel.appendChild(driverInput);
+  const addDriver = document.createElement('button'); addDriver.type = 'button'; addDriver.className = 'btn';
+  addDriver.textContent = t('r24.addDriver');
+  const driverList = document.createElement('p'); driverList.className = 'small muted'; driverList.setAttribute('role', 'status');
+  const paintDrivers = () => {
+   const drivers = window.MenuDelivery.cleanDrivers(store.get('deliveryDrivers', []));
+   driverList.textContent = t('r24.drivers') + ': ' + (drivers.length ? drivers.map((d) => d.name).join(', ') : t('r24.noDriver'));
+  };
+  addDriver.addEventListener('click', () => {
+   const name = driverInput.value.trim(); if (!name) return;
+   const drivers = window.MenuDelivery.cleanDrivers(store.get('deliveryDrivers', []));
+   drivers.push({ id: 'driver-' + Date.now().toString(36), name, active: true, capacity: 3 });
+   store.set('deliveryDrivers', drivers); driverInput.value = ''; paintDrivers();
+  });
+  paintDrivers();
+  host.append(driverLabel, addDriver, driverList, previewBtn, applyBtn, rollbackBtn, out);
  }
  function init() { guestPanel(); if ($('r24-guest')) sideMenu(); consolePanel(); }
+ window.addEventListener('menu:loyalty-change', guestPanel);
+ window.addEventListener('storage', (event) => {
+  if (event.key && event.key.indexOf('loyaltyLedger') !== -1) guestPanel();
+ });
  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

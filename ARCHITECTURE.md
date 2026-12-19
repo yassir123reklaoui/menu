@@ -926,3 +926,14 @@ Pure modules `js/delivery.js`, `js/loyalty.js`, `js/branches.js`,
 `js/menu-import.js` (IIFE + module.exports, integer minor units); UI in
 `js/round24.js` with versioned `menu.v1.*` localStorage state; luxury theme
 layer at the end of `styles.css` (dark black/gold, light cream/gold).
+
+
+## Round 24.1
+Round-24 pure modules are wired into the real order path: checkout creates
+`order.delivery`, assigns drivers by in-flight load, writes the loyalty ledger
+for earn/redeem, applies selected-branch menu overrides and hours, and menu
+import applies categorized localized items through `MenuMenu.setMenu` with a
+whole-document rollback. The five UI surfaces share the appended black/gold
+layer at the end of `styles.css`; guest light/dark and console light/dark use
+the same gold language, logical properties for RTL, internal modal scrolling,
+and one labelled centre cart/order tab with no duplicate FAB.

@@ -27,7 +27,7 @@
  // Quote: first zone whose radius covers the distance; fee = base + per-km
  // beyond 1km, waived above the zone's free threshold. Honest refusal outside.
  function quote(zones, distanceKm, subtotalMinor) {
-  const rows = cleanZones(zones), km = Number(distanceKm), subtotal = minor(subtotalMinor);
+  const rows = cleanZones(zones), km = distanceKm == null || distanceKm === '' ? NaN : Number(distanceKm), subtotal = minor(subtotalMinor);
   if (!Number.isFinite(km) || km < 0) return { ok: false, reason: 'no-distance' };
   const zone = rows.find((z) => km <= z.maxKm);
   if (!zone) return { ok: false, reason: 'outside-zones', maxKm: rows.length ? rows[rows.length - 1].maxKm : 0 };
@@ -48,12 +48,21 @@
  function assignDriver(drivers, deliveries) {
   const load = new Map();
   for (const d of Array.isArray(deliveries) ? deliveries : [])
-   if (d && d.driverId && ['ready', 'picked-up', 'on-the-way'].includes(d.state))
+   if (d && d.driverId && ['placed', 'preparing', 'ready', 'picked-up', 'on-the-way'].includes(d.state))
     load.set(d.driverId, (load.get(d.driverId) || 0) + 1);
   const candidates = cleanDrivers(drivers).filter((d) => d.active && (load.get(d.id) || 0) < d.capacity)
    .sort((a, b) => (load.get(a.id) || 0) - (load.get(b.id) || 0));
   return candidates.length ? { ok: true, driver: candidates[0], load: load.get(candidates[0].id) || 0 }
    : { ok: false, reason: 'no-driver' };
+ }
+ function create(input) {
+  const given = input || {};
+  const at = Number.isFinite(Number(given.atMs)) ? Number(given.atMs) : Date.now();
+  return { state: 'placed', driverId: text(given.driverId), driverName: text(given.driverName).slice(0, 40),
+   zoneId: text(given.zoneId), zoneName: text(given.zoneName).slice(0, 40),
+   distanceKm: Number.isFinite(Number(given.distanceKm)) ? Number(given.distanceKm) : null,
+   feeMinor: minor(given.feeMinor), etaMinutes: Math.max(0, Math.round(Number(given.etaMinutes) || 0)),
+   assignmentReason: text(given.assignmentReason), history: [{ state: 'placed', atMs: at }] };
  }
  function transition(delivery, next, atMs) {
   const d = delivery || {};
@@ -63,7 +72,7 @@
   return { ok: true, delivery: { ...d, state: next,
    history: [...(Array.isArray(d.history) ? d.history : []), { state: next, atMs: at }] } };
  }
- const api = { VERSION, STATES, LEGAL, cleanZones, cleanDrivers, haversineKm, quote, assignDriver, transition };
+ const api = { VERSION, STATES, LEGAL, cleanZones, cleanDrivers, haversineKm, quote, assignDriver, create, transition };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuDelivery = api;
 })(typeof window !== 'undefined' ? window : globalThis);

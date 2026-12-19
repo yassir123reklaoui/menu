@@ -5,7 +5,7 @@
   MenuClosures, MenuGuest, MenuStock, MenuFilters, MenuStatus, MenuBookings,
   MenuPrep, MenuTracking, MenuIllustrations, MenuService, MenuFeedback, MenuOutbox,
   MenuDayparts, MenuSplit, MenuDiscovery, MenuPhotos, MenuPlatformClient,
-  MenuPlatformOrderSync } = window;
+  MenuPlatformOrderSync, MenuDelivery, MenuLoyalty, MenuBranches } = window;
  // Short option labels: the app bar must fit a narrow phone (CSS caps the
  // select's width); the full name rides in the option's title.
  const LANG_LABELS = { en:'EN', ar:'العربية', fr:'FR', es:'ES' };
@@ -22,9 +22,10 @@
  let filters = new Set(); let timing = { mode: 'asap', atMs: null }; let sheet = null; // { item, choices, note, qty }
  let query = '', activeCat = '', offerCode = MenuStore.load('offerCode', ''), shared = null;
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
+ let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '25.0.0';
+ let slots = [], lastFocus = null; const VERSION = '24.1.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -122,6 +123,34 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
  }
  function saveGuest() { MenuStore.save('guest', guest); }
  function deliveryEnabled() { return MenuGuest.settings(menu.restaurant).enabled; }
+ const DEFAULT_BRANCHES = [
+  { id: 'main', name: 'Café Atlas — Centre', city: 'Tétouan', active: true, lat: 35.5889, lng: -5.3626, overrides: {} },
+  { id: 'beach', name: 'Café Atlas — Corniche', city: 'Martil', active: true, lat: 35.6167, lng: -5.2833, overrides: {} },
+ ];
+ const DEFAULT_DELIVERY_ZONES = [
+  { id: 'near', name: 'Centre', maxKm: 3, feeMinor: 1000, perKmMinor: 200, minOrderMinor: 4000, etaMinutes: 25, freeAboveMinor: 20000 },
+  { id: 'far', name: 'Greater area', maxKm: 10, feeMinor: 2000, perKmMinor: 300, minOrderMinor: 6000, etaMinutes: 40, freeAboveMinor: 0 },
+ ];
+ function branches() { return MenuBranches ? MenuBranches.clean(MenuStore.load('branches', DEFAULT_BRANCHES)) : []; }
+ function branchOpen(branch) {
+  if (!branch || !branch.hours) return true;
+  return MenuClosures.status({ ...menu.restaurant, hours: branch.hours }, Date.now(), menu.restaurant.timezone).open;
+ }
+ function selectedBranch() {
+  const rows = branches().filter((b) => b.active);
+  const chosen = MenuStore.load('branchId', '');
+  return rows.find((b) => b.id === chosen) || rows[0] || null;
+ }
+ function loyaltyLedger() { return MenuLoyalty ? MenuLoyalty.cleanLedger(MenuStore.load('loyaltyLedger', [])) : []; }
+ function saveLoyaltyLedger(rows) {
+  MenuStore.save('loyaltyLedger', rows);
+  window.dispatchEvent(new CustomEvent('menu:loyalty-change'));
+ }
+ function deliveryQuoteFor(discountedMinor) {
+  const distance = MenuStore.load('deliveryDistanceKm', null);
+  if (!MenuDelivery || distance === null || distance === undefined || distance === '') return null;
+  return MenuDelivery.quote(MenuStore.load('deliveryZones', DEFAULT_DELIVERY_ZONES), distance, discountedMinor);
+ }
  function guestCheck() {
   return MenuGuest.check({
    name: guest.name, phone: guest.phone,
@@ -145,7 +174,9 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
  }
  function saveCart() { MenuStore.save('cart', cart); }
  function status() {
-  return MenuClosures.status(menu.restaurant, Date.now(), menu.restaurant.timezone);
+  const branch = selectedBranch();
+  const restaurant = branch && branch.hours ? { ...menu.restaurant, hours: branch.hours } : menu.restaurant;
+  return MenuClosures.status(restaurant, Date.now(), menu.restaurant.timezone);
  }
  function itemStatus(item) {
   return MenuAvailability.status(item, Date.now(), menu.restaurant.timezone);
@@ -363,7 +394,7 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
   setText('filter-empty', 'filterEmpty');
   // Round 17 nav (owner reference): Home · Menu · [raised order] · Orders · Profile
   setText('tab-home-label', 'tabHome'); setText('tab-menu-label', 'tabMenu');
-  setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabInfo');
+  setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabInfo'); setText('tab-order-label', 'tabOrder');
   const centre = $('tab-order');
   if (centre) centre.setAttribute('aria-label', t('tabOrder'));
   $('tabbar').setAttribute('aria-label', t('sections'));
@@ -721,15 +752,28 @@ function renderMenu() {
   // The fee is judged on the discounted subtotal, then added after tax and
   // service (pricing.price), so the money order stays subtotal -> discount ->
   // tax -> service -> delivery -> total.
-  const fee = MenuGuest.feeFor(menu.restaurant, {
-   mode: deliveryEnabled() ? guest.mode : 'pickup',
-   discountedMinor: subtotalMinor - offered.discountMinor,
+  const afterOffer = Math.max(0, subtotalMinor - offered.discountMinor);
+  const loyaltyQuote = useLoyalty && MenuLoyalty
+   ? MenuLoyalty.redeemQuote(loyaltyLedger(), afterOffer, { currency: menu.restaurant.currency }, Date.now())
+   : { ok: false, points: 0, discountMinor: 0 };
+  const loyaltyDiscount = loyaltyQuote.ok ? loyaltyQuote.discountMinor : 0;
+  const discountedMinor = Math.max(0, afterOffer - loyaltyDiscount);
+  let fee = MenuGuest.feeFor(menu.restaurant, {
+   mode: deliveryEnabled() ? guest.mode : 'pickup', discountedMinor,
   });
+  let deliveryQuote = null;
+  if (deliveryEnabled() && guest.mode === 'delivery') {
+   deliveryQuote = deliveryQuoteFor(discountedMinor);
+   if (deliveryQuote) fee = { ...fee, feeMinor: deliveryQuote.ok ? deliveryQuote.feeMinor : 0,
+    waived: deliveryQuote.ok && deliveryQuote.feeMinor === 0, quote: deliveryQuote };
+  }
   const priced = MenuPricing.price({
-   subtotalMinor, discountMinor: offered.discountMinor, deliveryMinor: fee.feeMinor,
+   subtotalMinor, discountMinor: offered.discountMinor + loyaltyDiscount, deliveryMinor: fee.feeMinor,
    ...MenuPricing.settings(menu.restaurant),
   });
-  return { ...priced, offer: offered.offer, codeOffer: offered.codeOffer, codeStatus: offered.codeStatus, fee };
+  return { ...priced, offer: offered.offer, codeOffer: offered.codeOffer, codeStatus: offered.codeStatus, fee,
+   offerDiscountMinor: offered.discountMinor, loyaltyDiscountMinor: loyaltyDiscount,
+   loyaltyPoints: loyaltyQuote.ok ? loyaltyQuote.points : 0, loyaltyQuote, deliveryQuote };
  }
  function offerCodeKey(status) {
   if (status === 'expired') return 'codeExpired';
@@ -748,9 +792,25 @@ function renderMenu() {
   setText('subtotal-label','subtotal'); setText('discount-label','discount');
   setText('offer-code-label','offerCode'); setText('offer-apply','apply'); setText('offer-clear','clear');
   const shown = priced.discountMinor > 0 || priced.taxMinor > 0 || priced.serviceMinor > 0 || priced.deliveryMinor > 0;
-  $('subtotal-row').hidden = !shown; $('discount-row').hidden = priced.discountMinor <= 0;
+  $('subtotal-row').hidden = !shown; $('discount-row').hidden = (priced.offerDiscountMinor || 0) <= 0;
   $('cart-subtotal').textContent = money(subtotalMinor);
-  $('cart-discount').textContent = '−' + money(priced.discountMinor);
+  $('cart-discount').textContent = '−' + money(priced.offerDiscountMinor || 0);
+  const loyaltyBox = $('loyalty-box');
+  if (loyaltyBox && MenuLoyalty) {
+   const bal = MenuLoyalty.balance(loyaltyLedger(), Date.now(), { currency: menu.restaurant.currency });
+   const quote = MenuLoyalty.redeemQuote(loyaltyLedger(), Math.max(0, subtotalMinor - (priced.offerDiscountMinor || 0)),
+    { currency: menu.restaurant.currency }, Date.now());
+   loyaltyBox.hidden = bal.points <= 0 && !useLoyalty;
+   $('loyalty-use').checked = useLoyalty;
+   $('loyalty-use').disabled = !quote.ok && !useLoyalty;
+   setText('loyalty-use-label', 'r24.usePoints');
+   $('loyalty-note').textContent = quote.ok
+    ? t('r24.redeem', { points: quote.points, amount: money(quote.discountMinor) })
+    : t('r24.points', { n: bal.points });
+  }
+  $('loyalty-row').hidden = !(priced.loyaltyDiscountMinor > 0);
+  setText('loyalty-label', 'r24.pointsOff');
+  $('cart-loyalty').textContent = '−' + money(priced.loyaltyDiscountMinor || 0);
   $('tax-row').hidden = priced.taxMinor <= 0;
   setText('tax-label', priced.pricesIncludeTax ? 'order.taxIncluded' : 'order.tax', { percent: priced.taxPercent });
   $('cart-tax').textContent = (priced.pricesIncludeTax ? '' : '+') + money(priced.taxMinor);
@@ -932,7 +992,8 @@ function renderMenu() {
   const blocked = cartProblems().length > 0;
   const overStock = MenuStock.cartProblems(cart.lines, itemsById()).length > 0;
   const details = guestCheck();
-  const canOrder = count > 0 && !!url && state.open && !blocked && !overStock && details.ok;
+  const deliveryBlocked = !!(priced.deliveryQuote && !priced.deliveryQuote.ok);
+  const canOrder = count > 0 && !!url && state.open && !blocked && !overStock && details.ok && !deliveryBlocked;
   const priceCheck = cartDaypart();
   if (priceCheck.problems.length) {
    // The guest saw a price that this menu time no longer charges: show the new
@@ -946,6 +1007,8 @@ function renderMenu() {
   button.disabled = !canOrder;
   note.textContent = blocked ? t('checkoutUnavailable')
    : overStock ? t('checkoutUnavailable')
+   : deliveryBlocked ? (priced.deliveryQuote.reason === 'below-minimum'
+      ? t('r24.belowMin', { amount: money(priced.deliveryQuote.missingMinor || 0) }) : t('r24.outside'))
    : !details.ok ? guestProblemText(details.problems[0])
    : !menu.restaurant.whatsapp ? t('setNumber')
    : !state.open ? (state.closure
@@ -973,7 +1036,37 @@ function renderMenu() {
     pricesIncludeTax: priced.pricesIncludeTax, deliveryMinor: priced.deliveryMinor,
     mode: deliveryEnabled() ? guest.mode : 'pickup', guestName: guest.name, guestPhone: guest.phone,
     address: deliveryEnabled() && guest.mode === 'delivery' ? guest.address : '',
+    branchId: selectedBranch() ? selectedBranch().id : '', branchName: selectedBranch() ? selectedBranch().name : '',
+    delivery: deliveryEnabled() && guest.mode === 'delivery' && MenuDelivery ? (() => {
+     const existing = MenuOrders.loadLog().orders.map((o) => o.delivery).filter(Boolean);
+     const assigned = MenuDelivery.assignDriver(MenuStore.load('deliveryDrivers', []), existing);
+     const q = priced.deliveryQuote && priced.deliveryQuote.ok ? priced.deliveryQuote : null;
+     return MenuDelivery.create({ driverId: assigned.ok ? assigned.driver.id : '',
+      driverName: assigned.ok ? assigned.driver.name : '', assignmentReason: assigned.ok ? '' : assigned.reason,
+      zoneId: q ? q.zone.id : '', zoneName: q ? q.zone.name : '', distanceKm: q ? q.distanceKm : null,
+      feeMinor: priced.deliveryMinor, etaMinutes: q ? q.etaMinutes : 0 });
+    })() : undefined,
+    loyalty: { redeemedPoints: priced.loyaltyPoints || 0, redeemedMinor: priced.loyaltyDiscountMinor || 0, earnedPoints: 0 },
     currency: menu.restaurant.currency, lines: orderLines(), timing: timingValue(), message, status: 'queued' });
+   if (appended.order && MenuLoyalty) {
+    let ledger = loyaltyLedger();
+    if (priced.loyaltyPoints > 0) {
+     const redeemed = MenuLoyalty.redeem(ledger, priced.loyaltyPoints,
+      Math.max(0, subtotal - (priced.offerDiscountMinor || 0)),
+      { currency: menu.restaurant.currency }, Date.now(), appended.order.id);
+     if (redeemed.ok || redeemed.reason === 'already-redeemed') ledger = redeemed.ledger;
+    }
+    const earned = MenuLoyalty.earn(ledger, { id: appended.order.id, totalMinor: priced.totalMinor,
+     currency: menu.restaurant.currency }, { currency: menu.restaurant.currency }, Date.now());
+    if (earned.ok) {
+     ledger = earned.ledger;
+     MenuOrders.update(appended.order.id, (order) => ({ ...order,
+      loyalty: { ...(order.loyalty || {}), earnedPoints: earned.points } }));
+     announce(t('r24.earned', { n: earned.points }));
+    }
+    saveLoyaltyLedger(ledger);
+    useLoyalty = false; MenuStore.save('loyaltyRedeem', false);
+   }
    // Round 12: the order joins the platform sync queue under its own id. It
    // stays queued in the local log until a configured platform answers.
    if (appended.order) {
@@ -993,6 +1086,20 @@ function renderMenu() {
      summary: 'Stock after order: ' + after.changed.map((c) => c.id + ' ' + c.from + '→' + c.to).join(', '),
     });
     menu = MenuMenu.getMenu();
+   }
+   const branch = selectedBranch();
+   if (branch && MenuBranches && branch.overrides && Object.keys(branch.overrides).length) {
+    let nextBranch = branch;
+    for (const line of cart.lines) {
+     const override = branch.overrides[line.itemId];
+     if (override && Number.isFinite(Number(override.stock))) {
+      nextBranch = MenuBranches.setOverride(nextBranch, line.itemId,
+       { stock: Math.max(0, Number(override.stock) - line.qty) });
+     }
+    }
+    if (nextBranch !== branch) {
+     MenuStore.save('branches', branches().map((b) => b.id === branch.id ? nextBranch : b));
+    }
    }
    // The hand-off decides the status: 'sent' only when the WhatsApp window
    // actually opened. A blocked popup (or an offline send) is queued on the
@@ -1352,6 +1459,14 @@ function renderMenu() {
    again.addEventListener('click', () => startReorder(o));
    actions.appendChild(again);
    li.appendChild(actions);
+   if (o.delivery || o.loyalty || o.branchName) {
+    const facts = [];
+    if (o.branchName) facts.push(o.branchName);
+    if (o.delivery) facts.push(t('r24.deliveryState', { state: t('r24.state.' + (o.delivery.state || 'placed')) })
+     + ' · ' + (o.delivery.driverName ? t('r24.driver') + ': ' + o.delivery.driverName : t('r24.noDriver')));
+    if (o.loyalty && o.loyalty.earnedPoints) facts.push(t('r24.earned', { n: o.loyalty.earnedPoints }));
+    if (facts.length) li.appendChild(el('p', 'order-delivery small muted', facts.join(' · ')));
+   }
    if (o.status === 'queued' && o.message) {
     const btn = el('button', 'btn', t('resend')); btn.addEventListener('click', () => {
      const target = MenuOrder.whatsappUrl(menu.restaurant.whatsapp, o.message);
@@ -1509,7 +1624,7 @@ function renderMenu() {
  }
  function renderFab() {
   const count = MenuCart.cartCount(cart); const fab = $('cart-fab');
-  fab.hidden = count === 0; $('cart-fab-count').textContent = count; setText('cart-fab-label','cart');
+  fab.hidden = true; // centre tab is the cart; no second floating circle $('cart-fab-count').textContent = count; setText('cart-fab-label','cart');
   updateTabCount(count);
  }
  // Round 13 (owner QA): an open panel locks the page behind it and closing
@@ -1572,6 +1687,8 @@ function renderMenu() {
  // and feedback; it reads the same modules the rest of the page reads.
  function refreshDaypart() {
   view = MenuDayparts.guestMenu(menu, { nowMs: Date.now(), tz: menu.restaurant.timezone });
+  const branch = selectedBranch();
+  if (branch && MenuBranches) view = { ...view, items: MenuBranches.menuFor(branch, view.items), branch };
   return view;
  }
  // Round 14 photo variants: thumb 320 for small tiles, card 640 for cards,
@@ -3377,6 +3494,11 @@ $('lang-select').addEventListener('change', (event) => {
   shared = null; menu = MenuMenu.getMenu(); $('share-banner').hidden = true;
   announce(t('menuSaved')); renderAll();
  }); $('cart-fab').addEventListener('click', () => { renderCart(); openPanel('cart'); });
+ const loyaltyUse = $('loyalty-use');
+ if (loyaltyUse) loyaltyUse.addEventListener('change', () => {
+  useLoyalty = loyaltyUse.checked; MenuStore.save('loyaltyRedeem', useLoyalty); renderCart();
+ });
+ window.addEventListener('menu:branch-change', () => { renderAll(); });
  // The hero chip always lands the guest on the section, never toggles it away.
  $('my-orders-btn').addEventListener('click', showMyOrders);
  // Round 25 stage 3: reveal the promo field on request.

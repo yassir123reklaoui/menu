@@ -14,7 +14,7 @@ test('round25 stage2: the drawer, the orders list and the booking sheet share on
   assert.match(css, /\.drawer-body \{ flex: 1 1 auto; overflow-y: auto/);
   assert.match(css, /\.drawer-foot \{[\s\S]{0,120}?position: static/);
   assert.match(css, /\.cart-lines \.line-thumb[\s\S]{0,120}?object-fit: cover/);
-  assert.match(css, /#cart-lines li \{[\s\S]{0,240}?grid-template-areas: "thumb name" "thumb side"/);
+  assert.match(css, /#cart-lines li \{[\s\S]{0,200}?grid-template-columns: 48px minmax\(0, 1fr\) auto/);
   assert.match(css, /#cart-lines li \.line-side \{[\s\S]{0,120}?justify-content: flex-end/);
   assert.match(css, /\.order-list > li \{[\s\S]{0,120}?flex-wrap: wrap/);
   assert.match(css, /\.order-list > li > \.order-actions \{[\s\S]{0,80}?display: flex; flex-wrap: wrap/);

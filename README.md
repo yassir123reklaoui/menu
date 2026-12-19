@@ -303,3 +303,11 @@ Digest history/test/second recipient, roster intelligence, bulk dish safety, gue
 Black+gold luxury redesign (cream light version), delivery zones/drivers,
 loyalty points/tiers, multi-branch overrides + picker, menu import wizard
 with rollback. v24.0.0. See ROUND-24.md.
+
+
+## Round 24.1 UI (24.1.0)
+Prerequisite repair of Instinct's twelve open round-24 defects, then five
+UI-only surfaces toward the owner's black-and-gold reference: guest
+home/hero/discovery, menu cards/categories/carousel, dish sheet/cart drawer,
+orders/booking/profile panels, and console/admin. Centre Order tab is visibly
+labelled and the duplicate floating cart is retired. See `ROUND-24-1.md`.

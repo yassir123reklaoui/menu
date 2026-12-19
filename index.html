@@ -348,6 +348,7 @@
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 13.2a3.6 3.6 0 0 1-.6-7.1 4.3 4.3 0 0 1 8.2-1.3 3.8 3.8 0 0 1 4.6 3.6 3.6 3.6 0 0 1-.8 4.8"/><path d="M6.2 13.2h11.6v5.6a1.6 1.6 0 0 1-1.6 1.6H7.8a1.6 1.6 0 0 1-1.6-1.6Z"/><path d="M10.6 13.2v6.9M13.4 13.2v6.9"/></svg>
         <span id="tab-order-count" class="tabbar-count" hidden>0</span>
       </span>
+      <span id="tab-order-label" class="tabbar-center-label"></span>
     </button>
     <button class="tabbar-item" data-tab="orders" type="button">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" stroke="none" aria-hidden="true"><path d="M6.1 7.2h11.8l-1 12.3a1.7 1.7 0 0 1-1.7 1.5H8.8a1.7 1.7 0 0 1-1.7-1.5Z"/><path d="M9.4 7.9V6.6a2.6 2.6 0 0 1 5.2 0v1.3h-1.7V6.6a.9.9 0 0 0-1.8 0v1.3Z"/></svg>
@@ -379,6 +380,12 @@
       <div id="tax-row" class="total-row small-row" hidden><span id="tax-label"></span><strong id="cart-tax"></strong></div>
       <div id="service-row" class="total-row small-row" hidden><span id="service-label"></span><strong id="cart-service"></strong></div>
       <div id="delivery-row" class="total-row small-row" hidden><span id="delivery-fee-label"></span><strong id="cart-delivery"></strong></div>
+      <div id="loyalty-row" class="total-row small-row" hidden><span id="loyalty-label"></span><strong id="cart-loyalty"></strong></div>
+      <label id="loyalty-box" class="loyalty-box" hidden>
+        <input id="loyalty-use" type="checkbox">
+        <span id="loyalty-use-label"></span>
+        <span id="loyalty-note" class="small muted" role="status"></span>
+      </label>
       <div class="total-row"><span id="total-label"></span><strong id="cart-total"></strong></div>
       <p id="prep-estimate" class="prep-estimate" hidden></p>
       <p id="tax-note" class="muted small" hidden></p>
