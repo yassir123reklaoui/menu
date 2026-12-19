@@ -30,3 +30,9 @@ Owner: Yasser. He judges. Target: a real, global product — not arena work.
 - **Translation must be exact**: every user-visible string in EN/AR/FR/ES,
   no raw keys, no half-translated lines, correct plural agreement and
   placeholders in all four; i18n parity tests green. Words, not keys.
+
+## Owner directive (19 Dec 2026)
+Next rounds: **UI improvement ONLY** — the UI is far from the black-and-gold
+reference. All five tasks must visibly improve the interface (guest + console,
+light + dark, mobile + desktop) toward DESIGN-BRIEF.md. No backend/feature
+tasks until the owner lifts this.
