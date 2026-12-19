@@ -24,7 +24,7 @@
  let favourites = MenuFavourites.clean(MenuStore.load('favourites', []));
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '24.0.0';
+ let slots = [], lastFocus = null; const VERSION = '25.0.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -1503,6 +1503,11 @@ function renderMenu() {
   window.scrollTo(0, y);
  }
  function openPanel(which) {
+  // One panel at a time: opening the cart while a dish sheet is up left both
+  // open, and the drawer sat on top of the sheet's own footer.
+  for (const other of ['cart', 'sheet', 'filter', 'info', 'booking']) {
+   if (other !== which) { const p = $(other); if (p && p.classList.contains('is-open')) closePanel(other); }
+  }
   document.body.classList.add('has-panel');
   lockScroll();
   lastFocus = document.activeElement; $(which + '-overlay').hidden = false;

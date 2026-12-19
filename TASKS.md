@@ -1713,9 +1713,13 @@ fixed too, each with a test that failed before it.
    missing table, and the day's figures; a party was added and seated in a real
    browser at 390 in Arabic.
 
-3. **Tax and currency.** Not built yet.
-4. **The staff time clock and labour.** Not built yet.
-5. **Courses and kitchen pacing.** Not built yet.
+3. **The guest surface, judged against the owner's reference.** Started, not
+   finished: one panel at a time (the cart no longer opens on top of a dish
+   sheet), cards keep their own height, and the strip and hero are measured at
+   every height in both languages. The full pass — the 3D category carousel,
+   the card foot, the sheet and drawer type scale — is not done.
+4. **The orders and table screens.** Not built yet.
+5. **The console where a guest sees it.** Not built yet.
 
 The design layer is the owner-approved 23.1.4 again (round 24 had replaced it),
 with the hero card sized by its own copy at every height so the CTA is never

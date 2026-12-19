@@ -3781,3 +3781,9 @@ html[data-theme="light"] .r24-loyalty { color: var(--ink); background: linear-gr
   body:not(.admin) .hero-copy .hero-kicker,
   body:not(.admin) .hero-copy #restaurant-name { display: none; }
 }
+
+/* Round 25: cards keep their own height instead of stretching to the tallest
+   in the row, which left a dead band between the price and the gold Add pill. */
+body:not(.admin) .menu section { align-items: start; }
+body:not(.admin) .item { display: flex; flex-direction: column; }
+body:not(.admin) .item-body { gap: 6px; }
