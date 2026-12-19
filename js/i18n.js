@@ -4795,6 +4795,7 @@ for (const code of Object.keys(R22B)) Object.assign(STRINGS[code], R22B[code]);
 // Round 23: tables, reservations, payments, staff/audit and customer records.
 const R23 = {
  en: {
+  'admin.tab.floor': 'Floor', 'admin.tab.staff': 'Staff & audit',
   'admin.r23.tables': 'Tables', 'admin.r23.seats': 'Seats', 'admin.r23.zone': 'Zone',
   'admin.r23.state': 'State', 'admin.r23.free': 'Free', 'admin.r23.seated': 'Seated',
   'admin.r23.reserved': 'Reserved', 'admin.r23.seatParty': 'Seat a party',
@@ -4821,6 +4822,7 @@ const R23 = {
   'admin.r23.orders': 'orders',
  },
  ar: {
+  'admin.tab.floor': 'الصالة', 'admin.tab.staff': 'الطاقم والتدقيق',
   'admin.r23.tables': 'الطاولات', 'admin.r23.seats': 'المقاعد', 'admin.r23.zone': 'المنطقة',
   'admin.r23.state': 'الحالة', 'admin.r23.free': 'فارغة', 'admin.r23.seated': 'مشغولة',
   'admin.r23.reserved': 'محجوزة', 'admin.r23.seatParty': 'إجلاس مجموعة',
@@ -4847,6 +4849,7 @@ const R23 = {
   'admin.r23.orders': 'طلبات',
  },
  fr: {
+  'admin.tab.floor': 'Salle', 'admin.tab.staff': 'Personnel et audit',
   'admin.r23.tables': 'Tables', 'admin.r23.seats': 'Couverts', 'admin.r23.zone': 'Zone',
   'admin.r23.state': 'État', 'admin.r23.free': 'Libre', 'admin.r23.seated': 'Occupée',
   'admin.r23.reserved': 'Réservée', 'admin.r23.seatParty': 'Installer un groupe',
@@ -4873,6 +4876,7 @@ const R23 = {
   'admin.r23.orders': 'commandes',
  },
  es: {
+  'admin.tab.floor': 'Sala', 'admin.tab.staff': 'Personal y auditoría',
   'admin.r23.tables': 'Mesas', 'admin.r23.seats': 'Asientos', 'admin.r23.zone': 'Zona',
   'admin.r23.state': 'Estado', 'admin.r23.free': 'Libre', 'admin.r23.seated': 'Ocupada',
   'admin.r23.reserved': 'Reservada', 'admin.r23.seatParty': 'Sentar a un grupo',

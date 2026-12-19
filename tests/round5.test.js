@@ -49,13 +49,14 @@ test('every module on disk is precached by the service worker', () => {
   const sw = read('sw.js');
   const modules = fs.readdirSync(path.join(root, 'js')).filter((name) => name.endsWith('.js'));
   for (const name of modules) assert.ok(sw.includes("'" + name.replace(/\.js$/, '') + "'"), 'sw.js precaches js/' + name);
-  assert.match(sw, /VERSION = '22\.0\.0'/);
+  assert.match(sw, /VERSION = '23\.0\.0'/);
 });
 
-test('the version is 22.0.0 everywhere', () => {
-  assert.equal(JSON.parse(read('version.json')).version, '22.0.0');
-  assert.equal(JSON.parse(read('package.json')).version, '22.0.0');
-  assert.match(read('js/app.js'), /const VERSION = '22\.0\.0'/);
+test('the version is the same everywhere', () => {
+  const version = JSON.parse(read('version.json')).version;
+  assert.equal(JSON.parse(read('package.json')).version, version);
+  assert.ok(/^\d+\.\d+\.\d+$/.test(version), 'a semantic version: ' + version);
+  assert.match(read('js/app.js'), new RegExp("const VERSION = '" + version.replace(/\./g, '\\.') + "'"));
 });
 
 test('closures, special hours, delivery and stock survive export and import', () => {

@@ -63,11 +63,17 @@ test('review-01: the push deep link lands on the card, in EN and AR', async (t) 
     // The exact URL the ready push carries, built by the notifier itself.
     const url = notify.build({ kind: 'order-ready', order: { id: 'push1', table: '7' },
       restaurant: { name: { en: 'Café Atlas', ar: 'مقهى الأطلس' } } }).push.url;
-    assert.equal(url, '/index.html?order=push1');
+    // Round 23: the push URL is scope-relative on purpose, so a site served
+    // from /menu/ opens /menu/index.html and not the domain root. The old
+    // assertion pinned the absolute form, which is why this test was red.
+    assert.equal(url, 'index.html?order=push1');
+    assert.equal(new URL(url, 'https://restaurant.test/menu/').href, 'https://restaurant.test/menu/index.html?order=push1',
+      'a nested scope keeps its prefix');
+    assert.equal(new URL(url, 'https://restaurant.test/').href, 'https://restaurant.test/index.html?order=push1');
     for (const lang of ['en', 'ar']) {
       page = await openBrowser();
       await configure(page, server, lang);
-      await page.goto(server.origin + url, 1200);
+      await page.goto(new URL(url, server.origin + '/').href, 1200);
       const appeared = await page.waitFor(CARD_STATE, 9000);
       assert.ok(appeared, lang + ': the ready card never appeared');
       // The landing scroll runs once the first status read has settled.
