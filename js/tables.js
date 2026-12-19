@@ -56,11 +56,14 @@
   });
  }
  // Seating is refused, not forced: a party bigger than the table or a table
- // already taken stays where it is and says why.
+ // already taken stays where it is and says why. A reserved table is held for a
+ // booking, so a walk-in is refused too unless the caller is seating that very
+ // reservation and says so with `override`.
  function seat(list, id, opts) {
   const o = opts || {}, table = byId(list, id);
   if (!table) return { ok: false, reason: 'missing', tables: clean(list) };
   if (table.state === 'seated') return { ok: false, reason: 'taken', tables: clean(list) };
+  if (table.state === 'reserved' && o.override !== true) return { ok: false, reason: 'reserved', tables: clean(list) };
   const partySize = Math.max(1, Math.round(Number(o.partySize) || 1));
   if (partySize > table.seats) return { ok: false, reason: 'too-small', tables: clean(list), seats: table.seats };
   return { ok: true, tables: setState(list, id, 'seated', { partySize, atMs: o.atMs }) };
