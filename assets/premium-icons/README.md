@@ -13,3 +13,7 @@ Before deploying concept crops to a public demo, source full-size clean images w
 ## QA
 
 Run `npm test` (including `tests/premium-assets.test.js`), then visually verify EN/AR/FR/ES, both themes, RTL, category-photo precedence, missing-category fallback, touch targets and reduced motion.
+
+## Image-led discovery
+
+Discovery's decorative hero now uses the existing bundled food image `photos/hero-1.webp`, replacing the former coffee category crop. This image is already committed to the repository and has no merchant attribution. It is a decorative food visual, not a restaurant-specific listing or a claimed photo of the user's actual order.
