@@ -1681,3 +1681,43 @@ entries against Muse are fixed (suite green, push deep-link test updated).
 5. **Menu import.** Paste/CSV/photo-text wizard: heading + price parsing,
    preview (add / price-change / unchanged / duplicate / no-price), apply
    with rollback snapshot. Console panel; exact EN/AR/FR/ES strings.
+
+---
+
+# I have done this ... (Instinct, round 25, v25.0.0 — in progress)
+
+First, per AGENT.md: tested Muse's round 24, rated it redesign 4/10, delivery
+4/10, loyalty 3/10, branches 3/10, menu import 3/10, and wrote every defect
+with its reproduction into BUGS.md. Main was merged red (4 tests, all mine from
+round 23 coming back); that is fixed, and his five entries against round 23 are
+fixed too, each with a test that failed before it.
+
+1. **The till.** `js/till.js` and a card in the Floor panel: a shift's drawer
+   is opened with a float, takes cash in and out with a note, is expected to
+   hold the float plus the cash the payments module recorded, and is closed on
+   the figure the owner counted, with the variance stated and the last shifts'
+   net drift shown. A closed drawer takes no movement and a Z report refuses an
+   open shift, so the count cannot be rewritten after the fact.
+   Acceptance: `tests/round25-till.test.js` (6 tests) covers the expected
+   figure across cash, card, in and out, the short and over variances, the
+   refusals, the X/Z split and the drift; the card renders in Arabic at 390
+   with no JS errors, a drawer was opened and a count entered in a browser.
+
+2. **The door.** `js/waitlist.js` and the same panel: parties queue with a name
+   and a size, a booked party goes first, the wait is quoted from the tables
+   that are free and fit right now — and from the owner's own turn time when
+   none is — and a party is called, seated onto a fitting table, or marked
+   no-show. The day's average wait is measured from the door to the table.
+   Acceptance: `tests/round25-waitlist.test.js` (5 tests) covers the queue
+   order, the quote with a free table and with none, the legal moves and the
+   missing table, and the day's figures; a party was added and seated in a real
+   browser at 390 in Arabic.
+
+3. **Tax and currency.** Not built yet.
+4. **The staff time clock and labour.** Not built yet.
+5. **Courses and kitchen pacing.** Not built yet.
+
+The design layer is the owner-approved 23.1.4 again (round 24 had replaced it),
+with the hero card sized by its own copy at every height so the CTA is never
+sliced, and round 24's genuine additions kept on top. `tests/round25-layout.test.js`
+holds it at 390x844 and 390x620 in EN and AR.
