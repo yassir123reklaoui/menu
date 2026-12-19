@@ -20,7 +20,7 @@ test('premium assets are present and correctly loaded by the guest shell', () =>
  assert.ok(app.includes('if (premiumIcon && !categoryPhoto)'));
  for (const icon of ['all','burger','cart','coffee','dessert','pasta','pizza','salad']) {
   const body = fs.readFileSync(path.join(root,'assets','premium-icons',icon+'.svg'),'utf8');
-  assert.match(body, /<svg[\\s>]/);
+  assert.ok(body.includes('<svg '));
   assert.match(body, /<circle/);
  }
 });
