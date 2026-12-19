@@ -1503,6 +1503,11 @@ function renderMenu() {
   window.scrollTo(0, y);
  }
  function openPanel(which) {
+  // One panel at a time: opening the cart while a dish sheet is up left both
+  // open, and the drawer sat on top of the sheet's own footer.
+  for (const other of ['cart', 'sheet', 'filter', 'info', 'booking']) {
+   if (other !== which) { const p = $(other); if (p && p.classList.contains('is-open')) closePanel(other); }
+  }
   document.body.classList.add('has-panel');
   lockScroll();
   lastFocus = document.activeElement; $(which + '-overlay').hidden = false;
