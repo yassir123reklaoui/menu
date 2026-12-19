@@ -1684,7 +1684,7 @@ entries against Muse are fixed (suite green, push deep-link test updated).
 
 ---
 
-# I have done this ... (Instinct, round 25, v25.0.0 — in progress)
+# I have done this ... (Instinct, round 25, v25.0.0)
 
 First, per AGENT.md: tested Muse's round 24, rated it redesign 4/10, delivery
 4/10, loyalty 3/10, branches 3/10, menu import 3/10, and wrote every defect
@@ -1713,9 +1713,35 @@ fixed too, each with a test that failed before it.
    missing table, and the day's figures; a party was added and seated in a real
    browser at 390 in Arabic.
 
-3. **Tax and currency.** Not built yet.
-4. **The staff time clock and labour.** Not built yet.
-5. **Courses and kitchen pacing.** Not built yet.
+3. **The guest home and the dish.** The reference collage, rebuilt: the hero
+   card sized by its own copy at every height, a 3D category carousel that
+   mirrors in RTL, photo-first dish cards whose price and gold Add sit on the
+   card's bottom edge with cards in a row sharing one height, an illustrated
+   plate for a dish with no photo in both themes, and a rebuilt dish sheet with
+   gold radios and a 52px action. The four-chip strip and the short-height hero
+   still pass at 390x844 and 390x620.
+   Acceptance: `tests/round25-stage1.test.js` (AA on title, price and body in
+   both themes, the carousel, the sheet) plus `tests/round25-layout.test.js`.
+
+4. **The cart, the orders screen and the table sheet.** The drawer is a column:
+   lines, promo and timing scroll, the total and the gold action stay in the
+   foot, and every line carries its dish photo. An order is a card whose
+   sentence has the width and whose five actions wrap under it. The booking
+   sheet fits one phone screen with the action as a foot bar.
+   Acceptance: `tests/round25-stage2.test.js` (drawer column and on-screen
+   action, order card, booking form, AA on the cart total, line amounts, order
+   sentence and booking fields in EN dark and AR light, gradient actions
+   measured against their real stops).
+
+5. **The guest surface, finished and measured.** One short device line instead
+   of two near-identical ones on the orders screen; the floating cart hidden
+   where it collided with the search field and clipped in Arabic; the
+   price-change notice pluralised properly in four languages; the cart line
+   reading photo, name, then stepper and price, with no name ever truncated;
+   the promo field one tap away; and the booking action as a foot bar.
+   Acceptance: `tests/round25-stage3.test.js` (hidden floating cart, single
+   device line, the cart line geometry in EN and AR at 390, the plural), and
+   the full suite green at 1066 before the merge.
 
 The design layer is the owner-approved 23.1.4 again (round 24 had replaced it),
 with the hero card sized by its own copy at every height so the CTA is never
