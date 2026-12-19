@@ -329,5 +329,5 @@ test('task 5: an inactive profile is deleted on schedule and the notice is given
 
 test('round 16 version', () => {
  const { VERSION } = require('../platform/api.js');
- assert.equal(VERSION, '25.2.1');
+ assert.equal(VERSION, '25.3.0');
 });
