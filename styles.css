@@ -3676,3 +3676,24 @@ body:not(.admin) .hero-meta .badge { grid-column: span 4; font-size: 0.72rem; pa
   body:not(.admin) .hero-track { min-height: 240px; }
   body:not(.admin) .hero-copy { padding-block: 56px 12px; }
 }
+
+/* Short viewports, the version that keeps the copy visible by construction: the
+   slide stays in flow and the track is sized by its content (the 23.1.3
+   mechanism). Only the two eyebrow lines go, and the title, price and CTA
+   tighten, so the card is compact enough for the strip and its chip rows to sit
+   clear of the floating nav. */
+@media (max-height: 700px) {
+  body:not(.admin) .hero-track { height: auto; min-height: 210px; }
+  body:not(.admin) .hero-copy .hero-kicker,
+  body:not(.admin) .hero-copy #restaurant-name { display: none; }
+  body:not(.admin) .hero-copy { padding-block: 24px 12px; }
+  body:not(.admin) .hero-copy #hero-special-name { font-size: 1.5rem; line-height: 1.12; }
+  body:not(.admin) .hero-copy .hero-price { font-size: 0.82rem; padding: 3px 10px; }
+  body:not(.admin) .hero-copy .hero-cta { min-height: 44px; margin-top: 6px; padding-inline: 18px; }
+}
+
+/* The slide carried a 420px min-height from the tall hero; at short heights the
+   content decides instead. */
+@media (max-height: 700px) {
+  body:not(.admin) .hero-slide.is-active { min-height: 210px; }
+}
