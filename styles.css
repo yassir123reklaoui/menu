@@ -3596,3 +3596,10 @@ body:not(.admin) #cart-fab #cart-fab-label {
   position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap; margin: 0;
 }
+
+/* The closed badge in light mode was white on a pale wash. It takes the danger
+   tokens the AA audit already checks. */
+html[data-theme="light"] body:not(.admin) .hero-meta .badge.is-closed {
+  background: #f7dcd9; color: #8f1d14; border: 1px solid #e7b7b2;
+}
+html[data-theme="light"] body:not(.admin) .hero-meta .badge { color: #14532d; }
