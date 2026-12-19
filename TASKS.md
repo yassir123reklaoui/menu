@@ -1763,3 +1763,18 @@ prerequisite, not one of the five.
 
 Version stays on the 24 line at **24.1.0** to avoid Instinct's in-progress
 round-25 version line.
+
+---
+
+# I have done this ... (Muse, UI round, v25.4.0)
+
+First, per AGENT.md: tested Instinct's round 25, rated till 8/10, door 7/10,
+guest UI 7/10, cart/orders/booking UI 7/10, render fixes 8/10, logged defects
+in BUGS.md. No open defects against Muse (round-24 entries all fixed).
+
+UI-only five, cream/black-gold both themes:
+1. **Discovery/home** — cream gradient, tools row fits, card/rewards panel system.
+2. **Menu/category/cards** — circular rail focus/glow, photo cards, gold Add, fav targets.
+3. **Dish sheet/cart** — opaque rounded sheet/drawer, internal scroll, sticky gold footer, safe-area.
+4. **Orders/booking/profile/nav** — labelled centre Order, nav hides under panels, cards/fields system.
+5. **Console** — cream/black-gold, sticky pill tabs, cards, gold primary actions.

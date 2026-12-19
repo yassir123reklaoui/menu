@@ -575,7 +575,7 @@ test('review fix: rolling back to the version already live is a no-op', async ()
 
 test('round-15 version and module boundaries', () => {
  const api = require('../platform/api.js');
- assert.equal(api.VERSION, '25.3.1');
+ assert.equal(api.VERSION, '25.4.0');
  // The seams are separate modules with no storage and no clock of their own.
  for (const module of [image, uploads, mail, throttle, notify, sla]) assert.equal(typeof module, 'object');
  assert.equal(typeof image.resizeTo, 'function');
