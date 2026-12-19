@@ -4028,6 +4028,14 @@ body:not(.admin) #booking .booking-box > .field:nth-of-type(6),
 body:not(.admin) #booking .booking-box > #booking-slot-note,
 body:not(.admin) #booking .booking-box > #booking-problem,
 body:not(.admin) #booking .booking-box > #booking-send { grid-column: 1 / -1; }
+/* The slot note only speaks when the day is closed or has no slots. Empty, it
+   still carried its block margins and a full-width grid row of its own, which
+   left a hole between the date/time row and the guests/name row. */
+body:not(.admin) #booking .booking-box > #booking-slot-note:empty { display: none; }
+/* The booking grid spaces its own rows with its gap. The field cards also carry
+   block margins, and between two rows those margins doubled up into a band of
+   their own. */
+body:not(.admin) #booking .booking-box > .field { margin-block: 0; }
 /* The orders list: each order is a card whose text has the full width and whose
    actions sit under it, wrapping — five buttons beside a sentence squeezed the
    sentence into a 110px column. */

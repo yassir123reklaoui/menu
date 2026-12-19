@@ -242,3 +242,54 @@ for (const [lang, theme] of [['en', 'dark'], ['ar', 'light']]) {
     } finally { await page.close(); await server.close(); }
   });
 }
+
+// The booking sheet's slot note only speaks when the day is closed or has no
+// slots. Empty, it kept its block margins and a full-width grid row inside
+// Muse's booking grid, which left a ~76px hole between the date/time row and
+// the guests/name row at 390. The rule collapses it when it has no content and
+// must not touch it when it does.
+for (const [lang, theme] of [['en', 'dark'], ['ar', 'light']]) {
+  test('round25 stage2: an empty slot note leaves no band in the booking sheet, ' + lang + ' ' + theme, async (t) => {
+    if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+    const server = await startServer();
+    const page = await openBrowser({ width: 390, height: 844 });
+    try {
+      await boot(page, server, lang, theme);
+      await page.evaluate(`(() => { document.getElementById('book-btn').click(); return 1; })()`);
+      await sleep(900);
+      const empty = await page.waitFor(`(() => {
+        const sheet = document.getElementById('booking');
+        if (!sheet || !sheet.classList.contains('is-open')) return null;
+        const note = document.getElementById('booking-slot-note');
+        const fields = [...sheet.querySelectorAll('.booking-box > .field')];
+        if (!note || fields.length < 4) return null;
+        const rects = fields.map((el) => el.getBoundingClientRect());
+        const firstTop = Math.round(rects[0].top);
+        const row1Bottom = Math.max(...rects.filter((r) => Math.round(r.top) === firstTop).map((r) => r.bottom));
+        const below = rects.filter((r) => r.top > row1Bottom - 1);
+        const row2Top = below.length ? Math.min(...below.map((r) => r.top)) : null;
+        const cs = getComputedStyle(note);
+        return { noteText: note.textContent.trim(), noteDisplay: cs.display,
+          noteH: Math.round(note.getBoundingClientRect().height),
+          gap: row2Top === null ? null : Math.round(row2Top - row1Bottom),
+          dir: document.documentElement.dir };
+      })()`, 6000);
+      assert.ok(empty, 'the booking sheet opened with its fields');
+      assert.equal(empty.noteText, '', 'the note is empty when the day has slots (' + lang + ')');
+      assert.equal(empty.noteDisplay, 'none', 'an empty note is not drawn: ' + empty.noteDisplay);
+      assert.equal(empty.noteH, 0, 'and it takes no height: ' + empty.noteH);
+      assert.ok(empty.gap !== null && empty.gap <= 24, 'no band between the two field rows: ' + empty.gap + 'px');
+
+      // The same element with something to say stays visible: a closed day is
+      // exactly when the guest has to read it.
+      const spoken = await page.evaluate(`(() => {
+        const note = document.getElementById('booking-slot-note');
+        note.textContent = 'Closed today (holiday)';
+        const cs = getComputedStyle(note);
+        return { display: cs.display, h: Math.round(note.getBoundingClientRect().height),
+          visible: note.getBoundingClientRect().height > 0 }; })()`);
+      assert.notEqual(spoken.display, 'none', 'a note with words is drawn: ' + spoken.display);
+      assert.ok(spoken.visible, 'and it takes height: ' + spoken.h);
+    } finally { await page.close(); await server.close(); }
+  });
+}
