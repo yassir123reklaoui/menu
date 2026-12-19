@@ -27,3 +27,6 @@ Owner: Yasser. He judges. Target: a real, global product — not arena work.
 - Verify mobile (390px) and desktop, Arabic RTL and English.
 - Never fake data (numbers, ratings, availability); state limits honestly.
 - No secrets in repo or chat.
+- **Translation must be exact**: every user-visible string in EN/AR/FR/ES,
+  no raw keys, no half-translated lines, correct plural agreement and
+  placeholders in all four; i18n parity tests green. Words, not keys.
