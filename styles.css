@@ -4568,6 +4568,10 @@ body.is-home .discovery-hero-photo{inset-inline-end:auto;inset-inline-start:0;op
 body.is-home .restaurant-list:has(>:only-child){grid-template-columns:1fr!important}
 body.is-home .restaurant-card-wrap{width:100%}
 body.is-home #saved-filter{flex:0 1 auto;padding-inline:22px;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+/* Three buttons that could not shrink below their labels made this row 417px
+   wide in Arabic at 390 and pushed "المحفوظة" 49px off the left edge.
+   min-width: 0 lets the flex items give the room back. */
+body.is-home .discovery { grid-template-columns: minmax(0, 1fr); }
 body.is-home .restaurant-body::before{content:none}
 body.is-home .restaurant-body.has-rating::before{content:"★"}
 body.is-home .discovery,body.is-home .r24-panel{width:min(760px,calc(100% - 20px))}
