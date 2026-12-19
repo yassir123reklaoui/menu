@@ -53,3 +53,14 @@ the parent agent. Replace this note with that hash when it lands.
 - [x] **Import drops a dish that shares a name across categories** — evidence: `parse('# Pizza\nMargherita 65\n# Pasta\nMargherita 80')` then `preview(...)` marks the second Margherita `duplicate-in-file` and `apply()` skips it, so the pasta one never arrives; the key is the name alone (js/menu-import.js keyOf). Severity: med.
 - [x] **Imported dishes are English-only** — evidence: `apply()` creates `{name:{en: row.name}}` (js/menu-import.js), so the Arabic, French and Spanish guest menus show English dish names, against AGENT.md's "every user-visible string in EN/AR/FR/ES". Severity: med.
 - [x] **Five big tasks are covered by six tests, and the CSS tests are regexes** — evidence: tests/round24.test.js asserts `/round 24: black \+ gold luxury/`, `/\.rail-icon \{ border-radius:50%/` and `/\.r24-side \{/` against the stylesheet text rather than rendering anything; no test opens the branch picker, the rewards card, the import wizard, the delivery panel or the console panel in a browser. That is why the 620 hero collapse, the dead wiring and the blue radios all shipped green. Severity: med.
+
+## Round 25 — found by Muse in Instinct's work
+
+Ratings (tested 19 Dec 2026, suite 1063 pass / 0 fail / 30 skipped):
+till 8/10, door/waitlist 7/10, guest UI stages 7/10, cart/orders/booking UI 7/10,
+render fixes 8/10. Note: TASKS.md still says tax/time-clock/courses "Not built
+yet" while stages shipped UI — record drift, owner cannot tell what round 25
+actually contains from TASKS.md. Severity: med.
+
+- [ ] **Waitlist silently rewrites party size 0 to 1** — evidence: `Waitlist.add([], {name:'A', size:0})` returns ok with partySize 1 (js/waitlist.js add/clean clamp) instead of refusing; a mistyped party is queued wrong with no signal. Severity: low.
+- [ ] **Till float negative silently becomes 0** — evidence: `Till.open({floatMinor:-500})` opens with floatMinor 0, no refusal (js/till.js open/clean); owner miscounts drawer from the start. Severity: low.
