@@ -2891,3 +2891,97 @@ html[dir="rtl"] select, html[dir="rtl"] textarea { letter-spacing: 0; }
 .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .item:focus-within { outline: 3px solid var(--gold-ink, #8a5a08); outline-offset: 3px; }
 @media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em); } }
+/* =========================================================================
+   Round 22, task 1: every guest control is a 44px target.
+   The guest side still carried the old 30-40px rows while the console moved to
+   the design-system token. Nothing here changes a colour or a radius: the hit
+   box grows, the drawing stays, and the rows that hold the controls get the
+   spacing a 44px box needs so a thumb never lands on the neighbour.
+   ========================================================================= */
+html { --tap: 44px; }
+
+/* App bar: the two icon buttons, the language picker and the brand. */
+.appbar-actions .theme-btn, .appbar-actions .home-btn,
+#home-btn, #theme-btn {
+  width: var(--tap); height: var(--tap); min-width: var(--tap); min-height: var(--tap);
+}
+.appbar-actions { gap: var(--s1); }
+#lang-select { min-height: var(--tap); }
+.brand { min-height: var(--tap); }
+/* The footer's owner-console link was the smallest control on the page. */
+a.admin-link, #admin-link {
+  min-height: var(--tap); min-width: var(--tap);
+  padding-block: 10px; padding-inline: 4px;
+}
+
+/* Chips, pills and the hero's service buttons. */
+.chip, .today-chip, .saved-filter, .hero-meta .chip, .hero-meta .table-chip,
+.appbar .chip, .chip-clear {
+  min-height: var(--tap);
+}
+.chip, .chip-clear { display: inline-flex; align-items: center; padding-inline: 14px; }
+.hero-meta { gap: var(--s2); row-gap: var(--s2); }
+
+/* The order tab in the middle of the tab bar. Its gold disc keeps its size and
+   the button around it becomes the target. */
+#tab-order.tabbar-center { min-height: var(--tap); min-width: var(--tap); justify-content: flex-end; }
+
+/* Close buttons, favourites, steppers: the three the audit found smallest. */
+.icon-btn {
+  min-width: var(--tap); min-height: var(--tap); padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.fav-btn { width: var(--tap); height: var(--tap); }
+.item .fav-btn { top: 6px; inset-inline-end: 6px; width: var(--tap); height: var(--tap); }
+.stepper { padding: 3px; gap: 6px; }
+.stepper button { width: var(--tap); height: var(--tap); }
+.stepper b { min-width: 26px; }
+.line-side { gap: var(--s3); }
+.special-add { min-height: var(--tap); padding-inline: 14px; }
+
+/* Search: the field a thumb taps is the input itself, so the input carries the
+   44px and the pill keeps its look around it. */
+.search-field { min-height: var(--tap); padding-block: 0; }
+.search-field input, #search-input, #restaurant-search { min-height: var(--tap); }
+.search-row, .discovery-search { gap: var(--s2); }
+
+/* The hero's slide dots: 8px of ink, 44px of target, drawn by a pseudo
+   element so three dots do not become three 44px circles. */
+.hero-dots { gap: 0; inset-inline-end: 8px; top: 8px; }
+.hero-dot {
+  width: var(--tap); height: var(--tap); background: transparent;
+  display: grid; place-items: center; position: relative;
+}
+.hero-dot[aria-selected="true"] { width: var(--tap); background: transparent; }
+.hero-dot::before {
+  content: ""; width: 8px; height: 8px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.45); transition: width 0.3s ease, background 0.3s ease;
+}
+.hero-dot[aria-selected="true"]::before { width: 22px; background: #fff; }
+.hero-dot::after { content: none; }
+
+/* Radios and checkboxes: the label is the target, so the label carries 44px. */
+.radio, label.radio { min-height: var(--tap); }
+.radio input { width: 20px; height: 20px; }
+
+/* At 360 the bar has to hold a 44px button, a 44px button, a picker and the
+   brand. The brand gives way first, with an ellipsis instead of a wrap. */
+.appbar { gap: var(--s2); }
+.brand { min-width: 0; flex: 1 1 auto; }
+.brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 400px) {
+  .appbar { padding-inline: 12px; }
+  .appbar-actions .theme-btn, .appbar-actions .home-btn { width: var(--tap); height: var(--tap); }
+  #lang-select { max-width: 74px; padding-inline: 6px; font-size: 0.84rem; }
+  .brand-mark { width: 30px; height: 30px; }
+  .brand-name { font-size: 0.96rem; }
+}
+
+/* The offer row is a grid item: with the input's intrinsic width large enough
+   (a fallback font, a long placeholder) the row grew past the drawer and the
+   Apply button sat off the left edge. The row cannot exceed its box now. */
+.offer-box { grid-template-columns: minmax(0, 1fr); }
+.offer-row { min-width: 0; }
+
+/* The last control under 44px: the "preview order message" disclosure. */
+.preview summary { min-height: var(--tap); display: flex; align-items: center; gap: var(--s2); }
