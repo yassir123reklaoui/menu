@@ -111,7 +111,7 @@
  const round20 = isNode ? require('./round20.js') : root.MenuRound20;
  const round22 = isNode ? require('./round22.js') : root.MenuRound22;
 
- const VERSION = '23.1.4';
+ const VERSION = '24.0.0';
  const PHOTO_PREFIX = '/api/photos/';
  const ORDER_STATUSES = ['new', 'preparing', 'ready', 'done', 'cancelled'];
  const ORDER_TRANSITIONS = orderSync && orderSync.ORDER_TRANSITIONS ? orderSync.ORDER_TRANSITIONS : {

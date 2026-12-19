@@ -3095,605 +3095,75 @@ html[dir="rtl"] .item h3 { line-height: 1.5; }
 .rail-tile.is-search-hit { box-shadow: 0 0 0 2px var(--gold), 0 10px 22px rgba(42, 15, 51, 0.16); }
 .rail-tile.is-search-hit .rail-label { font-weight: 800; }
 
-/* =========================================================================
-   Round 23 — the owner's reference, as one token layer and one component set.
-   Black + gold, dark first, with a real light mode in cream and ivory. Every
-   guest surface reads these tokens; the console keeps its own palette and is
-   untouched. Structure follows the reference: logo lockup + language pill,
-   full-bleed hero with a gold CTA and dots, one large search pill, circular
-   category tiles with a gold glow, photo-first dish cards with a gold Add and
-   a heart, a dish sheet, a cart drawer with thumbnails, and a side drawer.
-   ========================================================================= */
-
-/* Dark is the guest's default, not its alternate. The explicit-dark selector
-   is repeated so a guest who taps the theme toggle keeps this palette rather
-   than falling back to the older purple one. */
-body:not(.admin),
+/* ---------- round 24: black + gold luxury (owner reference), cream + gold light ----------
+   Dark: near-black warm ground, gold glow, circular categories, photo cards
+   with gold Add pill + heart, detail sheet, cart drawer, category carousel,
+   side menu. Light: same geometry on cream. Logical properties for RTL. */
 html[data-theme="dark"] body:not(.admin) {
-  --bg: #0b0908;
-  --card: #171310;
-  --card-2: #201a15;
-  --ink: #f7efe2;
-  --muted: #c6b8a3;
-  --line: rgba(232, 180, 74, 0.20);
-  --accent: #e8b44a;
-  --accent-ink: #1a1306;
-  --accent-deep: #c99433;
-  --accent-soft: rgba(232, 180, 74, 0.14);
-  --gold: #e8b44a;
-  --gold-ink: #f0c46a;
-  --plum: #0b0908;
-  --plum-deep: #060504;
-  --cream: #f7efe2;
-  --ok: #7fd6a2;
-  --warn: #f0c46a;
-  --danger: #ff9d9d;
-  --radius-xl: 26px;
-  --shadow-lift: 0 18px 44px rgba(0, 0, 0, 0.55);
-  color-scheme: dark;
+  --bg:#0d0b09; --card:#1b1611; --ink:#f8efdc; --muted:#d8c6a8;
+  --surface-2:#241c14; --accent:#e8b44a; --accent-ink:#241a05; --accent-deep:#c98f2e;
+  --accent-soft:#2c2113; --line:#4a3a22; --gold-ink:#f0c46a; --gold:#e8b44a;
+  --plum:#171310; --plum-deep:#0d0b09; --cream:#fff8ec;
+  --danger:#ff9d9d; --ok:#7ee2a8; --ok-soft:#173b2a; --warn:#ffc46b; --warn-soft:#3d2c12; --shadow:0 18px 42px rgba(0,0,0,.55); --glow:rgba(232,180,74,.20); --glow-strong:rgba(232,180,74,.45);
+  background:radial-gradient(620px 360px at 85% -80px, rgba(232,180,74,.16), transparent 70%), var(--bg);
 }
-/* The light mode is the same language in cream and ivory: gold stays gold, the
-   surfaces go warm, the ink goes dark. Not an inversion. */
 html[data-theme="light"] body:not(.admin) {
-  --bg: #fbf6ee;
-  --card: #fffdf8;
-  --card-2: #f5eee2;
-  --ink: #1d1710;
-  --muted: #6d6154;
-  --line: rgba(122, 92, 30, 0.20);
-  --accent: #b8862a;
-  --accent-ink: #fffdf8;
-  --accent-deep: #8f6516;
-  --accent-soft: rgba(184, 134, 42, 0.14);
-  --gold: #b8862a;
-  --gold-ink: #7d560f;
-  --plum: #2a1e12;
-  --plum-deep: #1d1710;
-  --cream: #fffdf8;
-  --ok: #1f7a4d;
-  --warn: #8f6516;
-  --danger: #b42318;
-  --shadow-lift: 0 16px 40px rgba(72, 48, 16, 0.16);
-  color-scheme: light;
+  --bg:#fbf3e2; --card:#fffdf6; --ink:#2b1d08; --muted:#6d5a33;
+  --accent:#8a5a08; --accent-ink:#ffffff; --accent-deep:#6d4505;
+  --accent-soft:#f7e8c8; --line:#e7d3a8; --gold-ink:#7c4f04; --gold:#d99a26;
+  --plum:#2b1d08; --plum-deep:#1d1305; --cream:#fff8ec;
+  --danger:#b91c1c; --ok:#14663a; --ok-soft:#e2f2e6; --warn:#8a4b08; --warn-soft:#fdeed3; --shadow:0 18px 42px rgba(122,84,10,.20); --glow:rgba(217,154,38,.22); --glow-strong:rgba(217,154,38,.45);
+  background:radial-gradient(620px 360px at 85% -80px, rgba(232,180,74,.28), transparent 70%), var(--bg);
 }
-html[data-theme="dark"] body:not(.admin) { color-scheme: dark; }
-
-body:not(.admin) { background: var(--bg); color: var(--ink); }
-
-/* ---- header: logo lockup + language pill ---- */
-body:not(.admin) .appbar {
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  border-block-end: 1px solid var(--line);
-  padding: 10px 14px;
+/* Circular categories with gold glow (reference top row) */
+.rail-icon { border-radius:50%; width:66px; height:66px; border:1.5px solid var(--line); }
+.rail-tile[aria-pressed="true"] .rail-icon {
+  border-color:var(--gold); background:radial-gradient(circle at 50% 35%, var(--glow-strong), var(--card) 72%);
+  box-shadow:0 0 0 2px var(--gold), 0 0 26px var(--glow-strong);
 }
-body:not(.admin) .brand { gap: 10px; }
-body:not(.admin) .brand-mark {
-  width: 42px; height: 42px; border-radius: 14px;
-  background: linear-gradient(150deg, #1c1712, #0b0908);
-  color: var(--gold); border: 1px solid var(--line);
-  box-shadow: inset 0 0 0 1px rgba(232, 180, 74, 0.10);
+.rail-photo { border-radius:50%; }
+/* Photo cards: gold Add pill, heart, gold price */
+.item, .special-card { border-radius:26px; border:1px solid var(--line); overflow:hidden; }
+.item .price, .special-card .price { color:var(--gold-ink); font-weight:800; }
+.add-btn, .special-add, .hero-cta, .primary {
+  background:linear-gradient(135deg,#f6d9a0,var(--gold) 55%,#c98f2e); color:#241a05;
+  border:none; border-radius:999px; font-weight:800; box-shadow:0 10px 24px var(--glow-strong);
 }
-html[data-theme="light"] body:not(.admin) .brand-mark {
-  background: linear-gradient(150deg, #fff6e4, #f1e3c8); color: var(--gold-ink);
-}
-body:not(.admin) .brand-name {
-  font-family: var(--display); font-size: 1.28rem; font-weight: 700;
-  letter-spacing: 0.01em; color: var(--ink);
-}
-body:not(.admin) .appbar-actions .theme-btn {
-  background: var(--card); border: 1px solid var(--line); color: var(--ink);
-}
-body:not(.admin) #lang-select {
-  background: var(--card); border: 1px solid var(--line); color: var(--ink);
-  border-radius: 999px; padding-inline: 14px; font-weight: 600;
-}
-
-/* ---- hero: the photograph is the page ---- */
-body:not(.admin) .hero {
-  margin: 10px 12px 0; border-radius: var(--radius-xl); overflow: clip;
-  box-shadow: var(--shadow-lift);
-}
-body:not(.admin) .hero-slide { min-height: clamp(420px, 64vh, 620px); }
-body:not(.admin) .hero-scrim {
-  background: linear-gradient(180deg, rgba(6, 5, 4, 0.10) 0%, rgba(6, 5, 4, 0.35) 42%, rgba(6, 5, 4, 0.88) 100%);
-}
-body:not(.admin) .hero-copy { padding: 26px 22px 24px; }
-body:not(.admin) .hero-kicker {
-  color: var(--gold); font-size: 0.72rem; font-weight: 800;
-  letter-spacing: 0.18em; text-transform: uppercase;
-}
-body:not(.admin) #restaurant-name, body:not(.admin) .hero-title {
-  font-family: var(--display); font-size: clamp(2rem, 7vw, 2.6rem);
-  line-height: 1.1; color: #fdf8ee; text-wrap: balance;
-}
-body:not(.admin) .hero-sub { color: rgba(253, 248, 238, 0.86); max-width: 34ch; }
-body:not(.admin) .hero-price {
-  background: var(--gold); color: var(--accent-ink);
-  border-radius: 999px; padding: 4px 12px; font-weight: 800;
-}
-body:not(.admin) .hero-cta {
-  background: var(--gold); color: var(--accent-ink);
-  border: 0; border-radius: 999px; padding: 14px 26px;
-  font-weight: 800; font-size: 1rem; box-shadow: 0 12px 26px rgba(232, 180, 74, 0.28);
-}
-body:not(.admin) .hero-dot::before { background: rgba(255, 255, 255, 0.42); }
-body:not(.admin) .hero-dot[aria-selected="true"]::before { background: var(--gold); }
-
-/* ---- search: one large pill ---- */
-body:not(.admin) .search-shell { padding-inline: 12px; }
-body:not(.admin) .search-field {
-  min-height: 56px; border-radius: 999px; background: var(--card);
-  border: 1px solid var(--line); padding-inline: 18px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
-}
-html[data-theme="light"] body:not(.admin) .search-field { box-shadow: 0 10px 24px rgba(72, 48, 16, 0.10); }
-body:not(.admin) .search-field input { font-size: 1rem; }
-body:not(.admin) .search-field:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px var(--accent-soft); }
-body:not(.admin) .filter-btn {
-  min-height: 56px; border-radius: 999px; background: var(--card);
-  border: 1px solid var(--line); color: var(--ink);
-}
-
-/* ---- categories: circular photo tiles, the chosen one glowing gold ---- */
-body:not(.admin) .rail { gap: 14px; padding-inline: 12px; }
-body:not(.admin) .rail-tile {
-  background: transparent; border: 0; padding: 0; width: 84px;
-  display: grid; justify-items: center; gap: 8px;
-}
-body:not(.admin) .rail-icon, body:not(.admin) .rail-photo {
-  width: 78px; height: 78px; border-radius: 50%;
-  border: 1px solid var(--line); background: var(--card-2);
-  object-fit: cover; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
-}
-html[data-theme="light"] body:not(.admin) .rail-icon,
-html[data-theme="light"] body:not(.admin) .rail-photo { box-shadow: 0 8px 18px rgba(72, 48, 16, 0.12); }
-body:not(.admin) .rail-label { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
-body:not(.admin) .rail-tile[aria-pressed="true"] .rail-icon,
-body:not(.admin) .rail-tile[aria-pressed="true"] .rail-photo {
-  border-color: var(--gold); box-shadow: 0 0 0 3px var(--accent-soft), 0 0 26px rgba(232, 180, 74, 0.55);
-}
-body:not(.admin) .rail-tile[aria-pressed="true"] .rail-label { color: var(--gold); }
-body:not(.admin) .rail { mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%); }
-
-/* ---- dish cards: photograph first, gold Add, heart ---- */
-body:not(.admin) .menu { padding-inline: 12px; }
-body:not(.admin) .menu h2 {
-  font-family: var(--display); font-size: 1.4rem; color: var(--ink);
-  margin-block: 22px 12px;
-}
-body:not(.admin) .item {
-  background: var(--card); border: 1px solid var(--line);
-  border-radius: 22px; overflow: clip; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
-}
-html[data-theme="light"] body:not(.admin) .item { box-shadow: 0 10px 24px rgba(72, 48, 16, 0.10); }
-body:not(.admin) .item-main { border-radius: 22px; }
-body:not(.admin) .item-media { border-radius: 18px 18px 0 0; }
-body:not(.admin) .item-photo { border-radius: 18px 18px 0 0; }
-body:not(.admin) .item-body { padding: 14px 16px 16px; }
-body:not(.admin) .item h3 { font-size: 1.05rem; font-weight: 700; color: var(--ink); }
-body:not(.admin) .item .price { font-weight: 800; color: var(--gold); font-size: 1.02rem; }
-body:not(.admin) .item .add-hint {
-  background: var(--gold); color: var(--accent-ink);
-  border-radius: 999px; padding: 9px 16px; font-weight: 800;
-  box-shadow: 0 8px 18px rgba(232, 180, 74, 0.30);
-}
-body:not(.admin) .item .fav-btn {
-  background: color-mix(in srgb, var(--card) 78%, transparent);
-  color: var(--gold); border: 1px solid var(--line); backdrop-filter: blur(6px);
-}
-body:not(.admin) .item .fav-btn[aria-pressed="true"] { background: var(--gold); color: var(--accent-ink); }
-body:not(.admin) .dish-badge, body:not(.admin) .allergen-tag, body:not(.admin) .diet-tag {
-  border-radius: 999px; border: 1px solid var(--line); background: var(--card-2); color: var(--muted);
-}
-body:not(.admin) .dish-badge.is-rating { background: var(--gold); color: var(--accent-ink); border-color: transparent; }
-body:not(.admin) .hero-meta, body:not(.admin) .specials { padding-inline: 12px; }
-body:not(.admin) .hero-meta { background: transparent; }
-body:not(.admin) .hero-meta .chip, body:not(.admin) .hero-meta .table-chip {
-  background: var(--card); border: 1px solid var(--line); color: var(--ink);
-}
-body:not(.admin) .status-pill, body:not(.admin) .badge { border-radius: 999px; }
-
-/* ---- the tab bar keeps its pill, in gold ---- */
-body:not(.admin) .tabbar {
-  background: color-mix(in srgb, var(--card) 94%, transparent);
-  border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
-}
-html[data-theme="light"] body:not(.admin) .tabbar { box-shadow: 0 16px 34px rgba(72, 48, 16, 0.14); }
-body:not(.admin) .tabbar-item { color: var(--muted); }
-body:not(.admin) .tabbar-item.is-active { color: var(--accent-ink); background: var(--gold); }
-body:not(.admin) .tabbar-center-btn { background: var(--gold); color: var(--accent-ink); }
-body:not(.admin) .cart-fab { background: var(--gold); color: var(--accent-ink); font-weight: 800; }
-
-/* The hero photograph fills its slide, and the copy sits on the bottom edge:
-   the reference is a full-bleed photo with the headline over it, not a photo
-   in a box with a caption under it. */
-body:not(.admin) .hero-track { aspect-ratio: auto; height: clamp(430px, 66vh, 640px); max-height: none; }
-body:not(.admin) .hero-slide { display: flex; flex-direction: column; justify-content: flex-end; }
-body:not(.admin) .hero-photo {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; transform: none; z-index: 0;
-}
-body:not(.admin) .hero-slide.is-active .hero-photo { animation: none; transform: none; }
-body:not(.admin) .hero-scrim { position: absolute; inset: 0; z-index: 1; }
-body:not(.admin) .hero-copy { position: relative; z-index: 2; }
-body:not(.admin) .hero-copy h1, body:not(.admin) .hero-copy .hero-title { margin-block: 6px 8px; }
-/* The language pill keeps its whole word: the brand gives way instead. */
-@media (max-width: 400px) {
-  body:not(.admin) #lang-select { max-width: 104px; padding-inline: 10px; }
-  body:not(.admin) .brand-name { font-size: 1.06rem; }
-}
-
-/* Gold is both a fill and a text colour, and the two need different values:
-   fills keep the bright gold and take near-black ink; gold text on a cream
-   surface goes deeper so it clears AA at body sizes. One token per job. */
-body:not(.admin),
-html[data-theme="dark"] body:not(.admin) { --gold-text: #f0c46a; }
-html[data-theme="light"] body:not(.admin) { --gold-text: #7d560f; --accent-ink: #1a1306; }
-body:not(.admin) .price,
-body:not(.admin) .rail-label,
-body:not(.admin) .hero-kicker,
-body:not(.admin) .item-price { color: var(--gold-text); }
-body:not(.admin) .hero-cta,
-body:not(.admin) .add-hint,
-body:not(.admin) .hero-price,
-body:not(.admin) .cart-fab,
-body:not(.admin) .tabbar-item.is-active,
-body:not(.admin) .tabbar-center-btn,
-body:not(.admin) .cart-fab * { color: var(--accent-ink); }
-body:not(.admin) .tabbar-item.is-active svg,
-body:not(.admin) .cart-fab svg { stroke: var(--accent-ink); }
-
-/* The reference headline is the dish, not the restaurant: the restaurant is
-   already in the appbar lockup, so the brand line becomes a small gold label
-   and the special's own name takes the display size. */
-body:not(.admin) .hero-copy .hero-title,
-body:not(.admin) #hero-title,
-body:not(.admin) #hero-title-2,
-body:not(.admin) #hero-title-3 {
-  font-family: var(--font-ui, system-ui, sans-serif);
-  font-size: clamp(0.86rem, 3.2vw, 1rem);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  font-weight: 700;
-  color: var(--gold-text);
-  margin: 0 0 4px;
-}
-body:not(.admin) .hero-special {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
-  margin: 0 0 8px;
-}
-body:not(.admin) .hero-special-name {
-  font-family: var(--font-display, Georgia, serif);
-  font-size: clamp(1.9rem, 8.4vw, 2.5rem);
-  line-height: 1.06;
-  font-weight: 800;
-  color: var(--ink);
-}
-html[data-theme="light"] body:not(.admin) .hero-special-name { color: #1d1710; }
-body:not(.admin) .hero-price {
-  background: var(--gold);
-  border-radius: 999px;
-  padding: 5px 14px;
-  font-weight: 800;
-  font-size: 0.98rem;
-  white-space: nowrap;
-}
-body:not(.admin) .hero-sub { font-size: 0.95rem; line-height: 1.5; color: var(--ink); opacity: 0.92; }
-body:not(.admin) .hero-cta { margin-top: 12px; }
-
-/* Text that sits on the photograph is light in both themes. The photo does not
-   change when the theme does, so neither does the ink on it; the scrim keeps
-   the bottom of the frame dark enough for AA whatever the dish looks like. */
-body:not(.admin) .hero-scrim {
-  background: linear-gradient(180deg,
-    rgba(0, 0, 0, 0) 26%, rgba(0, 0, 0, 0.40) 56%,
-    rgba(0, 0, 0, 0.78) 82%, rgba(0, 0, 0, 0.90) 100%);
-}
-body:not(.admin) .hero-copy .hero-title,
-body:not(.admin) .hero-copy #hero-title,
-body:not(.admin) .hero-copy #hero-title-2,
-body:not(.admin) .hero-copy #hero-title-3 { color: #f3c96e; }
-body:not(.admin) .hero-special-name { color: #fffaf2; }
-body:not(.admin) .hero-copy .hero-sub { color: rgba(255, 250, 242, 0.95); }
-body:not(.admin) .hero-copy .hero-kicker { color: #f3c96e; }
-body:not(.admin) .hero-cta { color: #1a1306; background: var(--gold); }
-body:not(.admin) .hero-price { color: #1a1306; }
-/* The strip under the hero follows the theme: a dark band under a photo is a
-   dark-mode gesture, not a light one. */
-html[data-theme="light"] body:not(.admin) .hero-meta {
-  background: var(--card); color: var(--ink);
-  border: 1px solid var(--line); border-top: 0;
-  border-radius: 0 0 26px 26px;
-}
-
-/* The hero's own hierarchy, by element: the brand is the small gold lockup
-   line (it already sits in the appbar), the special's name is the display
-   headline, the price is the gold pill and the CTA closes the block. */
-body:not(.admin) .hero-copy #restaurant-name {
-  font-family: var(--font-ui, system-ui, -apple-system, "Segoe UI", sans-serif);
-  font-size: clamp(0.82rem, 3vw, 0.96rem);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  font-weight: 800;
-  color: #f3c96e;
-  margin: 0 0 2px;
-}
-body:not(.admin) .hero-copy #hero-special-name,
-html[data-theme="light"] body:not(.admin) .hero-copy #hero-special-name {
-  font-family: var(--font-display, Georgia, "Times New Roman", serif);
-  font-style: normal;
-  font-size: clamp(1.9rem, 8.6vw, 2.6rem);
-  line-height: 1.06;
-  font-weight: 800;
-  color: #fffaf2;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
-}
-body:not(.admin) .hero-copy #hero-special { gap: 6px 12px; }
-body:not(.admin) .hero-copy #hero-rating { color: #fffaf2; }
-
-/* The sheet's foot: quantity first, then one full-width gold action with the
-   running price at its trailing edge. The label never wraps mid-phrase. */
-body:not(.admin) #sheet-title {
-  font-family: var(--font-display, Georgia, "Times New Roman", serif);
-  font-size: clamp(1.35rem, 5.6vw, 1.75rem);
-  line-height: 1.15;
-  font-weight: 800;
-  color: var(--ink);
-}
-body:not(.admin) .sheet-foot { display: grid; gap: 10px; align-items: stretch; }
-body:not(.admin) .sheet-foot .stepper { justify-content: center; justify-self: center; }
-body:not(.admin) #sheet-add {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  width: 100%; min-height: 56px; border-radius: 999px;
-  background: var(--gold); color: var(--accent-ink);
-  font-weight: 800; font-size: 1rem; padding-inline: 22px;
-}
-body:not(.admin) #sheet-add #sheet-add-label { white-space: nowrap; }
-body:not(.admin) #sheet-add #sheet-price { white-space: nowrap; font-variant-numeric: tabular-nums; }
-body:not(.admin) #sheet-add:disabled { background: var(--card-2); color: var(--muted); }
-body:not(.admin) #sheet-photo { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 20px; }
-body:not(.admin) .option-choice { border-radius: 16px; }
-
-/* The card's Add is a gold pill on the card itself, with room reserved for it,
-   and the cart line carries a thumbnail the way the reference's list does. */
-body:not(.admin) .item { position: relative; padding-block-end: 56px; }
-body:not(.admin) .item > .add-btn {
-  position: absolute; inset-block-end: 10px; inset-inline-end: 12px;
-  min-height: 44px; min-width: 44px; padding-inline: 18px;
-  border: 0; border-radius: 999px;
-  background: var(--gold); color: var(--accent-ink);
-  font-weight: 800; font-size: 0.92rem;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32);
-}
-body:not(.admin) .item > .add-btn:active { transform: scale(0.97); }
-body:not(.admin) .line-thumb {
-  display: block; inline-size: 56px; block-size: 56px;
-  border-radius: 14px; overflow: hidden; background: var(--card-2); flex: 0 0 auto;
-}
-body:not(.admin) .line-thumb img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
-body:not(.admin) #cart-lines li {
-  display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
-}
-body:not(.admin) .drawer-foot .primary:disabled,
-body:not(.admin) .drawer-foot .primary[disabled] {
-  background: var(--card-2); color: var(--muted); opacity: 1; border: 1px solid var(--line);
-}
-
-/* A cart line at phone width: thumbnail and text on the first row, quantity and
-   amount on the second, so the amount is never pushed off the drawer's edge. */
-body:not(.admin) #cart-lines li {
-  display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center;
-  padding-block: 12px;
-}
-body:not(.admin) #cart-lines li > div:not(.line-side) { flex: 1 1 140px; min-width: 0; }
-body:not(.admin) #cart-lines li .line-side {
-  flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-}
-body:not(.admin) #cart-lines li .line-side strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
-
-/* Light-mode status and accent values, set here so every pair the AA audit
-   checks is decided by this one block: deeper gold for text and accents, deep
-   green/amber/red on pale washes for status. */
-html[data-theme="light"] body:not(.admin) {
-  --accent: #7d560f;
-  --accent-deep: #6b4a0c;
-  --ok: #14603b;
-  --ok-soft: #e2f1e7;
-  --warn: #7a4f06;
-  --warn-soft: #f7ecd5;
-  --danger: #8f1d14;
-}
-
-/* The gold fill and the gold accent are different jobs in light mode: the fill
-   keeps the bright gold with near-black ink on it, while --accent and
-   --accent-ink serve text and chips and therefore hold AA against each other. */
-body:not(.admin),
-html[data-theme="dark"] body:not(.admin) { --on-gold: #1a1306; }
-html[data-theme="light"] body:not(.admin) {
-  --accent: #7d560f;
-  --accent-deep: #6b4a0c;
-  --accent-ink: #fffaf2;
-  --accent-soft: #f3e6c9;
-  --on-gold: #1a1306;
-}
-body:not(.admin) .hero-cta,
-body:not(.admin) .add-hint,
-body:not(.admin) .hero-price,
-body:not(.admin) .cart-fab,
-body:not(.admin) .tabbar-item.is-active,
-body:not(.admin) .tabbar-center-btn,
-body:not(.admin) #sheet-add { color: var(--on-gold); }
-
-/* Two fixes from looking at the shipped screens. The card's gold Add gets a
-   card-coloured ring so it separates from the allergen tags above it, and the
-   strip chips under the hero take full ink in light mode instead of the muted
-   tone, which read a shade faint on cream. */
-body:not(.admin) .item { padding-block-end: 64px; }
-body:not(.admin) .item > .add-btn { box-shadow: 0 0 0 3px var(--card), 0 8px 18px rgba(0, 0, 0, 0.32); }
-html[data-theme="light"] body:not(.admin) .hero-meta .chip,
-html[data-theme="light"] body:not(.admin) .hero-meta .table-chip { color: var(--ink); }
-
-/* Round 23.1.1 — three defects the owner's review found by looking.
-   (1) The last row of guest content sat under the floating nav: the scroll
-   container now reserves the nav's height plus the safe area, in both themes
-   and both directions. */
-body:not(.admin) { padding-block-end: calc(104px + env(safe-area-inset-bottom)); }
-body:not(.admin) main,
-body:not(.admin) .menu,
-body:not(.admin) #menu { padding-block-end: calc(104px + env(safe-area-inset-bottom)); }
-body:not(.admin) .tabbar { --tabbar-height: 72px; }
-
-/* (2) Radios and checkboxes were the browser's blue. They are drawn from the
-   same tokens as everything else now, with a focus ring and a checked state
-   that carries a mark, not just a colour. */
-body:not(.admin) input[type="radio"],
-body:not(.admin) input[type="checkbox"] {
-  appearance: none; -webkit-appearance: none;
-  inline-size: 22px; block-size: 22px; margin: 0; flex: 0 0 auto;
-  border: 2px solid var(--gold-text);
-  background: var(--card);
-  display: inline-grid; place-content: center;
-  cursor: pointer;
-}
-body:not(.admin) input[type="radio"] { border-radius: 50%; }
-body:not(.admin) input[type="checkbox"] { border-radius: 7px; }
-body:not(.admin) input[type="radio"]::after {
-  content: ""; inline-size: 10px; block-size: 10px; border-radius: 50%;
-  background: var(--on-gold); transform: scale(0); transition: transform 120ms ease;
-}
-body:not(.admin) input[type="checkbox"]::after {
-  content: "✓"; font-size: 14px; line-height: 1; font-weight: 900;
-  color: var(--on-gold); transform: scale(0); transition: transform 120ms ease;
-}
-body:not(.admin) input[type="radio"]:checked,
-body:not(.admin) input[type="checkbox"]:checked { background: var(--gold); border-color: var(--gold); }
-body:not(.admin) input[type="radio"]:checked::after,
-body:not(.admin) input[type="checkbox"]:checked::after { transform: scale(1); }
-body:not(.admin) input[type="radio"]:focus-visible,
-body:not(.admin) input[type="checkbox"]:focus-visible {
-  outline: 3px solid var(--gold-text); outline-offset: 2px;
-}
-body:not(.admin) input[type="radio"]:disabled,
-body:not(.admin) input[type="checkbox"]:disabled { border-color: var(--muted); opacity: 0.7; }
-@media (prefers-reduced-motion: reduce) {
-  body:not(.admin) input[type="radio"]::after,
-  body:not(.admin) input[type="checkbox"]::after { transition: none; }
-}
-
-/* (3) The card's gold Add gets the reference's breathing room instead of
-   sitting on the card's edge. */
-body:not(.admin) .item { padding-block-end: 76px; }
-body:not(.admin) .item > .add-btn { inset-block-end: 16px; }
-
-/* The floating cart was a wide pill that covered the hero's CTA at 390. It is a
-   round button now, with the count badge, and its label stays in the
-   accessibility tree without taking width. */
-body:not(.admin) #cart-fab {
-  inline-size: 60px; block-size: 60px; padding: 0; border-radius: 50%;
-  display: grid; place-items: center;
-}
-body:not(.admin) #cart-fab #cart-fab-label {
-  position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap; margin: 0;
-}
-
-/* The closed badge in light mode was white on a pale wash. It takes the danger
-   tokens the AA audit already checks. */
-html[data-theme="light"] body:not(.admin) .hero-meta .badge.is-closed {
-  background: #f7dcd9; color: #8f1d14; border: 1px solid #e7b7b2;
-}
-html[data-theme="light"] body:not(.admin) .hero-meta .badge { color: #14532d; }
-
-/* The strip under the hero stays one row at 390 in every language: it scrolls
-   sideways instead of wrapping, so it cannot grow tall enough to push the
-   quick-action chips behind the floating nav. The hero gives back the height
-   on short viewports so the chips clear the nav at rest. */
-body:not(.admin) .hero-meta {
-  display: flex; flex-wrap: nowrap; align-items: center;
-  gap: 8px; overflow-x: auto; overflow-y: hidden;
-  scrollbar-width: none; -webkit-overflow-scrolling: touch;
-}
-body:not(.admin) .hero-meta::-webkit-scrollbar { display: none; }
-body:not(.admin) .hero-meta > * { flex: 0 0 auto; }
-body:not(.admin) .hero-meta .chip,
-body:not(.admin) .hero-meta .badge,
-body:not(.admin) .hero-meta .table-chip { white-space: nowrap; }
-body:not(.admin) .hero-track { height: clamp(330px, 60vh, 600px); }
-@media (max-height: 700px) {
-  body:not(.admin) .hero-track { height: clamp(250px, 46vh, 400px); }
-}
-
-/* The strip under the hero is a two-row grid, not a wrap: the table and the
-   open/closed state share the first row, the quick-action chips fill the
-   second, three across. Nothing wraps by accident, and the chips are visible
-   at rest in every language. */
-body:not(.admin) .hero-meta {
-  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px; overflow: visible;
-}
-body:not(.admin) .hero-meta .table-chip { grid-column: span 2; }
-body:not(.admin) .hero-meta .badge { grid-column: span 4; }
-body:not(.admin) .hero-meta .chip { grid-column: span 2; }
-body:not(.admin) .hero-meta .chip,
-body:not(.admin) .hero-meta .badge,
-body:not(.admin) .hero-meta .table-chip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* The status badge gets the whole width it needs at phone size rather than
-   being clipped to an ellipsis: it reads "Closed now · Opens Sat at 11:30". */
-body:not(.admin) .hero-meta .badge { grid-column: span 4; font-size: 0.72rem; padding-inline: 10px; }
-@media (max-width: 400px) {
-  body:not(.admin) .hero-meta .badge { font-size: 0.66rem; letter-spacing: 0; padding-inline: 8px; }
-  body:not(.admin) .hero-meta .chip { font-size: 0.78rem; padding-inline: 12px; }
-}
-
-/* Short viewports: the hero must never clip its own content. The description
-   line goes, the title and price tighten, and the track keeps enough height for
-   the title, the price pill and the CTA to sit fully inside the card. */
-@media (max-height: 700px) {
-  body:not(.admin) .hero-track { height: clamp(290px, 52vh, 430px); }
-  body:not(.admin) .hero-copy .hero-sub,
-  body:not(.admin) .hero-copy .hero-kicker + .hero-title { margin-block: 0; }
-  body:not(.admin) .hero-copy .hero-sub { display: none; }
-  body:not(.admin) .hero-copy #hero-special-name { font-size: clamp(1.45rem, 6.4vw, 1.95rem); }
-  body:not(.admin) .hero-copy .hero-price { font-size: 0.86rem; padding: 4px 12px; }
-  body:not(.admin) .hero-copy .hero-cta { min-height: 46px; margin-top: 8px; padding-inline: 20px; }
-  body:not(.admin) .hero-copy { padding-block-end: 14px; }
-}
-
-/* At short heights the hero is sized by its own content: the active slide is
-   in flow, so the card grows to hold the title, the price pill and the CTA
-   instead of clipping them, and the photo still fills the box behind them. */
-@media (max-height: 700px) {
-  body:not(.admin) .hero-track { height: auto; min-height: 300px; }
-  body:not(.admin) .hero-slide.is-active { position: relative; inset: auto; }
-  body:not(.admin) .hero-slide.is-active .hero-photo { position: absolute; inset: 0; }
-  body:not(.admin) .hero-copy { padding-block: 96px 16px; }
-}
-
-/* The short hero is content-sized but compact enough that the strip and the
-   chips still clear the nav: 240px of card, 56px of headroom over the copy. */
-@media (max-height: 700px) {
-  body:not(.admin) .hero-track { min-height: 240px; }
-  body:not(.admin) .hero-copy { padding-block: 56px 12px; }
-}
-
-/* Short viewports, the version that keeps the copy visible by construction: the
-   slide stays in flow and the track is sized by its content (the 23.1.3
-   mechanism). Only the two eyebrow lines go, and the title, price and CTA
-   tighten, so the card is compact enough for the strip and its chip rows to sit
-   clear of the floating nav. */
-@media (max-height: 700px) {
-  body:not(.admin) .hero-track { height: auto; min-height: 210px; }
-  body:not(.admin) .hero-copy .hero-kicker,
-  body:not(.admin) .hero-copy #restaurant-name { display: none; }
-  body:not(.admin) .hero-copy { padding-block: 24px 12px; }
-  body:not(.admin) .hero-copy #hero-special-name { font-size: 1.5rem; line-height: 1.12; }
-  body:not(.admin) .hero-copy .hero-price { font-size: 0.82rem; padding: 3px 10px; }
-  body:not(.admin) .hero-copy .hero-cta { min-height: 44px; margin-top: 6px; padding-inline: 18px; }
-}
-
-/* The slide carried a 420px min-height from the tall hero; at short heights the
-   content decides instead. */
-@media (max-height: 700px) {
-  body:not(.admin) .hero-slide.is-active { min-height: 210px; }
-}
+.fav-btn { border-radius:50%; border:1px solid var(--line); background:color-mix(in srgb, var(--card) 82%, transparent); }
+.fav-btn[aria-pressed="true"] { color:#e0245e; border-color:#e0245e; }
+/* Detail sheet + cart drawer: dark panel, gold total, big gold CTA */
+.sheet, .drawer { border-radius:30px 30px 0 0; border:1px solid var(--line); }
+.drawer { border-radius:30px 0 0 30px; }
+[dir="rtl"] .drawer { border-radius:0 30px 30px 0; }
+.sheet .price, .drawer .total, .cart-total { color:var(--gold-ink); font-weight:900; }
+/* Category carousel cards glow like the reference centre card */
+.special-card { box-shadow:var(--shadow); }
+.special-card:focus-within, .special-card:hover { box-shadow:0 0 0 1.5px var(--gold), 0 18px 42px var(--glow-strong); }
+/* Tabbar: floating black/cream pill, gold active */
+.tabbar { border:1px solid var(--line); box-shadow:var(--shadow); backdrop-filter:blur(14px); }
+.tabbar-item[aria-current="page"], .tabbar-item.is-active { color:var(--gold-ink); }
+.tabbar-center-btn { background:linear-gradient(135deg,#f6d9a0,var(--gold)); color:#241a05; box-shadow:0 12px 28px var(--glow-strong); }
+/* Side menu (reference right panel) */
+.r24-side-toggle { position:fixed; inset-block-start:76px; inset-inline-end:14px; z-index:60;
+  width:48px; height:48px; border-radius:50%; border:1px solid var(--gold);
+  background:linear-gradient(135deg,#f6d9a0,var(--gold)); color:#241a05; font-size:20px; cursor:pointer; }
+.r24-side { position:fixed; inset-block:0; inset-inline-end:0; z-index:59; width:min(300px,86vw);
+  padding:96px 18px 24px; display:flex; flex-direction:column; gap:6px;
+  background:var(--card); border-inline-start:1px solid var(--line); box-shadow:var(--shadow); }
+.r24-side a { padding:14px 16px; border-radius:16px; color:var(--ink); text-decoration:none; font-weight:700; }
+.r24-side a:hover, .r24-side a:focus-visible { background:linear-gradient(135deg,#f6d9a0,var(--gold)); color:#241a05; }
+/* Round-24 panels */
+.r24-panel { margin:18px 16px; padding:20px; border-radius:26px; border:1px solid var(--line);
+  background:var(--card); box-shadow:var(--shadow-soft, var(--shadow)); display:grid; gap:12px; }
+.r24-panel h2 { margin:0; font-family:var(--display, serif); }
+.r24-panel select, .r24-panel input, .r24-panel textarea { width:100%; margin-block-start:6px;
+  padding:12px 14px; border-radius:14px; border:1px solid var(--line);
+  background:var(--bg); color:var(--ink); font:inherit; }
+.r24-row { display:flex; gap:10px; align-items:end; flex-wrap:wrap; }
+.r24-loyalty { display:grid; gap:2px; padding:16px; border-radius:20px;
+  background:linear-gradient(135deg, var(--plum-deep), var(--accent-soft));
+  color:var(--cream); border:1px solid var(--gold); }
+html[data-theme="light"] .r24-loyalty { color:#2b1d08; background:linear-gradient(135deg,#f6d9a0,#fff3d6); }
+@media (min-width:900px) { .r24-panel { max-width:880px; margin-inline:auto; } .rail-icon{width:76px;height:76px} }
+@media (prefers-reduced-motion: reduce) { .r24-side, .special-card { transition:none; } }
+@media print { .r24-side, .r24-side-toggle, .r24-panel { display:none !important; } }
