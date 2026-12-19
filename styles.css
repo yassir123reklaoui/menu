@@ -3523,3 +3523,76 @@ body:not(.admin) .cart-fab,
 body:not(.admin) .tabbar-item.is-active,
 body:not(.admin) .tabbar-center-btn,
 body:not(.admin) #sheet-add { color: var(--on-gold); }
+
+/* Two fixes from looking at the shipped screens. The card's gold Add gets a
+   card-coloured ring so it separates from the allergen tags above it, and the
+   strip chips under the hero take full ink in light mode instead of the muted
+   tone, which read a shade faint on cream. */
+body:not(.admin) .item { padding-block-end: 64px; }
+body:not(.admin) .item > .add-btn { box-shadow: 0 0 0 3px var(--card), 0 8px 18px rgba(0, 0, 0, 0.32); }
+html[data-theme="light"] body:not(.admin) .hero-meta .chip,
+html[data-theme="light"] body:not(.admin) .hero-meta .table-chip { color: var(--ink); }
+
+/* Round 23.1.1 — three defects the owner's review found by looking.
+   (1) The last row of guest content sat under the floating nav: the scroll
+   container now reserves the nav's height plus the safe area, in both themes
+   and both directions. */
+body:not(.admin) { padding-block-end: calc(104px + env(safe-area-inset-bottom)); }
+body:not(.admin) main,
+body:not(.admin) .menu,
+body:not(.admin) #menu { padding-block-end: calc(104px + env(safe-area-inset-bottom)); }
+body:not(.admin) .tabbar { --tabbar-height: 72px; }
+
+/* (2) Radios and checkboxes were the browser's blue. They are drawn from the
+   same tokens as everything else now, with a focus ring and a checked state
+   that carries a mark, not just a colour. */
+body:not(.admin) input[type="radio"],
+body:not(.admin) input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
+  inline-size: 22px; block-size: 22px; margin: 0; flex: 0 0 auto;
+  border: 2px solid var(--gold-text);
+  background: var(--card);
+  display: inline-grid; place-content: center;
+  cursor: pointer;
+}
+body:not(.admin) input[type="radio"] { border-radius: 50%; }
+body:not(.admin) input[type="checkbox"] { border-radius: 7px; }
+body:not(.admin) input[type="radio"]::after {
+  content: ""; inline-size: 10px; block-size: 10px; border-radius: 50%;
+  background: var(--on-gold); transform: scale(0); transition: transform 120ms ease;
+}
+body:not(.admin) input[type="checkbox"]::after {
+  content: "✓"; font-size: 14px; line-height: 1; font-weight: 900;
+  color: var(--on-gold); transform: scale(0); transition: transform 120ms ease;
+}
+body:not(.admin) input[type="radio"]:checked,
+body:not(.admin) input[type="checkbox"]:checked { background: var(--gold); border-color: var(--gold); }
+body:not(.admin) input[type="radio"]:checked::after,
+body:not(.admin) input[type="checkbox"]:checked::after { transform: scale(1); }
+body:not(.admin) input[type="radio"]:focus-visible,
+body:not(.admin) input[type="checkbox"]:focus-visible {
+  outline: 3px solid var(--gold-text); outline-offset: 2px;
+}
+body:not(.admin) input[type="radio"]:disabled,
+body:not(.admin) input[type="checkbox"]:disabled { border-color: var(--muted); opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) {
+  body:not(.admin) input[type="radio"]::after,
+  body:not(.admin) input[type="checkbox"]::after { transition: none; }
+}
+
+/* (3) The card's gold Add gets the reference's breathing room instead of
+   sitting on the card's edge. */
+body:not(.admin) .item { padding-block-end: 76px; }
+body:not(.admin) .item > .add-btn { inset-block-end: 16px; }
+
+/* The floating cart was a wide pill that covered the hero's CTA at 390. It is a
+   round button now, with the count badge, and its label stays in the
+   accessibility tree without taking width. */
+body:not(.admin) #cart-fab {
+  inline-size: 60px; block-size: 60px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center;
+}
+body:not(.admin) #cart-fab #cart-fab-label {
+  position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; margin: 0;
+}

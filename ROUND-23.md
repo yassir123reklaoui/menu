@@ -90,3 +90,18 @@ concatenating fragments.
   styled rather than changed.
 - Print and the Z-report were not part of this pass and keep their round-22
   styling.
+
+## 23.1.1 — the three defects the owner found by looking
+1. The last row of guest content sat under the floating nav: the guest scroll
+   container now reserves the nav's height plus the safe area, checked scrolled
+   to the bottom on a 620px-tall viewport in both directions.
+2. Radios and checkboxes were the browser's blue. They are drawn from the
+   tokens now, with a 22px control, a gold checked fill, a mark inside it (a
+   dot for a radio, a tick for a checkbox) so the state is not colour alone,
+   and a 3px focus ring for keyboard use.
+3. The card's gold Add sat on the card's edge; it has the reference's
+   breathing room now (76px of card foot, the pill 16px up, with a
+   card-coloured ring so it separates from the allergen tags).
+Also: the Arabic light strip chips take full ink instead of the muted tone, and
+the floating cart is a round button with its count, so it no longer covers the
+hero's CTA at 390.
