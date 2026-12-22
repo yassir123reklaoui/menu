@@ -218,3 +218,54 @@ test('26.1.3: the phone strip fades at its inline end, mirrored in RTL, and clea
     }
   } finally { await server.close(); }
 });
+
+test('26.1.4: machine text stays LTR inside the RTL console', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  try {
+    for (const width of [390, 1280]) {
+      const page = await pageWith(width, 900, 'light');
+      try {
+        await page.goto(server.origin + '/admin.html?lang=ar', 2600);
+        const dir = await page.evaluate(`document.documentElement.dir`);
+        assert.equal(dir, 'rtl', width + ': the console is Arabic and RTL');
+        await page.evaluate(`document.querySelector('#tabs [data-panel="data"]').click()`);
+        await sleep(1200);
+        const data = await page.evaluate(`(() => {
+          const panel = document.getElementById('panel-data');
+          const areas = Array.from(panel.querySelectorAll('textarea'));
+          const [exp, imp] = areas;
+          if (imp) { imp.value = '{"schemaVersion":1,"restaurant":{"id":"demo"}}'; imp.dispatchEvent(new Event('input', { bubbles: true })); }
+          const cs = (e) => getComputedStyle(e);
+          const head = panel.querySelector('h2');
+          return {
+            exportDir: cs(exp).direction, exportAlign: cs(exp).textAlign, exportAttr: exp.getAttribute('dir'),
+            exportStarts: exp.value.trim().slice(0, 1),
+            importDir: imp ? cs(imp).direction : null, importAttr: imp ? imp.getAttribute('dir') : null,
+            importStarts: imp ? imp.value.trim().slice(0, 1) : null,
+            headDir: head ? cs(head).direction : null,
+          };
+        })()`);
+        assert.equal(data.exportAttr, 'ltr', width + ': the export document declares its own direction');
+        assert.equal(data.exportDir, 'ltr', width + ': the export JSON lays out left to right');
+        assert.equal(data.exportAlign, 'left', width + ': the export JSON is left aligned');
+        assert.equal(data.exportStarts, '{', width + ': the export starts with the opening brace, as JSON does');
+        assert.equal(data.importAttr, 'ltr', width + ': the import box declares its own direction');
+        assert.equal(data.importDir, 'ltr', width + ': a pasted JSON document lays out left to right');
+        assert.equal(data.importStarts, '{', width + ': the pasted document starts with the opening brace');
+        assert.equal(data.headDir, 'rtl', width + ': the heading above it stays RTL');
+        for (const panelName of ['share', 'backup']) {
+          await page.evaluate(`document.querySelector('#tabs [data-panel="${panelName}"]').click()`);
+          await sleep(900);
+          const attr = await page.evaluate(`(() => {
+            const p = document.getElementById('panel-${panelName}');
+            const areas = Array.from(p.querySelectorAll('textarea'));
+            return areas.map((a) => a.getAttribute('dir'));
+          })()`);
+          assert.ok(attr.length > 0, width + ': the ' + panelName + ' panel has its machine-text box');
+          for (const a of attr) assert.equal(a, 'ltr', width + ': the ' + panelName + ' box is LTR (link, JSON or CSV)');
+        }
+      } finally { await page.close(); }
+    }
+  } finally { await server.close(); }
+});

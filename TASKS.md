@@ -1925,3 +1925,14 @@ centres the active tab with the strip's own scroll direction, which is negative
 in Arabic, so the selected tab is in view in both directions.
 `tests/round26-followup.test.js` test 6 holds the fade, the mirror and the
 end-of-scroll clear.
+
+## 26.1.4 — machine text in an RTL console, same day
+
+In Arabic the export textarea inherited the page's direction, so the JSON
+rendered with its braces and commas on the wrong side (`,"schemaVersion": 1}`
+on the left, `} :"restaurant"` on the right) on the screen where the owner is
+meant to trust the file. Every machine-text block now declares `dir="ltr"`
+(export JSON, import box, share link, CSV paste box, device-backup box) with
+`direction: ltr; text-align: left; unicode-bidi: isolate`; labels and headings
+stay RTL. Chrome's own "Choose File" control is untouched.
+`tests/round26-followup.test.js` test 7 holds it at 390 and 1280.
