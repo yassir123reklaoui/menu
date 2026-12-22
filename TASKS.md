@@ -1886,3 +1886,21 @@ Version 26.1.0: `version.json`, `package.json`, `sw.js`, `js/app.js`,
 shell file was added, so the precache list is unchanged (`tests/sw-shell.test.js`
 still passes). The cart two-row rule, the "never cut" assertions and the
 discovery grid `minmax(0, 1fr)` are untouched.
+
+## 26.1.1 — two defects in the 26.1 work, fixed the same day
+
+- **The console header and the MENU PROFILE card wrapped into a ragged stack at
+  390.** The language label sat above its select, "Staff view" stretched across
+  half the row, "View menu" and "Save changes" fell to a second row at unequal
+  widths, and Delete sat inside the profile description. At <=620px the header
+  controls are a two-column grid (language label and select on one line, the
+  two secondary actions equal width, the primary full width) and the profile
+  card is a 2x2 grid with the description below every action.
+- **The dark category rail read as an empty band.** The tiles were #161513 and
+  #2a2113 with a #322a1e border on a #070707 page. They now carry a gold-tinted
+  ring, a lifted shadow and a brighter label in dark. My earlier screenshot of
+  the dark menu was also taken past the rail, which made it look missing; the
+  QA set now shows the rail at the same scroll offset in both themes.
+
+`tests/round26-followup.test.js` (3 tests) holds both: the header stack, the
+profile grid, and the rail's contrast against the page in dark.
