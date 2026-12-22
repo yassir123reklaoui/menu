@@ -1,5 +1,5 @@
 // Reverify-B: bugs 26, 29, 31, 34, 46 from the independent reverify of
-// v29.1.0. Behavioural only: pure modules are called, the console bugs are
+// v29.2.0. Behavioural only: pure modules are called, the console bugs are
 // driven in a real browser (skipped when no Chrome binary exists, like the
 // other browser suites).
 const test = require('node:test');

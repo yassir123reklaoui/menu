@@ -116,7 +116,7 @@ with its untracked state inverted (below), which its own test never drove.
 - [x] **Save-state label reset in staff/locked views** — fixed in 28.0.0 — evidence: `applyConsoleLang()` set the button text to "Save changes" unconditionally and only the owner path of `renderAll()` called `paintSaveState()` afterwards; the staff and locked paths return early, so switching language there left a disabled button reading "Save changes". `applyConsoleLang()` now paints the true state itself. Severity: low.
 
 Open defects against Muse checked before building: the only unchecked entry
-was the dead `qa-*.js` scripts (round 27 section), deleted in this round.
+was the dead `qa-*.js` scripts (round 27 section) — deleted only in a local working tree; the twelve files are still tracked on main because the changed-only snapshot push cannot delete files (see bug-60 note, v29.2.0).
 The known `round25-stage3` cart-line red did not reproduce here — it is a
 browser test and skips without Chrome (baseline above is 0 fail); not
 claimed as fixed.
@@ -133,7 +133,7 @@ discovery hero + badges 6/10, auth + pill nav 6/10.
 - [x] **A long category label paints over the next tile** — fixed in 26.2.0 — evidence: `.rail-label` is `nowrap` + `overflow:visible` and the tile shrinks below its 84px min-width (measured 69–75px); setting a label to "Plats traditionnels maison" at 390 makes it 148px wide and overlap the next tile by 51px. Labels now ellipsise inside a fixed tile. Severity: med.
 - [x] **Pill-nav labels shrink to 9.4px at 390** — fixed in 26.2.0 — evidence: computed label size at 390 is 10.24px and the centre Order label 9.36px (`clamp(.56rem, 2.4vw, .78rem)`), the smallest text in the app, on the primary navigation. Labels now floor at .68rem and still fit EN/FR/ES/AR without truncation. Severity: med.
 - [x] **The discovery silk band still cuts across the headline** — fixed in 26.2.0 — evidence: screenshots at 390 and 1280, light and dark: the olive/gold wave band runs through "Where are you eating?" and its subtitle, and at desktop the hero is mostly empty mint with an oval photo edge. Task 4 claimed softer waves and a title budget; the band was still on the copy. Waves are pushed to the edges and softened, the photo fade widened. Severity: med.
-- [x] **Dead QA scripts shipped in the repo root** — fixed in 28.0.0 (round 29 working tree, uncommitted): all twelve `qa-*.js` root scripts deleted; `tests/round29-admin.test.js` 29.6 asserts none remain — — evidence: `qa-d1.js`…`qa-d5.js` (round 26), joined by `qa-b1.js` and `qa-t1.js`…`qa-t4.js` in 26.1.2–26.1.4 require `/workspace/menu/tests/helpers/browser.js`, an absolute path that exists on no other machine, are not in the sw precache, and are not tests. They should be deleted, not shipped. Severity: low.
+- [ ] **Dead QA scripts shipped in the repo root** — NOT fixed on main (v29.2.0 truthful note): the twelve `qa-*.js` root scripts were deleted in a local working tree only; the changed-only snapshot push cannot delete tracked files, so all twelve remain tracked on main, loaded by no shell/precache (`tests/round29-admin.test.js` 29.6 + reverify-d assert exactly those twelve and no new ones). Deleting them needs a normal git commit by an agent with delete-capable push. — — evidence: `qa-d1.js`…`qa-d5.js` (round 26), joined by `qa-b1.js` and `qa-t1.js`…`qa-t4.js` in 26.1.2–26.1.4 require `/workspace/menu/tests/helpers/browser.js`, an absolute path that exists on no other machine, are not in the sw precache, and are not tests. They should be deleted, not shipped. Severity: low.
 
 ## Round 25 — found by Muse in Instinct's work
 
@@ -156,8 +156,8 @@ actually contains from TASKS.md. Severity: med.
   convert/QR menuLink/bulk guard/renameLocalized/duplicate profile),
   i18n keys + parity at 1461, FAB retirement removed, admin light
   theme, admin SW + update banner, a11y aria/QR titles, qa-*.js
-  deleted locally (parent changed-only push cannot delete — delete in
-  the parent commit), version 29.0.0 everywhere, size guards raised
+  deleted locally only — NOT deleted on main (changed-only snapshot
+  push cannot delete; still tracked, see bug-60 note), version 29.0.0, size guards raised
   documented (JS 1,913,080 measured -> 2.0 MB; shell 2,413,386 ->
   2.55 MB). Suite 1230 tests: 1165 pass / 0 fail / 65 skipped.
 - [x] 66 CRITICAL category delete deleted dishes despite copy — dishes
@@ -189,3 +189,20 @@ Not fully as originally worded: order time label is neutral for
 table/delivery (keys order.timeTable/timeDelivery exist); delivery
 rewind after pickup is blocked, not executed. Browser pass skipped
 (no Chrome).
+
+## v29.2.0 — remaining reverify fails 26/79/60
+
+- [x] 26 Staff tab audit/staff never loaded: `audit`/`staff` were defined
+  in platform-client but not exported from `createClient` (every call
+  threw, caught as network), sent no auth token, and read `result.body`
+  instead of `result.payload`. Exported, authed (session refresh or
+  legacy token), payload read; admin scope now includes the account
+  token so an account switch reloads instead of showing the previous
+  account's rows. Behavioral tests in tests/fix292.test.js.
+- [x] 79 Arabic console remaining English: Lock PIN sentences/labels/
+  errors, backup counts/sections/reminder/restore summary + problem
+  codes, booking pending, order done/cancelled + inbox/outbox statuses,
+  delivery states — exact ar/fr/es in SOURCE_TEXT, fragments replaced
+  with whole sentences.
+- [ ] 60 qa-*.js: note only, as above — twelve files still tracked on
+  main; snapshot push cannot delete them. Not claimed fixed.
