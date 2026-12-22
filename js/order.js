@@ -16,8 +16,8 @@
   const t = (key, vars) => i18n.t(locale, key, vars); const out = [];
   const oneLine = (v) => String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
   const fmt = (minor) => money.formatMoney(minor, currency, locale);
-  out.push('🍽️ ' + i18n.pickName(restaurant.name, locale));
-  if (table) out.push(t('order.table') + ': ' + table);
+  out.push('🍽️ ' + oneLine(i18n.pickName(restaurant.name, locale)));
+  if (table) out.push(t('order.table') + ': ' + oneLine(table));
   if (guest && guest.name) out.push(t('order.guest') + ': ' + oneLine(guest.name));
   if (guest && guest.phone) out.push(t('order.phone') + ': ' + oneLine(guest.phone));
   if (fulfilment && fulfilment.mode === 'delivery') {
@@ -26,10 +26,14 @@
    out.push(t('order.modePickup'));
   }
   if (timing) {
-   const label = timing.asap ? i18n.t(locale, 'asap') : (timing.label || ''); if (label) out.push(t('order.time') + ': ' + label);
+   const label = timing.asap ? i18n.t(locale, 'asap') : oneLine(timing.label || '');
+   // "Pickup time" is wrong at a table and for a delivery; those take the
+   // neutral booking.time ("Time") until order.timeTable/timeDelivery exist.
+   const timeKey = table || (fulfilment && fulfilment.mode === 'delivery') ? 'booking.time' : 'order.time';
+   if (label) out.push(t(timeKey) + ': ' + label);
   }
   out.push('—'); for (const l of lines) {
-   const name = l.optionsLabel ? l.name + ' (' + l.optionsLabel + ')' : l.name; out.push(
+   const name = oneLine(l.optionsLabel ? l.name + ' (' + l.optionsLabel + ')' : l.name); out.push(
     l.qty + ' × ' + name + ' — ' + fmt(l.priceMinor * l.qty)
    ); if (l.note) out.push('   ↳ ' + oneLine(l.note));
   }

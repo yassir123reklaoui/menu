@@ -11,7 +11,7 @@
  const pad = (n) => String(n).padStart(2, '0');
  const MAX_LOOKAHEAD_DAYS = 400;
  function dayKey(ms, tz) {
-  const p = hours.localParts(tz || 'UTC', ms);
+  const p = hours.localParts(hours.zoneOr(tz), ms);
   return p.year + '-' + pad(p.month) + '-' + pad(p.day);
  }
  function keyOf(date) { return date.year + '-' + pad(date.month) + '-' + pad(date.day); }
@@ -88,7 +88,7 @@
  // {open, hasSchedule, closesAtMs, nextOpenMs, reopensDayKey, closedReason, closure, special}
 function status(restaurant, nowMs, tz) {
   const now = nowMs === undefined ? Date.now() : nowMs;
-  const zone = tz || (restaurant && restaurant.timezone) || 'UTC';
+  const zone = hours.zoneOr(tz || (restaurant && restaurant.timezone));
   const local = hours.localParts(zone, now);
   const today = rangesOn(restaurant, local);
   const scheduled = hasSchedule(restaurant);
@@ -139,7 +139,7 @@ function status(restaurant, nowMs, tz) {
 // two wall-clock times onto the same moment).
 function slots(restaurant, nowMs, tz, opts) {
   const now = nowMs === undefined ? Date.now() : nowMs;
-  const zone = tz || (restaurant && restaurant.timezone) || 'UTC';
+  const zone = hours.zoneOr(tz || (restaurant && restaurant.timezone));
   const options = opts || {};
   const num = (value, fallback) => (Number.isFinite(value) && value >= 0 ? value : fallback);
   const step = num(options.stepMinutes, 15) || 15;

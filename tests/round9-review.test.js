@@ -47,7 +47,7 @@ test('defect 3: an order is sent only when the WhatsApp window opened (js/app.js
  assert.equal(outbox.handoffStatus(false), 'queued');
  assert.equal(outbox.handoffStatus(undefined), 'queued');
  const app = read('js/app.js');
- assert.ok(/const opened = offline \? false : !!window\.open\(url, '_blank', 'noopener'\);/.test(app),
+ assert.ok(/const opened = offline \|\| !url \? false : !!window\.open\(url, '_blank', 'noopener'\);/.test(app),
   'the checkout captures the window.open result');
  assert.equal(app.includes("status: offline ? 'queued' : 'sent'"), false,
   'the order is no longer recorded as sent before the hand-off');

@@ -11,19 +11,28 @@
  // ---- 1. Orders + kitchen live board ------------------------------------
  const BOARD_COLUMNS = ['new', 'preparing', 'ready', 'served'];
  const DELIVERY_STATES = ['placed', 'preparing', 'ready', 'picked-up', 'on-the-way', 'delivered', 'cancelled'];
+ const VOID = ['cancelled', 'canceled', 'void', 'refunded'];
  function kitchenStatus(order) {
   if (!order || typeof order !== 'object') return 'new';
-  const raw = order.kitchenStatus || order.platformStatus || '';
-  if (raw === 'done' || raw === 'served') return 'served';
-  if (BOARD_COLUMNS.indexOf(raw) !== -1 || raw === 'cancelled') return raw;
+  if (order.cancelled === true) return 'cancelled';
+  const word = (v) => {
+   const w = typeof v === 'string' ? v.trim().toLowerCase() : '';
+   if (w === 'done') return 'served';
+   if (BOARD_COLUMNS.indexOf(w) !== -1) return w;
+   if (VOID.indexOf(w) !== -1) return 'cancelled';
+   return '';
+  };
+  const explicit = word(order.kitchenStatus) || word(order.platformStatus);
+  if (explicit) return explicit;
+  if (VOID.indexOf(typeof order.status === 'string' ? order.status.trim().toLowerCase() : '') !== -1) return 'cancelled';
   const hist = Array.isArray(order.statusHistory) ? order.statusHistory : [];
   for (let i = hist.length - 1; i >= 0; i -= 1) {
-   const s = hist[i] && hist[i].status;
-   if (s === 'done' || s === 'served') return 'served';
-   if (BOARD_COLUMNS.indexOf(s) !== -1) return s;
+   const w = word(hist[i] && hist[i].status);
+   if (w) return w;
   }
-  return 'new';
+  return word(order.status) || 'new';
  }
+ function isVoid(order) { return kitchenStatus(order) === 'cancelled'; }
  function nextStatus(status) {
   const i = BOARD_COLUMNS.indexOf(status === 'done' ? 'served' : status);
   return i >= 0 && i < BOARD_COLUMNS.length - 1 ? BOARD_COLUMNS[i + 1] : null;
@@ -52,8 +61,11 @@
  function boardFilter(orders, filter) {
   const f = filter || {};
   const query = String(f.query || '').trim().toLowerCase();
+  const seen = new Set();
   return (Array.isArray(orders) ? orders : []).filter((order) => {
    if (!order || !order.id) return false;
+   if (seen.has(String(order.id))) return false;
+   seen.add(String(order.id));
    if (f.mode && f.mode !== 'all' && orderMode(order) !== f.mode) return false;
    if (f.status && f.status !== 'all' && kitchenStatus(order) !== f.status) return false;
    if (f.onlyNew && kitchenStatus(order) !== 'new') return false;
@@ -81,23 +93,61 @@
  // Bulk advance: only orders that can actually move, each with its target.
  // Served/cancelled/unknown ids are reported as skipped, never forced.
  function bulkAdvance(orders, ids) {
-  const byId = new Map((Array.isArray(orders) ? orders : []).map((o) => [String(o && o.id), o]));
-  const moves = [], skipped = [];
+  const byId = new Map();
+  for (const o of Array.isArray(orders) ? orders : []) {
+   if (o && o.id && !byId.has(String(o.id))) byId.set(String(o.id), o);
+  }
+  const moves = [], skipped = [], duplicates = [], seen = new Set();
   for (const id of Array.isArray(ids) ? ids : []) {
-   const order = byId.get(String(id));
+   const key = String(id);
+   // A duplicated id is one move, reported as a duplicate (bug 18), never
+   // two moves the console can count twice.
+   if (seen.has(key)) { duplicates.push(key); continue; }
+   seen.add(key);
+   const order = byId.get(key);
    const to = order ? advanceTarget(order) : null;
    if (order && to) moves.push({ id: order.id, from: kitchenStatus(order), to, order });
-   else skipped.push(String(id));
+   else skipped.push(key);
   }
-  return { moves, skipped };
+  return { moves, skipped, duplicates };
+ }
+ // What a bulk run actually did (bug 18): the console feeds back one
+ // outcome per planned move ({id, ok, error}) and reports this, so a stale
+ // or refused move is a failure in the status line, not a success. A move
+ // with no outcome at all counts as failed, never as moved.
+ function summarizeBulk(plan, outcomes) {
+  const given = plan || {};
+  const moves = Array.isArray(given.moves) ? given.moves : [];
+  const byId = new Map((Array.isArray(outcomes) ? outcomes : [])
+   .filter((o) => o && o.id !== undefined).map((o) => [String(o.id), o]));
+  const moved = [], failed = [];
+  for (const move of moves) {
+   const outcome = byId.get(String(move.id));
+   if (outcome && outcome.ok === true) moved.push(move.id);
+   else failed.push({ id: move.id, to: move.to,
+    error: outcome && outcome.error ? String(outcome.error) : 'no-outcome' });
+  }
+  return {
+   ok: failed.length === 0,
+   moved, movedCount: moved.length,
+   failed, failedCount: failed.length,
+   skipped: Array.isArray(given.skipped) ? given.skipped.slice() : [],
+   skippedCount: Array.isArray(given.skipped) ? given.skipped.length : 0,
+   duplicates: Array.isArray(given.duplicates) ? given.duplicates.slice() : [],
+  };
  }
  // New-order detection: ids that are 'new' now and were not seen before.
  // First paint seeds the seen set (nothing is "new" just for opening).
  function freshNewIds(orders, seenIds) {
   const seen = new Set((Array.isArray(seenIds) ? seenIds : []).map(String));
-  return (Array.isArray(orders) ? orders : [])
-   .filter((o) => o && o.id && kitchenStatus(o) === 'new' && !seen.has(String(o.id)))
-   .map((o) => String(o.id));
+  const out = [];
+  for (const o of Array.isArray(orders) ? orders : []) {
+   if (!o || !o.id || kitchenStatus(o) !== 'new') continue;
+   const id = String(o.id);
+   if (seen.has(id)) continue;
+   seen.add(id); out.push(id);
+  }
+  return out;
  }
 
  // ---- 2. Bulk item editing + category manager ---------------------------
@@ -192,9 +242,7 @@
   try { return Math.floor(hours.localParts(tz || 'UTC', ms).minutes / 60) % 24; }
   catch (e) { return Math.floor(hours.localParts('UTC', ms).minutes / 60) % 24; }
  }
- function isCancelled(order) {
-  return kitchenStatus(order) === 'cancelled' || (order && order.status === 'cancelled');
- }
+ function isCancelled(order) { return isVoid(order); }
  // periodDays: 1 = today, 7, 30 (local calendar days in the restaurant tz).
  // Cancelled orders never count as revenue. Payment mix reads the payments
  // map the console already keeps ({orderId:{status,tender,amountMinor,shares}}):
@@ -220,9 +268,14 @@
   const mix = { cash: { count: 0, amountMinor: 0 }, card: { count: 0, amountMinor: 0 },
    mixed: { count: 0, amountMinor: 0 }, unpaid: { count: 0, amountMinor: 0 } };
   let count = 0, revenueMinor = 0, cancelled = 0;
-  const included = [];
+  const included = [], seenOrders = new Set();
   for (const order of Array.isArray(orders) ? orders : []) {
-   if (!order || !Number.isFinite(order.atMs) || !Number.isInteger(order.totalMinor)) continue;
+   if (!order || !Number.isFinite(order.atMs) || order.atMs < 0
+    || !Number.isSafeInteger(order.totalMinor) || order.totalMinor < 0) continue;
+   if (order.id) {
+    if (seenOrders.has(String(order.id))) continue;
+    seenOrders.add(String(order.id));
+   }
    const key = dayKey(order.atMs, tz);
    if (!inWindow.has(key)) continue;
    if (isCancelled(order)) { cancelled += 1; continue; }
@@ -232,21 +285,52 @@
    const hour = hourOf(order.atMs, tz);
    perHour[hour] += 1; perHourRevenue[hour] += order.totalMinor;
    for (const line of Array.isArray(order.lines) ? order.lines : []) {
-    if (!line || !Number.isInteger(line.qty) || line.qty <= 0) continue;
+    if (!line || !Number.isSafeInteger(line.qty) || line.qty <= 0) continue;
     const id = String(line.itemId || line.name || '?');
     const slot = dishMap.get(id) || { id, name: String(line.name || id), qty: 0, revenueMinor: 0 };
     slot.qty += line.qty;
-    slot.revenueMinor += Number.isInteger(line.lineMinor) ? line.lineMinor
-     : (Number.isInteger(line.unitMinor) ? line.unitMinor * line.qty : 0);
+    const lineMoney = Number.isSafeInteger(line.lineMinor) && line.lineMinor >= 0 ? line.lineMinor : null;
+    const unitMoney = Number.isSafeInteger(line.unitMinor) && line.unitMinor >= 0 ? line.unitMinor : null;
+    slot.revenueMinor += lineMoney !== null ? lineMoney
+     : (unitMoney !== null && Number.isSafeInteger(unitMoney * line.qty) ? unitMoney * line.qty : 0);
     slot.name = String(line.name || slot.name);
     dishMap.set(id, slot);
    }
-   const payment = pays[order.id];
-   if (payment && payment.status === 'paid') {
+   // The mix reads what was collected (bugs 20/25): paid shares by tender,
+   // the rest unpaid. A paid record of zero collects nothing, so it never
+   // falls back to the bill total.
+   const payment = pays[order.id] && typeof pays[order.id] === 'object' ? pays[order.id] : null;
+   const shares = payment && Array.isArray(payment.shares) ? payment.shares : [];
+   const safeShare = (v) => Number.isSafeInteger(v) && v > 0;
+   if (shares.some((share) => share && safeShare(share.amountMinor))) {
+    const seenShares = new Set();
+    let collected = 0;
+    const tendersUsed = new Set();
+    for (const share of shares) {
+     if (!share || !safeShare(share.amountMinor) || !share.paid) continue;
+     const shareId = String(share.id || '');
+     if (shareId && seenShares.has(shareId)) continue;
+     if (shareId) seenShares.add(shareId);
+     const tender = share.tender === 'card' ? 'card' : 'cash';
+     mix[tender].amountMinor += share.amountMinor;
+     tendersUsed.add(tender);
+     collected += share.amountMinor;
+    }
+    for (const tender of tendersUsed) mix[tender].count += 1;
+    const outstanding = Math.max(0, order.totalMinor - collected);
+    if (outstanding > 0) { mix.unpaid.count += 1; mix.unpaid.amountMinor += outstanding; }
+   } else if (payment && payment.status === 'paid'
+    && Number.isSafeInteger(payment.amountMinor) && payment.amountMinor > 0) {
     const tender = ['cash', 'card', 'mixed'].indexOf(payment.tender) !== -1 ? payment.tender : 'mixed';
     mix[tender].count += 1;
-    mix[tender].amountMinor += Number.isInteger(payment.amountMinor) && payment.amountMinor > 0
-     ? payment.amountMinor : order.totalMinor;
+    mix[tender].amountMinor += payment.amountMinor;
+    if (payment.amountMinor < order.totalMinor) {
+     mix.unpaid.count += 1;
+     mix.unpaid.amountMinor += order.totalMinor - payment.amountMinor;
+    }
+   } else if (payment && payment.status === 'paid' && order.totalMinor === 0) {
+    const tender = ['cash', 'card', 'mixed'].indexOf(payment.tender) !== -1 ? payment.tender : 'cash';
+    mix[tender].count += 1;
    } else {
     mix.unpaid.count += 1; mix.unpaid.amountMinor += order.totalMinor;
    }
@@ -303,8 +387,10 @@
   return { id: String(b.id || '').trim(), name: String(b.name || '').trim().slice(0, 60),
    city: String(b.city || '').trim().slice(0, 40), address: String(b.address || '').trim().slice(0, 120),
    phone: String(b.phone || '').trim().slice(0, 24), active: b.active !== false,
-   lat: Number.isFinite(Number(b.lat)) && b.lat !== null && b.lat !== '' ? Number(b.lat) : null,
-   lng: Number.isFinite(Number(b.lng)) && b.lng !== null && b.lng !== '' ? Number(b.lng) : null,
+   lat: b.lat !== null && b.lat !== undefined && b.lat !== ''
+    && Number.isFinite(Number(b.lat)) && Math.abs(Number(b.lat)) <= 90 ? Number(b.lat) : null,
+   lng: b.lng !== null && b.lng !== undefined && b.lng !== ''
+    && Number.isFinite(Number(b.lng)) && Math.abs(Number(b.lng)) <= 180 ? Number(b.lng) : null,
    hours: b.hours && typeof b.hours === 'object' ? b.hours : null,
    overrides: b.overrides && typeof b.overrides === 'object' ? b.overrides : {} };
  }
@@ -405,7 +491,7 @@
  }
 
  const api = { BOARD_COLUMNS, DELIVERY_STATES, DAYS, kitchenStatus, nextStatus, backStatus,
-  advanceTarget, elapsedMinutes, orderMode, boardFilter, boardColumns, bulkAdvance, freshNewIds,
+  advanceTarget, elapsedMinutes, orderMode, boardFilter, boardColumns, bulkAdvance, summarizeBulk, freshNewIds, isVoid, VOID,
   bulkEditItems, sortedCategories, reorderCategory, renameCategory, mergeCategory,
   deleteCategoryWithMove, report, reportCSV, dayKey, hourOf, isCancelled,
   cleanBranch, upsertBranch, deleteBranch, copyHoursToDays, qrLink,

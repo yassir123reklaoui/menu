@@ -34,7 +34,10 @@
   return total;
  }
  function unitPriceMinor(item, choices) {
-  const base = item && Number.isInteger(item.priceMinor) ? item.priceMinor : 0; return base + deltaMinor(item, choices);
+  const base = item && Number.isInteger(item.priceMinor) ? item.priceMinor : 0;
+  // A discount choice may take a dish to free, never below zero: a negative
+  // unit price would let a cart total (and a WhatsApp order) go negative.
+  return Math.max(0, base + deltaMinor(item, choices));
  }
  function missingGroups(item, choices) {
   const picked = normalizeChoices(item, choices); return groupsFor(item)

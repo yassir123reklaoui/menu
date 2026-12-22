@@ -33,7 +33,7 @@ test('Arabic order message uses Arabic labels and the localized restaurant name'
   });
   assert.match(msg, /مقهى الأطلس/);
   assert.match(msg, /طاولة: 3/);
-  assert.match(msg, /وقت الاستلام: في أقرب وقت/);
+  assert.match(msg, /الوقت: في أقرب وقت/);
   assert.match(msg, /المجموع: .*80\.00/);
   assert.ok(!/Table|Total|Pickup/.test(msg), 'no English labels left: ' + msg);
 });
@@ -47,7 +47,7 @@ test('scheduled order time goes into the message', () => {
     lang: 'fr',
     timing: { atMs: 0, label: 'vendredi 19:30' },
   });
-  assert.match(msg, /Heure de retrait: vendredi 19:30/);
+  assert.match(msg, /Heure: vendredi 19:30/);
 });
 
 test('whatsapp url strips punctuation and encodes the message', () => {

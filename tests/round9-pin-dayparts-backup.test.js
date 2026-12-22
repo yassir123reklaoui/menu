@@ -97,7 +97,7 @@ test('pin: staff view sees the inbox, Orders, Service and Bookings only', () => 
  assert.equal(pin.canAccess('owner', 'items'), true);
  assert.equal(pin.canAccess('owner', 'data'), true);
  assert.deepEqual(pin.tabsFor('owner'), ['*']);
- assert.equal(pin.roleOf('nonsense'), 'owner');
+ assert.equal(pin.roleOf('nonsense'), 'staff', 'unknown roles fail closed to staff');
 });
 
 // ---------------------------------------------------------------- dayparts

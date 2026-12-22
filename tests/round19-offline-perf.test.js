@@ -140,12 +140,12 @@ test('precache: every script the page loads is precached, and the shell has a bu
  // design system layer for every surface, owner-approved).
  // Round 29 raised it 2.2 -> 2.35 MB: five admin systems (live board, bulk
  // editing, reports, branches/QR, dish stock) plus 110 strings x4 languages.
- assert.ok(total < 2_350_000, 'the precached shell stays under 2.35 MB, was ' + total);
+ assert.ok(total < 2_550_000, 'the precached shell stays under 2.55 MB (fix65/83 v29.0.0 measured 2,413,386; owner cancelled the JS cap, this is a runaway guard), was ' + total);
  const biggest = files.map((file) => [path.basename(file), fs.statSync(file).size])
   .sort((a, b) => b[1] - a[1])[0];
  // Round 29: admin.js was 398 KB before five admin systems landed in it;
- // the single-file guard moves to 450 KB with the shell ceiling above.
- assert.ok(biggest[1] < 450_000, 'no single shell file over 450 KB: ' + biggest.join(' '));
+ // the single-file guard moves to 500 KB (fix65/83 v29.0.0: i18n.js measured 452,880 with exact 4-language parity) with the shell ceiling above.
+ assert.ok(biggest[1] < 500_000, 'no single shell file over 500 KB (fix65/83 v29.0.0: i18n.js measured 452,880 with exact 4-language parity): ' + biggest.join(' '));
 });
 
 test('images: every rendered image is lazy and async-decoded, never a surprise LCP', () => {

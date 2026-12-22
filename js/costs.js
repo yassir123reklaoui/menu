@@ -28,6 +28,9 @@
  const list = (value) => (Array.isArray(value) ? value : []);
  const object = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
  const EPS = 1e-9;
+ // Bounds (bug 56): a plate cost is money, so it obeys the same ceiling as
+ // a price; quantities are kitchen quantities, not exponents.
+ const MAX_MINOR = 100000000000, MAX_QTY = 1000000, MAX_PER_QTY = 1000000000;
  // Half-up to a whole minor unit. Costs are never negative here; the sign
  // handling exists so the same helper can round a negative percentage.
  function roundHalfUp(value) {
@@ -67,11 +70,12 @@
    if (problem) E.push(here + '.name: ' + problem);
    if (!hasText(ingredient.unit)) E.push(here + '.unit: must be a non-empty string such as "g", "ml" or "piece"');
    if (ingredient.unitCostMinor !== null &&
-    (!Number.isInteger(ingredient.unitCostMinor) || ingredient.unitCostMinor < 0)) {
-    E.push(here + '.unitCostMinor: must be an integer, 0 or more, or null when unpriced');
+    (!Number.isSafeInteger(ingredient.unitCostMinor) || ingredient.unitCostMinor < 0 ||
+     ingredient.unitCostMinor > MAX_MINOR)) {
+    E.push(here + '.unitCostMinor: must be an integer, 0 or more, or null when unpriced (at most ' + MAX_MINOR + ')');
    }
    if (ingredient.perQty !== undefined &&
-    (!Number.isFinite(ingredient.perQty) || ingredient.perQty <= 0)) {
+    (!Number.isFinite(ingredient.perQty) || ingredient.perQty <= 0 || ingredient.perQty > MAX_PER_QTY)) {
     E.push(here + '.perQty: must be a positive number (the quantity unitCostMinor buys)');
    }
   });
@@ -106,13 +110,15 @@
     }
     seen.add(line.ingredientId);
    }
-   if (!Number.isFinite(line.qty) || line.qty <= 0) E.push(here + '.qty: must be a positive number');
+   if (!Number.isFinite(line.qty) || line.qty <= 0 || line.qty > MAX_QTY) E.push(here + '.qty: must be a positive number up to ' + MAX_QTY);
   });
   return E;
  }
  const priced = (ingredient) => !!ingredient &&
-  Number.isInteger(ingredient.unitCostMinor) && ingredient.unitCostMinor >= 0 &&
-  (ingredient.perQty === undefined || (Number.isFinite(ingredient.perQty) && ingredient.perQty > 0));
+  Number.isSafeInteger(ingredient.unitCostMinor) && ingredient.unitCostMinor >= 0 &&
+  ingredient.unitCostMinor <= MAX_MINOR &&
+  (ingredient.perQty === undefined ||
+   (Number.isFinite(ingredient.perQty) && ingredient.perQty > 0 && ingredient.perQty <= MAX_PER_QTY));
  // plateCost(item, ingredients) -> {complete, costMinor, missing, lines}
  // lines keep recipe order: {ingredientId, qty, costMinor}, costMinor null
  // on a line that cannot be costed. missing lists each blocking ingredient
@@ -120,21 +126,28 @@
  function plateCost(item, ingredients) {
   const recipe = list(item && item.recipe), known = byId(ingredients);
   const lines = [], missing = [];
-  let total = 0;
+  let total = 0, overflow = false;
   for (const line of recipe) {
    const id = object(line) && hasText(line.ingredientId) ? line.ingredientId : null;
    const qty = object(line) ? line.qty : undefined;
    const ingredient = id ? known.get(id) : undefined;
    let costMinor = null;
-   if (ingredient && priced(ingredient) && Number.isFinite(qty) && qty > 0) {
-    costMinor = roundHalfUp((qty * ingredient.unitCostMinor) / (ingredient.perQty || 1));
-    total += costMinor;
+   if (ingredient && priced(ingredient) && Number.isFinite(qty) && qty > 0 && qty <= MAX_QTY) {
+    const raw = (qty * ingredient.unitCostMinor) / (ingredient.perQty || 1);
+    costMinor = Number.isFinite(raw) ? roundHalfUp(raw) : null;
+    if (costMinor === null || !Number.isSafeInteger(costMinor) || costMinor > MAX_MINOR) {
+     costMinor = null; overflow = true;
+     if (id && missing.indexOf(id) === -1) missing.push(id);
+    } else {
+     total += costMinor;
+     if (!Number.isSafeInteger(total) || total > MAX_MINOR) overflow = true;
+    }
    } else if (id && missing.indexOf(id) === -1) missing.push(id);
    lines.push({ ingredientId: id, qty: Number.isFinite(qty) ? qty : null, costMinor });
   }
-  const complete = recipe.length > 0 && missing.length === 0 &&
+  const complete = recipe.length > 0 && missing.length === 0 && !overflow &&
    lines.every((line) => line.costMinor !== null);
-  return { complete, costMinor: complete ? total : null, missing, lines };
+  return { complete, costMinor: complete ? total : null, missing, lines, overflow };
  }
  // margin(item, ingredients) -> {complete, priceMinor, costMinor,
  //   marginMinor, marginPct, foodCostPct, missing, lines}
@@ -143,8 +156,8 @@
  // with both percentages null rather than a division by zero.
  function margin(item, ingredients) {
   const plate = plateCost(item, ingredients);
-  const priceMinor = item && Number.isInteger(item.priceMinor) && item.priceMinor >= 0
-   ? item.priceMinor : null;
+  const priceMinor = item && Number.isSafeInteger(item.priceMinor) && item.priceMinor >= 0 &&
+   item.priceMinor <= MAX_MINOR ? item.priceMinor : null;
   const complete = plate.complete && priceMinor !== null;
   const marginMinor = complete ? priceMinor - plate.costMinor : null;
   return {
@@ -170,6 +183,8 @@
   for (const item of list(menu && menu.items)) {
    const result = margin(item, given);
    if (!result.complete) { incompleteCount += 1; continue; }
+   if (!Number.isSafeInteger(totalPriceMinor + result.priceMinor) ||
+    !Number.isSafeInteger(totalCostMinor + result.costMinor)) { incompleteCount += 1; continue; }
    completeCount += 1; totalPriceMinor += result.priceMinor; totalCostMinor += result.costMinor;
   }
   return {
@@ -210,6 +225,6 @@
     sign * (a.marginMinor - b.marginMinor) || byItemId(a, b);
   });
  }
- const api = { validateIngredients, validateRecipe, plateCost, margin, foodCost, profitability };
+ const api = { validateIngredients, validateRecipe, plateCost, margin, foodCost, profitability, MAX_MINOR, MAX_QTY };
  if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuCosts = api;
 })(typeof window !== 'undefined' ? window : globalThis);

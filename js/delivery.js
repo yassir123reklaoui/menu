@@ -8,6 +8,9 @@
   delivered: [], cancelled: [] };
  const text = (v) => String(v == null ? '' : v).trim();
  const minor = (v) => Math.max(0, Math.round(Number(v) || 0));
+ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v
+  : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null));
+ const coord = (v, limit) => { const n = num(v); return n === null || Math.abs(n) > limit ? null : n; };
  function cleanZones(list) {
   return (Array.isArray(list) ? list : []).filter(Boolean).slice(0, 50).map((z, i) => ({
    id: text(z.id) || 'zone-' + (i + 1), name: text(z.name).slice(0, 40) || 'Zone ' + (i + 1),
@@ -18,7 +21,8 @@
   })).sort((a, b) => a.maxKm - b.maxKm);
  }
  function haversineKm(a, b) {
-  if (!a || !b || ![a.lat, a.lng, b.lat, b.lng].every((n) => Number.isFinite(Number(n)))) return null;
+  if (!a || !b || coord(a.lat, 90) === null || coord(a.lng, 180) === null
+   || coord(b.lat, 90) === null || coord(b.lng, 180) === null) return null;
   const rad = (d) => Number(d) * Math.PI / 180, R = 6371;
   const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
@@ -60,7 +64,7 @@
   const at = Number.isFinite(Number(given.atMs)) ? Number(given.atMs) : Date.now();
   return { state: 'placed', driverId: text(given.driverId), driverName: text(given.driverName).slice(0, 40),
    zoneId: text(given.zoneId), zoneName: text(given.zoneName).slice(0, 40),
-   distanceKm: Number.isFinite(Number(given.distanceKm)) ? Number(given.distanceKm) : null,
+   distanceKm: num(given.distanceKm) === null || num(given.distanceKm) < 0 ? null : num(given.distanceKm),
    feeMinor: minor(given.feeMinor), etaMinutes: Math.max(0, Math.round(Number(given.etaMinutes) || 0)),
    assignmentReason: text(given.assignmentReason), history: [{ state: 'placed', atMs: at }] };
  }

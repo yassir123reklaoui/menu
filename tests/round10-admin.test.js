@@ -184,7 +184,7 @@ test('backup view model: preview counts, renamed profiles, problems, passing pla
  assert.equal(refused.writes, null, 'a failing plan has nothing to apply');
  assert.ok(admin.includes('disabled: !plan || !plan.ok || problems.length > 0'),
   'the restore button is disabled unless the plan passes clean');
- assert.ok(admin.includes('MenuBackup.apply(plan, { write: writeBackupSection })'));
+ assert.ok(admin.includes('MenuBackup.apply(plan, { write: writeBackupSection, remove: removeBackupSection })'));
  assert.ok(admin.includes("detect(parsed.value)"), 'a menu-only file is named, not restored as a device');
  assert.ok(admin.includes('recordExport(MenuStore, fresh, file.createdAtMs)'),
   'export writes the marker that clears the reminder');
@@ -221,7 +221,7 @@ test('lock view model: PIN set/change/remove need the current PIN; lockout names
  for (let i = 0; i < 5; i += 1) { out = pin.attempt(record, '0000', state, 1000 + i); state = out.state; }
  assert.equal(out.retryInMs, 30000, 'five wrong PINs: the documented 30 second delay');
  assert.ok(admin.includes("MenuPin.attempt(pinRecord, pinInput.value, pinAttempts, Date.now())"));
- assert.ok(admin.includes('lockoutText(result.retryInMs)'), 'the lockout message shows the remaining time');
+ assert.ok(admin.includes('MenuPin.lockNotice(result.retryInMs)'), 'the lockout message shows the remaining time, localized');
  assert.ok(admin.includes("let consoleLocked = !!pinRecord"),
   'a reload with a PIN set starts on the lock screen');
  assert.ok(admin.includes("MenuStore.load('pin', null)"));

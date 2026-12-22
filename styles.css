@@ -4053,8 +4053,6 @@ body:not(.admin) .order-list > li > .order-actions { flex: 1 1 100%; display: fl
 /* Round 25 stage 3: the floating cart is desktop chrome. On a phone the tabbar
    cart button carries the same count and the floating one sat over the search
    field, and in Arabic a stray translateX(-50%) pushed it off the left edge. */
-@media (max-width: 640px) { body:not(.admin) #cart-fab { display: none; } }
-body[data-tab="orders"]:not(.admin) #cart-fab { display: none; }
 
 /* =========================================================================
    Round 24.1 — five UI surfaces, one black-and-gold system.
@@ -4305,7 +4303,6 @@ body:not(.admin) .r24-side a:hover, body:not(.admin) .r24-side a:focus-visible {
 }
 /* The centre action is a labelled tab, not a floating mystery disc. The old
    duplicate cart FAB is retired at every width: one cart action, one count. */
-body:not(.admin) #cart-fab, body:not(.admin) .cart-fab { display: none !important; }
 body:not(.admin) .tabbar {
   --tabbar-height: 78px;
   background: color-mix(in srgb, var(--card) 94%, var(--gold) 6%);
@@ -7116,4 +7113,23 @@ html body.admin .r29-hour-label { font-size: 10px; color: var(--muted); min-bloc
 }
 @media print {
   html body.admin .r29-board-controls, html body.admin .r29-bulk, html body.admin .r29-pick { display: none; }
+}
+
+/* fix65/83: invalid-field marking, admin light theme wins on dark systems */
+.invalid-field { outline: 2px solid var(--danger, #a61c1c) !important; outline-offset: 1px; }
+html[data-theme="light"] body.admin {
+  color-scheme: light;
+  --bg: #faf5ea; --card: #fffdf7; --card-2: #f4ecd9; --surface-2: #f4ecd9;
+  --ink: #1a1306; --muted: #4f6257; --line: rgba(185,138,47,.35);
+  --accent: #0a4d36; --accent-deep: #063626; --accent-ink: #fffdf7;
+  --accent-soft: #e0eee2; --gold: #b98a2f; --gold-ink: #7a5a12;
+  --ok: #0d6e3f; --ok-soft: #e2f2e4; --warn: #8a5a00; --warn-soft: #fbf0d3;
+  --danger: #a61c1c;
+  background: radial-gradient(720px 360px at 90% -120px, rgba(185,138,47,.18), transparent 68%), var(--bg);
+  color: var(--ink);
+}
+html[data-theme="light"] body.admin select,
+html[data-theme="light"] body.admin input,
+html[data-theme="light"] body.admin textarea {
+  background: #fffdf7; color: #1a1306;
 }

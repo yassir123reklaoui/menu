@@ -73,11 +73,26 @@
   counts.total = total;
   return counts;
  }
+ // Record identities for the reminder. Counts alone go blind once the
+ // order log hits its cap: new orders prune old ones, the count never
+ // moves, and the reminder never re-shows (bug 59). Identities (bounded)
+ // make "new since export" exact even when the count is pinned.
+ function identitiesOf(section, value) {
+  const ids = [];
+  for (const record of recordsOf(section, value)) {
+   const id = identityOf(section, record);
+   if (id && ids.indexOf(id) === -1) ids.push(id);
+  }
+  return ids.slice(-2000);
+ }
  function markerFor(device, nowMs) {
+  const given = object(device) || {};
   return {
    schemaVersion: SCHEMA_VERSION,
    exportedAtMs: Number.isFinite(nowMs) ? nowMs : Date.now(),
    counts: countsOf(device),
+   orderIds: identitiesOf('orders', given.orders),
+   revisionIds: identitiesOf('revisions', given.revisions),
   };
  }
  // A marker this version cannot read is no marker: the reminder then says
@@ -88,7 +103,11 @@
   if (given.schemaVersion !== undefined && given.schemaVersion !== SCHEMA_VERSION) return null;
   if (!Number.isFinite(given.exportedAtMs)) return null;
   const counts = object(given.counts) ? countsOf(given.counts) : countsOf({});
-  return { schemaVersion: SCHEMA_VERSION, exportedAtMs: given.exportedAtMs, counts };
+  const ids = (value) => (Array.isArray(value) ? value.filter(hasText).slice(-2000) : null);
+  return {
+   schemaVersion: SCHEMA_VERSION, exportedAtMs: given.exportedAtMs, counts,
+   orderIds: ids(given.orderIds), revisionIds: ids(given.revisionIds),
+  };
  }
  // reminder(deviceOrCounts, marker) -> { show, neverExported, unsavedOrders,
  //   unsavedRevisions, unsavedTotal, counts, exportedAtMs }
@@ -104,8 +123,16 @@
     counts, exportedAtMs: null,
    };
   }
-  const unsavedOrders = Math.max(0, counts.orders - known.counts.orders);
-  const unsavedRevisions = Math.max(0, counts.revisions - known.counts.revisions);
+  const given = object(device) || {};
+  const fresh = (section, markerIds, markerCount, currentCount) => {
+   if (Array.isArray(markerIds)) {
+    const knownIds = new Set(markerIds);
+    return identitiesOf(section, given[section]).filter((id) => !knownIds.has(id)).length;
+   }
+   return Math.max(0, currentCount - markerCount);
+  };
+  const unsavedOrders = fresh('orders', known.orderIds, known.counts.orders, counts.orders);
+  const unsavedRevisions = fresh('revisions', known.revisionIds, known.counts.revisions, counts.revisions);
   return {
     show: unsavedOrders + unsavedRevisions > 0, neverExported: false,
     unsavedOrders, unsavedRevisions,
@@ -163,9 +190,9 @@
   let added, replaced, removed;
   if (named) {
    const here = new Set(currentIds), there = new Set(incomingIds);
-   added = incomingIds.filter((id) => !here.has(id)).length;
-   replaced = incomingIds.filter((id) => here.has(id)).length;
-   removed = currentIds.filter((id) => !there.has(id)).length;
+   added = [...there].filter((id) => !here.has(id)).length;
+   replaced = [...there].filter((id) => here.has(id)).length;
+   removed = [...here].filter((id) => !there.has(id)).length;
   } else {
    added = Math.max(0, incoming.length - current.length);
    replaced = Math.min(current.length, incoming.length);
@@ -199,7 +226,7 @@
  const api = {
   KEY, SCHEMA_VERSION, SECTIONS, recordsOf, countsOf, sectionCounts: countsOf,
   markerFor, normalizeMarker, reminder, loadMarker, recordExport, clearMarker,
-  identityOf, sectionDiff, diff, restoreDiff: diff,
+  identityOf, identitiesOf, sectionDiff, diff, restoreDiff: diff,
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuBackupState = api;
