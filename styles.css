@@ -4857,3 +4857,140 @@ body.admin .btn.primary{background:linear-gradient(145deg,var(--muse-gold-2),var
 @media(max-width:430px){.sheet{width:100%}.drawer{width:min(100%,430px)}body.admin .tabs{border-radius:22px}}
 @media(prefers-reduced-motion:reduce){.sheet,.drawer,.tabbar-item{transition:none!important}}
 @media print{.tabbar,.sheet,.drawer{box-shadow:none}}
+
+/* Owner-requested reel login UI (22 Dec 2026): layered navy waves, curved
+   sheet, underline fields, indigo primary. Inline SVG/CSS only; light sheet
+   is white like the reel, dark sheet follows the console tokens. */
+body.admin .auth-card{
+  --auth-navy:#0a1160;--auth-indigo:#5046e5;--auth-indigo-2:#6d5df0;
+  --auth-sheet:#ffffff;--auth-ink:#1c1c28;--auth-muted:#5f6b7a;--auth-line:#e3e3ee;
+  padding:0;overflow:hidden;border-radius:28px;max-width:520px;margin-inline:auto;width:100%;
+}
+body.admin .lock-card.auth-card{max-width:430px;text-align:start}
+body.admin .auth-hero{position:relative;overflow:hidden;background:linear-gradient(160deg,#141c7d,var(--auth-navy) 62%);color:#fff;padding:24px 26px 72px;min-height:218px}
+body.admin .auth-waves{position:absolute;inset:0;pointer-events:none}
+body.admin .auth-waves svg{width:112%;height:100%;display:block;animation:auth-wave-drift 11s ease-in-out infinite alternate}
+body.admin .auth-wave{transform-box:fill-box;transform-origin:center}
+body.admin .auth-wave-2{animation:auth-wave-sway 8s ease-in-out infinite alternate}
+body.admin .auth-wave-4{animation:auth-wave-sway 10s ease-in-out infinite alternate-reverse}
+body.admin .auth-wave-5{animation:auth-wave-sway 7s ease-in-out infinite alternate}
+@keyframes auth-wave-drift{from{transform:translateX(-3.5%)}to{transform:translateX(0)}}
+@keyframes auth-wave-sway{from{transform:translateX(-8px)}to{transform:translateX(8px)}}
+body.admin .auth-hero-copy{position:relative;z-index:1;display:grid;gap:6px}
+body.admin .auth-hero-copy>*{animation:auth-rise .55s ease both}
+body.admin .auth-hero-copy>*:nth-child(2){animation-delay:.08s}
+body.admin .auth-hero-copy>*:nth-child(3){animation-delay:.16s}
+body.admin .auth-brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:1.02rem;margin-block-end:26px}
+body.admin .auth-logo{display:inline-grid;place-items:center;width:30px;height:30px}
+body.admin .auth-logo svg{width:30px;height:30px;display:block}
+body.admin .auth-title{margin:0;font-size:clamp(1.7rem,6vw,2.15rem);font-weight:650;letter-spacing:-.01em;color:#fff}
+body.admin .auth-subtitle{margin:0;color:#dbe4ff;font-size:.95rem}
+body.admin .auth-sheet{position:relative;z-index:2;background:var(--auth-sheet);color:var(--auth-ink);margin-block-start:-38px;border-radius:38px 20px 0 0;padding:26px 26px 24px;display:grid;gap:16px}
+[dir="rtl"] body.admin .auth-sheet{border-radius:20px 38px 0 0}
+body.admin .auth-sheet>*{animation:auth-rise .5s ease both;margin:0}
+body.admin .auth-sheet>*:nth-child(2){animation-delay:.06s}
+body.admin .auth-sheet>*:nth-child(3){animation-delay:.12s}
+body.admin .auth-sheet>*:nth-child(4){animation-delay:.18s}
+body.admin .auth-sheet>*:nth-child(5){animation-delay:.24s}
+body.admin .auth-sheet>*:nth-child(6){animation-delay:.3s}
+body.admin .auth-sheet>*:nth-child(7){animation-delay:.36s}
+body.admin .auth-sheet>*:nth-child(8){animation-delay:.42s}
+@keyframes auth-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+body.admin .auth-status{color:var(--auth-muted)}
+body.admin .auth-field{display:grid;gap:2px}
+body.admin .auth-field-top{display:flex;align-items:center;gap:8px;color:var(--auth-muted);font-size:.92rem}
+body.admin .auth-icon{display:inline-grid;place-items:center;width:20px;height:20px;color:var(--auth-indigo);flex:0 0 auto}
+body.admin .auth-icon svg{width:19px;height:19px;display:block}
+body.admin .auth-input-wrap{position:relative;display:block}
+body.admin .auth-input{width:100%;min-height:46px;border:0;border-block-end:1.5px solid var(--auth-line);border-radius:0;background:transparent;color:var(--auth-ink);padding:9px 2px;font-size:1rem;transition:border-color .2s ease,box-shadow .2s ease}
+body.admin .auth-input::placeholder{color:#9aa3b2}
+body.admin .auth-input:focus{outline:none;border-block-end-color:var(--auth-indigo);box-shadow:0 1.5px 0 var(--auth-indigo)}
+body.admin .auth-input:focus-visible{outline:3px solid color-mix(in srgb,var(--auth-indigo) 45%,transparent);outline-offset:3px}
+body.admin .auth-eye{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:999px;background:transparent;color:var(--auth-muted);cursor:pointer}
+body.admin .auth-eye svg{width:21px;height:21px;display:block}
+body.admin .auth-eye:hover,body.admin .auth-eye.is-on{color:var(--auth-indigo)}
+body.admin .auth-eye:focus-visible,body.admin .auth-link:focus-visible{outline:3px solid var(--auth-indigo);outline-offset:2px}
+body.admin .auth-input-wrap:has(.auth-eye) .auth-input{padding-inline-end:46px}
+body.admin .auth-forgot{text-align:end;margin-block-start:-6px}
+body.admin .auth-link{border:0;background:none;padding:6px 2px;color:#4338ca;font:inherit;font-weight:650;cursor:pointer;text-decoration:none}
+body.admin .auth-link:hover{text-decoration:underline}
+body.admin .btn.auth-primary{width:100%;min-height:54px;border:0;border-radius:16px;background:linear-gradient(120deg,var(--auth-indigo),var(--auth-indigo-2));color:#fff;font-weight:700;font-size:1rem;box-shadow:0 12px 24px rgba(80,70,229,.32);transition:transform .18s ease,box-shadow .18s ease,opacity .18s ease}
+body.admin .btn.auth-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 16px 30px rgba(80,70,229,.38)}
+body.admin .btn.auth-primary:active:not(:disabled){transform:translateY(0) scale(.99)}
+body.admin .btn.auth-primary:disabled{opacity:.72;cursor:wait}
+body.admin .btn.auth-primary.is-busy::after{content:"";display:inline-block;width:16px;height:16px;margin-inline-start:10px;vertical-align:-3px;border-radius:50%;border:2.5px solid rgba(255,255,255,.4);border-top-color:#fff;animation:auth-spin .7s linear infinite}
+@keyframes auth-spin{to{transform:rotate(360deg)}}
+body.admin .btn.auth-secondary{width:100%;min-height:50px;border-radius:16px}
+body.admin .auth-divider{height:1px;background:var(--auth-line);margin-block:2px}
+body.admin .auth-switch{text-align:center;color:var(--auth-muted);font-size:.95rem}
+body.admin .lock-screen{background:radial-gradient(120% 90% at 50% 0%,#1b2496,#070b45 72%)}
+body.admin .lock-card .auth-input.lock-pin{text-align:center;font-size:1.5rem;letter-spacing:.45em;padding-inline-start:.45em}
+@media (prefers-color-scheme:dark){
+  body.admin .auth-card{--auth-sheet:#1d1430;--auth-ink:#f4efff;--auth-muted:#c9bfe0;--auth-line:#453058}
+  body.admin .auth-link{color:#b7a6ff}
+  body.admin .auth-input::placeholder{color:#8d81a8}
+}
+html[data-theme="dark"] body.admin .auth-card{--auth-sheet:#1d1430;--auth-ink:#f4efff;--auth-muted:#c9bfe0;--auth-line:#453058}
+html[data-theme="dark"] body.admin .auth-link{color:#b7a6ff}
+@media (max-width:430px){
+  body.admin .auth-hero{padding:20px 20px 66px;min-height:202px}
+  body.admin .auth-sheet{padding:22px 20px 20px;border-radius:32px 16px 0 0}
+  [dir="rtl"] body.admin .auth-sheet{border-radius:16px 32px 0 0}
+  body.admin .auth-brand{margin-block-end:20px}
+}
+@media (prefers-reduced-motion:reduce){
+  body.admin .auth-waves svg,body.admin .auth-wave,body.admin .auth-hero-copy>*,
+  body.admin .auth-sheet>*,body.admin .btn.auth-primary.is-busy::after{animation:none!important}
+  body.admin .btn.auth-primary{transition:none}
+}
+@media print{body.admin .auth-waves{display:none}}
+
+/* Reel motion: intro reveal + login/register morph (22 Dec 2026). */
+body.admin .auth-card{position:relative}
+body.admin .auth-intro{position:absolute;inset:0;z-index:5;background:#2438c8;display:grid;place-items:center;pointer-events:none;overflow:hidden;animation:auth-intro-out 1.15s ease both}
+body.admin .auth-intro-logo{width:84px;height:84px;animation:auth-intro-logo 1.15s ease both}
+body.admin .auth-intro-logo svg{width:100%;height:100%;display:block}
+body.admin .auth-intro-word{position:absolute;margin-block-start:150px;display:flex;gap:2px;color:#fff;font-size:1.6rem;font-weight:750}
+body.admin .auth-intro-letter{opacity:0;animation:auth-intro-letter .45s ease both}
+body.admin .auth-intro-band{position:absolute;inset-inline:-30%;height:90px;transform:rotate(-16deg) translateX(-130%);animation:auth-intro-band 1.05s ease both}
+body.admin .auth-intro-band-1{top:16%;background:#16227e}
+body.admin .auth-intro-band-2{top:42%;background:#b7a6f2;animation-delay:.08s}
+body.admin .auth-intro-band-3{top:68%;background:#f2a7d8;animation-delay:.16s}
+@keyframes auth-intro-out{0%,72%{opacity:1}100%{opacity:0;visibility:hidden}}
+@keyframes auth-intro-logo{0%{transform:scale(.55);opacity:0}28%{transform:scale(1);opacity:1}72%{transform:scale(1)}100%{transform:translate(-130px,-96px) scale(.38);opacity:.9}}
+@keyframes auth-intro-letter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes auth-intro-band{0%{transform:rotate(-16deg) translateX(-130%)}55%{transform:rotate(-16deg) translateX(0)}100%{transform:rotate(-16deg) translateX(130%)}}
+body.admin .auth-sheet{animation:auth-sheet-rise .65s ease-out both}
+@keyframes auth-sheet-rise{from{transform:translateY(38px)}to{transform:none}}
+body.admin .auth-hero{transition:min-height .55s ease-out,padding .55s ease-out}
+body.admin .auth-card[data-auth-mode="register"] .auth-hero{min-height:262px;padding-block-end:104px}
+body.admin .auth-title,body.admin .auth-subtitle,body.admin .btn.auth-primary{transition:opacity .23s ease,transform .23s ease}
+body.admin .auth-card.is-morphing .auth-title,
+body.admin .auth-card.is-morphing .auth-subtitle{opacity:0;transform:translateY(10px)}
+body.admin .auth-card.is-morphing .btn.auth-primary{opacity:.55}
+body.admin .auth-back{justify-self:start;display:inline-flex;align-items:center;gap:6px;border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-weight:650;cursor:pointer;margin-block-end:14px;animation:auth-rise .45s ease both}
+body.admin .auth-back[hidden]{display:none}
+body.admin .auth-back:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[dir="rtl"] body.admin .auth-back-arrow{display:inline-block;transform:scaleX(-1)}
+body.admin .auth-collapse{display:grid;grid-template-rows:0fr;opacity:0;margin-block:-8px;transition:grid-template-rows .55s ease-out,opacity .4s ease,margin .55s ease-out}
+body.admin .auth-collapse.is-open{grid-template-rows:1fr;opacity:1;margin-block:0}
+body.admin .auth-collapse-inner{overflow:hidden;min-height:0}
+body.admin .auth-inline-error{color:var(--danger,#b91c1c);font-weight:650}
+@media (prefers-reduced-motion:reduce){
+  body.admin .auth-intro{display:none}
+  body.admin .auth-sheet,body.admin .auth-back{animation:none!important}
+  body.admin .auth-hero,body.admin .auth-collapse,body.admin .auth-title,
+  body.admin .auth-subtitle,body.admin .btn.auth-primary{transition:none}
+}
+
+/* Reel login QA fixes: underline wins over console field boxes; heading sits
+   on navy below the waves (subtitle contrast), title in the UI sans. */
+body.admin .auth-card input.auth-input{border:0;border-block-end:1.5px solid var(--auth-line);border-radius:0;background:transparent;color:var(--auth-ink);padding:9px 2px;min-height:46px}
+body.admin .auth-card input.auth-input:focus{border-block-end-color:var(--auth-indigo);box-shadow:0 1.5px 0 var(--auth-indigo)}
+body.admin .auth-waves{inset-block-end:auto;height:58%}
+body.admin .auth-brand{margin-block-end:52px}
+body.admin .auth-title{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif}
+body.admin .lock-card .auth-input.lock-pin{font-size:1.25rem;letter-spacing:.28em}
+@media (max-width:430px){body.admin .auth-brand{margin-block-end:44px}}
+body.admin .auth-card input.auth-input{border:0!important;border-block-end:1.5px solid var(--auth-line)!important;border-radius:0!important;background:transparent!important;padding:9px 2px!important}
+body.admin .auth-card input.auth-input:focus{border-block-end-color:var(--auth-indigo)!important}

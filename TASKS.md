@@ -1778,3 +1778,29 @@ UI-only five, cream/black-gold both themes:
 3. **Dish sheet/cart** — opaque rounded sheet/drawer, internal scroll, sticky gold footer, safe-area.
 4. **Orders/booking/profile/nav** — labelled centre Order, nav hides under panels, cards/fields system.
 5. **Console** — cream/black-gold, sticky pill tabs, cards, gold primary actions.
+
+---
+
+# I have done this ... (Muse, owner-requested reel login UI, v25.5.0)
+
+Owner instruction (22 Dec 2026, WhatsApp), not a relay round: apply the
+Instagram reel login animation/UI (@dailyflutterui_2001, "This Login
+Animation is TOO Smooth") to Menu's auth surfaces.
+
+- Platform account card: royal-blue intro reveal (logo, letter-by-letter
+  Menu, diagonal bands, ~1.15s, non-blocking, once per surface), layered
+  navy/blue/cyan/lavender/pink wave header that keeps undulating, curved
+  white sheet (dark-adapted), underline Email/Password fields with icons,
+  functional eye toggle, right-aligned Forgot password?, indigo gradient
+  primary with busy spinner, divider, New here? / Already have an account?
+  switch line. No social buttons: Menu has no social sign-in.
+- Login <-> register morphs in place (~550ms ease-out): wave header expands,
+  heading crossfades to "Create Something New", Full name inserts above
+  Email, Confirm password inserts below Password, forgot collapses, button
+  label morphs, back label top-left; typed email/password survive both ways.
+  Confirm-password mismatch is validated client-side before any API call.
+- Owner lock screen wears the same wave header/sheet; PIN, staff entry and
+  lockout behavior unchanged.
+- EN/AR/FR/ES exact for every new string, RTL mirrored, WCAG-minded
+  contrast, prefers-reduced-motion honored, 390px + desktop QA screenshots
+  in qa-reel-login/. Tests: tests/reel-login-ui.test.js.

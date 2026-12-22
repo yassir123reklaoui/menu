@@ -3206,48 +3206,166 @@ function platformStatusText() {
  if (!session) return T('admin.platform.configuredNoSession');
  return T('admin.platform.signedInAs', { email: session.email || session.name || '' });
 }
+// Owner-requested reel login UI (22 Dec 2026): the layered-wave header and
+// curved sheet from the reference reel, in inline SVG/CSS only. Menu has no
+// social sign-in, so no social buttons are drawn; the divider and the
+// mode-switch line carry that part of the layout honestly.
+const AUTH_ICONS = {
+ mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+ lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+ user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/>',
+ key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/>',
+ eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+};
+function authIcon(name) {
+ return el('span', { class: 'auth-icon', 'aria-hidden': 'true',
+  html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + AUTH_ICONS[name] + '</svg>' });
+}
+const authIntroPlayed = {};
+function authWaveHeader(title, subtitle, introKey) {
+ const brand = el('div', { class: 'auth-brand' }, [
+  el('span', { class: 'auth-logo', 'aria-hidden': 'true',
+   html: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fff"/><path d="M4 19c5-6 9-8 14-7 4 .8 7 3 10 2-1 6-6 10-12 10S5 24 4 19Z" fill="#5b5bd6"/><path d="M3 14c6-5 11-6 16-4 4 1.6 7 2 10 1C27 7 22 4 16 4S5 8 3 14Z" fill="#f2a7d8" opacity=".85"/></svg>' }),
+ ]);
+ const name = el('span', { class: 'auth-brand-name' }); name.textContent = 'Menu';
+ brand.appendChild(name);
+ return el('div', { class: 'auth-hero' }, [
+  el('div', { class: 'auth-waves', 'aria-hidden': 'true',
+   html: '<svg viewBox="0 0 420 210" preserveAspectRatio="none">'
+    + '<path class="auth-wave auth-wave-1" d="M-20 92 C70 30 150 118 240 74 C320 36 380 44 440 18 L440 -10 L-20 -10 Z" fill="#2743c7"/>'
+    + '<path class="auth-wave auth-wave-2" d="M-20 118 C60 58 140 138 235 92 C320 52 385 62 440 34 L440 6 C380 40 315 30 235 66 C145 106 65 52 -20 84 Z" fill="#3d8fe0" opacity=".85"/>'
+    + '<path class="auth-wave auth-wave-3" d="M-20 140 C70 84 150 156 245 112 C330 74 390 84 440 58 L440 34 C385 66 320 52 240 88 C150 128 70 76 -20 108 Z" fill="#7fd4f7" opacity=".8"/>'
+    + '<path class="auth-wave auth-wave-4" d="M-20 162 C80 108 160 176 255 132 C335 96 395 104 440 82 L440 58 C390 88 330 74 250 108 C160 146 80 98 -20 130 Z" fill="#b7a6f2" opacity=".85"/>'
+    + '<path class="auth-wave auth-wave-5" d="M-20 184 C90 132 170 196 265 152 C340 120 400 126 440 106 L440 84 C395 110 335 96 260 128 C170 166 85 120 -20 152 Z" fill="#f2a7d8" opacity=".9"/>'
+    + '</svg>' }),
+  el('div', { class: 'auth-hero-copy' }, [
+   el('button', { class: 'auth-back', hidden: true,
+    html: '<span class="auth-back-arrow" aria-hidden="true">\u2190</span> ' }),
+   brand,
+   el('h2', { class: 'auth-title', text: title }),
+   el('p', { class: 'auth-subtitle', text: subtitle }),
+  ]),
+  authIntro(introKey),
+ ]);
+}
+
+function authIntro(introKey) {
+ if (!introKey || authIntroPlayed[introKey]) return null;
+ authIntroPlayed[introKey] = true;
+ const letters = el('div', { class: 'auth-intro-word', 'aria-hidden': 'true' },
+  'Menu'.split('').map((ch, i) => el('span', { class: 'auth-intro-letter', style: 'animation-delay:' + (180 + i * 90) + 'ms', text: ch })));
+ const intro = el('div', { class: 'auth-intro', 'aria-hidden': 'true' }, [
+  el('div', { class: 'auth-intro-band auth-intro-band-1' }),
+  el('div', { class: 'auth-intro-band auth-intro-band-2' }),
+  el('div', { class: 'auth-intro-band auth-intro-band-3' }),
+  el('div', { class: 'auth-intro-logo',
+   html: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fff"/><path d="M4 19c5-6 9-8 14-7 4 .8 7 3 10 2-1 6-6 10-12 10S5 24 4 19Z" fill="#5b5bd6"/><path d="M3 14c6-5 11-6 16-4 4 1.6 7 2 10 1C27 7 22 4 16 4S5 8 3 14Z" fill="#f2a7d8" opacity=".85"/></svg>' }),
+  letters,
+ ]);
+ setTimeout(() => intro.remove(), 1300);
+ return intro;
+}
+function authField(label, input, icon) {
+ input.classList.add('auth-input');
+ const wrap = el('span', { class: 'auth-input-wrap' }, [input]);
+ if (input.type === 'password') {
+  const eye = el('button', { class: 'auth-eye', 'aria-label': T('admin.platform.showPassword'),
+   'aria-pressed': 'false', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + AUTH_ICONS.eye + '</svg>' });
+  eye.addEventListener('click', () => {
+   const show = input.type === 'password';
+   input.type = show ? 'text' : 'password';
+   eye.setAttribute('aria-pressed', String(show));
+   eye.setAttribute('aria-label', show ? T('admin.platform.hidePassword') : T('admin.platform.showPassword'));
+   eye.classList.toggle('is-on', show);
+   input.focus();
+  });
+  wrap.appendChild(eye);
+ }
+ return el('label', { class: 'auth-field' }, [
+  el('span', { class: 'auth-field-top' }, [authIcon(icon), el('span', { class: 'auth-field-label', text: label })]),
+  wrap,
+ ]);
+}
+function authSwitchLine(prompt, actionLabel, mode) {
+ return el('p', { class: 'auth-switch' }, [
+  el('span', { text: prompt }), ' ',
+  el('button', { class: 'auth-link', text: actionLabel,
+   onclick: () => { platformView.mode = mode; platformView.error = ''; platformView.message = ''; renderPlatform(); } }),
+ ]);
+}
 function platformAccountCard() {
- const card = el('div', { class: 'card' }, [el('h2', { text: T('admin.platform.account') }),
-  el('p', { class: 'small muted', text: platformStatusText() })]);
  const owner = platformSessionOwner();
  if (owner) {
-  card.appendChild(el('div', { class: 'row-actions' }, [
-   el('button', { class: 'btn danger', text: T('admin.platform.signOut'), onclick: async () => {
-    platformView.busy = true; renderPlatform();
-    const result = await MenuPlatformClient.signOut();
-    platformView.busy = false;
-    platformView.message = result.ok ? T('admin.platform.signedOut') : T('admin.platform.signOutFailed');
-    renderPlatform();
-   } }),
-  ]));
-  return card;
+  return el('div', { class: 'card auth-card' }, [
+   authWaveHeader(T('admin.platform.account'), platformStatusText()),
+   el('div', { class: 'auth-sheet' }, [
+    el('button', { class: 'btn danger auth-primary', text: T('admin.platform.signOut'), onclick: async () => {
+     platformView.busy = true; renderPlatform();
+     const result = await MenuPlatformClient.signOut();
+     platformView.busy = false;
+     platformView.message = result.ok ? T('admin.platform.signedOut') : T('admin.platform.signOutFailed');
+     renderPlatform();
+    } }),
+   ]),
+  ]);
  }
- const modes = [['signin', T('admin.platform.signIn')], ['register', T('admin.platform.register')], ['reset', T('admin.platform.reset')]];
- card.appendChild(el('div', { class: 'row-actions' }, modes.map(([mode, label]) => el('button', {
-  class: 'btn' + (platformView.mode === mode ? ' primary' : ''), text: label,
-  'aria-pressed': String(platformView.mode === mode),
-  onclick: () => { platformView.mode = mode; platformView.error = ''; platformView.message = ''; renderPlatform(); },
- }))));
- const email = el('input', { type: 'email', id: 'platform-email', autocomplete: 'username', placeholder: 'owner@example.com', dir: 'ltr' });
- if (platformView.mode === 'register') {
-  card.appendChild(field(T('admin.platform.name'), el('input', { type: 'text', id: 'platform-name', autocomplete: 'name' })));
- }
- card.appendChild(field(T('admin.platform.email'), email));
+ const headings = {
+  signin: [T('admin.platform.welcomeBack'), T('admin.platform.welcomeSub')],
+  register: [T('admin.platform.createTitle'), T('admin.platform.createSub')],
+  reset: [T('admin.platform.resetTitle'), T('admin.platform.resetSub')],
+ };
+ const sheet = el('div', { class: 'auth-sheet' }, [
+  el('p', { class: 'small muted auth-status', text: platformStatusText() }),
+ ]);
+ const collapse = (node) => el('div', { class: 'auth-collapse' }, [el('div', { class: 'auth-collapse-inner' }, [node])]);
+ let nameWrap = null; let confirmWrap = null; let forgotWrap = null;
  if (platformView.mode !== 'reset') {
-  card.appendChild(field(T('admin.platform.password'), el('input', { type: 'password', id: 'platform-password', autocomplete: platformView.mode === 'register' ? 'new-password' : 'current-password', dir: 'ltr' })));
+  nameWrap = collapse(authField(T('admin.platform.name'),
+   el('input', { type: 'text', id: 'platform-name', autocomplete: 'name' }), 'user'));
+  sheet.appendChild(nameWrap);
+ }
+ sheet.appendChild(authField(T('admin.platform.email'),
+  el('input', { type: 'email', id: 'platform-email', autocomplete: 'username', placeholder: 'owner@example.com', dir: 'ltr' }), 'mail'));
+ if (platformView.mode !== 'reset') {
+  sheet.appendChild(authField(T('admin.platform.password'),
+   el('input', { type: 'password', id: 'platform-password',
+    autocomplete: platformView.mode === 'register' ? 'new-password' : 'current-password', dir: 'ltr' }), 'lock'));
+  confirmWrap = collapse(authField(T('admin.platform.confirmPassword'),
+   el('input', { type: 'password', id: 'platform-confirm-password', autocomplete: 'new-password', dir: 'ltr' }), 'lock'));
+  sheet.appendChild(confirmWrap);
  }
  if (platformView.mode === 'reset') {
-  card.appendChild(el('p', { class: 'small muted', text: T('admin.platform.resetNote') }));
-  card.appendChild(field(T('admin.platform.resetToken'), el('input', { type: 'text', id: 'platform-reset-token', dir: 'ltr', value: platformView.resetToken || '' })));
+  sheet.appendChild(el('p', { class: 'small muted', text: T('admin.platform.resetNote') }));
+  sheet.appendChild(authField(T('admin.platform.resetToken'),
+   el('input', { type: 'text', id: 'platform-reset-token', dir: 'ltr', value: platformView.resetToken || '' }), 'key'));
   if (platformView.resetToken) {
-   card.appendChild(field(T('admin.platform.newPassword'), el('input', { type: 'password', id: 'platform-new-password', autocomplete: 'new-password', dir: 'ltr' })));
+   sheet.appendChild(authField(T('admin.platform.newPassword'),
+    el('input', { type: 'password', id: 'platform-new-password', autocomplete: 'new-password', dir: 'ltr' }), 'lock'));
   }
  }
- const action = el('button', { class: 'btn primary', text: platformView.busy ? T('admin.platform.working')
+ const inlineError = el('p', { class: 'small auth-inline-error', role: 'alert', hidden: true });
+ if (platformView.mode !== 'reset') {
+  forgotWrap = collapse(el('p', { class: 'auth-forgot' }, [
+   el('button', { class: 'auth-link', text: T('admin.platform.forgotPassword'),
+    onclick: () => { platformView.mode = 'reset'; platformView.error = ''; platformView.message = ''; renderPlatform(); } }),
+  ]));
+  sheet.appendChild(forgotWrap);
+ }
+ const actionLabel = () => platformView.busy ? T('admin.platform.working')
   : platformView.mode === 'register' ? T('admin.platform.createAccount')
    : platformView.mode === 'reset' ? (platformView.resetToken ? T('admin.platform.confirmReset') : T('admin.platform.requestReset'))
-    : T('admin.platform.signIn'), disabled: platformView.busy });
+    : T('admin.platform.signIn');
+ const action = el('button', { class: 'btn primary auth-primary' + (platformView.busy ? ' is-busy' : ''),
+  'aria-busy': String(platformView.busy), text: actionLabel(), disabled: platformView.busy });
  action.addEventListener('click', async () => {
+  if (platformView.mode === 'register'
+   && platformFormValue('platform-password') !== platformFormValue('platform-confirm-password')) {
+   inlineError.textContent = T('admin.platform.confirmMismatch');
+   inlineError.hidden = false;
+   const confirm = $('platform-confirm-password'); if (confirm) confirm.focus();
+   return;
+  }
+  inlineError.hidden = true;
   platformView.busy = true; platformView.error = ''; platformView.message = '';
   renderPlatform();
   let result;
@@ -3279,7 +3397,57 @@ function platformAccountCard() {
   renderPlatform();
   renderInbox(); renderToday();
  });
- card.appendChild(el('div', { class: 'row-actions' }, [action]));
+ sheet.appendChild(inlineError);
+ sheet.appendChild(action);
+ sheet.appendChild(el('div', { class: 'auth-divider', 'aria-hidden': 'true' }));
+ const switchPrompt = el('span', {});
+ const switchButton = el('button', { class: 'auth-link' });
+ sheet.appendChild(el('p', { class: 'auth-switch' }, [switchPrompt, ' ', switchButton]));
+ const heading = headings[platformView.mode] || headings.signin;
+ const card = el('div', { class: 'card auth-card', 'data-auth-mode': platformView.mode }, [
+  authWaveHeader(heading[0], heading[1], 'account'), sheet,
+ ]);
+ const titleNode = card.querySelector('.auth-title');
+ const subtitleNode = card.querySelector('.auth-subtitle');
+ const backButton = card.querySelector('.auth-back');
+ backButton.appendChild(document.createTextNode(T('admin.platform.signIn')));
+ // Login <-> register morphs in place (the reel's shared-element move):
+ // shared fields stay anchored with their values, name/confirm/forgot
+ // collapse or expand, the wave header grows, labels crossfade.
+ const paintMode = (morph) => {
+  const mode = platformView.mode;
+  card.dataset.authMode = mode;
+  const register = mode === 'register';
+  if (nameWrap) nameWrap.classList.toggle('is-open', register);
+  if (confirmWrap) confirmWrap.classList.toggle('is-open', register);
+  if (forgotWrap) forgotWrap.classList.toggle('is-open', mode === 'signin');
+  backButton.hidden = !register;
+  const swap = () => {
+   const pair = headings[mode] || headings.signin;
+   titleNode.textContent = pair[0]; subtitleNode.textContent = pair[1];
+   action.textContent = actionLabel();
+   switchPrompt.textContent = register ? T('admin.platform.alreadyAccount') : T('admin.platform.newHere');
+   switchButton.textContent = register ? T('admin.platform.signIn') : T('admin.platform.register');
+   card.classList.remove('is-morphing');
+  };
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (morph && !reduced) {
+   card.classList.add('is-morphing');
+   setTimeout(swap, 230);
+  } else swap();
+ };
+ switchButton.addEventListener('click', () => {
+  if (platformView.mode === 'reset') {
+   platformView.mode = 'signin'; platformView.error = ''; platformView.message = ''; renderPlatform(); return;
+  }
+  platformView.mode = platformView.mode === 'register' ? 'signin' : 'register';
+  platformView.error = ''; platformView.message = ''; inlineError.hidden = true;
+  paintMode(true);
+ });
+ backButton.addEventListener('click', () => {
+  platformView.mode = 'signin'; inlineError.hidden = true; paintMode(true);
+ });
+ paintMode(false);
  return card;
 }
 function platformPublishCard() {
@@ -4597,16 +4765,16 @@ function downloadText(filename, text, type) {
    renderLockScreen();
   };
   pinInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') unlock(); });
-  box.appendChild(el('div', { class: 'card console-card lock-card' }, [
-   el('h2', { text: TT('Owner console locked') }),
-   el('p', { class: 'small muted', text: TT('Enter the owner PIN to open the full console, or continue as staff ') +
-    '(Orders, Service and Bookings only). This is a convenience lock for a shared device, not account security.' }),
-   el('div', { class: 'row-actions' }, [
-    pinInput,
-    el('button', { class: 'btn primary', text: TT('Unlock'), onclick: unlock }),
-    el('button', { class: 'btn', text: TT('Continue as staff'), onclick: () => enterStaff() }),
+  box.appendChild(el('div', { class: 'card console-card lock-card auth-card' }, [
+   authWaveHeader(TT('Owner console locked'), T('admin.platform.welcomeSub'), 'lock'),
+   el('div', { class: 'auth-sheet' }, [
+    el('p', { class: 'small muted', text: TT('Enter the owner PIN to open the full console, or continue as staff ') +
+     '(Orders, Service and Bookings only). This is a convenience lock for a shared device, not account security.' }),
+    authField(TT('Owner PIN'), pinInput, 'lock'),
+    el('button', { class: 'btn primary auth-primary', text: TT('Unlock'), onclick: unlock }),
+    el('button', { class: 'btn auth-secondary', text: TT('Continue as staff'), onclick: () => enterStaff() }),
+    message,
    ]),
-   message,
   ]));
   pinInput.focus();
  }
