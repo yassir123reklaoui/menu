@@ -19,8 +19,12 @@ test('66 CRITICAL: deleting a category moves dishes, never deletes them', () => 
 });
 
 test('67 add item asks name and price and starts hidden', () => {
-  assert.match(admin, /window\.prompt\(TT\('Dish name'\)/);
-  assert.match(admin, /available: false,\s*\n\s*name: \{ en: name\.trim\(\)/);
+  // 30.1: the two blocking window.prompt() calls became a hidden draft that
+  // opens its own card, so the name and the price are asked in the form.
+  assert.doesNotMatch(admin, /window\.prompt\(TT\('Dish name'\)/);
+  assert.match(admin, /priceMinor: 0, allergens: \[\], available: false/);
+  assert.match(admin, /card\.open = true;/);
+  assert.match(admin, /available: false,\s*\n\s*name: \{ en: 'New item'/);
   assert.doesNotMatch(admin, /priceMinor: 0, allergens: \[\], available: true/);
 });
 

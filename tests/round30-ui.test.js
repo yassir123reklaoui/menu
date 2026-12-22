@@ -56,8 +56,8 @@ test('30.2 the bottom nav draws one icon set', { skip: NO_CHROME }, async () => 
     const glyphs = icons.filter((i) => i.tag === 'svg');
     assert.equal(glyphs.length, 4);
     for (const glyph of glyphs) {
-      assert.equal(glyph.w, 22);
-      assert.equal(glyph.h, 22);
+      assert.equal(glyph.w, 24);
+      assert.equal(glyph.h, 24);
       assert.equal(glyph.stroke, '1.8', 'the items are stroked at 1.8, not filled at another weight');
     }
     const cart = icons.find((i) => i.tag === 'img');
@@ -172,9 +172,9 @@ test('30.7 the guest side drawer has a header, a close button, icons and a scrim
 
 test('30.8 the version pins agree', () => {
   const v = JSON.parse(read('version.json')).version;
-  assert.equal(v, '29.3.2');
-  assert.equal(JSON.parse(read('package.json')).version, '29.3.2');
-  assert.match(read('sw.js'), /const VERSION = '29\.3\.2'/);
-  assert.match(read('js/app.js'), /const VERSION = '29\.3\.2'/);
-  assert.match(read('platform/api.js'), /const VERSION = '29\.3\.2'/);
+  assert.equal(v, '30.2.0');
+  assert.equal(JSON.parse(read('package.json')).version, '30.2.0');
+  assert.match(read('sw.js'), /const VERSION = '30\.2\.0'/);
+  assert.match(read('js/app.js'), /const VERSION = '30\.2\.0'/);
+  assert.match(read('platform/api.js'), /const VERSION = '30\.2\.0'/);
 });
