@@ -47,11 +47,11 @@ test('emerald 26.0: silk waves, serif display, pill tab bar, reduced motion', ()
 });
 
 test('emerald 26.0: version pins move together', () => {
-  assert.equal(require('../version.json').version, '26.1.4');
-  assert.equal(require('../package.json').version, '26.1.4');
-  assert.match(read('sw.js'), /const VERSION = '26\.1\.4'/);
-  assert.match(read('js/app.js'), /const VERSION = '26\.1\.4'/);
-  assert.match(read('platform/api.js'), /const VERSION = '26\.1\.4'/);
+  assert.equal(require('../version.json').version, '26.2.0');
+  assert.equal(require('../package.json').version, '26.2.0');
+  assert.match(read('sw.js'), /const VERSION = '26\.2\.0'/);
+  assert.match(read('js/app.js'), /const VERSION = '26\.2\.0'/);
+  assert.match(read('platform/api.js'), /const VERSION = '26\.2\.0'/);
 });
 
 const NO_CHROME = !chromeBinary();
@@ -88,12 +88,15 @@ test('emerald 26.0: home and login wear the new system in a browser at 390', asy
       if (!card) return null;
       const hero = card.querySelector('.auth-hero');
       return {
+        visible: !!(card.offsetWidth && card.offsetHeight),
+        panelActive: document.querySelector('#panel-platform').classList.contains('is-active'),
         heroBg: getComputedStyle(hero).backgroundImage,
         mode: card.dataset.authMode,
         waves: card.querySelectorAll('.auth-wave').length,
       };
     })()`, 6000);
     assert.ok(login, 'auth card rendered');
+    assert.ok(login.visible && login.panelActive, 'auth card is visible, not computed while hidden');
     assert.match(login.heroBg, /rgb\(13, 110, 76\)|rgb\(6, 54, 38\)/, 'auth header is emerald, not royal blue');
     assert.equal(login.waves, 5, 'silk waves present');
 
