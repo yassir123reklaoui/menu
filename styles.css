@@ -6287,3 +6287,23 @@ html[data-theme="dark"] body:not(.admin) .rail-tile[aria-pressed="true"] .rail-l
 @media (min-width: 900px) and (max-width: 1180px) {
   html body.admin .tabs .tab { padding: 6px 10px; font-size: .86rem; }
 }
+
+/* 26.1.3 — the phone strip fades at the inline end instead of cutting a word.
+   Below 900px the tab strip scrolls, and a label sliced dead at the edge reads
+   as broken rather than as "there is more". The mask fades the last 30px on the
+   inline-end side, mirrored for RTL, and the strip keeps 34px of end padding so
+   a tab can sit under the fade instead of being clipped by it. */
+@media (max-width: 899px) {
+  html body.admin .tabs {
+    padding-inline-end: 34px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent 100%);
+  }
+  html[dir="rtl"] body.admin .tabs {
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent 100%);
+    mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent 100%);
+  }
+}
+@media (max-width: 899px) {
+  html body.admin .tabs.at-end { -webkit-mask-image: none; mask-image: none; }
+}

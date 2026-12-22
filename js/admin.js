@@ -640,7 +640,19 @@ function applyConsoleLang() {
  // warnings and the URL hash alike, so staff view cannot open an owner tab
  // (items, costs, data, ...) by any route: it lands on Orders instead and
  // the hash is rewritten to match what is actually on screen.
- function activateTab(panel) {
+ // Round 26.1.3: the phone strip fades at its inline end so a label at the edge
+// reads as "more to come" instead of a word cut dead. At the end of the scroll
+// there is nothing more to hint at, so the fade comes off and the pill keeps
+// its own edge.
+function updateTabFade(strip) {
+ if (!strip) return;
+ const max = strip.scrollWidth - strip.clientWidth;
+ if (max <= 1) { strip.classList.remove('at-end'); return; }
+ const rtl = getComputedStyle(strip).direction === 'rtl';
+ const atEnd = rtl ? strip.scrollLeft <= -max + 2 : strip.scrollLeft >= max - 2;
+ strip.classList.toggle('at-end', atEnd);
+}
+function activateTab(panel) {
   if (consoleLocked) return false;
   let target = ALL_PANELS.indexOf(panel) !== -1 ? panel : (role === 'staff' ? 'orders' : 'settings');
   if (!MenuPin.canAccess(role, target)) {
@@ -673,8 +685,20 @@ function applyConsoleLang() {
   const strip = document.getElementById('tabs');
   const activeTab = strip ? strip.querySelector('.tab[aria-selected="true"]') : null;
   if (strip && activeTab && strip.scrollWidth > strip.clientWidth + 1) {
-   const centred = activeTab.offsetLeft - (strip.clientWidth - activeTab.offsetWidth) / 2;
-   strip.scrollLeft = Math.max(0, Math.min(centred, strip.scrollWidth - strip.clientWidth));
+   // scrollLeft runs negative in an RTL strip, so the nudge is applied with the
+   // strip's own direction rather than assuming a left-to-right scroller.
+   const sb = strip.getBoundingClientRect(); const ab = activeTab.getBoundingClientRect();
+   // Chrome scrolls an RTL strip towards negative scrollLeft, so the same
+   // geometric delta moves the strip in either direction: the tab is nudged by
+   // the distance between its centre and the strip's centre.
+   strip.scrollLeft += (ab.left - sb.left) - (sb.width - ab.width) / 2;
+  }
+  if (strip) {
+   if (!strip.dataset.fadeWired) {
+    strip.dataset.fadeWired = '1';
+    strip.addEventListener('scroll', () => updateTabFade(strip), { passive: true });
+   }
+   updateTabFade(strip);
   }
   try { window.history.replaceState(null, '', '#' + target); } catch (e) { /* file:// */ }
   return true;
