@@ -177,12 +177,31 @@
   const applyBtn = document.createElement('button'); applyBtn.type = 'button'; applyBtn.className = 'btn primary';
   applyBtn.textContent = t('r24.importApply'); applyBtn.disabled = true;
   const rollbackBtn = document.createElement('button'); rollbackBtn.type = 'button'; rollbackBtn.className = 'btn';
-  rollbackBtn.textContent = t('r24.importRollback'); rollbackBtn.disabled = !store.get('importRollbackDoc', null);
+  rollbackBtn.textContent = t('r24.importRollback');
   const out = document.createElement('div'); out.className = 'r24-import-out small'; out.setAttribute('role', 'status');
+  // Bug 29: a preview and its rollback belong to the profile they were made
+  // in. The preview carries the profile id + a fingerprint of the menu it
+  // was previewed against (menu-import refuses a stale apply), editing the
+  // paste voids it, and the rollback snapshot is stored scoped — a legacy
+  // unscoped snapshot cannot be attributed to a profile, so it is not
+  // offered rather than risk overwriting another café's menu.
+  const profileId = () => (window.MenuMenu && window.MenuMenu.activeProfile
+   ? window.MenuMenu.activeProfile().id : '');
+  const rollbackForProfile = () => {
+   const stored = store.get('importRollbackDoc', null);
+   return stored && typeof stored === 'object' && stored.profileId === profileId()
+    && stored.doc && typeof stored.doc === 'object' ? stored : null;
+  };
+  rollbackBtn.disabled = !rollbackForProfile();
   let current = null;
+  area.addEventListener('input', () => {
+   if (!current) return;
+   current = null; applyBtn.disabled = true;
+  });
   previewBtn.addEventListener('click', () => {
    const doc = window.MenuMenu.getMenu();
-   current = window.MenuImport.preview(window.MenuImport.parse(area.value), doc.items, doc.categories);
+   current = window.MenuImport.preview(window.MenuImport.parse(area.value), doc.items, doc.categories,
+    { profileId: profileId() });
    out.textContent = t('r24.importCounts', { add: current.counts.add || 0,
     change: current.counts['price-change'] || 0, same: current.counts.unchanged || 0,
     dup: current.counts['duplicate-in-file'] || 0 })
@@ -192,49 +211,85 @@
   applyBtn.addEventListener('click', () => {
    if (!current) return;
    const doc = window.MenuMenu.getMenu();
-   const result = window.MenuImport.apply(current.rows, doc.items, null,
-    { categories: doc.categories, locale: lang() });
+   const result = window.MenuImport.apply(current, doc.items, null,
+    { categories: doc.categories, locale: lang(), profileId: profileId() });
+   if (!result.ok) {
+    // Stale preview / wrong profile: nothing was applied; preview again.
+    current = null; applyBtn.disabled = true;
+    out.textContent = t('admin.fix65.importStale');
+    return;
+   }
    const saved = window.MenuMenu.setMenu({ ...doc, items: result.items, categories: result.categories },
     { summary: 'Menu import' });
    if (!saved.ok) { out.textContent = t('r24.importFailed') + ': ' + saved.errors.join('; '); return; }
-   store.set('importRollbackDoc', doc);
+   store.set('importRollbackDoc', { profileId: profileId(), doc, atMs: Date.now() });
+   current = null;
    out.textContent = t('r24.importDone');
    rollbackBtn.disabled = false; applyBtn.disabled = true;
   });
   rollbackBtn.addEventListener('click', () => {
-   const rollback = store.get('importRollbackDoc', null);
-   if (rollback) {
-    const saved = window.MenuMenu.setMenu(rollback, { summary: 'Menu import rollback' });
-    if (saved.ok) { store.set('importRollbackDoc', null); rollbackBtn.disabled = true; out.textContent = t('r24.rollbackDone'); }
-    else out.textContent = t('r24.importFailed') + ': ' + saved.errors.join('; ');
-   }
+   const rollback = rollbackForProfile();
+   if (!rollback) { rollbackBtn.disabled = true; return; }
+   const saved = window.MenuMenu.setMenu(rollback.doc, { summary: 'Menu import rollback' });
+   if (saved.ok) { store.set('importRollbackDoc', null); rollbackBtn.disabled = true; out.textContent = t('r24.rollbackDone'); }
+   else out.textContent = t('r24.importFailed') + ': ' + saved.errors.join('; ');
   });
   actions.append(previewBtn, applyBtn, rollbackBtn);
   wrap.append(actions, out);
  }
- function driversCard(host) {
+ function driversCard(host, opts) {
   if (!window.MenuDelivery) return;
+  // Managing drivers is owner work (bug 15). The console states the
+  // permission at mount; anything but an explicit yes is read-only.
+  const canManage = !!(opts && opts.canManageDrivers === true);
   const wrap = card(host, t('r24.drivers'), t('r24.deliveryStates') + ': ' + window.MenuDelivery.STATES.join(' → '));
-  const list = document.createElement('p'); list.className = 'small muted'; list.setAttribute('role', 'status');
+  const list = document.createElement('div'); list.className = 'r24-driver-list';
+  const status = document.createElement('p'); status.className = 'small muted';
+  status.setAttribute('role', 'status');
   const paint = () => {
    const drivers = window.MenuDelivery.cleanDrivers(store.get('deliveryDrivers', []));
-   list.textContent = drivers.length ? drivers.map((d) => d.name).join(', ') : t('r24.noDriver');
+   list.textContent = '';
+   if (!drivers.length) {
+    const empty = document.createElement('p'); empty.className = 'small muted';
+    empty.textContent = t('r24.noDriver'); list.appendChild(empty); return;
+   }
+   // Each driver can be removed again (bug 52: there was no delete, so a
+   // mistyped or duplicate driver was permanent). Staff see the list
+   // read-only, like the add controls above (bug 15).
+   for (const driver of drivers) {
+    const item = document.createElement('div'); item.className = 'row-actions';
+    const name = document.createElement('span'); name.textContent = driver.name;
+    const remove = document.createElement('button'); remove.type = 'button';
+    remove.className = 'btn danger'; remove.textContent = t('r24.deleteDriver');
+    remove.setAttribute('aria-label', t('r24.deleteDriver') + ': ' + driver.name);
+    remove.disabled = !canManage;
+    remove.addEventListener('click', () => {
+     if (!canManage) return;
+     const result = window.MenuDelivery.removeDriver(store.get('deliveryDrivers', []), driver.id);
+     if (result.ok) { store.set('deliveryDrivers', result.drivers); status.textContent = ''; paint(); }
+    });
+    item.append(name, remove); list.appendChild(item);
+   }
   };
   const row = document.createElement('div'); row.className = 'row-actions';
   const field = document.createElement('label'); field.className = 'field-inline';
   const label = document.createElement('span'); label.textContent = t('r24.driverName');
   const input = document.createElement('input'); input.type = 'text'; input.id = 'r24-driver-name';
+  input.disabled = !canManage;
   field.append(label, input);
   const add = document.createElement('button'); add.type = 'button'; add.className = 'btn';
   add.textContent = t('r24.addDriver');
+  add.disabled = !canManage;
   add.addEventListener('click', () => {
+   if (!canManage) return;
    const name = input.value.trim(); if (!name) return;
-   const drivers = window.MenuDelivery.cleanDrivers(store.get('deliveryDrivers', []));
-   drivers.push({ id: 'driver-' + Date.now().toString(36), name, active: true, capacity: 3 });
-   store.set('deliveryDrivers', drivers); input.value = ''; paint();
+   // Adding a name already on the list is refused, not duplicated (bug 52).
+   const result = window.MenuDelivery.addDriver(store.get('deliveryDrivers', []), name);
+   if (!result.ok) { status.textContent = t('r24.driverExists'); return; }
+   store.set('deliveryDrivers', result.drivers); input.value = ''; status.textContent = ''; paint();
   });
   row.append(field, add);
-  wrap.append(row, list);
+  wrap.append(row, list, status);
   paint();
  }
  function branchesCard(host) {
@@ -259,10 +314,10 @@
   wrap.appendChild(list);
  }
  window.MenuRound24Console = {
-  mount(panel, host) {
+  mount(panel, host, opts) {
    if (!host) return;
    if (panel === 'data') importCard(host);
-   if (panel === 'orders') driversCard(host);
+   if (panel === 'orders') driversCard(host, opts);
    if (panel === 'settings') branchesCard(host);
   },
  };

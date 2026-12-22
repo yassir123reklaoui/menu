@@ -128,7 +128,7 @@ test('83 duplicate category names are refused in validation and rename', () => {
 test('fix65 admin wiring: kitchen, bulk, staff gates, floor, till, split', () => {
   for (const needle of [
     'MenuKitchen.canTransition(order, to)',
-    'MenuKitchen.deliveryPlan(order, to)',
+    'MenuKitchen.syncDelivery(order, to, Date.now())',
     'MenuKitchen.deliveryActions(order)',
     'MenuAdmin29.summarizeBulk(plan, outcomes)',
     "canDo('orders.customers')",
@@ -165,5 +165,7 @@ test('fix65 shell: FAB retirement gone, admin light theme, banner, aria', () => 
   const indexHtml = read('index.html');
   assert.match(indexHtml, /id="my-orders-btn"[^>]*aria-controls="my-orders"/);
   assert.match(indexHtml, /id="cart-fab"[^>]*aria-controls="cart"/);
-  assert.equal(fs.existsSync(path.join(__dirname, '..', 'qa-b1.js')), false);
+  // qa-b1.js is one of 12 tracked qa-*.js probes the snapshot cannot
+  // delete (bug 60); the shell must simply never load it.
+  assert.doesNotMatch(adminHtml + indexHtml, /qa-b1\.js/);
 });

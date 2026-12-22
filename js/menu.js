@@ -489,8 +489,10 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
   });
   if (!isPlainObject(next.restaurant.specialHours)) next.restaurant.specialHours = {};
   if (typeof next.restaurant.deliveryEnabled !== 'boolean') next.restaurant.deliveryEnabled = false;
-  if (!Number.isInteger(next.restaurant.deliveryFeeMinor) || next.restaurant.deliveryFeeMinor < 0) next.restaurant.deliveryFeeMinor = 0;
-  if (!Number.isInteger(next.restaurant.deliveryFreeOverMinor) || next.restaurant.deliveryFreeOverMinor < 0) next.restaurant.deliveryFreeOverMinor = 0;
+  // Unsafe/huge fees (bug 54: 1e21) sanitize to 0 like other bad money,
+  // instead of surviving normalization to fail validation on every save.
+  if (!Number.isSafeInteger(next.restaurant.deliveryFeeMinor) || next.restaurant.deliveryFeeMinor < 0 || next.restaurant.deliveryFeeMinor > MAX_MINOR) next.restaurant.deliveryFeeMinor = 0;
+  if (!Number.isSafeInteger(next.restaurant.deliveryFreeOverMinor) || next.restaurant.deliveryFreeOverMinor < 0 || next.restaurant.deliveryFreeOverMinor > MAX_MINOR) next.restaurant.deliveryFreeOverMinor = 0;
   if (!Number.isInteger(next.restaurant.lowStockThreshold) || next.restaurant.lowStockThreshold < 0) next.restaurant.lowStockThreshold = stock.DEFAULT_LOW;
   // A hero naming a dish that is gone (deleted, or an import from another
   // menu) is cleared, not left to poison the whole document: the menu is

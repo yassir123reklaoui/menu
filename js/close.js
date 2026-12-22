@@ -32,6 +32,25 @@
  function prune(closes) {
   return (Array.isArray(closes) ? closes : []).slice(-CAP);
  }
+ const VOID = ['cancelled', 'canceled', 'void', 'refunded'];
+ // A cancelled/void/refunded order is not revenue (bug 4): wherever the
+ // void was recorded — flag, kitchen/platform status, a void `status`, or
+ // the last status-history entry — it stays out of the frozen close and
+ // out of the live figures compared against it. Same rule as analytics.
+ function isVoid(o) {
+  if (!o || typeof o !== 'object') return true;
+  if (o.cancelled === true) return true;
+  const word = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+  if (VOID.indexOf(word(o.kitchenStatus)) !== -1) return true;
+  if (VOID.indexOf(word(o.platformStatus)) !== -1) return true;
+  if (VOID.indexOf(word(o.status)) !== -1) return true;
+  const hist = Array.isArray(o.statusHistory) ? o.statusHistory : [];
+  for (let i = hist.length - 1; i >= 0; i -= 1) {
+   const w = word(hist[i] && hist[i].status);
+   if (w) return VOID.indexOf(w) !== -1;
+  }
+  return false;
+ }
  function byQty(a, b) {
   return b.qty - a.qty || b.revenueMinor - a.revenueMinor ||
    (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
@@ -100,7 +119,7 @@
   const closedAtMs = Number.isFinite(given.closedAtMs) ? given.closedAtMs : Date.now();
   const day = hours.validDay(given.day) ? given.day : dayKey(closedAtMs, tz);
   const included = (Array.isArray(orders) ? orders : [])
-   .filter((o) => o && typeof o === 'object' && Number.isFinite(o.atMs) && dayKey(o.atMs, tz) === day)
+   .filter((o) => o && typeof o === 'object' && Number.isFinite(o.atMs) && dayKey(o.atMs, tz) === day && !isVoid(o))
    .sort((a, b) => a.atMs - b.atMs || (String(a.id || '') < String(b.id || '') ? -1 : 1));
   const close = {
    id: typeof given.id === 'string' && given.id
@@ -226,7 +245,7 @@
    rows.push(row); byDay.set(day, row);
   }
   for (const order of Array.isArray(orders) ? orders : []) {
-   if (!order || !Number.isFinite(order.atMs)) continue;
+   if (!order || !Number.isFinite(order.atMs) || isVoid(order)) continue;
    const row = byDay.get(dayKey(order.atMs, tz));
    if (!row) continue;
    row.liveCount += 1; row.liveTotalMinor += intOr(order.totalMinor, 0);
@@ -303,7 +322,7 @@
   try { store.remove(MARKER); } catch (e) { /* never throws */ }
  }
  const api = {
-  KEY, MARKER, CAP, MAX_BYTES, buildClose, closeDay, reopen, prune, compare,
+  KEY, MARKER, CAP, MAX_BYTES, VOID, isVoid, buildClose, closeDay, reopen, prune, compare,
   validClose, validDaypartClose, loadCloses, saveCloses, ackNotice,
   effectiveDayparts, daypartAt,
  };

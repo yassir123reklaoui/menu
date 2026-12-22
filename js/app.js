@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '29.0.0';
+ let slots = [], lastFocus = null; const VERSION = '29.1.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -3809,8 +3809,13 @@ $('lang-select').addEventListener('change', (event) => {
  });
  let swReg = null;
  $('update-reload').addEventListener('click', async () => {
-  $('update-banner').hidden = true;
-  try { sessionStorage.setItem('menu.updateDismissed', VERSION); } catch (e) {}
+  // Bug 60: the banner was hidden and the update marked dismissed BEFORE
+  // the reload ran, so a reload that served the old build again (or never
+  // happened) left no way back to the update. Keep the banner up while the
+  // caches clear; a successful reload lands on the new VERSION and the
+  // banner simply does not return, a failed one shows it again.
+  const reloadButton = $('update-reload');
+  if (reloadButton) reloadButton.disabled = true;
   try {
    if (swReg && swReg.waiting) swReg.waiting.postMessage('skip-waiting');
    if ('caches' in window) {
@@ -3818,7 +3823,11 @@ $('lang-select').addEventListener('change', (event) => {
     await Promise.all(keys.map((k) => caches.delete(k)));
    }
    if (swReg) await swReg.unregister();
-  } catch (e) {}
+  } catch (e) {
+   if (reloadButton) reloadButton.disabled = false;
+   $('update-banner').hidden = false;
+   return;
+  }
   location.reload();
  }); if (/^https?:$/.test(location.protocol)) {
   if ('serviceWorker' in navigator) {
@@ -3834,7 +3843,9 @@ $('lang-select').addEventListener('change', (event) => {
   fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((v) => {
    let dismissed = '';
    try { dismissed = sessionStorage.getItem('menu.updateDismissed') || ''; } catch (e) {}
-   if (v && v.version && v.version !== VERSION && dismissed !== VERSION) $('update-banner').hidden = false;
+   if (v && v.version && v.version !== VERSION && dismissed !== v.version) {
+    $('update-banner').hidden = false;
+   }
   }).catch(() => {});
  }
  initTabbar();

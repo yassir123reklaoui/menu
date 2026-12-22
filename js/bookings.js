@@ -163,12 +163,20 @@
  // be supplied (imports, tests); status defaults to 'pending'.
  function makeBooking(input) {
   const given = input || {};
-  const createdAtMs = Number.isFinite(given.createdAtMs) ? given.createdAtMs : Date.now();
+  const createdAtMs = Number.isFinite(given.createdAtMs) && given.createdAtMs > 0
+   ? given.createdAtMs : Date.now();
+  // A caller with an instant but no date key (the console's phone-booking
+  // form, bug 72) still makes a readable record: the date is the slot's
+  // local date in the restaurant zone, never '' for validBooking to refuse.
+  const givenDate = typeof given.date === 'string' ? given.date.trim() : '';
+  const date = hours.validDay(givenDate) ? givenDate
+   : (Number.isFinite(given.atMs) && given.atMs > 0
+     ? dayKey(given.atMs, given.tz || given.timezone) : '');
   return {
    id: typeof given.id === 'string' && given.id ? given.id
     : 'b' + createdAtMs.toString(36) + Math.random().toString(36).slice(2, 7),
    createdAtMs,
-   date: typeof given.date === 'string' ? given.date.trim() : '',
+   date,
    atMs: given.atMs,
    party: Number.isFinite(given.party)
     ? Math.min(PARTY_MAX, Math.max(1, Math.round(given.party))) : 1,
