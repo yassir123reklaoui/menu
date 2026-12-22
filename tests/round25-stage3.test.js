@@ -50,7 +50,11 @@ for (const lang of ['en', 'ar']) {
         const b = document.getElementById('sync-note').textContent.trim();
         return { a, b, fab: getComputedStyle(document.getElementById('cart-fab')).display }; })()`);
       assert.equal(notes.a, '', 'the device note stays quiet when the sync note states the fact');
-      assert.ok(notes.b.length > 0 && notes.b.length < 90, 'one short line says it: ' + notes.b);
+      // The copy now names the console as well as the device (round 29 fixed
+      // the note that said nothing was sent when the console on the same
+      // device did receive the order), so the guard holds it to one line
+      // rather than to the old 90-character wording.
+      assert.ok(notes.b.length > 0 && notes.b.length < 200, 'one short line says it: ' + notes.b);
       assert.equal(notes.fab, 'none', 'and no floating cart on the orders screen');
       await page.evaluate(`(() => { document.getElementById('tab-order').click(); return 1; })()`);
       await sleep(900);
