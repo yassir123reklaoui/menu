@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '30.2.0';
+ let slots = [], lastFocus = null; const VERSION = '30.2.1';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -1677,11 +1677,13 @@ function renderMenu() {
   const count = MenuCart.cartCount(cart); const fab = $('cart-fab');
   $('cart-fab-count').textContent = count;
   setText('cart-fab-label', 'cart');
+  const fabTotal = $('cart-fab-total');
+  if (fabTotal) fabTotal.textContent = money(cartSubtotalMinor());
   const show = count > 0 && document.body.dataset.tab !== 'orders';
   fab.hidden = !show;
   // styles.css retires the FAB with display:none !important; the inline
   // important display is what lets a non-empty cart show it again.
-  if (show) fab.style.setProperty('display', 'grid', 'important');
+  if (show) fab.style.setProperty('display', 'flex', 'important');
   else fab.style.removeProperty('display');
   updateTabCount(count);
  }

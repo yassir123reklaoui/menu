@@ -3625,14 +3625,8 @@ body:not(.admin) .item > .add-btn { inset-block-end: 16px; }
 /* The floating cart was a wide pill that covered the hero's CTA at 390. It is a
    round button now, with the count badge, and its label stays in the
    accessibility tree without taking width. */
-body:not(.admin) #cart-fab {
-  inline-size: 60px; block-size: 60px; padding: 0; border-radius: 50%;
-  display: grid; place-items: center;
-}
-body:not(.admin) #cart-fab #cart-fab-label {
-  position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap; margin: 0;
-}
+/* 30.11: the round 60px cart button and its visually-hidden label are retired.
+   The cart bar is a bar: label, count, total, chevron on one row. */
 
 /* The closed badge in light mode was white on a pale wash. It takes the danger
    tokens the AA audit already checks. */
@@ -8239,3 +8233,67 @@ html body.admin #role-switch, html body.admin #view-menu, html body.admin #save-
   min-height: 44px; height: 44px;
 }
 html body.admin #save-button.is-saved, html body.admin #save-button[disabled] { border-style: dashed; }
+
+/* 30.9: at phone width the recent-order row wraps into readable blocks instead
+   of squeezing the text, the ticket button and the payment controls into
+   columns a few characters wide. */
+@media (max-width: 699px) {
+  html body.admin .order-row { flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; }
+  html body.admin .order-row > p { flex: 1 1 100%; min-width: 0; }
+  html body.admin .order-row > .btn { flex: 0 0 auto; white-space: nowrap; }
+  html body.admin .order-row .payment-controls {
+    flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  }
+  html body.admin .order-row .payment-controls .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  html body.admin .order-row .payment-controls .btn { flex: 0 0 auto; white-space: nowrap; }
+  html body.admin .order-row .payment-controls .field-inline { inline-size: auto; min-inline-size: 120px; }
+}
+
+/* 30.10: the cart bar's own row: the label is a real, visible line and the
+   count keeps its disc, in both directions. The bar never grows taller than a
+   bar. */
+html body:not(.admin) #cart-fab:not([hidden]) {
+  display: flex !important; align-items: center; justify-content: space-between !important;
+  gap: 12px !important; min-height: 56px; max-height: 60px; padding: 0 18px !important;
+}
+html body:not(.admin) #cart-fab #cart-fab-label {
+  position: static !important; inset: auto !important; width: auto !important; height: auto !important;
+  clip: auto !important; clip-path: none !important; overflow: hidden !important;
+  flex: 1 1 auto; min-width: 0; white-space: nowrap; text-overflow: ellipsis;
+  font-size: .95rem; font-weight: 800; line-height: 1.2; text-align: start;
+}
+html body:not(.admin) #cart-fab #cart-fab-count { flex: 0 0 auto; }
+html body:not(.admin) button#cart-fab:not([hidden]) {
+  display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
+  grid-template-columns: none !important; grid-template-rows: none !important;
+  align-items: center !important; justify-content: space-between !important;
+}
+
+/* 30.11: one row — label, count, total, chevron — mirrored in RTL by direction. */
+html body:not(.admin) #cart-fab:not([hidden]) {
+  display: flex !important; flex-wrap: nowrap !important; align-items: center !important;
+  justify-content: space-between !important; gap: 10px !important;
+  inline-size: auto; block-size: auto; min-height: 56px; max-height: 60px;
+  padding: 0 16px !important; border-radius: 14px !important;
+}
+html body:not(.admin) #cart-fab #cart-fab-label {
+  position: static !important; inset: auto !important; inline-size: auto !important; block-size: auto !important;
+  clip: auto !important; clip-path: none !important; overflow: hidden !important;
+  flex: 1 1 auto; min-width: 0; white-space: nowrap; text-overflow: ellipsis;
+  font-size: .95rem; font-weight: 800; line-height: 1.2; text-align: start;
+}
+html body:not(.admin) #cart-fab .cart-fab-count { flex: 0 0 auto; }
+html body:not(.admin) #cart-fab #cart-fab-total {
+  flex: 0 0 auto; font-size: .95rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+html body:not(.admin) #cart-fab .cart-fab-chevron { flex: 0 0 auto; width: 18px; height: 18px; opacity: .9; }
+html[dir="rtl"] body:not(.admin) #cart-fab .cart-fab-chevron { transform: scaleX(-1); }
+/* 30.12: the card's add button is one 40px circle with the plus centred, the
+   same shape in both directions (it was a 64x40 ellipse, and its padding
+   pushed the plus to the far edge in RTL). */
+html body:not(.admin) .item .add-hint {
+  inline-size: 40px; block-size: 40px; min-inline-size: 40px; padding: 0;
+  border-radius: 50%; display: grid; place-items: center;
+  inset-inline-end: 12px; inset-block-end: 14px;
+}
+html body:not(.admin) .item .add-hint svg { width: 18px; height: 18px; margin: 0; }

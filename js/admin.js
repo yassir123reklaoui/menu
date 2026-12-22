@@ -8417,7 +8417,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '30.2.0') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '30.2.1') showBanner(); })
   .catch(() => {});
 }
 function renderAll() {

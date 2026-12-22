@@ -570,7 +570,7 @@
  const R11 = {
   en: {
    homeKicker:'Near you',homeTitle:'Where are you eating?',homeSubtitle:'Pick a restaurant to open its menu.',
-   searchRestaurants:'Search restaurants or a city',nearMe:'Near me',nearBusy:'Locating…',
+   searchRestaurants:'Search a restaurant',nearMe:'Near me',nearBusy:'Locating…',
    nearSorted:'Sorted by distance from your position.',
    nearDenied:'Location is off, so this list is by name. You can still search and filter by city.',
    nearFailed:'Could not get your position, so this list is by name.',
@@ -584,7 +584,7 @@
   },
   ar: {
    homeKicker:'قريب منك',homeTitle:'أين ستأكل؟',homeSubtitle:'اختر مطعماً لعرض قائمته.',
-   searchRestaurants:'ابحث عن مطعم أو مدينة',nearMe:'قريب مني',nearBusy:'جارٍ تحديد الموقع…',
+   searchRestaurants:'ابحث عن مطعم',nearMe:'قريب مني',nearBusy:'جارٍ تحديد الموقع…',
    nearSorted:'مرتب حسب المسافة من موقعك.',
    nearDenied:'الموقع مغلق، لذا القائمة مرتبة أبجدياً. يمكنك البحث والتصفية حسب المدينة.',
    nearFailed:'تعذّر تحديد موقعك، لذا القائمة مرتبة أبجدياً.',
@@ -598,7 +598,7 @@
   },
   fr: {
    homeKicker:'Près de vous',homeTitle:'Où mangez-vous ?',homeSubtitle:'Choisissez un restaurant pour ouvrir sa carte.',
-   searchRestaurants:'Chercher un restaurant ou une ville',nearMe:'Près de moi',nearBusy:'Localisation…',
+   searchRestaurants:'Chercher un restaurant',nearMe:'Près de moi',nearBusy:'Localisation…',
    nearSorted:'Trié par distance depuis votre position.',
    nearDenied:'La localisation est désactivée : la liste est par nom. La recherche et la ville restent disponibles.',
    nearFailed:'Position introuvable : la liste est par nom.',
@@ -612,7 +612,7 @@
   },
   es: {
    homeKicker:'Cerca de ti',homeTitle:'¿Dónde vas a comer?',homeSubtitle:'Elige un restaurante para abrir su carta.',
-   searchRestaurants:'Buscar restaurante o ciudad',nearMe:'Cerca de mí',nearBusy:'Ubicando…',
+   searchRestaurants:'Buscar un restaurante',nearMe:'Cerca de mí',nearBusy:'Ubicando…',
    nearSorted:'Ordenado por distancia desde tu posición.',
    nearDenied:'La ubicación está desactivada, así que la lista va por nombre. Puedes buscar y filtrar por ciudad.',
    nearFailed:'No se pudo obtener tu posición, así que la lista va por nombre.',
