@@ -846,6 +846,13 @@ function activateTab(panel, options) {
   if (!options || options.scroll !== false) {
    if (!previousPanel || previousPanel.id !== 'panel-' + target) scrollToPanelTop(target);
   }
+  // 30.1: a refused save's message belongs to the panel that refused it. It
+  // used to sit in the status line across every later tab, so Analytics
+  // carried "Fix the marked field…" from Restaurant with no field in sight.
+  if (previousPanel && previousPanel.id !== 'panel-' + target) {
+   const statusNode = $('status');
+   if (statusNode) { statusNode.textContent = ''; statusNode.className = 'status-line no-print'; }
+  }
   try { window.history.replaceState(null, '', '#' + target); } catch (e) { /* file:// */ }
   return true;
  }
@@ -2783,19 +2790,32 @@ function activateTab(panel, options) {
   ]));
   panel.appendChild(list);
   paintList();
+  // 30.1: this button used to call window.prompt() twice for the name and the
+  // price. A native prompt is a blocking dialog: wherever it cannot be shown
+  // or answered (headless, an in-app webview, a browser that suppresses it)
+  // the click never returns and the console is dead until reload, and the
+  // owner is asked for two facts before anything exists. It now creates a
+  // hidden draft, opens its card and puts the cursor in the name field, so the
+  // owner names it and prices it in the form they can already see.
   panel.appendChild(el('button', { class: 'btn primary', text: TT('+ Add item'), onclick: () => {
-   const name = window.prompt(TT('Dish name'), '');
-   if (name === null || !name.trim()) { if (name !== null) setStatus(TT('Give the dish a name first.'), 'error'); return; }
-   const priceRaw = window.prompt(TT('Price ({currency})', { currency: doc.restaurant.currency }), '');
-   if (priceRaw === null) return;
-   const parsedPrice = MenuTill.parseAmountMinor(priceRaw, doc.restaurant.currency);
-   if (!parsedPrice.ok || parsedPrice.minor <= 0) { setStatus(TT('Enter a price above zero.'), 'error'); return; }
-   const id = MenuMenu.uniqueId('item', doc.items); doc.items.push({
-    id, categoryId: (doc.categories[0] || {}).id, priceMinor: parsedPrice.minor, allergens: [], available: false,
-    name: { en: name.trim(), ar: '', fr: '', es: '' }, desc: { en: '', ar: '', fr: '', es: '' }, options: [],
+   const id = MenuMenu.uniqueId('item', doc.items);
+   doc.items.push({
+    id, categoryId: (doc.categories[0] || {}).id, priceMinor: 0, allergens: [], available: false,
+    name: { en: 'New item', ar: '', fr: '', es: '' }, desc: { en: '', ar: '', fr: '', es: '' }, options: [],
    });
-   if (commit('Item added')) setStatus(TT('Dish added hidden — finish it, then switch it on.'), 'ok');
+   if (!commit('Item added')) { doc.items = doc.items.filter((item) => item.id !== id); return; }
    renderItems();
+   const card = document.getElementById('item-' + id);
+   if (card) {
+    card.open = true;
+    card.scrollIntoView({ block: 'center' });
+    // The English name is the field the owner has to change first; it is the
+    // one holding the draft's placeholder name.
+    const fields = Array.from(card.querySelectorAll('input[type="text"]'));
+    const field = fields.find((input) => input.value === 'New item') || fields[fields.length - 1] || null;
+    if (field) { field.focus(); if (field.select) field.select(); }
+   }
+   setStatus(T('admin.r30.draftAdded'), 'ok');
   } }));
  }
  function processPhoto(file) {
@@ -3629,7 +3649,32 @@ function activateTab(panel, options) {
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: TT('Print cards (A4, 2 per row)'), onclick: () => window.print() }),
    ]),
-  ])); const area = el('div', { class: 'print-area' }); if (!tables.length) {
+  ]));
+  // 30.1: the menu without a table had no code of its own — every card pointed
+  // at index.html?table=N, so a counter, a window or a social post had nothing
+  // to print or share. The plain menu link is the shortest one there is, so it
+  // always fits a QR; the share link (the whole menu inside the URL) does not,
+  // and the Share tab says so where that link lives.
+  const plainUrl = menuPageUrl();
+  const plainCard = el('div', { class: 'card no-print' }, [
+   el('h2', { text: T('admin.r30.menuCard') }),
+   el('p', { class: 'small muted', text: T('admin.r30.menuCardNote') }),
+   el('p', { class: 'small', dir: 'ltr', text: plainUrl }),
+  ]);
+  const plainQr = el('div', { class: 'qr' });
+  try {
+   plainQr.innerHTML = MenuQr.toSvgText(plainUrl, { ecLevel: 'M', margin: 2,
+    title: T('admin.r30.menuCard') + ': ' + plainUrl });
+   qrA11y(plainQr, T('admin.r30.menuCard'), plainUrl);
+   // The print cards size their QR from the print stylesheet; this one sits in
+   // a plain card, so it gets its size here rather than a stylesheet change.
+   const svg = plainQr.querySelector('svg');
+   if (svg) { svg.setAttribute('width', '180'); svg.setAttribute('height', '180'); }
+   plainQr.style.maxWidth = '180px';
+  } catch (e) { plainQr.textContent = TT('QR code could not be drawn'); }
+  plainCard.insertBefore(plainQr, plainCard.children[2] || null);
+  panel.appendChild(plainCard);
+  const area = el('div', { class: 'print-area' }); if (!tables.length) {
    area.appendChild(el('p', { class: 'empty', text: TT('No tables yet. Add table numbers in Restaurant.') }));
   }
   for (const tableValue of tables) {
@@ -8298,7 +8343,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '29.2.0') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '29.3.0') showBanner(); })
   .catch(() => {});
 }
 function renderAll() {

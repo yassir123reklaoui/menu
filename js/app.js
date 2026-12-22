@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '29.2.0';
+ let slots = [], lastFocus = null; const VERSION = '29.3.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -1053,7 +1053,11 @@ function renderMenu() {
    : deliveryBlocked ? (priced.deliveryQuote.reason === 'below-minimum'
       ? t('r24.belowMin', { amount: money(priced.deliveryQuote.missingMinor || 0) }) : t('r24.outside'))
    : !details.ok ? guestProblemText(details.problems[0])
-   : !menu.restaurant.whatsapp ? t('setNumber')
+   // 30.1: a missing WhatsApp number no longer stops the order. The order is
+   // written to the log as queued-unsent, which is the state the console
+   // already models, and the guest is told the truth instead of being sent to
+   // the console to configure something they cannot configure.
+   : !menu.restaurant.whatsapp ? t('queuedNoNumber')
    : offline ? t('offlineCheckout') : '';
   button.onclick = () => {
    // Re-validate at click time: a line that became unavailable, ran out of

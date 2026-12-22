@@ -231,6 +231,13 @@ const photos = isNode ? require('./photos.js') : root.MenuPhotos;
      if (choice.priceDeltaMinor !== undefined &&
       (!Number.isSafeInteger(choice.priceDeltaMinor) || Math.abs(choice.priceDeltaMinor) > MAX_MINOR)) {
       E(cat + '.priceDeltaMinor: must be an integer in minor units');
+     } else if (choice.priceDeltaMinor !== undefined && typeof item.priceMinor === 'number' &&
+      item.priceMinor + choice.priceDeltaMinor < 0) {
+      // 30.1 (bug 12): a negative delta was accepted on its own, so a choice
+      // could take a dish's unit price below zero and a negative order total
+      // became reachable. The dish's own price is the floor: a cheaper choice
+      // is fine, a free one that pays the guest is not.
+      E(cat + '.priceDeltaMinor: takes the dish price below zero (' + item.priceMinor + ' + ' + choice.priceDeltaMinor + ')');
      }
     });
    });
