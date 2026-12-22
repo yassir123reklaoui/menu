@@ -45,6 +45,35 @@ test('modal bodies scroll internally and the tabbar leaves and returns', () => {
   assert.match(css, /@media print/);
 });
 
+test('round24.1: the cart FAB shows with items and hides again when the cart empties', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  const page = await openBrowser({ width: 390, height: 844 });
+  try {
+    await page.goto(server.origin + '/index.html?view=menu', 900);
+    const fab = `(() => { const f = document.getElementById('cart-fab');
+      return { display: getComputedStyle(f).display, hidden: f.hidden,
+        count: document.getElementById('cart-fab-count').textContent }; })()`;
+    const empty = await page.evaluate(fab);
+    assert.equal(empty.display, 'none', 'empty cart: FAB hidden — ' + JSON.stringify(empty));
+    assert.equal(empty.hidden, true);
+    await page.evaluate(`(() => { localStorage.setItem('menu.v1.cart', JSON.stringify({ schemaVersion: 1, value: { lines: [
+      { key: 'a', itemId: 'tagine', qty: 1, choices: { size: 'normal' }, note: '' } ] } })); return 1; })()`);
+    await page.goto(server.origin + '/index.html?view=menu', 1600);
+    const filled = await page.evaluate(fab);
+    assert.notEqual(filled.display, 'none', 'one item: FAB visible — ' + JSON.stringify(filled));
+    assert.equal(filled.hidden, false);
+    assert.equal(filled.count, '1');
+    await page.evaluate(`(() => { localStorage.setItem('menu.v1.cart', JSON.stringify({ schemaVersion: 1, value: { lines: [] } })); return 1; })()`);
+    await page.goto(server.origin + '/index.html?view=menu', 1600);
+    const cleared = await page.evaluate(fab);
+    assert.equal(cleared.display, 'none', 'emptied cart: FAB hidden again — ' + JSON.stringify(cleared));
+  } finally {
+    await page.close();
+    await server.close();
+  }
+});
+
 for (const scenario of [
   { name: 'mobile Arabic dark', width: 390, height: 844, lang: 'ar', theme: 'dark' },
   { name: 'mobile English light', width: 390, height: 844, lang: 'en', theme: 'light' },
@@ -59,8 +88,10 @@ for (const scenario of [
       await page.evaluate(`(() => {
         localStorage.setItem('menu.v1.lang', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(scenario.lang)} }));
         localStorage.setItem('menu.v1.theme', JSON.stringify({ schemaVersion: 1, value: ${JSON.stringify(scenario.theme)} }));
-        localStorage.setItem('menu.v1.cart', JSON.stringify({ schemaVersion: 1, value: { lines: [
-          { key: 'a', itemId: 'tagine', qty: 1, choices: { size: 'normal' }, note: '' } ] } }));
+        // Round 29.3.2: the geometry run is the EMPTY-cart case. It used to seed
+        // one tagine line and still assert the FAB was hidden, which stopped
+        // being true the moment the FAB was allowed to show with items.
+        localStorage.setItem('menu.v1.cart', JSON.stringify({ schemaVersion: 1, value: { lines: [] } }));
         return 1; })()`);
       await page.goto(server.origin + '/index.html?view=menu', 1800);
       const state = await page.evaluate(`(() => {

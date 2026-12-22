@@ -54,8 +54,8 @@ test('reel login: new strings exact in EN/AR/FR/ES', () => {
 });
 
 test('reel login: version pins move together', () => {
-  assert.equal(require('../version.json').version, '29.3.1');
-  assert.equal(require('../package.json').version, '29.3.1');
+  assert.equal(require('../version.json').version, '29.3.2');
+  assert.equal(require('../package.json').version, '29.3.2');
 });
 
 const NO_CHROME = !chromeBinary();

@@ -7120,7 +7120,11 @@ html body.admin .r29-hour-label { font-size: 10px; color: var(--muted); min-bloc
 html[data-theme="light"] body.admin {
   color-scheme: light;
   --bg: #faf5ea; --card: #fffdf7; --card-2: #f4ecd9; --surface-2: #f4ecd9;
-  --ink: #1a1306; --muted: #4f6257; --line: rgba(185,138,47,.35);
+  /* 29.3.2: this block set the console's light ink to the gold's ink (#1a1306)
+     while the guest app and the approved 26.1 sheet use the emerald ink
+     (#0c2b21), so tests/round26-ui.test.js read two different inks for the same
+     light theme. The console follows the approved value now. */
+  --ink: #0c2b21; --muted: #4f6257; --line: rgba(185,138,47,.35);
   --accent: #0a4d36; --accent-deep: #063626; --accent-ink: #fffdf7;
   --accent-soft: #e0eee2; --gold: #b98a2f; --gold-ink: #7a5a12;
   --ok: #0d6e3f; --ok-soft: #e2f2e4; --warn: #8a5a00; --warn-soft: #fbf0d3;
