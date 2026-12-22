@@ -7299,3 +7299,943 @@ html body:not(.admin):has(.r24-side:not([hidden]))::after {
   background: rgba(6, 12, 9, .45);
   backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
 }
+
+/* ==========================================================================
+   30.0 — GUEST: the delivery-app language (owner, 22 Dec 2026)
+   "I dont like the UI at all", reference Glovo / Yassir / Uber. This layer
+   supersedes the emerald-ivory-gold boutique system for the guest surface:
+   white cards on a near-white ground, one accent, bold geometric sans, no
+   serif, no gold, no waves, photography first. Behaviour, ids and every
+   handler are untouched — this is paint and layout only.
+   ========================================================================== */
+
+html body:not(.admin) {
+  --dl-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+  --dl-bg: #f6f6f7;
+  --dl-surface: #ffffff;
+  --dl-ink: #111114;
+  --dl-muted: #6b6b73;
+  --dl-line: #e8e8ec;
+  --dl-accent: #c7331a;
+  --dl-accent-ink: #ffffff;
+  --dl-radius: 14px;
+  --dl-shadow: 0 1px 2px rgba(17, 17, 20, .05), 0 8px 20px rgba(17, 17, 20, .06);
+  /* the tokens the 26 layers read, remapped so nothing inherits the old palette */
+  --bg: var(--dl-bg);
+  --card: var(--dl-surface);
+  --card-2: #f3f3f5;
+  --ink: var(--dl-ink);
+  --muted: var(--dl-muted);
+  --line: var(--dl-line);
+  --accent: var(--dl-accent);
+  --accent-ink: var(--dl-accent-ink);
+  --accent-soft: #fdece7;
+  --gold: var(--dl-accent);
+  --gold-ink: var(--dl-accent);
+  --gold-text: var(--dl-accent);
+  --nav-gold: var(--dl-accent);
+  --emerald: var(--dl-ink);
+  --emerald-deep: #000000;
+  --display: var(--dl-font);
+  --shadow: var(--dl-shadow);
+  --shadow-soft: var(--dl-shadow);
+  --glow: rgba(199, 51, 26, .18);
+  background: var(--dl-bg) !important;
+  color: var(--dl-ink);
+  font-family: var(--dl-font) !important;
+}
+html[data-theme="dark"] body:not(.admin) {
+  --dl-bg: #0b0b0c;
+  --dl-surface: #151517;
+  --dl-ink: #f5f5f7;
+  --dl-muted: #a1a1aa;
+  --dl-line: #26262b;
+  --dl-accent: #ff6a3d;
+  --dl-accent-ink: #14100e;
+  --card-2: #1c1c20;
+  --accent-soft: #2a1a14;
+  --glow: rgba(255, 106, 61, .22);
+  --dl-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 24px rgba(0, 0, 0, .45);
+  --shadow: var(--dl-shadow);
+  --shadow-soft: var(--dl-shadow);
+}
+/* No serif anywhere on the guest surface. */
+html body:not(.admin) :where(h1, h2, h3, h4, h5, h6, p, span, div, button, a, li, label, strong, b, small, em, input, select, textarea, th, td, figcaption) {
+  font-family: var(--dl-font) !important;
+}
+html body:not(.admin) :where(h1, h2, h3, h4) { letter-spacing: -.015em; }
+
+/* ---- shell ------------------------------------------------------------- */
+html body:not(.admin) .app { max-width: 1180px; padding-bottom: 148px; }
+html body:not(.admin) .appbar {
+  position: sticky; inset-block-start: 0; z-index: 40;
+  background: color-mix(in srgb, var(--dl-surface) 96%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-block-end: 1px solid var(--dl-line);
+  padding: 10px 14px; gap: 10px;
+}
+html body:not(.admin) .brand-mark {
+  width: 32px; height: 32px; border-radius: 10px;
+  background: var(--dl-accent); color: var(--dl-accent-ink);
+  box-shadow: none; border: 0;
+}
+html body:not(.admin) .brand-name { font-size: 1rem; font-weight: 800; color: var(--dl-ink); letter-spacing: -.01em; }
+html body:not(.admin) .appbar-actions > button,
+html body:not(.admin) .appbar-actions > .r24-side-toggle {
+  width: 40px; height: 40px; min-width: 40px; flex: 0 0 40px;
+  border: 1px solid var(--dl-line); background: var(--dl-surface); color: var(--dl-ink);
+  box-shadow: none;
+}
+html body:not(.admin) .appbar-actions #lang-select,
+html body:not(.admin) .appbar-actions select {
+  height: 40px; min-height: 40px; border: 1px solid var(--dl-line);
+  background: var(--dl-surface); color: var(--dl-ink); font-size: .8rem; font-weight: 700;
+}
+
+/* ---- discovery header: a photograph, not a boutique hero ---------------- */
+html body:not(.admin) .discovery-head {
+  border-radius: 18px; overflow: hidden; min-height: 220px;
+  background: var(--dl-ink);
+}
+html body:not(.admin) .discovery-head::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(10, 10, 12, .10) 0%, rgba(10, 10, 12, .72) 100%);
+}
+html body:not(.admin) .discovery-head .discovery-kicker,
+html body:not(.admin) .discovery-head h1,
+html body:not(.admin) .discovery-head .muted { position: relative; z-index: 2; color: #fff; }
+html body:not(.admin) .discovery-head h1 { font-size: clamp(1.6rem, 6vw, 2.3rem); font-weight: 800; }
+html body:not(.admin) .discovery-head .muted { color: rgba(255, 255, 255, .82); }
+html body:not(.admin) .discovery-spark { display: none; }
+
+/* ---- search + chips: sticky, plain, scannable --------------------------- */
+html body:not(.admin) #search-bar, html body:not(.admin) .discovery-search {
+  position: sticky; inset-block-start: 61px; z-index: 35;
+  background: var(--dl-bg); padding: 10px 0 8px; margin: 0;
+  border-block-end: 1px solid transparent;
+}
+html body:not(.admin) .search-field {
+  min-height: 48px; border-radius: 12px; background: var(--dl-surface);
+  border: 1px solid var(--dl-line); box-shadow: none;
+}
+html body:not(.admin) .search-field input { font-size: .95rem; }
+html body:not(.admin) .filter-btn, html body:not(.admin) .near-btn {
+  min-height: 48px; border-radius: 12px; background: var(--dl-surface);
+  border: 1px solid var(--dl-line); color: var(--dl-ink); box-shadow: none;
+  font-weight: 700; font-size: .85rem;
+}
+html body:not(.admin) .chips { gap: 8px; padding-block: 2px; }
+html body:not(.admin) .chip, html body:not(.admin) .city-chips .chip {
+  min-height: 40px; padding: 0 16px; border-radius: 999px;
+  background: var(--dl-surface); border: 1px solid var(--dl-line);
+  color: var(--dl-ink); font-weight: 700; font-size: .85rem; box-shadow: none;
+}
+html body:not(.admin) .chip[aria-pressed="true"], html body:not(.admin) .chip.is-active,
+html body:not(.admin) .city-chips .chip[aria-pressed="true"] {
+  background: var(--dl-accent); border-color: var(--dl-accent); color: var(--dl-accent-ink);
+}
+html body:not(.admin) .rail { gap: 8px; padding: 6px 0 10px; }
+html body:not(.admin) .rail-tile {
+  width: auto; min-width: 0; height: 40px; padding: 0 14px; border-radius: 999px;
+  display: inline-flex; flex-direction: row; align-items: center; gap: 8px;
+  background: var(--dl-surface); border: 1px solid var(--dl-line); box-shadow: none;
+}
+html body:not(.admin) .rail-photo, html body:not(.admin) .rail-icon { display: none; }
+html body:not(.admin) .rail-tile::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: currentColor; opacity: .35;
+}
+html body:not(.admin) .rail-label {
+  max-width: none; font-size: .85rem; font-weight: 700; line-height: 1; color: inherit;
+}
+html body:not(.admin) .rail-tile[aria-pressed="true"] {
+  background: var(--dl-ink); border-color: var(--dl-ink); color: #fff; box-shadow: none;
+}
+html[data-theme="dark"] body:not(.admin) .rail-tile[aria-pressed="true"] { background: var(--dl-accent); border-color: var(--dl-accent); color: var(--dl-accent-ink); }
+
+/* ---- restaurant hero: full-bleed photo, sans copy ----------------------- */
+html body:not(.admin) .hero { width: 100%; margin: 0; }
+html body:not(.admin) .hero-track, html body:not(.admin) .hero-slide { border-radius: 16px; box-shadow: var(--dl-shadow); }
+html body:not(.admin) .hero-scrim {
+  background: linear-gradient(180deg, rgba(8, 8, 10, 0) 35%, rgba(8, 8, 10, .82) 100%);
+}
+html body:not(.admin) .hero-copy h1, html body:not(.admin) #restaurant-name, html body:not(.admin) .hero-title {
+  font-size: clamp(1.5rem, 5.5vw, 2.2rem); font-weight: 800; letter-spacing: -.02em;
+}
+html body:not(.admin) .hero-kicker {
+  background: var(--dl-accent); color: var(--dl-accent-ink);
+  border-radius: 999px; padding: 4px 10px; font-size: .7rem; font-weight: 800;
+  letter-spacing: .04em; text-transform: none;
+}
+html body:not(.admin) .hero-price { background: #fff; color: var(--dl-ink); font-weight: 800; border-radius: 999px; }
+html body:not(.admin) .hero-cta {
+  background: var(--dl-accent); color: var(--dl-accent-ink); border: 0;
+  border-radius: 12px; min-height: 48px; padding-inline: 22px; font-weight: 800; box-shadow: none;
+}
+html body:not(.admin) .hero .chip, html body:not(.admin) .hero-meta .chip {
+  background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .28);
+  color: #fff; min-height: 40px; border-radius: 10px; backdrop-filter: blur(6px);
+}
+
+/* ---- the menu: a grid of photo cards ----------------------------------- */
+html body:not(.admin) #menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 4px 0 0; }
+html body:not(.admin) #menu > section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; grid-column: 1 / -1; }
+html body:not(.admin) #menu > section > h2 {
+  grid-column: 1 / -1; margin: 10px 0 2px; font-size: 1.15rem; font-weight: 800; color: var(--dl-ink);
+}
+html body:not(.admin) #menu .item {
+  position: relative; background: var(--dl-surface); border: 0; border-radius: var(--dl-radius);
+  box-shadow: var(--dl-shadow); overflow: hidden; padding: 0; display: flex; flex-direction: column;
+}
+html body:not(.admin) #menu .item-main {
+  display: flex; flex-direction: column; align-items: stretch; gap: 0;
+  padding: 0; background: transparent; border: 0; text-align: start; width: 100%; height: 100%;
+}
+html body:not(.admin) #menu .item-media { width: 100%; aspect-ratio: 4 / 3; overflow: hidden; display: block; }
+html body:not(.admin) #menu .item-photo { width: 100%; height: 100%; object-fit: cover; }
+html body:not(.admin) #menu .item-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+html body:not(.admin) #menu .item-body h3 { font-size: .95rem; font-weight: 800; color: var(--dl-ink); margin: 0; }
+html body:not(.admin) #menu .item-body p {
+  font-size: .78rem; color: var(--dl-muted); margin: 0; line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+html body:not(.admin) #menu .item-meta { margin-block-start: 6px; display: flex; align-items: center; gap: 6px; }
+html body:not(.admin) #menu .item-meta .price { font-size: .95rem; font-weight: 800; color: var(--dl-ink); }
+html body:not(.admin) #menu .allergen-tag {
+  font-size: .66rem; padding: 2px 6px; border-radius: 6px;
+  background: var(--card-2); color: var(--dl-muted); border: 0;
+}
+html body:not(.admin) #menu .add-hint {
+  position: absolute; inset-block-end: 10px; inset-inline-end: 10px;
+  width: 32px; height: 32px; border-radius: 50%;
+  background: var(--dl-accent); color: var(--dl-accent-ink);
+  display: grid; place-items: center; font-size: 0; box-shadow: none;
+}
+html body:not(.admin) #menu .add-hint::after { content: "+"; font-size: 1.15rem; font-weight: 700; line-height: 1; }
+html body:not(.admin) #menu .fav-btn {
+  position: absolute; inset-block-start: 8px; inset-inline-end: 8px;
+  width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 255, 255, .92);
+  color: var(--dl-ink); border: 0; box-shadow: none; font-size: .95rem;
+}
+html body:not(.admin) #menu .item.unavailable { opacity: .55; }
+@media (min-width: 720px) {
+  html body:not(.admin) #menu, html body:not(.admin) #menu > section { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1080px) {
+  html body:not(.admin) #menu, html body:not(.admin) #menu > section { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+}
+
+/* ---- dish sheet -------------------------------------------------------- */
+html body:not(.admin) .sheet {
+  border-radius: 20px 20px 0 0; background: var(--dl-surface);
+  box-shadow: 0 -12px 40px rgba(10, 10, 12, .18); border: 0;
+}
+html body:not(.admin) .sheet-head { padding: 14px 16px 10px; border-block-end: 1px solid var(--dl-line); }
+html body:not(.admin) .sheet-head h2, html body:not(.admin) #sheet-title { font-size: 1.25rem; font-weight: 800; }
+html body:not(.admin) .sheet-grip { background: var(--dl-line); }
+html body:not(.admin) .sheet .icon-btn, html body:not(.admin) .sheet .fav-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--dl-line);
+  background: var(--dl-surface); color: var(--dl-ink); box-shadow: none;
+}
+html body:not(.admin) #sheet-photo { border-radius: 0; aspect-ratio: 4 / 3; object-fit: cover; width: 100%; }
+html body:not(.admin) #sheet .option-choice {
+  min-height: 54px; border-radius: 12px; border: 1.5px solid var(--dl-line);
+  background: var(--dl-surface); font-weight: 700;
+}
+html body:not(.admin) #sheet .option-choice:has(input:checked) {
+  border-color: var(--dl-accent); background: var(--accent-soft); box-shadow: none;
+}
+html body:not(.admin) #sheet .option-choice input { accent-color: var(--dl-accent); }
+html body:not(.admin) #sheet .delta, html body:not(.admin) #sheet .option-choice .delta { color: var(--dl-ink); }
+html body:not(.admin) #sheet-add {
+  background: var(--dl-accent); color: var(--dl-accent-ink); border: 0; border-radius: 12px;
+  font-weight: 800; box-shadow: none;
+}
+html body:not(.admin) #sheet-price { background: rgba(255, 255, 255, .18); color: var(--dl-accent-ink); border-radius: 8px; }
+html body:not(.admin) #sheet .stepper { border-radius: 12px; border: 1px solid var(--dl-line); background: var(--dl-surface); }
+html body:not(.admin) #sheet .stepper button { border-radius: 8px; background: var(--card-2); color: var(--dl-ink); border: 0; }
+html body:not(.admin) #sheet .field, html body:not(.admin) #sheet .option-group {
+  border-radius: 12px; border: 1px solid var(--dl-line); background: var(--dl-surface);
+}
+html body:not(.admin) #sheet-note { border-radius: 12px; border: 1px solid var(--dl-line); background: var(--dl-surface); }
+
+/* ---- cart drawer ------------------------------------------------------- */
+html body:not(.admin) .drawer { background: var(--dl-surface); border-radius: 20px 0 0 20px; }
+html body:not(.admin) .drawer-head { padding: 16px; border-block-end: 1px solid var(--dl-line); }
+html body:not(.admin) .drawer-head h2 { font-size: 1.2rem; font-weight: 800; }
+html body:not(.admin) .cart-lines li, html body:not(.admin) .cart-line {
+  border-block-end: 1px solid var(--dl-line); padding-block: 12px;
+}
+html body:not(.admin) .drawer-foot { border-block-start: 1px solid var(--dl-line); background: var(--dl-surface); }
+html body:not(.admin) #checkout {
+  background: var(--dl-accent); color: var(--dl-accent-ink); border-radius: 12px;
+  min-height: 54px; font-weight: 800; box-shadow: none;
+}
+html body:not(.admin) .total-row strong { font-weight: 800; }
+
+/* ---- bottom: cart bar + four destinations ------------------------------- */
+html body:not(.admin) #cart-fab {
+  position: fixed; inset-inline: 12px; inset-block-end: calc(84px + env(safe-area-inset-bottom));
+  width: auto; max-width: 1156px; margin-inline: auto;
+  min-height: 52px; border-radius: 14px; border: 0;
+  background: var(--dl-accent); color: var(--dl-accent-ink);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 0 18px; font-weight: 800; box-shadow: 0 10px 24px rgba(242, 84, 45, .28);
+}
+html body:not(.admin) .cart-fab-count {
+  background: rgba(255, 255, 255, .22); color: var(--dl-accent-ink);
+  border-radius: 999px; min-width: 26px; height: 26px; display: grid; place-items: center; font-size: .8rem;
+}
+html body:not(.admin) #tabbar {
+  inset-inline: 0; inset-block-end: 0; width: 100%; max-width: none; margin: 0;
+  border-radius: 0; border-block-start: 1px solid var(--dl-line);
+  background: color-mix(in srgb, var(--dl-surface) 97%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 -1px 0 var(--dl-line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
+}
+html body:not(.admin) #tabbar .tabbar-item, html body:not(.admin) #tabbar .tabbar-center {
+  background: transparent; border: 0; box-shadow: none; color: var(--dl-muted);
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  font-size: .68rem; font-weight: 700; min-height: 56px; justify-content: center;
+}
+html body:not(.admin) #tabbar .tabbar-item.is-active, html body:not(.admin) #tabbar .tabbar-item[aria-current="page"] {
+  color: var(--dl-accent); background: transparent;
+}
+html body:not(.admin) #tabbar svg { width: 24px; height: 24px; }
+html body:not(.admin) #tabbar .tabbar-center { color: var(--dl-ink); }
+html body:not(.admin) #tabbar .tabbar-center-btn {
+  width: 44px; height: 44px; border-radius: 50%; background: var(--dl-accent);
+  display: grid; place-items: center; margin-block-start: -12px; box-shadow: none;
+}
+html body:not(.admin) #tabbar .premium-cart-icon { width: 24px; height: 24px; filter: brightness(0) invert(1); }
+html body:not(.admin) #tabbar .tabbar-center-label { color: var(--dl-ink); font-size: .68rem; }
+html body:not(.admin) #tabbar .tabbar-count { background: var(--dl-ink); color: var(--dl-surface); }
+
+/* ---- quiet surfaces that carried the old ornament ---------------------- */
+html body:not(.admin) .card, html body:not(.admin) .r24-panel {
+  border-radius: var(--dl-radius); border: 1px solid var(--dl-line);
+  background: var(--dl-surface); box-shadow: var(--dl-shadow);
+}
+html body:not(.admin) .btn { border-radius: 12px; min-height: 44px; font-weight: 700; border: 1px solid var(--dl-line); background: var(--dl-surface); color: var(--dl-ink); box-shadow: none; }
+html body:not(.admin) .btn.primary { background: var(--dl-accent); border-color: var(--dl-accent); color: var(--dl-accent-ink); }
+html body:not(.admin) .section-head h2, html body:not(.admin) #specials-title { font-size: 1.05rem; font-weight: 800; }
+html body:not(.admin) .special-card, html body:not(.admin) .specials-track .special-card { border-radius: var(--dl-radius); }
+html body:not(.admin) .footer { border-block-start: 1px solid var(--dl-line); color: var(--dl-muted); }
+
+/* The 26.1 layer states the retired palette at html[data-theme] body:not(.admin)
+   (0,3,2), so the new tokens are stated at the same selectors, later, or the
+   emerald/gold values keep winning the cascade. */
+html[data-theme="light"] body:not(.admin) {
+  --bg: #f6f6f7; --card: #ffffff; --card-2: #f3f3f5; --surface-2: #f3f3f5;
+  --ink: #111114; --muted: #6b6b73; --line: #e8e8ec;
+  --ok: #146c3f; --ok-soft: #e6f4ec; --warn: #8a5a00; --warn-soft: #fdf1d6; --danger: #b3261e; --danger-soft: #fbe9e7;
+  --accent: #c7331a; --accent-deep: #a82813; --accent-ink: #ffffff; --accent-soft: #fdece7;
+  --gold: #c7331a; --gold-ink: #a82813; --gold-text: #a82813; --on-gold: #ffffff;
+  --nav-gold: #f2542d; --nav-cream: #ffffff; --nav-plum: #111114;
+  --emerald: #111114; --emerald-deep: #000000; --sage: #d9d9de;
+  --plum: #111114; --plum-deep: #000000; --cream: #f6f6f7;
+  --muse-card: #ffffff; --muse-cream: #f6f6f7; --muse-line: #e8e8ec;
+  --muse-gold: #f2542d; --muse-gold-2: #f2542d; --muse-brown: #111114;
+  --own-cream: #f6f6f7; --own-cream2: #ffffff; --own-ink: #111114;
+  --own-gold: #f2542d; --own-brown: #111114; --own-brown2: #33333a;
+  --r241-panel: #ffffff; --r241-panel-2: #f3f3f5; --r241-gold: #f2542d;
+  --r241-gold-2: #f2542d; --r241-on-gold: #ffffff;
+  --glow: rgba(199, 51, 26, .18); --glow-strong: rgba(242, 84, 45, .3);
+  --display: var(--dl-font);
+  --shadow: 0 1px 2px rgba(17,17,20,.05), 0 8px 20px rgba(17,17,20,.06);
+  --shadow-soft: var(--shadow);
+  --shadow-lift: 0 12px 30px rgba(17,17,20,.12);
+}
+html[data-theme="dark"] body:not(.admin) {
+  --bg: #0b0b0c; --card: #151517; --card-2: #1c1c20; --surface-2: #1c1c20;
+  --ink: #f5f5f7; --muted: #a1a1aa; --line: #26262b;
+  --ok: #4ade80; --ok-soft: #12261a; --warn: #fbbf24; --warn-soft: #2a2110; --danger: #ff8a80; --danger-soft: #2a1413;
+  --accent: #ff6a3d; --accent-deep: #ff6a3d; --accent-ink: #14100e; --accent-soft: #2a1a14;
+  --gold: #ff6a3d; --gold-ink: #ff8a63; --gold-text: #ff8a63; --on-gold: #14100e;
+  --nav-gold: #ff6a3d; --nav-cream: #151517; --nav-plum: #0b0b0c;
+  --emerald: #f5f5f7; --emerald-deep: #ffffff; --sage: #2f2f35;
+  --plum: #f5f5f7; --plum-deep: #ffffff; --cream: #0b0b0c;
+  --muse-card: #151517; --muse-cream: #0b0b0c; --muse-line: #26262b;
+  --muse-gold: #ff6a3d; --muse-gold-2: #ff6a3d; --muse-brown: #f5f5f7;
+  --own-cream: #0b0b0c; --own-cream2: #151517; --own-ink: #f5f5f7;
+  --own-gold: #ff6a3d; --own-brown: #f5f5f7; --own-brown2: #d4d4d8;
+  --r241-panel: #151517; --r241-panel-2: #1c1c20; --r241-gold: #ff6a3d;
+  --r241-gold-2: #ff6a3d; --r241-on-gold: #14100e;
+  --glow: rgba(255, 106, 61, .22); --glow-strong: rgba(255, 106, 61, .34);
+  --display: var(--dl-font);
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 10px 24px rgba(0,0,0,.45);
+  --shadow-soft: var(--shadow);
+  --shadow-lift: 0 14px 34px rgba(0,0,0,.6);
+}
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) body:not(.admin) {
+  --bg: #f6f6f7; --card: #ffffff; --card-2: #f3f3f5; --surface-2: #f3f3f5;
+  --ink: #111114; --muted: #6b6b73; --line: #e8e8ec;
+  --ok: #146c3f; --ok-soft: #e6f4ec; --warn: #8a5a00; --warn-soft: #fdf1d6; --danger: #b3261e; --danger-soft: #fbe9e7;
+  --accent: #c7331a; --accent-deep: #a82813; --accent-ink: #ffffff; --accent-soft: #fdece7;
+  --gold: #c7331a; --gold-ink: #a82813; --gold-text: #a82813; --on-gold: #ffffff;
+  --nav-gold: #f2542d; --nav-cream: #ffffff; --nav-plum: #111114;
+  --emerald: #111114; --emerald-deep: #000000; --sage: #d9d9de;
+  --plum: #111114; --plum-deep: #000000; --cream: #f6f6f7;
+  --muse-card: #ffffff; --muse-cream: #f6f6f7; --muse-line: #e8e8ec;
+  --muse-gold: #f2542d; --muse-gold-2: #f2542d; --muse-brown: #111114;
+  --own-cream: #f6f6f7; --own-cream2: #ffffff; --own-ink: #111114;
+  --own-gold: #f2542d; --own-brown: #111114; --own-brown2: #33333a;
+  --r241-panel: #ffffff; --r241-panel-2: #f3f3f5; --r241-gold: #f2542d;
+  --r241-gold-2: #f2542d; --r241-on-gold: #ffffff;
+  --glow: rgba(199, 51, 26, .18); --glow-strong: rgba(242, 84, 45, .3);
+  --display: var(--dl-font);
+  --shadow: 0 1px 2px rgba(17,17,20,.05), 0 8px 20px rgba(17,17,20,.06);
+  --shadow-soft: var(--shadow);
+  --shadow-lift: 0 12px 30px rgba(17,17,20,.12);
+}
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) body:not(.admin) {
+  --bg: #0b0b0c; --card: #151517; --card-2: #1c1c20; --surface-2: #1c1c20;
+  --ink: #f5f5f7; --muted: #a1a1aa; --line: #26262b;
+  --ok: #4ade80; --ok-soft: #12261a; --warn: #fbbf24; --warn-soft: #2a2110; --danger: #ff8a80; --danger-soft: #2a1413;
+  --accent: #ff6a3d; --accent-deep: #ff6a3d; --accent-ink: #14100e; --accent-soft: #2a1a14;
+  --gold: #ff6a3d; --gold-ink: #ff8a63; --gold-text: #ff8a63; --on-gold: #14100e;
+  --nav-gold: #ff6a3d; --nav-cream: #151517; --nav-plum: #0b0b0c;
+  --emerald: #f5f5f7; --emerald-deep: #ffffff; --sage: #2f2f35;
+  --plum: #f5f5f7; --plum-deep: #ffffff; --cream: #0b0b0c;
+  --muse-card: #151517; --muse-cream: #0b0b0c; --muse-line: #26262b;
+  --muse-gold: #ff6a3d; --muse-gold-2: #ff6a3d; --muse-brown: #f5f5f7;
+  --own-cream: #0b0b0c; --own-cream2: #151517; --own-ink: #f5f5f7;
+  --own-gold: #ff6a3d; --own-brown: #f5f5f7; --own-brown2: #d4d4d8;
+  --r241-panel: #151517; --r241-panel-2: #1c1c20; --r241-gold: #ff6a3d;
+  --r241-gold-2: #ff6a3d; --r241-on-gold: #14100e;
+  --glow: rgba(255, 106, 61, .22); --glow-strong: rgba(255, 106, 61, .34);
+  --display: var(--dl-font);
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 10px 24px rgba(0,0,0,.45);
+  --shadow-soft: var(--shadow);
+  --shadow-lift: 0 14px 34px rgba(0,0,0,.6);
+}
+}
+
+/* ---- 30.0b: the older layers state some of these at 0,3,2 or with a
+   literal colour, so the ornament is removed at the same weight, later. ----- */
+html body:not(.admin) .discovery-head :is(h1, .discovery-kicker, .muted, p) { color: #fff !important; }
+html body:not(.admin) .search-field,
+html body:not(.admin) .search-shell .search-field {
+  border: 1px solid var(--dl-line) !important; box-shadow: none !important;
+  background: var(--dl-surface) !important;
+}
+html body:not(.admin) .discovery-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+html body:not(.admin) #near-me-btn { white-space: nowrap; padding-inline: 14px; }
+html body:not(.admin) .view-toggle {
+  display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px;
+  background: var(--dl-surface); border: 1px solid var(--dl-line); box-shadow: none;
+}
+html body:not(.admin) .view-toggle button {
+  min-height: 40px; padding-inline: 18px; border: 0 !important; border-radius: 9px;
+  background: transparent !important; color: var(--dl-muted) !important;
+  box-shadow: none !important; font-weight: 700;
+}
+html body:not(.admin) .view-toggle button[aria-pressed="true"] {
+  background: var(--dl-ink) !important; color: #fff !important;
+}
+html body:not(.admin) .discovery-tools { gap: 8px; align-items: center; }
+html body:not(.admin) .saved-filter, html body:not(.admin) #saved-filter {
+  min-height: 48px; border-radius: 12px; border: 1px solid var(--dl-line);
+  background: var(--dl-surface); color: var(--dl-ink); box-shadow: none; font-weight: 700;
+}
+html body:not(.admin) .discovery h2, html body:not(.admin) .section-head { text-align: start; }
+html body:not(.admin) .restaurant-list { gap: 12px; }
+html body:not(.admin) .restaurant-card, html body:not(.admin) .restaurant-list > * {
+  border-radius: var(--dl-radius); box-shadow: var(--dl-shadow); border: 1px solid var(--dl-line);
+}
+html body:not(.admin) #tabbar .tabbar-item svg { color: inherit !important; stroke: currentColor; }
+html body:not(.admin) #tabbar .tabbar-center-btn { border: 0; }
+html body:not(.admin) #tabbar .premium-cart-icon { filter: none; width: 26px; height: 26px; }
+html body:not(.admin) #tabbar .tabbar-item.is-active, html body:not(.admin) #tabbar .tabbar-item[aria-current="page"] { color: var(--dl-accent) !important; }
+html body:not(.admin) #tabbar .tabbar-center-label { color: var(--dl-ink) !important; }
+
+/* ---- 30.0c: the app bar's row, the rail's tiles, the hero's height ------ */
+html body:not(.admin) .appbar { gap: 8px; }
+html body:not(.admin) .appbar .brand { min-width: 0; flex: 1 1 auto; }
+html body:not(.admin) .brand-name {
+  font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html body:not(.admin) .appbar-actions { gap: 6px; flex: 0 0 auto; }
+html body:not(.admin) .appbar-actions > button,
+html body:not(.admin) .appbar-actions > .r24-side-toggle { width: 38px; height: 38px; min-width: 38px; flex: 0 0 38px; }
+html body:not(.admin) .appbar-actions #lang-select,
+html body:not(.admin) .appbar-actions select { height: 38px; min-height: 38px; min-width: 62px; padding-inline: 10px 22px; font-size: .78rem; }
+html body:not(.admin) .rail-tile {
+  flex: 0 0 auto; width: auto; min-width: 0; max-width: none;
+  background-image: none !important; overflow: visible;
+}
+html body:not(.admin) .rail-tile .rail-label { max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
+html body:not(.admin) .rail-tile::before { display: none; }
+html body:not(.admin) .hero-track { max-height: 380px; aspect-ratio: auto; height: min(380px, 50vh); }
+html body:not(.admin) .hero-slide { height: min(380px, 50vh); }
+@media (min-width: 900px) {
+  html body:not(.admin) .hero-track, html body:not(.admin) .hero-slide { height: 440px; max-height: 440px; }
+}
+html body:not(.admin) .hero-photo { width: 100%; height: 100%; object-fit: cover; }
+
+/* ---- 30.0d ------------------------------------------------------------- */
+html body:not(.admin) .rail-tile img, html body:not(.admin) .rail-tile svg { display: none !important; }
+html body:not(.admin) .hero .hero-track,
+html body:not(.admin) #hero .hero-track { height: 380px !important; max-height: 380px !important; aspect-ratio: auto !important; }
+html body:not(.admin) .hero .hero-slide { height: 100% !important; }
+@media (min-width: 900px) {
+  html body:not(.admin) .hero .hero-track, html body:not(.admin) #hero .hero-track { height: 440px !important; max-height: 440px !important; }
+}
+html body:not(.admin) #filter-btn, html body:not(.admin) .filter-btn {
+  width: 48px; min-width: 48px; height: 48px; padding: 0; border-radius: 12px;
+  display: inline-grid; place-items: center; font-size: 0;
+}
+html body:not(.admin) #filter-btn svg { width: 20px; height: 20px; }
+html body:not(.admin) .search-shell { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+
+/* ---- 30.0e ------------------------------------------------------------- */
+html body:not(.admin) .hero .hero-track,
+html body:not(.admin) #hero .hero-track { min-height: 0 !important; }
+html body:not(.admin) .hero .hero-slide { min-height: 0 !important; }
+html body:not(.admin) .rail-tile[aria-pressed="true"] .rail-label { color: #fff !important; }
+html body:not(.admin) .rail-tile[aria-pressed="true"] { padding-inline: 16px; }
+
+/* ---- 30.0f: no ornaments ---------------------------------------------- */
+html body:not(.admin) .section-head h2::before,
+html body:not(.admin) #menu > section > h2::before,
+html body:not(.admin) #specials-title::before { content: none !important; display: none !important; }
+html body:not(.admin) .section-head { border: 0; }
+
+/* ---- 30.0g: the sheet photo fills its frame --------------------------- */
+html body:not(.admin) #sheet-photo {
+  display: block; width: 100%; height: auto; aspect-ratio: 4 / 3;
+  object-fit: cover; object-position: 50% 50%; background: var(--card-2);
+}
+
+/* ---- 30.0h ------------------------------------------------------------- */
+html body:not(.admin) .view-toggle button[aria-pressed="true"] {
+  background: var(--dl-ink) !important; color: var(--dl-bg) !important;
+}
+html body:not(.admin) #near-me-btn, html body:not(.admin) .near-btn {
+  background: var(--dl-surface) !important; color: var(--dl-ink) !important;
+  border: 1px solid var(--dl-line) !important; box-shadow: none !important;
+}
+html body:not(.admin) .discovery h2, html body:not(.admin) #restaurants-title,
+html body:not(.admin) .discovery .section-title { text-align: start; }
+html body:not(.admin) .restaurant-card .restaurant-photo,
+html body:not(.admin) .restaurant-card img,
+html body:not(.admin) .restaurant-list img { aspect-ratio: 16 / 9; height: auto; width: 100%; object-fit: cover; }
+
+/* ---- 30.0i: 44px targets in the app bar (the delivery brief asks for
+   bigger tap targets; the brand name ellipsises instead) ------------------ */
+html body:not(.admin) .appbar-actions > button,
+html body:not(.admin) .appbar-actions > .r24-side-toggle { width: 44px; height: 44px; min-width: 44px; flex: 0 0 44px; }
+html body:not(.admin) .appbar-actions #lang-select,
+html body:not(.admin) .appbar-actions select { height: 44px; min-height: 44px; min-width: 58px; padding-inline: 8px 20px; }
+html body:not(.admin) .brand-name { font-size: .92rem; }
+
+/* ==========================================================================
+   30.1 — guest desktop, the fifth tab-bar icon, the sheet's focus ring
+   ========================================================================== */
+html body:not(.admin) .app { max-width: 1120px; margin-inline: auto; }
+html body:not(.admin) #tabbar .tabbar-cart-icon { width: 24px; height: 24px; color: var(--dl-accent-ink); }
+html body:not(.admin) #sheet-close:focus-visible,
+html body:not(.admin) #sheet-fav:focus-visible,
+html body:not(.admin) #filter-close:focus-visible { outline-offset: -3px; }
+@media (min-width: 900px) {
+  html body:not(.admin) .discovery-search { grid-template-columns: minmax(0, 420px) auto; justify-content: start; }
+  html body:not(.admin) .search-shell { grid-template-columns: minmax(0, 420px) auto; justify-content: start; }
+  html body:not(.admin) .view-toggle { width: max-content; }
+  html body:not(.admin) .discovery-tools { justify-content: flex-start; }
+  html body:not(.admin) .hero-copy h1, html body:not(.admin) #restaurant-name,
+  html body:not(.admin) .hero-title { font-size: clamp(1.7rem, 2.6vw, 2.4rem) !important; }
+  html body:not(.admin) .discovery-head h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); }
+  html body:not(.admin) .hero-track, html body:not(.admin) .hero-slide { height: 400px !important; max-height: 400px !important; }
+}
+@media (min-width: 1200px) {
+}
+
+/* ==========================================================================
+   30.1 — THE CONSOLE in the same language: white surfaces, bold sans, one
+   accent, dense panels, 24px icons, and a real sidebar at desktop that
+   collapses to the horizontal strip at 390.
+   ========================================================================== */
+html body.admin {
+  --dl-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+  --bg: #f6f6f7; --card: #ffffff; --card-2: #f4f4f6; --surface-2: #f4f4f6;
+  --ink: #111114; --muted: #6b6b73; --line: #e6e6ea;
+  --ok: #146c3f; --ok-soft: #e6f4ec; --warn: #8a5a00; --warn-soft: #fdf1d6; --danger: #b3261e; --danger-soft: #fbe9e7;
+  --accent: #c7331a; --accent-deep: #a82813; --accent-ink: #ffffff; --accent-soft: #fdece7;
+  --gold: #c7331a; --gold-ink: #a82813; --gold-text: #a82813;
+  --emerald: #111114; --emerald-deep: #000000;
+  --display: var(--dl-font);
+  --shadow: 0 1px 2px rgba(17,17,20,.05), 0 8px 20px rgba(17,17,20,.06);
+  --shadow-soft: var(--shadow);
+  background: var(--bg) !important; color: var(--ink);
+  font-family: var(--dl-font) !important;
+}
+html[data-theme="dark"] body.admin {
+  --bg: #0b0b0c; --card: #151517; --card-2: #1c1c20; --surface-2: #1c1c20;
+  --ink: #f5f5f7; --muted: #a1a1aa; --line: #26262b;
+  --ok: #4ade80; --ok-soft: #12261a; --warn: #fbbf24; --warn-soft: #2a2110; --danger: #ff8a80; --danger-soft: #2a1413;
+  --accent: #ff6a3d; --accent-deep: #ff6a3d; --accent-ink: #14100e; --accent-soft: #2a1a14;
+  --gold: #ff6a3d; --gold-ink: #ff8a63; --gold-text: #ff8a63;
+  --emerald: #f5f5f7; --emerald-deep: #ffffff;
+}
+html body.admin :where(h1, h2, h3, h4, h5, h6, p, span, div, button, a, li, label, strong, b, small, em, input, select, textarea, th, td, figcaption) {
+  font-family: var(--dl-font) !important;
+}
+html body.admin .admin-bar {
+  background: var(--card); border-block-end: 1px solid var(--line);
+  padding: 12px 18px; border-radius: 0;
+}
+html body.admin .admin-bar h1 { font-family: var(--dl-font); font-weight: 800; font-size: 1.35rem; letter-spacing: -.02em; }
+html body.admin #admin-subtitle { color: var(--muted); font-weight: 600; font-size: .85rem; }
+html body.admin .card, html body.admin .console-card, html body.admin .r24-panel,
+html body.admin .today-strip, html body.admin .profile-bar, html body.admin .onboarding {
+  border-radius: 12px; border: 1px solid var(--line); box-shadow: none; padding: 16px;
+}
+html body.admin .card h2, html body.admin .console-card h2 { font-family: var(--dl-font); font-weight: 800; font-size: 1rem; }
+html body.admin .stat-card, html body.admin .today-card { border-radius: 10px; border: 1px solid var(--line); box-shadow: none; padding: 12px; }
+html body.admin .stat-value { font-family: var(--dl-font); font-weight: 800; font-size: 1.3rem; }
+html body.admin table { border-collapse: collapse; }
+html body.admin th {
+  background: var(--card-2); color: var(--muted); font-size: .72rem; text-transform: uppercase;
+  letter-spacing: .04em; font-weight: 700; padding: 8px 10px;
+}
+html body.admin td { padding: 8px 10px; border-block-end: 1px solid var(--line); font-size: .88rem; }
+html body.admin .btn { border-radius: 10px; min-height: 40px; font-weight: 700; border: 1px solid var(--line); background: var(--card); color: var(--ink); box-shadow: none; }
+html body.admin .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+html body.admin .btn.danger { color: #b3261e; border-color: #f0c4c0; background: var(--card); }
+html body.admin .admin-bar .row-actions .btn { height: 40px; min-height: 40px; }
+html body.admin #save-button.is-saved, html body.admin #save-button[disabled] {
+  background: var(--card-2); color: var(--muted); border: 1px solid var(--line); box-shadow: none; opacity: 1;
+}
+html body.admin .panel.is-active { gap: 14px; margin-block-start: 14px; }
+
+/* the shell: rail + content */
+html body.admin .console-shell { display: block; }
+html body.admin .console-top { display: grid; gap: 12px; margin-block: 12px; }
+html body.admin #tabs { margin-block: 10px 0; }
+@media (min-width: 1000px) {
+  html body.admin .console-shell {
+    display: grid; grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-areas: "side top" "side panels";
+    grid-template-rows: auto 1fr;
+    gap: 0 20px; align-items: start;
+    padding-inline: 18px; max-width: 1440px; margin-inline: auto;
+  }
+  html body.admin #tabs {
+    grid-area: side; position: sticky; inset-block-start: 12px; z-index: 30;
+    display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px;
+    max-height: calc(100vh - 24px); overflow-y: auto;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 10px; box-shadow: none; backdrop-filter: none; margin-block-start: 12px;
+  }
+  html body.admin .console-top { grid-area: top; margin-block-start: 12px; }
+  html body.admin .console-panels { grid-area: panels; min-width: 0; }
+  html body.admin #tabs .tab {
+    width: 100%; justify-content: flex-start; gap: 10px; min-height: 40px;
+    padding: 0 12px; border-radius: 9px; font-size: .86rem; font-weight: 600;
+    color: var(--ink); background: transparent; border: 0;
+  }
+  html body.admin #tabs .tab .tab-icon { width: 20px; height: 20px; flex: 0 0 20px; opacity: .7; }
+  html body.admin #tabs .tab:hover { background: var(--card-2); transform: none; }
+  html body.admin #tabs .tab.is-active, html body.admin #tabs .tab[aria-selected="true"] {
+    background: var(--accent); color: var(--accent-ink); box-shadow: none; border: 0;
+  }
+  html body.admin #tabs .tab.is-active .tab-icon, html body.admin #tabs .tab[aria-selected="true"] .tab-icon { opacity: 1; }
+  html body.admin .admin-bar { padding-inline: 26px; }
+}
+@media (max-width: 999px) {
+  html body.admin #tabs {
+    display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 8px 30px 8px 8px;
+    border-radius: 12px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+  }
+  html[dir="rtl"] body.admin #tabs {
+    mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent);
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent);
+  }
+  html body.admin #tabs.at-end { mask-image: none; -webkit-mask-image: none; }
+  html body.admin #tabs .tab {
+    min-height: 40px; padding: 0 12px; border-radius: 999px; gap: 7px;
+    background: var(--card); border: 1px solid var(--line); color: var(--ink);
+    font-size: .84rem; font-weight: 600;
+  }
+  html body.admin #tabs .tab .tab-icon { width: 18px; height: 18px; flex: 0 0 18px; opacity: .7; }
+  html body.admin #tabs .tab.is-active, html body.admin #tabs .tab[aria-selected="true"] {
+    background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: none;
+  }
+}
+
+/* 30.1: the 26.1 layer states the console palette at html[data-theme] body.admin
+   (0,3,2); the new values are stated there too, later, so the console stops
+   computing emerald on a white ground. */
+html[data-theme="light"] body.admin {
+  --bg: #f6f6f7; --card: #ffffff; --card-2: #f4f4f6; --surface-2: #f4f4f6;
+  --ink: #111114; --muted: #6b6b73; --line: #e6e6ea;
+  --ok: #146c3f; --ok-soft: #e6f4ec; --warn: #8a5a00; --warn-soft: #fdf1d6; --danger: #b3261e; --danger-soft: #fbe9e7;
+  --accent: #c7331a; --accent-deep: #a82813; --accent-ink: #ffffff; --accent-soft: #fdece7;
+  --gold: #c7331a; --gold-ink: #a82813; --gold-text: #a82813; --on-gold: #ffffff;
+  --emerald: #111114; --emerald-deep: #000000; --sage: #d9d9de;
+  --plum: #111114; --plum-deep: #000000; --cream: #f6f6f7;
+  --muse-card: #ffffff; --muse-cream: #f6f6f7; --muse-line: #e6e6ea; --muse-gold: #f2542d; --muse-gold-2: #f2542d;
+  --own-cream: #f6f6f7; --own-cream2: #ffffff; --own-ink: #111114; --own-gold: #f2542d;
+  --r241-panel: #ffffff; --r241-panel-2: #f4f4f6; --r241-gold: #f2542d; --r241-gold-2: #f2542d; --r241-on-gold: #ffffff;
+  --glow: rgba(199, 51, 26, .18); --display: var(--dl-font);
+}
+html[data-theme="dark"] body.admin {
+  --bg: #0b0b0c; --card: #151517; --card-2: #1c1c20; --surface-2: #1c1c20;
+  --ink: #f5f5f7; --muted: #a1a1aa; --line: #26262b;
+  --ok: #4ade80; --ok-soft: #12261a; --warn: #fbbf24; --warn-soft: #2a2110; --danger: #ff8a80; --danger-soft: #2a1413;
+  --accent: #ff6a3d; --accent-deep: #ff6a3d; --accent-ink: #14100e; --accent-soft: #2a1a14;
+  --gold: #ff6a3d; --gold-ink: #ff8a63; --gold-text: #ff8a63; --on-gold: #14100e;
+  --emerald: #f5f5f7; --emerald-deep: #ffffff; --sage: #2f2f35;
+  --plum: #f5f5f7; --plum-deep: #ffffff; --cream: #0b0b0c;
+  --muse-card: #151517; --muse-cream: #0b0b0c; --muse-line: #26262b; --muse-gold: #ff6a3d; --muse-gold-2: #ff6a3d;
+  --own-cream: #0b0b0c; --own-cream2: #151517; --own-ink: #f5f5f7; --own-gold: #ff6a3d;
+  --r241-panel: #151517; --r241-panel-2: #1c1c20; --r241-gold: #ff6a3d; --r241-gold-2: #ff6a3d; --r241-on-gold: #14100e;
+  --glow: rgba(255, 106, 61, .22); --display: var(--dl-font);
+}
+@media (prefers-color-scheme: light) { html:not([data-theme="dark"]) body.admin {
+  --bg: #f6f6f7; --card: #ffffff; --card-2: #f4f4f6; --surface-2: #f4f4f6;
+  --ink: #111114; --muted: #6b6b73; --line: #e6e6ea;
+  --ok: #146c3f; --ok-soft: #e6f4ec; --warn: #8a5a00; --warn-soft: #fdf1d6; --danger: #b3261e; --danger-soft: #fbe9e7;
+  --accent: #c7331a; --accent-deep: #a82813; --accent-ink: #ffffff; --accent-soft: #fdece7;
+  --gold: #c7331a; --gold-ink: #a82813; --gold-text: #a82813; --on-gold: #ffffff;
+  --emerald: #111114; --emerald-deep: #000000; --sage: #d9d9de;
+  --plum: #111114; --plum-deep: #000000; --cream: #f6f6f7;
+  --muse-card: #ffffff; --muse-cream: #f6f6f7; --muse-line: #e6e6ea; --muse-gold: #f2542d; --muse-gold-2: #f2542d;
+  --own-cream: #f6f6f7; --own-cream2: #ffffff; --own-ink: #111114; --own-gold: #f2542d;
+  --r241-panel: #ffffff; --r241-panel-2: #f4f4f6; --r241-gold: #f2542d; --r241-gold-2: #f2542d; --r241-on-gold: #ffffff;
+  --glow: rgba(199, 51, 26, .18); --display: var(--dl-font);
+} }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]) body.admin {
+  --bg: #0b0b0c; --card: #151517; --card-2: #1c1c20; --surface-2: #1c1c20;
+  --ink: #f5f5f7; --muted: #a1a1aa; --line: #26262b;
+  --ok: #4ade80; --ok-soft: #12261a; --warn: #fbbf24; --warn-soft: #2a2110; --danger: #ff8a80; --danger-soft: #2a1413;
+  --accent: #ff6a3d; --accent-deep: #ff6a3d; --accent-ink: #14100e; --accent-soft: #2a1a14;
+  --gold: #ff6a3d; --gold-ink: #ff8a63; --gold-text: #ff8a63; --on-gold: #14100e;
+  --emerald: #f5f5f7; --emerald-deep: #ffffff; --sage: #2f2f35;
+  --plum: #f5f5f7; --plum-deep: #ffffff; --cream: #0b0b0c;
+  --muse-card: #151517; --muse-cream: #0b0b0c; --muse-line: #26262b; --muse-gold: #ff6a3d; --muse-gold-2: #ff6a3d;
+  --own-cream: #0b0b0c; --own-cream2: #151517; --own-ink: #f5f5f7; --own-gold: #ff6a3d;
+  --r241-panel: #151517; --r241-panel-2: #1c1c20; --r241-gold: #ff6a3d; --r241-gold-2: #ff6a3d; --r241-on-gold: #14100e;
+  --glow: rgba(255, 106, 61, .22); --display: var(--dl-font);
+} }
+
+/* ---- 30.1b: no ornamental gradient behind the console header ------------ */
+html body.admin .admin-bar {
+  background-image: none !important;
+  background-color: var(--card) !important;
+  position: relative;
+}
+html body.admin .admin-bar::before, html body.admin .admin-bar::after { content: none !important; display: none !important; }
+html body.admin .health-warnings, html body.admin .health-warning { border-radius: 10px; }
+
+/* ---- 30.1c: guest desktop details -------------------------------------- */
+html body:not(.admin) .discovery-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+html body:not(.admin) .view-toggle { flex: 0 0 auto; }
+html body:not(.admin) .view-toggle button { flex: 0 0 auto; min-width: 96px; }
+html body:not(.admin) .restaurant-list > * { grid-column: auto !important; }
+html body:not(.admin) .discovery > p, html body:not(.admin) .discovery .section-head,
+html body:not(.admin) #restaurants-near-title { text-align: start !important; }
+
+/* ---- 30.1d: the page ground follows the theme on <html> too ------------- */
+html { background: #f6f6f7; }
+html[data-theme="light"] { background: #f6f6f7; }
+html[data-theme="dark"] { background: #0b0b0c; }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]) { background: #0b0b0c; } }
+
+/* ---- 30.1e: five labels fit at 390 in every language -------------------- */
+html body:not(.admin) #tabbar .tabbar-item > span,
+html body:not(.admin) #tabbar .tabbar-center-label {
+  max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap;
+  font-size: clamp(.58rem, 2.6vw, .68rem); line-height: 1.1;
+}
+html body:not(.admin) #tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+/* ---- 30.1f: the active tab is the accent in both themes ----------------- */
+html[data-theme="dark"] body.admin #tabs .tab.is-active,
+html[data-theme="dark"] body.admin #tabs .tab[aria-selected="true"],
+html[data-theme="light"] body.admin #tabs .tab.is-active,
+html[data-theme="light"] body.admin #tabs .tab[aria-selected="true"] {
+  background: var(--accent) !important; color: var(--accent-ink) !important;
+  border: 0 !important; box-shadow: none !important;
+}
+
+/* ==========================================================================
+   30.2 — the phone console is four destinations plus a More drawer, the
+   restaurant grid keeps its track count with a lone card, and the sheet's
+   resting state carries one ring.
+   ========================================================================== */
+
+/* 1. Restaurant grid: fixed tracks per breakpoint, a lone card keeps one. */
+html body:not(.admin) .restaurant-list,
+html body:not(.admin) .restaurant-list:has(> :only-child),
+body.is-home .restaurant-list:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr) !important;
+  justify-content: start !important;
+}
+@media (min-width: 900px) {
+  html body:not(.admin) .restaurant-list,
+  html body:not(.admin) .restaurant-list:has(> :only-child),
+  body.is-home .restaurant-list,
+  body.is-home .restaurant-list:has(> :only-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    justify-content: start !important;
+  }
+}
+@media (min-width: 1200px) {
+  html body:not(.admin) .restaurant-list,
+  html body:not(.admin) .restaurant-list:has(> :only-child),
+  body.is-home .restaurant-list,
+  body.is-home .restaurant-list:has(> :only-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    justify-content: start !important;
+  }
+}
+
+/* 2. A dialog focused as a container paints no ring of its own. */
+html body:not(.admin) .sheet:focus, html body:not(.admin) .drawer:focus,
+html body:not(.admin) [role="dialog"]:focus { outline: none; }
+
+/* 3. The rail: icon and label at a 16px inset, no dead column. */
+@media (min-width: 1000px) {
+  html body.admin #tabs .tab {
+    display: flex; align-items: center; justify-content: flex-start;
+    gap: 10px; padding-inline: 16px; text-align: start;
+  }
+  html body.admin #tabs .tab .tab-icon { margin: 0; order: 0; }
+  html body.admin #tabs .tab .tab-label { margin: 0; flex: 0 1 auto; text-align: start; }
+}
+
+/* 4. Phone: quick bar + the tab list as a drawer. */
+html body.admin .console-quicknav,
+html body.admin .console-drawer-head { display: none; }
+@media (max-width: 999px) {
+  html body.admin .console-quicknav {
+    position: sticky; inset-block-start: 0; z-index: 36;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px; margin-block: 8px 0; padding: 6px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  }
+  html body.admin .quicknav-item {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    min-height: 56px; justify-content: center; padding: 4px 2px;
+    background: transparent; border: 0; border-radius: 10px;
+    color: var(--muted); font-size: .66rem; font-weight: 700;
+  }
+  html body.admin .quicknav-item svg { width: 22px; height: 22px; }
+  html body.admin .quicknav-item.is-active { color: var(--accent); background: var(--accent-soft); }
+  html body.admin #tabs {
+    position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 60;
+    width: min(320px, 86vw); max-height: none; margin: 0;
+    display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px;
+    padding: 0 12px calc(18px + env(safe-area-inset-bottom));
+    background: var(--card); border: 0; border-inline-end: 1px solid var(--line);
+    border-radius: 0; overflow-y: auto; box-shadow: 0 0 60px rgba(0, 0, 0, .28);
+    transform: translateX(-102%); transition: transform .28s ease;
+    mask-image: none !important; -webkit-mask-image: none !important;
+  }
+  html[dir="rtl"] body.admin #tabs { transform: translateX(102%); }
+  html body.admin #tabs.is-open { transform: translateX(0); }
+  html body.admin #tabs .tab {
+    display: flex; align-items: center;
+    width: 100%; justify-content: flex-start; gap: 10px; min-height: 46px;
+    padding: 0 12px; border-radius: 10px; border: 0; background: transparent;
+    color: var(--ink); font-size: .88rem; font-weight: 600; text-align: start;
+  }
+  html body.admin #tabs .tab .tab-icon { width: 20px; height: 20px; flex: 0 0 20px; opacity: .75; }
+  html body.admin #tabs .tab.is-active, html body.admin #tabs .tab[aria-selected="true"] {
+    background: var(--accent); color: var(--accent-ink); box-shadow: none;
+  }
+  html body.admin .console-drawer-head {
+    position: sticky; inset-block-start: 0; z-index: 2;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 0 -12px 8px; padding: 14px 12px 10px;
+    background: var(--card); border-block-end: 1px solid var(--line);
+  }
+  html body.admin .console-drawer-title {
+    font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  html body.admin .console-drawer-close {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  }
+  html body.admin.has-nav-drawer::after {
+    content: ""; position: fixed; inset: 0; z-index: 55;
+    background: rgba(8, 8, 10, .45);
+  }
+  @media (prefers-reduced-motion: reduce) { html body.admin #tabs { transition: none; } }
+}
+
+/* ==========================================================================
+   30.3 — the quality bars the round-27 layer set stay met under the new skin
+   ========================================================================== */
+/* the photo hero fills the sheet body's inset, edge to edge, with its own corner */
+html body:not(.admin) #sheet-photo {
+  width: 100%; margin-inline: 0; border-radius: 12px;
+}
+/* photo-first restaurant cards keep the 30px corner the layer asks for */
+html body:not(.admin) .restaurant-card,
+html body:not(.admin) .restaurant-list > * { border-radius: 30px; overflow: hidden; }
+/* five tab-bar labels stay >= 10.5px and still fit at 390 */
+html body:not(.admin) #tabbar .tabbar-item > span,
+html body:not(.admin) #tabbar .tabbar-center-label {
+  font-size: clamp(.62rem, 2.75vw, .68rem);
+}
+/* the sheet CTA label keeps its room at 390: one weight down, no ellipsis */
+html body:not(.admin) #sheet-add { font-weight: 700; }
+html body:not(.admin) #sheet-add-label { min-width: 0; text-overflow: clip; }
+
+/* 30.4: the light ground is the page ground, not only the body's */
+html[data-theme="light"], html[data-theme="light"] > body:not(.admin) { background: #f6f6f7 !important; }
+html:not([data-theme]) { background: #f6f6f7 !important; }
+@media (prefers-color-scheme: dark) { html:not([data-theme]) { background: #0b0b0c !important; } }
+/* the cart's checkout CTA keeps the 56px bar the round-27 layer asks for */
+html body:not(.admin) #checkout { min-height: 56px; }
+/* 30.5: the desktop cart line keeps its one-row shape — name on the left,
+   controls on the right — after the rebuild, so the name is never cut. */
+@media (min-width: 900px) {
+  html body:not(.admin) #cart-lines li {
+    grid-template-columns: 56px minmax(0, 1fr) auto !important;
+    grid-template-areas: "thumb name side" !important;
+    align-items: center; column-gap: 12px; padding-block: 6px;
+  }
+  html body:not(.admin) #cart-lines .line-thumb { grid-area: thumb; }
+  html body:not(.admin) #cart-lines .line-name { grid-area: name; min-width: 0; }
+  html body:not(.admin) #cart-lines .line-side { grid-area: side; justify-self: end; }
+  html body:not(.admin) #cart-lines .line-side { gap: 6px; }
+  html body:not(.admin) #cart-lines .line-side .stepper { gap: 0; }
+  html body:not(.admin) #cart-lines .line-side .stepper button {
+    width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0;
+  }
+  html body:not(.admin) #cart-lines .line-side .stepper > span,
+  html body:not(.admin) #cart-lines .line-side .stepper output {
+    min-width: 18px; font-size: .85rem; text-align: center;
+  }
+  html body:not(.admin) #cart-lines .line-side strong { font-size: .95rem; }
+}
+/* 30.6: a checkbox keeps its own size inside the console's 48px fields */
+html body.admin .field-inline input[type="checkbox"],
+html body.admin .field-inline input[type="radio"] {
+  min-height: 0; min-block-size: 0; block-size: 20px; inline-size: 20px;
+  padding: 0; align-self: center;
+}
+/* 30.7: on a short phone the hero gives way so the strip clears the tab bar */
+@media (max-height: 700px) {
+  html body:not(.admin) .hero .hero-track,
+  html body:not(.admin) #hero .hero-track,
+  html body:not(.admin) .hero-track {
+    height: 300px !important; max-height: 300px !important;
+  }
+  html body:not(.admin) .hero-slide { height: 300px !important; }
+}
+/* 30.8: the console header's three actions keep the 44px target */
+html body.admin #role-switch, html body.admin #view-menu, html body.admin #save-button {
+  min-height: 44px; height: 44px;
+}
+html body.admin #save-button.is-saved, html body.admin #save-button[disabled] { border-style: dashed; }

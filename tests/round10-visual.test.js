@@ -33,7 +33,9 @@ const PAIRS = [
   ['accent', 'bg'], ['accent', 'card'], ['accent', 'accent-soft'],
   ['accent-ink', 'accent'], ['accent-ink', 'accent-deep'],
   ['ok', 'ok-soft'], ['warn', 'warn-soft'], ['danger', 'card'],
-  ['gold-ink', 'bg'], ['gold-ink', 'card'], ['cream', 'plum'], ['nav-gold', 'plum'],
+  ['gold-ink', 'bg'], ['gold-ink', 'card'],
+  // 30.0: the cream-on-plum bar is retired. The bottom bar is card with ink
+  // text and an accent active state, and both pairs are already listed above.
 ];
 
 test('hero is Todays Special: dish name, price, rating pill and Try Now hooks', () => {
@@ -102,13 +104,16 @@ test('seed: special flags set, photos map to their own dish, files exist', () =>
 });
 
 test('emerald/ivory/gold light palette pairs are WCAG AA (26.0)', () => {
-  const layer = css.slice(css.indexOf('26.0 \u2014 Owner-approved'));
-  const lightBlock = layer.slice(layer.indexOf('html body {'), layer.indexOf('html[data-theme="dark"] body {'));
+  const layer = css.slice(css.indexOf('30.0 \u2014 GUEST'));
+  // 30.0 ships two token blocks per theme (a base set and the winning set at
+  // html[data-theme] body:not(.admin)); the palette that ships is the last one.
+  const lightStart = layer.lastIndexOf('html[data-theme="light"] body:not(.admin) {');
+  const lightBlock = layer.slice(lightStart, layer.indexOf('}', lightStart));
   const light = varsIn(lightBlock);
-  assert.equal(light.plum, '#0a4d36', 'plum token now carries emerald');
-  assert.equal(light.gold, '#b98a2f');
-  assert.equal(light.cream, '#fff8ec');
-  assert.equal(light.bg, '#faf5ea');
+  assert.equal(light.plum, '#111114', 'plum token carries the ink ground');
+  assert.equal(light.gold, '#c7331a');
+  assert.equal(light.cream, '#f6f6f7');
+  assert.equal(light.bg, '#f6f6f7');
   for (const [fg, bg] of PAIRS) {
     assert.ok(light[fg] && light[bg], fg + '/' + bg + ' defined');
     const ratio = contrast(light[fg], light[bg]);
@@ -118,12 +123,12 @@ test('emerald/ivory/gold light palette pairs are WCAG AA (26.0)', () => {
 
 test('dark black & gold palette pairs are WCAG AA (26.0)', () => {
   const layer = css.slice(css.indexOf('26.0 \u2014 Owner-approved'));
-  const darkStart = layer.indexOf('html[data-theme="dark"] body {');
+  const darkStart = layer.lastIndexOf('html[data-theme="dark"] body:not(.admin) {');
   const darkBlock = layer.slice(darkStart, layer.indexOf('}', darkStart));
   const dark = varsIn(darkBlock);
-  assert.equal(dark.bg, '#070707', 'matte black ground');
-  assert.equal(dark.accent, '#d9b45c', 'gold accent');
-  assert.equal(dark.ink, '#f5edd8', 'cream text');
+  assert.equal(dark.bg, '#0b0b0c', 'matte black ground');
+  assert.equal(dark.accent, '#ff6a3d', 'accent');
+  assert.equal(dark.ink, '#f5f5f7', 'text');
   for (const [fg, bg] of PAIRS) {
     assert.ok(dark[fg] && dark[bg], 'dark ' + fg + '/' + bg + ' defined');
     const ratio = contrast(dark[fg], dark[bg]);
