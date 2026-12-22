@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '25.5.0';
+ let slots = [], lastFocus = null; const VERSION = '26.0.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -2294,7 +2294,7 @@ function showSlide(index) {
    btn.setAttribute('data-theme', active);
   }
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', active === 'dark' ? '#17101f' : '#3d1745');
+  if (meta) meta.setAttribute('content', active === 'dark' ? '#070707' : '#0a4d36');
  }
  // ---------------------------------------------------------------- discovery
  // The home lists this device's restaurants: one per menu profile. Each card is

@@ -13,15 +13,15 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const css = read('styles.css');
 const admin = read('js/admin.js');
 
-test('reel login: wave header, sheet and motion rules ship in CSS', () => {
-  assert.match(css, /body\.admin \.auth-hero\{[^}]*#0a1160|body\.admin \.auth-card\{[^}]*--auth-navy:#0a1160/);
+test('reel login: wave header, sheet and motion rules ship in CSS (26.0 emerald system)', () => {
+  assert.match(css, /--auth-deep: #063626/);
   assert.match(css, /@keyframes auth-wave-drift/);
   assert.match(css, /@keyframes auth-rise/);
-  assert.match(css, /body\.admin \.auth-sheet\{[^}]*border-radius:38px 20px 0 0/);
+  assert.match(css, /body\.admin \.auth-sheet \{[^}]*border-radius: 40px 40px 0 0/);
   assert.match(css, /body\.admin \.auth-input\{[^}]*border-block-end:1\.5px solid/);
-  assert.match(css, /body\.admin \.btn\.auth-primary\{[^}]*linear-gradient\(120deg,var\(--auth-indigo\)/);
-  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{[^}]*\.auth-waves svg/);
-  assert.match(css, /@media \(prefers-color-scheme:dark\)\{\s*body\.admin \.auth-card\{--auth-sheet:#1d1430/);
+  assert.match(css, /body\.admin \.btn\.auth-primary \{[^}]*linear-gradient\(120deg, var\(--auth-primary\), var\(--auth-deep\)\)/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.ok(!/#5046e5|#0a1160|#f2a7d8/i.test(css), 'royal-blue reel palette removed');
 });
 
 test('reel login: no fake social sign-in, ids and handlers preserved', () => {
@@ -54,8 +54,8 @@ test('reel login: new strings exact in EN/AR/FR/ES', () => {
 });
 
 test('reel login: version pins move together', () => {
-  assert.equal(require('../version.json').version, '25.5.0');
-  assert.equal(require('../package.json').version, '25.5.0');
+  assert.equal(require('../version.json').version, '26.0.0');
+  assert.equal(require('../package.json').version, '26.0.0');
 });
 
 const NO_CHROME = !chromeBinary();

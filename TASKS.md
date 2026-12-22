@@ -1804,3 +1804,33 @@ Animation is TOO Smooth") to Menu's auth surfaces.
 - EN/AR/FR/ES exact for every new string, RTL mirrored, WCAG-minded
   contrast, prefers-reduced-motion honored, 390px + desktop QA screenshots
   in qa-reel-login/. Tests: tests/reel-login-ui.test.js.
+
+---
+
+# I have done this ... (Muse, owner-approved whole-UI regeneration, v26.0.0)
+
+Owner direction (22 Dec 2026, WhatsApp), not a relay round: Yasser
+rejected the v25.5.0 reel login ("not nice as video, not follow the app
+colors, whole app UI very ugly"), approved mockups-first regeneration,
+chose palette 2 emerald/ivory/gold for light mode, and palette 1
+black & gold luxury for dark mode.
+
+- One design system on every surface: guest home/discovery (silk-wave
+  hero, serif headline, pill search, emerald Near-me pill, cuisine
+  chips, photo-top restaurant cards with gold badges and heart),
+  restaurant menu (photo hero, circular category rail with gold ring,
+  photo dish cards, gold Add), dish sheet, cart drawer/checkout,
+  orders, booking, profile/account, owner console (serif header card,
+  pill tabs, stat cards), platform login/signup/reset (deep-emerald
+  silk-wave header, ivory rising sheet, underline fields, eye toggle,
+  login <-> register morph preserved), owner lock screen.
+- Dark mode is black & gold everywhere (matte black, charcoal cards,
+  cream text, gold primaries/nav centre); the console now applies the
+  saved theme like the guest app. Royal-blue/plum/pink palettes removed.
+- Motion: undulating silk waves, rising sheets, stagger-fade cards,
+  ~450-600ms ease-out, prefers-reduced-motion honored.
+- All features, ids, handlers and EN/AR/FR/ES strings preserved;
+  RTL, WCAG-minded contrast, 390px + desktop, print sane, no fake data.
+- DESIGN-BRIEF.md updated to the approved system for Instinct/Design AI.
+- QA screenshots for every surface in qa-emerald/ (local, not shipped);
+  tests: tests/emerald-ui.test.js + updated reel-login assertions.

@@ -136,7 +136,9 @@ test('precache: every script the page loads is precached, and the shell has a bu
  // layer was restored (+30 KB of CSS) and round 25 adds five systems of its
  // own, two of them in this build. The budget still fails on a shell that
  // grows without someone deciding it should.
- assert.ok(total < 2_100_000, 'the precached shell stays under 2.1 MB, was ' + total);
+ // 26.0 whole-UI regeneration raised the ceiling 2.1 -> 2.2 MB (one
+ // design system layer for every surface, owner-approved).
+ assert.ok(total < 2_200_000, 'the precached shell stays under 2.2 MB, was ' + total);
  const biggest = files.map((file) => [path.basename(file), fs.statSync(file).size])
   .sort((a, b) => b[1] - a[1])[0];
  assert.ok(biggest[1] < 400_000, 'no single shell file over 400 KB: ' + biggest.join(' '));

@@ -7,6 +7,10 @@
  // Round 10 console state: the PIN record and lockout counter live in the
  // store (menu.v1.pin / menu.v1.pinAttempts); the unlocked session does not,
  // so a reload with a PIN set always lands on the lock screen.
+ // 26.0: the console wears the same saved theme as the guest app
+ // (light emerald/ivory/gold, dark black & gold).
+ const savedTheme = MenuStore.load('theme', '');
+ if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.theme = savedTheme;
  let pinRecord = MenuPin.load(MenuStore.load('pin', null)).record;
  let pinAttempts = MenuPin.normalizeState(MenuStore.load('pinAttempts', null));
  let role = 'owner';
@@ -3225,18 +3229,18 @@ const authIntroPlayed = {};
 function authWaveHeader(title, subtitle, introKey) {
  const brand = el('div', { class: 'auth-brand' }, [
   el('span', { class: 'auth-logo', 'aria-hidden': 'true',
-   html: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fff"/><path d="M4 19c5-6 9-8 14-7 4 .8 7 3 10 2-1 6-6 10-12 10S5 24 4 19Z" fill="#5b5bd6"/><path d="M3 14c6-5 11-6 16-4 4 1.6 7 2 10 1C27 7 22 4 16 4S5 8 3 14Z" fill="#f2a7d8" opacity=".85"/></svg>' }),
+   html: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fff"/><path d="M4 19c5-6 9-8 14-7 4 .8 7 3 10 2-1 6-6 10-12 10S5 24 4 19Z" fill="#0a4d36"/><path d="M3 14c6-5 11-6 16-4 4 1.6 7 2 10 1C27 7 22 4 16 4S5 8 3 14Z" fill="#f0dcab" opacity=".85"/></svg>' }),
  ]);
  const name = el('span', { class: 'auth-brand-name' }); name.textContent = 'Menu';
  brand.appendChild(name);
  return el('div', { class: 'auth-hero' }, [
   el('div', { class: 'auth-waves', 'aria-hidden': 'true',
    html: '<svg viewBox="0 0 420 210" preserveAspectRatio="none">'
-    + '<path class="auth-wave auth-wave-1" d="M-20 92 C70 30 150 118 240 74 C320 36 380 44 440 18 L440 -10 L-20 -10 Z" fill="#2743c7"/>'
-    + '<path class="auth-wave auth-wave-2" d="M-20 118 C60 58 140 138 235 92 C320 52 385 62 440 34 L440 6 C380 40 315 30 235 66 C145 106 65 52 -20 84 Z" fill="#3d8fe0" opacity=".85"/>'
-    + '<path class="auth-wave auth-wave-3" d="M-20 140 C70 84 150 156 245 112 C330 74 390 84 440 58 L440 34 C385 66 320 52 240 88 C150 128 70 76 -20 108 Z" fill="#7fd4f7" opacity=".8"/>'
-    + '<path class="auth-wave auth-wave-4" d="M-20 162 C80 108 160 176 255 132 C335 96 395 104 440 82 L440 58 C390 88 330 74 250 108 C160 146 80 98 -20 130 Z" fill="#b7a6f2" opacity=".85"/>'
-    + '<path class="auth-wave auth-wave-5" d="M-20 184 C90 132 170 196 265 152 C340 120 400 126 440 106 L440 84 C395 110 335 96 260 128 C170 166 85 120 -20 152 Z" fill="#f2a7d8" opacity=".9"/>'
+    + '<path class="auth-wave auth-wave-1" d="M-20 92 C70 30 150 118 240 74 C320 36 380 44 440 18 L440 -10 L-20 -10 Z" fill="#0d6e4c"/>'
+    + '<path class="auth-wave auth-wave-2" d="M-20 118 C60 58 140 138 235 92 C320 52 385 62 440 34 L440 6 C380 40 315 30 235 66 C145 106 65 52 -20 84 Z" fill="#7fb294" opacity=".85"/>'
+    + '<path class="auth-wave auth-wave-3" d="M-20 140 C70 84 150 156 245 112 C330 74 390 84 440 58 L440 34 C385 66 320 52 240 88 C150 128 70 76 -20 108 Z" fill="#cfe3d2" opacity=".8"/>'
+    + '<path class="auth-wave auth-wave-4" d="M-20 162 C80 108 160 176 255 132 C335 96 395 104 440 82 L440 58 C390 88 330 74 250 108 C160 146 80 98 -20 130 Z" fill="#d9b45c" opacity=".85"/>'
+    + '<path class="auth-wave auth-wave-5" d="M-20 184 C90 132 170 196 265 152 C340 120 400 126 440 106 L440 84 C395 110 335 96 260 128 C170 166 85 120 -20 152 Z" fill="#f0dcab" opacity=".9"/>'
     + '</svg>' }),
   el('div', { class: 'auth-hero-copy' }, [
    el('button', { class: 'auth-back', hidden: true,
@@ -3259,7 +3263,7 @@ function authIntro(introKey) {
   el('div', { class: 'auth-intro-band auth-intro-band-2' }),
   el('div', { class: 'auth-intro-band auth-intro-band-3' }),
   el('div', { class: 'auth-intro-logo',
-   html: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fff"/><path d="M4 19c5-6 9-8 14-7 4 .8 7 3 10 2-1 6-6 10-12 10S5 24 4 19Z" fill="#5b5bd6"/><path d="M3 14c6-5 11-6 16-4 4 1.6 7 2 10 1C27 7 22 4 16 4S5 8 3 14Z" fill="#f2a7d8" opacity=".85"/></svg>' }),
+   html: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fff"/><path d="M4 19c5-6 9-8 14-7 4 .8 7 3 10 2-1 6-6 10-12 10S5 24 4 19Z" fill="#0a4d36"/><path d="M3 14c6-5 11-6 16-4 4 1.6 7 2 10 1C27 7 22 4 16 4S5 8 3 14Z" fill="#f0dcab" opacity=".85"/></svg>' }),
   letters,
  ]);
  setTimeout(() => intro.remove(), 1300);
