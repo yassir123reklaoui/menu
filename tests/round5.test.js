@@ -49,7 +49,7 @@ test('every module on disk is precached by the service worker', () => {
   const sw = read('sw.js');
   const modules = fs.readdirSync(path.join(root, 'js')).filter((name) => name.endsWith('.js'));
   for (const name of modules) assert.ok(sw.includes("'" + name.replace(/\.js$/, '') + "'"), 'sw.js precaches js/' + name);
-  assert.match(sw, /VERSION = '27\.0\.0'/);
+  assert.match(sw, /VERSION = '27\.1\.0'/);
 });
 
 test('the version is the same everywhere', () => {

@@ -540,8 +540,23 @@ function applyConsoleLang() {
   if (errors.length > 8) list.appendChild(el('li', { text: TT('…and ') + (errors.length - 8) + ' more' })); node.appendChild(list);
  }
  function commit(message) {
-  const result = MenuMenu.setMenu(doc, message ? { summary: message } : undefined); if (!result.ok) { showErrors(result.errors); return false; }
-  setStatus(message || T('admin.saved'), 'ok'); updateSubtitle(); renderToday(); renderBackupReminder(); return true;
+  const result = MenuMenu.setMenu(doc, message ? { summary: message } : undefined); if (!result.ok) { showErrors(result.errors); paintSaveState(); return false; }
+  setStatus(message || T('admin.saved'), 'ok'); updateSubtitle(); renderToday(); renderBackupReminder(); paintSaveState(); return true;
+ }
+ // 27.1: every field in this console commits as it is edited, so the header's
+ // primary button was not how work got saved: it was always enabled, always
+ // said "Save changes", and pressing it re-wrote a document that was already
+ // written. Now it tells the truth. When the working copy matches storage it
+ // reads "Saved", is disabled, and says so to a screen reader; when a refused
+ // write leaves the working copy ahead of storage it becomes the retry.
+ function paintSaveState() {
+  const button = $('save-button'); if (!button) return;
+  const saved = docIsSaved();
+  button.textContent = saved ? T('admin.saved') : T('admin.save');
+  button.disabled = saved;
+  button.setAttribute('aria-disabled', String(saved));
+  button.classList.toggle('is-saved', saved);
+  button.title = saved ? T('admin.savedNote') : T('admin.unsavedNote');
  }
  // Everything the console shows about orders, bookings and closes belongs to
  // the active menu profile: one owner, two cafés, one phone. A record logged
@@ -559,13 +574,28 @@ function applyConsoleLang() {
   const others = all.filter((c) => !mine.has(c.id));
   return MenuClose.saveCloses(others.concat(nextScoped));
  }
+ // 27.1: the Restaurant panel materialises empty defaults on the working copy
+ // while it renders (hours {}, closures [], specialHours {}), so the working
+ // copy was ahead of storage from the first paint even though the owner had
+ // touched nothing: docIsSaved() was false on load, which is why the header's
+ // button said "Save changes" forever and why leaving the console warned about
+ // unsaved work nobody had made. Both sides are compared through the same
+ // normalisation, so an untouched console is saved, and a real edit still is
+ // not.
+ function normaliseRestaurant(restaurant) {
+  const source = restaurant && typeof restaurant === 'object' ? restaurant : {};
+  const hours = source.hours && typeof source.hours === 'object' ? source.hours : {};
+  const specialHours = source.specialHours && typeof source.specialHours === 'object' && !Array.isArray(source.specialHours)
+   ? source.specialHours : {};
+  return { ...source, hours, closures: Array.isArray(source.closures) ? source.closures : [], specialHours };
+ }
  function savedDoc() {
   const json = JSON.parse(MenuMenu.exportJSON());
-  return { restaurant: json.restaurant, categories: json.categories, items: json.items,
+  return { restaurant: normaliseRestaurant(json.restaurant), categories: json.categories, items: json.items,
    ingredients: json.ingredients || [], dayparts: MenuMenu.getMenu().dayparts || [] };
  }
  function docIsSaved() {
-  return JSON.stringify(savedDoc()) === JSON.stringify({ restaurant: doc.restaurant, categories: doc.categories,
+  return JSON.stringify(savedDoc()) === JSON.stringify({ restaurant: normaliseRestaurant(doc.restaurant), categories: doc.categories,
    items: doc.items, ingredients: doc.ingredients || [], dayparts: doc.dayparts || [] });
  }
  // Switching profiles never silently drops a working copy: every edit is
@@ -652,8 +682,9 @@ function updateTabFade(strip) {
  const atEnd = rtl ? strip.scrollLeft <= -max + 2 : strip.scrollLeft >= max - 2;
  strip.classList.toggle('at-end', atEnd);
 }
-function activateTab(panel) {
+function activateTab(panel, options) {
   if (consoleLocked) return false;
+  const previousPanel = document.querySelector('.panel.is-active');
   let target = ALL_PANELS.indexOf(panel) !== -1 ? panel : (role === 'staff' ? 'orders' : 'settings');
   if (!MenuPin.canAccess(role, target)) {
    setStatus(TT('Staff view cannot open "') + target + '" — Orders, Service and Bookings only.', 'error');
@@ -700,8 +731,28 @@ function activateTab(panel) {
    }
    updateTabFade(strip);
   }
+  // 27.1: a tab is a place, so opening one starts at its top. Before this the
+  // console kept the scroll offset across a tab change: scrolled 1400px down
+  // the Items list, the Orders tab opened 222px into its own content, with its
+  // heading and the strip above the viewport and no sign of where the owner
+  // had landed. The load-time call passes scroll:false so the console still
+  // opens on the header, not half way down the first panel.
+  if (!options || options.scroll !== false) {
+   if (!previousPanel || previousPanel.id !== 'panel-' + target) scrollToPanelTop(target);
+  }
   try { window.history.replaceState(null, '', '#' + target); } catch (e) { /* file:// */ }
   return true;
+ }
+ // The strip is sticky, so the top of a panel is the strip's own height plus
+ // its 10px inset and the gap the panel keeps above itself.
+ function scrollToPanelTop(target) {
+  const panel = document.getElementById('panel-' + target);
+  if (!panel) return;
+  const strip = document.getElementById('tabs');
+  const offset = strip ? strip.getBoundingClientRect().height + 10 + 18 : 0;
+  const top = Math.max(0, Math.round(panel.getBoundingClientRect().top + window.scrollY - offset));
+  if (Math.abs(window.scrollY - top) < 4) return;
+  window.scrollTo({ top, behavior: 'auto' });
  }
  let lastShareLength = null;
  function storageBytes() {
@@ -1148,11 +1199,32 @@ function activateTab(panel) {
   renderAll();
   return true;
  }
+ // 27.1: the five-step card is for a restaurant that is not set up yet. A
+// console that already has a name, a map point, opening hours and a menu does
+// not need to be asked its name again on top of all 25 tabs, so a complete
+// restaurant is recorded as set up the first time the console opens and the
+// card never appears.
+ function restaurantLooksConfigured() {
+  const restaurant = doc.restaurant || {};
+  const names = restaurant.name && typeof restaurant.name === 'object' ? restaurant.name : {};
+  const name = String(names.en || names.ar || names.fr || names.es || '').trim();
+  const hours = MenuMenu.DAYS.some((day) => {
+   const ranges = (restaurant.hours || {})[day];
+   return Array.isArray(ranges) && ranges.length > 0;
+  });
+  const point = Number.isFinite(restaurant.lat) && Number.isFinite(restaurant.lng);
+  return Boolean(name && hours && point && (doc.items || []).length);
+ }
  function renderOnboarding() {
   const box = $('onboarding'); if (!box) return;
   box.innerHTML = '';
   if (consoleLocked || role === 'staff') { box.hidden = true; return; }
   const record = onboardedMap()[activeId()] || null;
+  if (!record && !onboardJustFinished && restaurantLooksConfigured()) {
+   saveOnboardRecord({ status: 'done', step: 4, fields: onboardDefaults() });
+   box.hidden = true;
+   return;
+  }
   if (record && record.status === 'done' && !onboardJustFinished) { box.hidden = true; return; }
   box.hidden = false;
   if (onboardJustFinished) {
@@ -1361,6 +1433,20 @@ function activateTab(panel) {
    items: doc.items.length, categories: doc.categories.length,
   });
  }
+ // 27.1: the round-24 tools are console cards now, in the tabs whose data they
+ // touch — the menu import in Import / export, drivers in Orders beside the
+ // kitchen board, branches in Restaurant beside the address. Their renderer
+ // appends to a container at the end of the panel; every panel rebuilds its
+ // innerHTML, so the container is created here, after the panel's own content.
+ function mountRound24Cards(panelName) {
+  if (!window.MenuRound24Console) return;
+  const panel = document.getElementById('panel-' + panelName);
+  if (!panel) return;
+  const host = document.createElement('div');
+  host.className = 'r24-mount';
+  panel.appendChild(host);
+  window.MenuRound24Console.mount(panelName, host);
+ }
  function renderSettings() {
   const panel = $('panel-settings'); panel.innerHTML = ''; const restaurant = doc.restaurant;
   if (!restaurant.hours || typeof restaurant.hours !== 'object') restaurant.hours = {};
@@ -1413,6 +1499,7 @@ function activateTab(panel) {
   panel.appendChild(hoursCard);
   panel.appendChild(renderDelivery());
   panel.appendChild(renderClosures());
+  mountRound24Cards('settings');
  }
  // Round 11: where the restaurant is. The discovery home needs a city for the
  // filter and a point for the distance; both are the owner's to set, and a
@@ -1770,6 +1857,23 @@ function activateTab(panel) {
   commit(soldOutToday(item) ? 'Sold out today: ' + (item.name.en || item.id) : 'Back in stock: ' + (item.name.en || item.id));
   renderItems();
  }
+ // 27.1: the Items tab is the console's biggest list and had no way to narrow
+// it — a hundred dishes meant a hundred collapsed cards in menu order, and the
+// only way to find the tagine was to scroll. The filter searches every
+// language a dish carries plus its id, narrows by category, and can show just
+// the sold-out, unavailable or untracked dishes. The count stays on screen so
+// an empty result reads as "nothing matches", never as a missing menu.
+ let itemQuery = '', itemCategory = '', itemState = 'all';
+ function itemMatches(item) {
+  if (itemCategory && item.categoryId !== itemCategory) return false;
+  if (itemState === 'soldout' && !soldOutToday(item)) return false;
+  if (itemState === 'unavailable' && item.available !== false) return false;
+  if (itemState === 'untracked' && !MenuStock.tracked(item)) return false;
+  const query = itemQuery.trim().toLowerCase();
+  if (!query) return true;
+  const names = item.name && typeof item.name === 'object' ? Object.keys(item.name).map((key) => item.name[key]) : [item.name];
+  return [item.id].concat(names).filter(Boolean).join(' ').toLowerCase().indexOf(query) !== -1;
+ }
  function renderItems() {
   const panel = $('panel-items'); panel.innerHTML = ''; panel.appendChild(renderTranslations());
   const quick = el('div', { class: 'card' }, [
@@ -1809,7 +1913,8 @@ function activateTab(panel) {
    panel.appendChild(stockCard);
   }
   panel.appendChild(quick);
-  const categoryOptions = () => doc.categories.map((c) => ({ value: c.id, label: c.name.en || c.id })); doc.items.forEach((item, index) => {
+  const categoryOptions = () => doc.categories.map((c) => ({ value: c.id, label: c.name.en || c.id }));
+  const buildItem = (item, index) => {
    const summary = el('summary', {}, [
     el('span', { text: (item.name.en || item.id) + (item.available ? '' : ' — unavailable') +
      (soldOutToday(item) ? ' — sold out today' : '') +
@@ -1902,11 +2007,47 @@ function activateTab(panel) {
      el('button', { class: 'btn danger', text: TT('Delete item'), onclick: () => {
       if (doc.items.length === 1) { setStatus(TT('Keep one item in the menu'), 'error'); return; }
       if (!window.confirm(TT('Delete "') + (item.name.en || item.id) + '"?')) return;
-      doc.items.splice(index, 1); commit('Item deleted'); renderItems();
+      const at = doc.items.indexOf(item); if (at !== -1) doc.items.splice(at, 1);
+      commit('Item deleted'); renderItems();
      } }),
     ]),
-   ]); details.id = 'item-' + item.id; details.appendChild(body); panel.appendChild(details);
-  }); panel.appendChild(el('button', { class: 'btn primary', text: TT('+ Add item'), onclick: () => {
+   ]); details.id = 'item-' + item.id; details.appendChild(body); return details;
+  };
+  const countLine = el('p', { class: 'small muted', role: 'status' });
+  const list = el('div', { class: 'item-list' });
+  const paintList = () => {
+   list.innerHTML = '';
+   const visible = doc.items.filter(itemMatches);
+   countLine.textContent = T('admin.items.showing', { shown: visible.length, total: doc.items.length });
+   if (!visible.length) {
+    list.appendChild(el('p', { class: 'empty', text: T('admin.items.noMatch') }));
+    return;
+   }
+   visible.forEach((item) => list.appendChild(buildItem(item)));
+  };
+  const searchField = el('input', { type: 'search', value: itemQuery, placeholder: T('admin.items.searchPlaceholder'), 'aria-label': T('admin.items.search') });
+  searchField.addEventListener('input', () => { itemQuery = searchField.value; paintList(); });
+  const categoryField = el('select', { 'aria-label': T('admin.items.filterCategory') });
+  categoryField.appendChild(el('option', { value: '', text: T('admin.items.allCategories') }));
+  for (const category of doc.categories) categoryField.appendChild(el('option', { value: category.id, text: category.name.en || category.id, selected: category.id === itemCategory }));
+  categoryField.addEventListener('change', () => { itemCategory = categoryField.value; paintList(); });
+  const stateField = el('select', { 'aria-label': T('admin.items.filterState') });
+  for (const [value, key] of [['all', 'admin.items.allStates'], ['soldout', 'admin.items.stateSoldOut'], ['unavailable', 'admin.items.stateUnavailable'], ['untracked', 'admin.items.stateUntracked']]) {
+   stateField.appendChild(el('option', { value, text: T(key), selected: value === itemState }));
+  }
+  stateField.addEventListener('change', () => { itemState = stateField.value; paintList(); });
+  panel.appendChild(el('div', { class: 'card item-filter' }, [
+   el('h2', { text: T('admin.items.find') }),
+   el('div', { class: 'grid' }, [
+    el('label', { class: 'field-inline' }, [el('span', { text: T('admin.items.search') }), searchField]),
+    el('label', { class: 'field-inline' }, [el('span', { text: T('admin.items.filterCategory') }), categoryField]),
+    el('label', { class: 'field-inline' }, [el('span', { text: T('admin.items.filterState') }), stateField]),
+   ]),
+   countLine,
+  ]));
+  panel.appendChild(list);
+  paintList();
+  panel.appendChild(el('button', { class: 'btn primary', text: TT('+ Add item'), onclick: () => {
    const id = 'item-' + (doc.items.length + 1); doc.items.push({
     id, categoryId: (doc.categories[0] || {}).id, priceMinor: 0, allergens: [], available: true,
     name: { en: 'New item', ar: 'طبق جديد', fr: 'Nouveau plat', es: 'Nuevo plato' }, desc: { en: '', ar: '', fr: '', es: '' }, options: [],
@@ -2342,10 +2483,26 @@ function activateTab(panel) {
    actions.push(el('button', { class: 'btn', text: T('admin.r23.qr'), onclick: () => {
     setStatus(MenuTables.qrLink(menuPageUrl(), table), 'ok');
    } }));
-   card.appendChild(el('div', { class: 'order-row' }, [
-    el('p', { class: 'small', text: table.label + ' · ' + T('admin.r23.state') + ': ' + T('admin.r23.' + table.state)
-     + (table.zone ? ' · ' + table.zone : '') + (table.partySize ? ' · ' + table.partySize : '') }),
-    el('div', { class: 'row-actions' }, [seats, zone, party].concat(actions)),
+   // 27.1: these three fields carried only aria-labels, so on screen the row
+   // read "4  [blank]  2" with nothing saying which was seats, which was zone
+   // and which was party size. Each field now has a visible label above it, the
+   // table's name and state sit on their own line, and the row keeps the same
+   // order at every width.
+   const labelled = (text, input) => el('label', { class: 'floor-field' }, [
+    el('span', { class: 'floor-field-label', text }), input,
+   ]);
+   card.appendChild(el('div', { class: 'order-row floor-row' }, [
+    el('div', { class: 'floor-who' }, [
+     el('p', { class: 'floor-name', text: table.label }),
+     el('p', { class: 'small muted', text: T('admin.r23.state') + ': ' + T('admin.r23.' + table.state)
+      + (table.zone ? ' · ' + table.zone : '') + (table.partySize ? ' · ' + table.partySize : '') }),
+    ]),
+    el('div', { class: 'floor-fields' }, [
+     labelled(T('admin.r23.seats'), seats),
+     labelled(T('admin.r23.zone'), zone),
+     labelled(T('admin.r23.partySize'), party),
+    ]),
+    el('div', { class: 'row-actions floor-actions' }, actions),
    ]));
   }
   const label = el('input', { type: 'text', maxlength: '12', placeholder: TT('e.g. 7 or Terrace A'), style: 'width:140px',
@@ -2965,6 +3122,7 @@ function activateTab(panel) {
   boardCard.appendChild(boardEl);
   panel.appendChild(boardCard);
   panel.appendChild(renderCloseCard(log.orders));
+  mountRound24Cards('orders');
  }
 
  // Prep estimates: what the guest was promised, next to how long the order has
@@ -4521,6 +4679,7 @@ function r14MaybeLoad() {
    ]),
   ]));
   panel.appendChild(renderSheetImport());
+  mountRound24Cards('data');
  }
  let pendingSheet = null;
  function renderSheetImport() {
@@ -4591,8 +4750,11 @@ function r14MaybeLoad() {
    ? 'Plate cost ' + fmtMinor(m.costMinor) + ' · margin ' + fmtMinor(m.marginMinor) +
      (m.marginPct !== null ? ' (' + m.marginPct + '%)' : '')
    : 'Cost incomplete' + (m.missing.length ? ': missing/unpriced ' + m.missing.join(', ') : ' — add a recipe') }));
-  if (!Array.isArray(item.recipe)) item.recipe = [];
-  item.recipe.forEach((line, i) => {
+  // 27.1: rendering must not edit the document. This used to materialise an
+  // empty recipe on every dish it drew, which put the working copy ahead of
+  // storage before the owner touched anything.
+  const recipe = Array.isArray(item.recipe) ? item.recipe : [];
+  recipe.forEach((line, i) => {
    const select = el('select', {}, (doc.ingredients || []).map((ing) =>
     el('option', { value: ing.id, selected: ing.id === line.ingredientId, text: (ing.name.en || ing.id) + ' (' + ing.unit + ')' })));
    select.addEventListener('change', () => { line.ingredientId = select.value; commit('Recipe saved'); renderItems(); });
@@ -4602,11 +4764,12 @@ function r14MaybeLoad() {
     line.qty = v; commit('Recipe saved'); renderItems();
    });
    wrap.appendChild(el('div', { class: 'row-actions' }, [select, qty,
-    el('button', { class: 'btn danger', text: TT('Remove'), onclick: () => { item.recipe.splice(i, 1); commit('Recipe saved'); renderItems(); } })]));
+    el('button', { class: 'btn danger', text: TT('Remove'), onclick: () => { recipe.splice(i, 1); commit('Recipe saved'); renderItems(); } })]));
   });
   if ((doc.ingredients || []).length) {
    wrap.appendChild(el('button', { class: 'btn', text: TT('+ Add ingredient'), onclick: () => {
-    item.recipe.push({ ingredientId: doc.ingredients[0].id, qty: 1 }); commit('Recipe saved'); renderItems();
+    item.recipe = recipe;
+    recipe.push({ ingredientId: doc.ingredients[0].id, qty: 1 }); commit('Recipe saved'); renderItems();
    } }));
   } else {
    wrap.appendChild(el('p', { class: 'small muted', text: TT('Add ingredients in Costs & margin first.') }));
@@ -7004,6 +7167,7 @@ function renderAll() {
   renderRevisions(); renderData(); renderPlatform(); renderPublishing();
   renderFloor();
   renderBackupReminder();
+  paintSaveState();
  }
  $('tabs').addEventListener('click', (event) => {
   const tab = event.target.closest('.tab'); if (!tab) return;
@@ -7040,6 +7204,10 @@ function renderAll() {
    event.preventDefault(); event.returnValue = '';
   }
  });
+ // Any edit repaints the save state, so the header is never stale after a
+ // field the owner typed into commits on its own.
+ document.addEventListener('input', (event) => { if (event.target && event.target.closest && event.target.closest('.panel')) paintSaveState(); }, true);
+ document.addEventListener('change', (event) => { if (event.target && event.target.closest && event.target.closest('.panel')) paintSaveState(); }, true);
  const langSelect = $('console-lang');
  if (langSelect) langSelect.addEventListener('change', () => {
   if (!MenuI18n.isLocale(langSelect.value)) return;
@@ -7051,5 +7219,5 @@ function renderAll() {
  renderAll();
  // Round 11: the console opens on the inbox — what came in — rather than on
  // the restaurant form. The hash still wins when one is present.
- if (!consoleLocked) activateTab(hashPanel() || 'inbox');
+ if (!consoleLocked) activateTab(hashPanel() || 'inbox', { scroll: false });
 })();
