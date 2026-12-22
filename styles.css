@@ -6325,3 +6325,27 @@ html body.admin output[dir="ltr"] {
   direction: ltr; text-align: left; unicode-bidi: isolate;
   font-variant-ligatures: none;
 }
+
+/* =======================================================================
+   26.1.5 — the wrapped desktop strip keeps its pills inside the card
+   Once the tabs wrapped into rows at 900px and up, the last row could hold a
+   single active pill sitting hard against the card's bottom edge, and its glow
+   (0 10px 24px) painted over the border and into the gap below: in Arabic at
+   1280 the pill read as hanging outside the card. The card now carries real
+   padding on every side, clips its own overflow so no glow can leave it, and
+   the pill's shadow is scoped to the inside of the card.
+   ======================================================================= */
+@media (min-width: 900px) {
+  html body.admin .tabs {
+    padding: 10px 14px;
+    align-content: center;
+    justify-content: center;
+    overflow: clip;
+    overflow-clip-margin: 0;
+  }
+  html body.admin .tabs .tab { box-shadow: none; }
+  html body.admin .tabs .tab.is-active,
+  html body.admin .tabs .tab[aria-selected="true"] {
+    box-shadow: 0 4px 12px rgba(201, 143, 46, .22);
+  }
+}

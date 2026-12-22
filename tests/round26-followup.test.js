@@ -269,3 +269,62 @@ test('26.1.4: machine text stays LTR inside the RTL console', async (t) => {
     }
   } finally { await server.close(); }
 });
+
+test('26.1.5: the wrapped desktop strip keeps every pill inside the card, in both directions', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  const probe = `(() => {
+    const strip = document.getElementById('tabs');
+    const sb = strip.getBoundingClientRect();
+    const cs = getComputedStyle(strip);
+    const padB = parseFloat(cs.paddingBottom), padT = parseFloat(cs.paddingTop);
+    const padL = parseFloat(cs.paddingLeft), padR = parseFloat(cs.paddingRight);
+    const tabs = Array.from(strip.querySelectorAll('.tab'));
+    const outside = tabs.filter((tab) => {
+      const b = tab.getBoundingClientRect();
+      return b.bottom > sb.bottom - padB + 1 || b.top < sb.top + padT - 1 ||
+        b.right > sb.right - padR + 1 || b.left < sb.left + padL - 1;
+    }).map((tab) => tab.textContent.trim());
+    const active = strip.querySelector('.tab[aria-selected="true"]');
+    const ab = active.getBoundingClientRect();
+    return {
+      outside, overflow: cs.overflow, position: getComputedStyle(active).position,
+      activeBottomGap: Math.round(sb.bottom - padB - ab.bottom),
+      activeTopGap: Math.round(ab.top - (sb.top + padT)),
+      rows: new Set(tabs.map((tab) => Math.round(tab.getBoundingClientRect().top))).size,
+    };
+  })()`;
+  try {
+    // geometry does not change with the theme, so the themes are covered once
+    // each at 1280 and the widths at both ends of the desktop range.
+    const combos = [[1280, 'ar', 'light'], [1280, 'ar', 'dark'], [1280, 'en', 'light'], [1024, 'en', 'light'], [1024, 'ar', 'light']];
+    for (const [width, lang, theme] of combos) {
+      {
+        {
+          const page = await pageWith(width, 900, theme);
+          try {
+            await page.goto(server.origin + '/admin.html?lang=' + lang, 2600);
+            await page.evaluate(`document.querySelector('#tabs [data-panel="data"]').click()`);
+            await sleep(900);
+            const r = await page.evaluate(probe);
+            const tag = width + '/' + lang + '/' + theme;
+            assert.ok(r.rows >= 2, tag + ': the tabs wrapped into rows');
+            assert.deepEqual(r.outside, [], tag + ': every pill sits inside the card padding');
+            assert.equal(r.position, 'static', tag + ': the active pill is in the flow, not floated over the card');
+            assert.ok(r.activeBottomGap >= 0 && r.activeTopGap >= 0, tag + ': the active pill keeps the card padding on every side');
+            assert.match(r.overflow, /clip|hidden/, tag + ': the card clips its own overflow');
+          } finally { await page.close(); }
+        }
+      }
+    }
+    // the phone strip scrolls, so only the active pill can be checked there
+    const page = await pageWith(390, 844, 'light');
+    try {
+      await page.goto(server.origin + '/admin.html?lang=ar', 2600);
+      await page.evaluate(`document.querySelector('#tabs [data-panel="data"]').click()`);
+      await sleep(900);
+      const r = await page.evaluate(probe);
+      assert.ok(r.activeBottomGap >= 0 && r.activeTopGap >= 0, '390: the active pill sits inside the scrolling card');
+    } finally { await page.close(); }
+  } finally { await server.close(); }
+});
