@@ -54,8 +54,8 @@ test('reel login: new strings exact in EN/AR/FR/ES', () => {
 });
 
 test('reel login: version pins move together', () => {
-  assert.equal(require('../version.json').version, '26.1.5');
-  assert.equal(require('../package.json').version, '26.1.5');
+  assert.equal(require('../version.json').version, '26.2.0');
+  assert.equal(require('../package.json').version, '26.2.0');
 });
 
 const NO_CHROME = !chromeBinary();
@@ -70,7 +70,9 @@ test('reel login: modes, eye and forgot work in a browser at 390', async (t) => 
       const card = document.querySelector('.auth-card');
       const email = document.getElementById('platform-email');
       if (!card || !email) return null;
-      return { title: card.querySelector('.auth-title').textContent,
+      return { visible: !!(card.offsetWidth && card.offsetHeight),
+        panelActive: document.querySelector('#panel-platform').classList.contains('is-active'),
+        title: card.querySelector('.auth-title').textContent,
         mode: card.dataset.authMode,
         waves: card.querySelectorAll('.auth-wave').length,
         overflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -78,6 +80,7 @@ test('reel login: modes, eye and forgot work in a browser at 390', async (t) => 
         intro: !!card.querySelector('.auth-intro') };
     })()`, 6000);
     assert.ok(first, 'auth card rendered');
+    assert.ok(first.visible && first.panelActive, 'auth card is visible, not computed while hidden');
     assert.equal(first.title, 'Welcome back');
     assert.equal(first.mode, 'signin');
     assert.ok(first.waves >= 4, 'layered waves present');
@@ -104,7 +107,9 @@ test('reel login: modes, eye and forgot work in a browser at 390', async (t) => 
     const reset = await page.waitFor(`(() => {
       const card = document.querySelector('.auth-card');
       if (!card || card.dataset.authMode !== 'reset') return null;
-      return { title: card.querySelector('.auth-title').textContent,
+      return { visible: !!(card.offsetWidth && card.offsetHeight),
+        panelActive: document.querySelector('#panel-platform').classList.contains('is-active'),
+        title: card.querySelector('.auth-title').textContent,
         token: !!document.getElementById('platform-reset-token') };
     })()`, 4000);
     assert.equal(reset.title, 'Reset your password');
@@ -117,7 +122,9 @@ test('reel login: modes, eye and forgot work in a browser at 390', async (t) => 
       const card = document.querySelector('.auth-card');
       if (!card || card.dataset.authMode !== 'register'
         || card.querySelector('.auth-title').textContent !== 'Create Something New') return null;
-      return { title: card.querySelector('.auth-title').textContent,
+      return { visible: !!(card.offsetWidth && card.offsetHeight),
+        panelActive: document.querySelector('#panel-platform').classList.contains('is-active'),
+        title: card.querySelector('.auth-title').textContent,
         name: !!document.getElementById('platform-name') };
     })()`, 4000);
     assert.equal(register.title, 'Create Something New');
