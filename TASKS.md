@@ -1947,3 +1947,61 @@ clips its own overflow so no glow leaves the card; the pill's shadow is scoped
 inside. Measured at 1024 and 1280 in EN and AR, light and dark: every pill
 inside the padding box, the active pill in the flow, the card height covering
 all three rows. `tests/round26-followup.test.js` test 8 holds it.
+---
+
+# I have done this ... (Muse, round 27, v26.2.0)
+
+First, per AGENT.md: tested Instinct's round 26 (f583624, v26.1.1) in
+Chrome at 390 and 1280, light and dark, EN/AR/FR, rated it tokens 8/10,
+console 7/10, rail 6/10, hero/badges 6/10, auth/pill-nav 6/10, and logged
+every defect in BUGS.md. The seven defects Instinct logged against my v26.0
+work are verified fixed (six in his f65cb82; the auth-test entry closed by
+asserting the card is visible and its panel active). Four of the five
+defects I logged against round 26 are fixed in this round; the dead
+`qa-d*.js` scripts remain open in BUGS.md for deletion.
+
+UI-only five, inside the owner-approved v26 system (light emerald/ivory/gold,
+dark black & gold), held by `tests/round27-ui.test.js` (8 tests):
+
+1. **Dish detail sheet.** Full-bleed photo hero with a curved foot, serif
+   title, circular favourite/close, prep-time pill, modifier groups as
+   cards with pill choices (gold ring + tint when chosen, delta price at
+   the trailing edge, one column on phones so nothing clips), note field
+   card, and a sticky foot: pill quantity stepper beside a full-height
+   emerald (gold in dark) Add with the running price in its own chip.
+   Desktop: the sheet floats as a rounded card.
+2. **Cart drawer + checkout.** Lines are cards with a 64px thumbnail,
+   serif name, options/note, pill stepper and gold line total; totals with
+   a dashed gold rule above the grand total; promo, guest details and
+   timing as labelled cards with full-size fields and pill radios; gold
+   checkout. An empty cart is now one empty state — no promo, details,
+   timing or disabled checkout under it.
+3. **Orders, booking and profile.** Order/booking rows are gold-edged
+   cards, status and tracking facts are pills, the timeline dots are gold
+   rings with a glow on the current step; the booking sheet has labelled
+   full-size fields and a full-height gold send; account/profile cards,
+   consent rows, code/share blocks and the delete confirmation wear the
+   same system.
+4. **Discovery search, filters, results and restaurant cards.** The silk
+   waves no longer cut across the headline (pushed to the edges, softened,
+   wider photo fade, mirrored in RTL); pill search and Near-me, cuisine
+   chips and a segmented List/Map toggle with emerald/gold selected states;
+   photo-first restaurant cards (16/9 photo, badges clear of the heart,
+   serif name, gold price-from and See-menu pill, cuisine tags); honest
+   empty states. Also fixed here: a first-visit guest on a light system
+   computed the dark palette, long category labels painted over the next
+   tile, and pill-nav labels shrank to 9.4px.
+5. **Console data surfaces.** Tables with a tinted uppercase header, zebra
+   rows, hover tint, tabular numerals and phone scrolling; full-size
+   inputs/selects/textareas with a gold focus ring; pill buttons with a
+   danger variant; the status line as a toast-style banner (empty hides,
+   error/ok variants); dashed empty states, gold-edged board/order cards,
+   gradient stat cards, and an edge fade on the tab rail in both
+   directions.
+
+Version 26.2.0 in `version.json`, `package.json`, `sw.js`, `js/app.js`,
+`platform/api.js` and the test pins. No new shell file, precache unchanged.
+No new user-visible strings; EN/AR/FR/ES untouched. Screenshots checked at
+390 and 1280, light/dark, EN/AR/FR; every sheet/drawer opened and closed
+with scroll-lock, in-panel scroll, scroll restoration and pill-nav return
+asserted in tests.

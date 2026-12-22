@@ -6349,3 +6349,610 @@ html body.admin output[dir="ltr"] {
     box-shadow: 0 4px 12px rgba(201, 143, 46, .22);
   }
 }
+/* ==========================================================================
+   26.2 — Round 27 (Muse): five guest/console surfaces finished inside the
+   owner-approved v26 system (light emerald/ivory/gold, dark black & gold).
+   1 dish sheet, 2 cart drawer + checkout, 3 orders/booking/profile,
+   4 discovery search/filter/results + restaurant cards, 5 console data
+   surfaces. Plus the round-26 defects logged in BUGS.md: a first-visit
+   guest on a light system computed the dark palette, long category labels
+   painted over the next tile, pill-nav labels shrank to 9.4px, and the
+   discovery silk band still cut across the headline.
+   ========================================================================== */
+
+/* ---- 0. Round-26 defect fixes ------------------------------------------- */
+/* 26.1 put bare `body:not(.admin)` in the dark token block, so a guest with
+   no saved theme on a light system got black & gold while the console got
+   ivory. No saved theme now follows the system, on both surfaces. */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) body:not(.admin) {
+    --bg: #faf5ea; --card: #fffdf7; --card-2: #f4ecd9; --surface-2: #f1e9d6;
+    --ink: #0c2b21; --muted: #4f6257; --line: #e4d9bf;
+    --accent: #0a4d36; --accent-deep: #063626; --accent-ink: #fff8e7;
+    --accent-soft: #e0eee2; --gold: #b98a2f; --gold-ink: #7a5a12; --gold-text: #7a5a12;
+    --on-gold: #241a05; --nav-gold: #d9b45c; --nav-plum: #0a4d36; --nav-cream: #fff8ec;
+    --sage: #9dbeac; --emerald: #0a4d36; --emerald-deep: #063626;
+    --ok: #0d6e3f; --ok-soft: #e2f2e4; --warn: #8a5a00; --warn-soft: #fbf0d3; --danger: #a61c1c;
+    --plum: #0a4d36; --plum-deep: #063626; --cream: #fff8ec;
+    --own-cream: #faf5ea; --own-cream2: #f1e9d6; --own-brown: #0a4d36; --own-brown2: #0d6e4c;
+    --own-gold: #c9a24a; --own-ink: #0c2b21;
+    --muse-card: #fffdf7; --muse-cream: #fff8ec; --muse-line: #e4d9bf; --muse-brown: #0a4d36;
+    --muse-gold: #b98a2f; --muse-gold-2: #d9b45c;
+    --r241-panel: #fffdf7; --r241-panel-2: #f4ecd9; --r241-gold: #b98a2f; --r241-gold-2: #d9b45c;
+    --r241-on-gold: #241a05;
+    color-scheme: light;
+  }
+  html:not([data-theme]) { background: #faf5ea; }
+}
+/* Rail: the tile keeps its width and a long label ellipsises inside it
+   instead of painting over its neighbour (measured 51px of overlap). */
+html body:not(.admin) .rail-tile { flex: 0 0 84px; min-width: 84px; }
+html body:not(.admin) .rail-label {
+  max-width: 84px; overflow: hidden; text-overflow: ellipsis;
+}
+/* Pill nav: labels never shrink below a readable size; the five slots
+   still fit at 390 in EN/FR/ES/AR (held by tests/round27-ui.test.js). */
+html body:not(.admin) .tabbar-item > span:last-child,
+html body:not(.admin) .tabbar-center > span:last-child,
+html body:not(.admin) .tabbar-center-label {
+  font-size: clamp(.68rem, 2.9vw, .8rem);
+}
+
+/* ---- 1. Dish detail sheet ------------------------------------------------ */
+html body:not(.admin) #sheet {
+  width: min(680px, 100%); margin-inline: auto;
+  max-height: min(94svh, 860px);
+  border-radius: 34px 34px 0 0;
+  background:
+    radial-gradient(560px 220px at 88% -80px, color-mix(in srgb, var(--gold) 20%, transparent), transparent 66%),
+    var(--card);
+}
+html body:not(.admin) #sheet .sheet-head {
+  align-items: center; gap: 10px; padding: 20px 20px 12px;
+  background: transparent;
+}
+html body:not(.admin) #sheet .sheet-grip {
+  position: absolute; inset-block-start: 9px; inset-inline: 0; margin-inline: auto;
+  width: 52px; height: 5px;
+}
+html body:not(.admin) #sheet-title {
+  flex: 1 1 auto; min-width: 0;
+  font-size: clamp(1.45rem, 5.4vw, 1.9rem); line-height: 1.12;
+}
+html body:not(.admin) #sheet-fav, html body:not(.admin) #sheet-close {
+  flex: 0 0 auto; width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 1.25rem;
+  background: var(--card-2); color: var(--gold-ink);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line));
+  box-shadow: var(--shadow-soft);
+}
+html body:not(.admin) #sheet-fav[aria-pressed="true"] {
+  background: linear-gradient(140deg, #f3dd9e, var(--nav-gold));
+  color: #241a05; border-color: var(--gold);
+}
+html body:not(.admin) #sheet .sheet-body { padding: 0 20px 18px; }
+html body:not(.admin) #sheet-photo {
+  width: calc(100% + 40px); max-width: none;
+  margin-inline: -20px; margin-block-end: 18px;
+  aspect-ratio: 16 / 10; object-fit: cover;
+  border-radius: 0 0 30px 30px;
+  box-shadow: 0 18px 36px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+html body:not(.admin) #sheet-desc {
+  margin: 0; font-size: 1.02rem; line-height: 1.6; color: var(--ink); opacity: .88;
+}
+html body:not(.admin) #sheet-prep {
+  display: inline-flex; margin-block-start: 12px; padding: 7px 14px;
+  border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  font-weight: 800; font-size: .88rem;
+}
+html[data-theme="dark"] body:not(.admin) #sheet-prep { color: var(--gold-text); }
+html body:not(.admin) #sheet .option-group {
+  margin-block-start: 18px; padding: 16px;
+  background: var(--card-2); border: 1px solid var(--line); border-radius: 24px;
+}
+html body:not(.admin) #sheet .option-group h3 {
+  margin: 0 0 12px; font-family: var(--display); font-size: 1.08rem; font-weight: 600;
+}
+html body:not(.admin) #sheet .option-group h3 .req { color: var(--gold-ink); }
+html body:not(.admin) #sheet .option-choices {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;
+}
+@media (max-width: 480px) {
+  html body:not(.admin) #sheet .option-choices { grid-template-columns: 1fr; }
+  html body:not(.admin) #sheet-add { font-size: .98rem; gap: 8px; }
+  html body:not(.admin) #sheet .sheet-foot { gap: 10px; padding-inline: 16px; }
+}
+html body:not(.admin) #sheet .option-choice {
+  min-height: 52px; padding: 10px 14px; border-radius: 999px;
+  display: flex; align-items: center; gap: 9px;
+  background: var(--card); border: 1.5px solid var(--line); color: var(--ink);
+  font-weight: 700; cursor: pointer;
+  transition: border-color .22s var(--ease-out), background .22s var(--ease-out), box-shadow .22s var(--ease-out);
+}
+html body:not(.admin) #sheet .option-choice:has(input:checked) {
+  border-color: var(--gold); background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--glow), var(--shadow-soft);
+}
+html body:not(.admin) #sheet .option-choice input { accent-color: var(--accent); width: 20px; height: 20px; flex: 0 0 auto; }
+html body:not(.admin) #sheet .option-choice .delta {
+  margin-inline-start: auto; color: var(--gold-ink); font-weight: 900;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+html body:not(.admin) #sheet .field { display: grid; gap: 8px; margin-block-start: 18px; }
+html body:not(.admin) #sheet-note {
+  width: 100%; box-sizing: border-box; padding: 14px 16px; border-radius: 20px;
+  background: var(--card-2); border: 1px solid var(--line); color: var(--ink);
+  font: inherit; resize: vertical;
+}
+html body:not(.admin) #sheet .sheet-foot {
+  display: flex; align-items: stretch; gap: 12px;
+  padding: 14px 20px calc(16px + env(safe-area-inset-bottom));
+}
+html body:not(.admin) #sheet .stepper {
+  flex: 0 0 auto; align-self: center; padding: 4px; gap: 2px;
+  background: var(--card-2); border: 1px solid var(--line); border-radius: 999px;
+}
+html body:not(.admin) #sheet .stepper button { width: 42px; height: 46px; font-size: 1.2rem; }
+html body:not(.admin) #sheet-qty {
+  min-width: 30px; text-align: center; font-size: 1.08rem;
+  font-variant-numeric: tabular-nums;
+}
+html body:not(.admin) #sheet-add {
+  flex: 1 1 auto; width: auto; min-width: 0; min-height: 60px; border-radius: 999px;
+  padding-inline: 14px;
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  background: linear-gradient(120deg, var(--emerald), var(--emerald-deep));
+  color: var(--accent-ink); font-size: 1.05rem; font-weight: 900;
+  border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+  box-shadow: 0 14px 30px var(--glow);
+}
+html[data-theme="dark"] body:not(.admin) #sheet-add {
+  background: linear-gradient(120deg, #e9c877, var(--gold)); color: #1a1306;
+}
+html body:not(.admin) #sheet-price {
+  padding: 5px 11px; border-radius: 999px; font-variant-numeric: tabular-nums;
+  white-space: nowrap; flex: 0 0 auto;
+  background: color-mix(in srgb, var(--nav-gold) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--nav-gold) 65%, transparent);
+}
+html[data-theme="dark"] body:not(.admin) #sheet-price {
+  background: rgba(26, 19, 6, .14); border-color: rgba(26, 19, 6, .35);
+}
+html body:not(.admin) #sheet-add:disabled {
+  background: var(--accent-soft); color: var(--muted); box-shadow: none;
+}
+@media (min-width: 720px) {
+  html body:not(.admin) #sheet {
+    inset-block-end: 24px; border-radius: 34px;
+    max-height: min(92svh, 860px);
+  }
+  html body:not(.admin) #booking, html body:not(.admin) #filter, html body:not(.admin) #info {
+    inset-block-end: 24px; border-radius: 34px;
+  }
+}
+
+/* ---- 2. Cart drawer + checkout ------------------------------------------- */
+html body:not(.admin) #cart {
+  width: min(460px, 100vw);
+  background:
+    radial-gradient(520px 240px at 92% -90px, color-mix(in srgb, var(--gold) 18%, transparent), transparent 66%),
+    var(--card);
+}
+html body:not(.admin) #cart .drawer-head { padding: 20px 20px 14px; }
+html body:not(.admin) #cart-title { font-size: 1.55rem; line-height: 1.15; }
+html body:not(.admin) #cart-close {
+  width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--card-2); color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line));
+}
+html body:not(.admin) #cart .drawer-body { padding: 6px 20px 10px; }
+html body:not(.admin) #cart-empty { margin-block-start: 18px; padding: 40px 24px; }
+html body:not(.admin) #cart-empty-text { font-size: 1rem; line-height: 1.6; margin: 0; }
+/* An empty cart is one honest empty state, not a checkout form for nothing. */
+html body:not(.admin) #cart:has(#cart-empty:not([hidden])) .drawer-foot,
+html body:not(.admin) #cart:has(#cart-empty:not([hidden])) #guest-box,
+html body:not(.admin) #cart:has(#cart-empty:not([hidden])) .timing,
+html body:not(.admin) #cart:has(#cart-empty:not([hidden])) #offer-toggle,
+html body:not(.admin) #cart:has(#cart-empty:not([hidden])) #offer-box,
+html body:not(.admin) #cart:has(#cart-empty:not([hidden])) .preview { display: none; }
+html body:not(.admin) #cart-lines { display: grid; gap: 12px; padding-block: 8px; }
+html body:not(.admin) #cart-lines li {
+  grid-template-columns: 64px minmax(0, 1fr); gap: 6px 14px;
+  padding: 14px; border: 1px solid var(--line); border-radius: 24px;
+  background: var(--card-2); box-shadow: var(--shadow-soft);
+}
+html body:not(.admin) #cart-lines .line-thumb {
+  grid-row: 1 / span 2; width: 64px; height: 64px; border-radius: 18px;
+  overflow: hidden; background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--line));
+}
+html body:not(.admin) #cart-lines .line-thumb img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+html body:not(.admin) #cart-lines .line-name {
+  font-family: var(--display); font-size: 1.06rem; font-weight: 600; line-height: 1.25;
+}
+html body:not(.admin) #cart-lines .line-options,
+html body:not(.admin) #cart-lines .line-note,
+html body:not(.admin) #cart-lines .line-reason {
+  color: var(--muted); font-size: .88rem; line-height: 1.45; margin-block-start: 3px;
+}
+html body:not(.admin) #cart-lines .line-side {
+  grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-block-start: 8px;
+}
+html body:not(.admin) #cart-lines .stepper {
+  padding: 3px; background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+}
+html body:not(.admin) #cart-lines .stepper button { width: 40px; height: 40px; font-size: 1.1rem; }
+html body:not(.admin) #cart-lines .line-side strong {
+  color: var(--gold-ink); font-size: 1.05rem; font-variant-numeric: tabular-nums;
+}
+html body:not(.admin) #cart .drawer-foot {
+  padding: 16px 20px calc(18px + env(safe-area-inset-bottom));
+  display: grid; gap: 10px;
+}
+html body:not(.admin) #cart .total-row {
+  margin: 0; padding-block: 3px; font-variant-numeric: tabular-nums;
+}
+html body:not(.admin) #cart .total-row.small-row { color: var(--muted); font-size: .95rem; }
+html body:not(.admin) #cart .total-row:not(.small-row) {
+  padding-block-start: 12px; border-block-start: 1px dashed color-mix(in srgb, var(--gold) 55%, var(--line));
+  font-size: 1.18rem; font-weight: 800;
+}
+html body:not(.admin) #cart-total { color: var(--gold-ink); font-size: 1.3rem; }
+html body:not(.admin) #cart .offer-toggle {
+  justify-self: start; min-height: 44px; padding: 9px 18px; border-radius: 999px;
+  background: var(--card-2); color: var(--accent); font-weight: 800;
+  border: 1px dashed color-mix(in srgb, var(--gold) 60%, var(--line));
+}
+html[data-theme="dark"] body:not(.admin) #cart .offer-toggle { color: var(--gold-text); }
+html body:not(.admin) #cart .offer-box, html body:not(.admin) #cart .guest-box {
+  padding: 16px; background: var(--card-2); border: 1px solid var(--line); border-radius: 24px;
+  display: grid; gap: 12px;
+}
+html body:not(.admin) #cart .offer-row { display: flex; gap: 10px; }
+html body:not(.admin) #cart .offer-row input { flex: 1 1 auto; min-width: 0; }
+html body:not(.admin) #cart input, html body:not(.admin) #cart select, html body:not(.admin) #cart textarea {
+  min-height: 50px; padding: 11px 15px; border-radius: 16px; box-sizing: border-box;
+  background: var(--card); border: 1px solid var(--line); color: var(--ink); font: inherit;
+}
+html body:not(.admin) #cart .guest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 430px) {
+  html body:not(.admin) #cart .guest-grid { grid-template-columns: 1fr; }
+}
+html body:not(.admin) #cart .field { display: grid; gap: 7px; }
+html body:not(.admin) #cart .field-label {
+  font-size: .82rem; font-weight: 800; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--muted);
+}
+html body:not(.admin) #cart .timing { display: grid; gap: 10px; }
+html body:not(.admin) #cart .radio {
+  min-height: 52px; padding: 10px 16px; border-radius: 999px;
+  display: flex; align-items: center; gap: 10px; font-weight: 700;
+}
+html body:not(.admin) #cart .radio input { accent-color: var(--accent); width: 20px; height: 20px; }
+html body:not(.admin) #checkout {
+  min-height: 60px; border-radius: 999px; font-size: 1.08rem; font-weight: 900;
+  background: linear-gradient(120deg, var(--emerald), var(--emerald-deep));
+  color: var(--accent-ink);
+  border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+  box-shadow: 0 14px 30px var(--glow);
+}
+html[data-theme="dark"] body:not(.admin) #checkout {
+  background: linear-gradient(120deg, #e9c877, var(--gold)); color: #1a1306;
+}
+html body:not(.admin) #checkout:disabled {
+  background: var(--accent-soft); color: var(--muted); box-shadow: none;
+}
+html body:not(.admin) #checkout-note { margin: 0; text-align: center; line-height: 1.5; }
+html body:not(.admin) #cart .preview {
+  padding: 12px 16px; background: var(--card-2);
+  border: 1px solid var(--line); border-radius: 20px;
+}
+html body:not(.admin) #cart .preview summary { font-weight: 800; color: var(--accent); cursor: pointer; min-height: 32px; }
+html[data-theme="dark"] body:not(.admin) #cart .preview summary { color: var(--gold-text); }
+
+/* ---- 3. Orders, booking, profile ------------------------------------------ */
+html body:not(.admin) #my-orders > h2,
+html body:not(.admin) #tracking-title {
+  font-size: clamp(1.5rem, 5vw, 1.9rem); line-height: 1.15; margin-block-end: 8px;
+}
+html body:not(.admin) .order-list { display: grid; gap: 12px; list-style: none; margin: 14px 0; padding: 0; }
+html body:not(.admin) .order-list li {
+  padding: 16px 18px; border-radius: 24px; align-items: flex-start;
+  background: var(--card-2); border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--gold); box-shadow: var(--shadow-soft);
+  line-height: 1.55; font-variant-numeric: tabular-nums;
+}
+html body:not(.admin) .surface-state, html body:not(.admin) #my-orders-state {
+  padding: 16px 18px; border-radius: 22px; background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  color: var(--ink); line-height: 1.55;
+}
+html body:not(.admin) .timeline { margin: 18px 0 8px; }
+html body:not(.admin) .timeline-step { padding-block: 11px; }
+html body:not(.admin) .timeline-dot {
+  width: 24px; height: 24px; border: 2px solid var(--gold);
+  background: var(--card); box-shadow: var(--shadow-soft);
+}
+html body:not(.admin) .timeline-step.is-reached .timeline-dot {
+  background: linear-gradient(140deg, #f3dd9e, var(--nav-gold)); border-color: var(--gold);
+}
+html body:not(.admin) .timeline-step.is-current .timeline-dot {
+  box-shadow: 0 0 0 5px var(--glow), var(--shadow-soft);
+}
+html body:not(.admin) .tracking-fact {
+  display: inline-flex; padding: 7px 14px; margin: 0 6px 8px 0; border-radius: 999px;
+  background: var(--card-2); border: 1px solid var(--line);
+  font-weight: 750; font-variant-numeric: tabular-nums;
+}
+html body:not(.admin) .tracking-current {
+  padding: 14px 18px; border-radius: 20px; background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  font-weight: 800; line-height: 1.5;
+}
+html body:not(.admin) #booking .sheet-body { padding: 4px 20px 20px; display: grid; gap: 14px; }
+html body:not(.admin) #booking-title { font-size: clamp(1.4rem, 5vw, 1.75rem); }
+html body:not(.admin) #booking .field { display: grid; gap: 7px; }
+html body:not(.admin) #booking .field-label {
+  font-size: .82rem; font-weight: 800; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--muted);
+}
+html body:not(.admin) #booking .field input, html body:not(.admin) #booking .field select,
+html body:not(.admin) #booking .field textarea {
+  width: 100%; box-sizing: border-box; min-height: 52px; padding: 12px 16px;
+  border-radius: 18px; background: var(--card-2);
+  border: 1px solid var(--line); color: var(--ink); font: inherit;
+}
+html body:not(.admin) #booking #booking-send {
+  min-height: 58px; border-radius: 999px; font-size: 1.05rem; font-weight: 900;
+  background: linear-gradient(120deg, var(--emerald), var(--emerald-deep));
+  color: var(--accent-ink);
+  border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+  box-shadow: 0 14px 30px var(--glow);
+}
+html[data-theme="dark"] body:not(.admin) #booking #booking-send {
+  background: linear-gradient(120deg, #e9c877, var(--gold)); color: #1a1306;
+}
+html body:not(.admin) .account-box { display: grid; gap: 14px; }
+html body:not(.admin) .account-box h2 { font-size: 1.45rem; margin: 0; }
+html body:not(.admin) .account-box h3 {
+  font-family: var(--display); font-size: 1.12rem; font-weight: 600; margin: 10px 0 0;
+}
+html body:not(.admin) .account-code, html body:not(.admin) .account-share-link {
+  padding: 14px 18px; border-radius: 20px; background: var(--card-2);
+  border: 1px dashed color-mix(in srgb, var(--gold) 60%, var(--line));
+  font-weight: 900; letter-spacing: .08em; text-align: center; overflow-wrap: anywhere;
+}
+html body:not(.admin) .account-conflicts, html body:not(.admin) .account-push,
+html body:not(.admin) .account-consent, html body:not(.admin) .account-retention {
+  padding: 16px 18px; background: var(--card-2);
+  border: 1px solid var(--line); border-radius: 24px;
+}
+html body:not(.admin) .consent-row {
+  display: flex; align-items: center; gap: 12px; min-height: 48px;
+  padding: 8px 12px; border-radius: 16px; background: var(--card);
+  border: 1px solid var(--line); margin-block-start: 10px; cursor: pointer;
+}
+html body:not(.admin) .consent-row input[type="checkbox"] {
+  width: 22px; height: 22px; accent-color: var(--accent); flex: 0 0 auto;
+}
+html body:not(.admin) .account-box .btn, html body:not(.admin) #my-orders .btn {
+  min-height: 50px; padding: 11px 22px; border-radius: 999px; font-weight: 850;
+}
+html body:not(.admin) .account-delete-confirm {
+  padding: 18px; border-radius: 24px; background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
+}
+
+/* ---- 4. Discovery search, filters, results, restaurant cards -------------- */
+/* The silk waves sit behind the copy, not across it: pushed to the edges
+   and softened, and the photo fades over a wider run. */
+html body:not(.admin) .discovery-head::before { top: -152px; opacity: .3; }
+html body:not(.admin) .discovery-head::after { bottom: -164px; opacity: .28; }
+html body:not(.admin) .discovery-hero-photo {
+  width: 48%; border-radius: 0 30px 84px 42% / 0 30px 56px 34%;
+  mask-image: linear-gradient(90deg, transparent 0, #000 38%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 38%);
+}
+html[dir="rtl"] body:not(.admin) .discovery-hero-photo {
+  mask-image: linear-gradient(90deg, #000 62%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 62%, transparent 100%);
+}
+html body:not(.admin) .discovery-search .search-field { min-height: 62px; }
+html body:not(.admin) .near-btn { min-height: 56px; }
+html body:not(.admin) .chips {
+  display: flex; gap: 10px; overflow-x: auto; padding: 14px 2px 6px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+html body:not(.admin) .chips::-webkit-scrollbar { display: none; }
+html body:not(.admin) .chips .chip, html body:not(.admin) #saved-filter {
+  flex: 0 0 auto; min-height: 48px; padding: 11px 22px; border-radius: 999px;
+  background: var(--card); color: var(--ink); font-weight: 800;
+  border: 1px solid var(--line); box-shadow: var(--shadow-soft);
+  transition: transform .22s var(--ease-out), background .22s var(--ease-out);
+}
+html body:not(.admin) .chips .chip[aria-pressed="true"],
+html body:not(.admin) #saved-filter[aria-pressed="true"] {
+  background: linear-gradient(120deg, var(--emerald), var(--emerald-deep));
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+  box-shadow: 0 10px 24px var(--glow);
+}
+html[data-theme="dark"] body:not(.admin) .chips .chip[aria-pressed="true"],
+html[data-theme="dark"] body:not(.admin) #saved-filter[aria-pressed="true"] {
+  background: linear-gradient(120deg, #e9c877, var(--gold)); color: #1a1306;
+}
+html body:not(.admin) .discovery-tools {
+  display: flex; align-items: center; gap: 12px; padding: 12px 2px 4px;
+}
+html body:not(.admin) .view-toggle {
+  display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px;
+  background: var(--card-2); border: 1px solid var(--line);
+}
+html body:not(.admin) .view-toggle button {
+  min-height: 46px; padding: 10px 26px; border-radius: 999px; border: 0;
+  background: transparent; color: var(--muted); font-weight: 850;
+}
+html body:not(.admin) .view-toggle button[aria-pressed="true"] {
+  background: linear-gradient(120deg, var(--emerald), var(--emerald-deep));
+  color: var(--accent-ink); box-shadow: 0 8px 20px var(--glow);
+}
+html[data-theme="dark"] body:not(.admin) .view-toggle button[aria-pressed="true"] {
+  background: linear-gradient(120deg, #e9c877, var(--gold)); color: #1a1306;
+}
+html body:not(.admin) .restaurant-list { display: grid; gap: 20px; padding-block: 16px 8px; }
+html body:not(.admin) .restaurant-card {
+  display: block; padding: 0; overflow: hidden; text-align: start;
+  border-radius: 30px; background: var(--card); color: var(--ink);
+  border: 1px solid var(--line); box-shadow: var(--shadow-soft);
+  transition: transform .28s var(--ease-out), box-shadow .28s var(--ease-out);
+}
+html body:not(.admin) .restaurant-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lift); }
+html body:not(.admin) .restaurant-media { position: relative; display: block; }
+html body:not(.admin) .restaurant-photo {
+  width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block;
+}
+html body:not(.admin) .restaurant-card.is-closed .restaurant-photo { filter: saturate(.55); }
+html body:not(.admin) .restaurant-badges {
+  position: absolute; inset-block-start: 14px; inset-inline-start: 14px;
+  display: flex; flex-wrap: wrap; gap: 8px; max-inline-size: calc(100% - 84px);
+}
+html body:not(.admin) .restaurant-body { display: grid; gap: 7px; padding: 18px 20px 20px; }
+html body:not(.admin) .restaurant-name {
+  font-family: var(--display); font-size: 1.42rem; font-weight: 600; line-height: 1.15;
+}
+html body:not(.admin) .restaurant-meta {
+  display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-weight: 700;
+}
+html body:not(.admin) .restaurant-price { color: var(--gold-ink); font-weight: 900; }
+html body:not(.admin) .cuisine-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+html body:not(.admin) .cuisine-tag {
+  padding: 5px 13px; border-radius: 999px; background: var(--accent-soft);
+  color: var(--accent); font-size: .84rem; font-weight: 800;
+}
+html[data-theme="dark"] body:not(.admin) .cuisine-tag { color: var(--gold-text); }
+html body:not(.admin) .restaurant-hero { color: var(--muted); line-height: 1.5; }
+html body:not(.admin) .restaurant-go {
+  justify-self: start; margin-block-start: 6px; padding: 10px 22px; border-radius: 999px;
+  background: linear-gradient(120deg, #f3dd9e, var(--nav-gold));
+  color: #241a05; font-weight: 900;
+  border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+  box-shadow: 0 10px 22px var(--glow);
+}
+html body:not(.admin) .save-btn {
+  width: 48px; height: 48px; border-radius: 50%; font-size: 1.3rem;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--gold-ink); border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
+  backdrop-filter: blur(8px); box-shadow: var(--shadow-soft);
+}
+html body:not(.admin) .save-btn[aria-pressed="true"] {
+  background: linear-gradient(140deg, #f3dd9e, var(--nav-gold)); color: #241a05;
+}
+html body:not(.admin) #restaurant-empty, html body:not(.admin) #menu-empty {
+  margin-block: 18px; padding: 44px 26px;
+}
+html body:not(.admin) #restaurant-empty h2, html body:not(.admin) #menu-empty h2 {
+  font-size: 1.5rem; margin-block: 10px 6px;
+}
+html body:not(.admin) .near-note {
+  padding: 6px 4px 0; background: transparent; border: 0;
+  color: var(--muted); font-weight: 700; line-height: 1.55;
+}
+@media (min-width: 900px) {
+  html body:not(.admin) .restaurant-list { grid-template-columns: 1fr 1fr; gap: 24px; }
+  html body:not(.admin) .discovery-head { min-height: 280px; }
+}
+
+/* ---- 5. Console data surfaces ---------------------------------------------- */
+html body.admin .panel.is-active { gap: 20px; }
+html body.admin table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+  overflow: hidden; font-variant-numeric: tabular-nums;
+}
+html body.admin thead th {
+  background: linear-gradient(120deg, var(--accent-soft), color-mix(in srgb, var(--gold) 22%, var(--card)));
+  color: var(--ink); font-size: .8rem; font-weight: 900;
+  letter-spacing: .05em; text-transform: uppercase; text-align: start;
+  padding: 13px 16px; border-block-end: 1px solid var(--line);
+}
+html body.admin tbody td {
+  padding: 12px 16px; border-block-end: 1px solid var(--line);
+  color: var(--ink); line-height: 1.5; vertical-align: top;
+}
+html body.admin tbody tr:last-child td { border-block-end: 0; }
+html body.admin tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--card-2) 55%, transparent);
+}
+html body.admin tbody tr:hover td { background: var(--accent-soft); }
+html body.admin input, html body.admin select, html body.admin textarea {
+  min-height: 48px; padding: 11px 15px; border-radius: 16px; box-sizing: border-box;
+  background: var(--card); border: 1px solid var(--line); color: var(--ink); font: inherit;
+}
+html body.admin input:focus, html body.admin select:focus, html body.admin textarea:focus {
+  border-color: var(--gold); box-shadow: 0 0 0 3px var(--glow); outline: none;
+}
+html body.admin label { line-height: 1.5; }
+html body.admin .btn {
+  min-height: 48px; padding: 11px 22px; border-radius: 999px; font-weight: 850;
+  background: var(--card-2); color: var(--ink); border: 1px solid var(--line);
+  transition: transform .22s var(--ease-out), box-shadow .22s var(--ease-out);
+}
+html body.admin .btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-soft); }
+html body.admin .btn.danger {
+  background: var(--warn-soft); color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+}
+html body.admin .status-line {
+  padding: 13px 18px; border-radius: 18px; line-height: 1.55; font-weight: 700;
+  background: var(--accent-soft); color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+}
+html body.admin .status-line:empty { display: none; }
+html body.admin .status-line.error {
+  background: var(--warn-soft); color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+}
+html body.admin .status-line.ok, html body.admin .status-line.is-ok { color: var(--ok); }
+html body.admin .empty-state {
+  padding: 36px 24px; text-align: center; border-radius: 26px;
+  background: var(--card-2); color: var(--muted); line-height: 1.6;
+  border: 1px dashed color-mix(in srgb, var(--gold) 55%, var(--line));
+}
+html body.admin .board-card, html body.admin .order-card {
+  border-inline-start: 4px solid var(--gold); border-radius: 24px; padding: 18px;
+}
+html body.admin .stat-card {
+  background: linear-gradient(150deg, var(--card) 0%, var(--accent-soft) 130%);
+  border: 1px solid var(--line); border-radius: 26px; padding: 20px;
+  box-shadow: var(--shadow-soft);
+}
+html body.admin .stat-value { color: var(--gold-ink); font-variant-numeric: tabular-nums; }
+html body.admin dialog, html body.admin .modal, html body.admin .sheet, html body.admin .drawer {
+  background: var(--card); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 28px; box-shadow: var(--shadow-lift);
+}
+@media (max-width: 899px) {
+  html body.admin .tabs {
+    mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent 100%);
+  }
+  html[dir="rtl"] body.admin .tabs {
+    mask-image: linear-gradient(270deg, #000 calc(100% - 34px), transparent 100%);
+    -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 34px), transparent 100%);
+  }
+}
+@media (max-width: 620px) {
+  html body.admin table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  html body.admin thead th, html body.admin tbody td { padding: 10px 12px; white-space: nowrap; }
+  html body.admin .btn { min-height: 46px; padding-inline: 16px; }
+}
+@media print {
+  html body:not(.admin) #sheet, html body:not(.admin) #cart,
+  html body:not(.admin) .overlay, html body.admin .status-line { display: none !important; }
+  html body.admin table { box-shadow: none; }
+}
