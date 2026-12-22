@@ -44,3 +44,31 @@ rating from real data only, qty stepper, gold Add to Cart), cart drawer with
 thumbnails/steppers/totals/gold checkout, 3D category carousel with glowing
 centre card, side menu drawer. Same design in LIGHT mode too (cream/ivory
 surfaces, gold accents, dark text) — both themes first-class.
+
+## Owner-approved system (22 Dec 2026, v26.0.0) — SUPERSEDES palettes above
+
+Yasser rejected the v25.5.0 royal-blue reel login and the cream/brown
+system, approved mockups first, and chose:
+- **Light mode: emerald / ivory / gold.** Warm ivory ground (#faf5ea),
+  deep emerald primary (#0a4d36, deep #063626), sage secondary (#9dbeac),
+  brushed gold accents (#b98a2f, bright #d9b45c).
+- **Dark mode: black & gold luxury.** Matte black ground (#070707),
+  charcoal cards (#161513), cream text (#f5edd8), gold selected states,
+  buttons and nav centre. Emerald only as a tiny functional accent
+  (e.g. open-now dot). NOT deep-emerald dark.
+- **Motif:** flowing layered silk waves (emerald/sage/gold in light,
+  gold/champagne in dark) in heroes and the auth header; waves undulate
+  slowly. No blue, purple or pink anywhere.
+- **Type:** elegant serif display headlines (system serif stack, no CDN),
+  clean sans UI text; Arabic keeps its Naskh treatment.
+- **Components:** photo-first cards (photo top, serif name, gold price /
+  Add pill, heart), pill search/chips/buttons, floating pill bottom nav
+  (emerald in light, black in dark; gold raised centre Order, labelled),
+  curved rising sheets, underline auth fields with icons + eye toggle.
+- **Motion (the reel's language):** undulating waves, sheets rise,
+  cards stagger-fade in, login <-> register morphs in place with typed
+  fields preserved, ~450-600ms ease-out, prefers-reduced-motion honored.
+- Every surface follows this one system: guest home/discovery, menu,
+  dish sheet, cart/checkout, orders, booking, profile, owner console,
+  platform login/signup/reset, lock screen. Light + dark, 390px +
+  desktop, EN/AR/FR/ES exact, RTL, WCAG AA, print sane, no fake data.
