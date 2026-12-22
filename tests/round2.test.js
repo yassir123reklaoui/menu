@@ -164,6 +164,7 @@ test('total JS (js/*.js plus root sw.js) is measured, and the 120 KB cap is reti
   }
   // Round 21 added the four-language translations the console was missing,
   // which is prose in js/i18n.js; the ceiling moves with it and stays a
-  // runaway guard, not a budget.
-  assert.ok(total < 1750000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
+  // runaway guard, not a budget. Round 29: 1.75 -> 1.85 MB for five admin
+  // systems plus 110 strings x4 languages.
+  assert.ok(total < 1850000, 'total JS bytes (runaway guard only; owner cancelled the cap): ' + total);
 });

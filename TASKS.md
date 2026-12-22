@@ -2079,3 +2079,77 @@ rule and loses to it, so in Arabic the fade never came off at the end of the
 strip. Both fixed; test 6 green. The one red still on main is
 `round25-stage3` "on desktop the controls share the name line", which is Muse's
 round-27 cart line and the owner's call; this round does not touch it.
+
+---
+
+# I have done this ... (Muse, round 29 admin, v28.0.0)
+
+Owner instruction (22 Dec 2026): focus on admin — UI and functionalities.
+First, per AGENT.md: reviewed Instinct's round 28 (e111ebd, v27.1.0),
+rated shell/save 8/10, debug relocation 7/10, floor labels 7/10, items
+filter 6/10, phone layout 8/10, and logged five defects in BUGS.md under
+"Round 28 review — Muse" (inverted untracked filter, stale category
+filter, unpersisted floor party size, demo branches presented as the
+owner's, save label in staff/locked views) — all fixed here. The one open
+defect against Muse, the dead `qa-*.js` root scripts, is deleted.
+
+The five big admin tasks, all on real data only (order log, payments map,
+menu document, saved branches), pure logic in `js/admin29.js`
+(`MenuAdmin29`), wiring in `js/admin.js`, one CSS layer in `styles.css`:
+
+1. **Orders + kitchen live board, end to end.** The existing board
+   (new/preparing/ready/served columns, delivery states with driver
+   assignment) gains search + mode filters (table/pickup/delivery),
+   per-order selection with bulk advance and advance-whole-column,
+   elapsed timers that tick every 30s, a NEW highlight (and optional
+   sound, off by default, persisted) for orders that arrive after the
+   board opens, back/undo as before, and a print-ticket button on every
+   card. Bulk moves report how many moved and how many could not.
+2. **Menu/items bulk editing + category manager.** Tick dishes (or select
+   the visible/filtered ones) and apply one change to all: price by
+   percent (half-up, −100% refused) or fixed amount (floors at zero),
+   make available/unavailable, move to a category — one commit/revision
+   per bulk change. The Categories tab gains a manager: reorder with
+   renumbered sorts, rename per language, merge into another category,
+   and delete-with-move so dishes are moved, never deleted with their
+   category.
+3. **Analytics/reports dashboard.** Today / 7d / 30d in the restaurant
+   timezone from the real order log: revenue, orders, average ticket,
+   cancelled excluded (counted separately, never in revenue), orders-by-
+   hour CSS bars, top dishes by quantity and revenue, payment mix
+   (cash/card/mixed/unpaid from the payments map), and a report CSV
+   export (integer minor units, quoted cells). The existing analytics
+   below it is untouched.
+4. **Restaurant profile / hours / branches / QR settings.** A unified
+   profile card (name, city/currency/timezone, open-now pill from the
+   real hours/closures, QR poster preview, copy menu link, download QR
+   SVG, jumps to poster/share/tables, copy-Monday-hours to weekdays or
+   every day) above the existing editors; closures/special hours stay
+   where they were. Branches are now real CRUD (add/edit/deactivate/
+   delete, stable ids) writing the same `branches` store key the guest
+   picker reads; the demo list is labelled demo until the owner saves
+   their own.
+5. **Inventory/stock low-stock workflow.** Dish stock above the
+   ingredient purchase list: low/out list first (threshold editable
+   here and in Restaurant), −1/+1/restock +5/set per dish, start
+   tracking for untracked dishes, zero = sold out by derivation (and
+   restocking lifts a same-day sold-out mark), and a persisted stock
+   history (last 100 adjustments, newest 20 shown).
+
+Version 28.0.0 in `version.json`, `package.json`, `sw.js`, `js/app.js`,
+`platform/api.js` and every test pin; `js/admin29.js` is in the sw
+precache and loaded by `admin.html` before `js/admin.js`. 110 new strings
+(`admin.r29.*`) in EN/AR/FR/ES, parity held by test. AA-minded tokens,
+RTL logical properties, 390 + desktop layouts, both themes, no modals
+added (so no new scroll-lock surface). `tests/round29-admin.test.js`
+(8 tests: pure logic for all five, round-28 regressions, wiring/i18n/
+version, browser pass that skips without Chrome).
+
+Limits, honestly: no Chrome on this machine, so the browser tests
+(including the known round25-stage3 cart line) skip here and the 390/
+desktop, light/dark, EN/AR rendering was not screenshot-verified this
+round — the CSS is token/logical-property based and the browser test is
+written to assert it where Chrome exists. Sound uses WebAudio and only
+after the owner turns it on. Stock and branches remain per-device
+(localStorage) like the rest of the console; there is no backend sync
+for them yet. Left uncommitted for the owner/parent to merge.

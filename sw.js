@@ -1,12 +1,12 @@
 // SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
-const VERSION = '27.1.0'; const CACHE = 'menu-v' + VERSION;
+const VERSION = '28.0.0'; const CACHE = 'menu-v' + VERSION;
 const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg',
  'photos/hero-1.webp','photos/hero-2.webp','photos/hero-3.webp','platform/order-sync.js','platform/funnel.js','platform/guest-sync.js',
  'platform/live-board.js','platform/kitchen-analytics.js','platform/dish-history.js','platform/round20.js','platform/round22.js',
  'assets/premium-icons/all.svg','assets/premium-icons/burger.svg','assets/premium-icons/pizza.svg',
  'assets/premium-icons/pasta.svg','assets/premium-icons/salad.svg','assets/premium-icons/dessert.svg',
  'assets/premium-icons/coffee.svg','assets/premium-icons/cart.svg']
- .concat(['money','i18n','ui-state','tables','reservations','payments','customers','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','kitchen','bookings','translations','matrix','close','profiles','tracking','prep','digest','illustrations','render-chunks','costs','health','service','feedback','outbox','pantry','split','pin','dayparts','backup','receiving','backupstate','photos','discovery','inbox','platform-client','guest-account','reorder','offline-queue','focus-trap','delivery','loyalty','branches','menu-import','till','waitlist','round24','premium-assets','app','qr','admin'].map((n) => 'js/' + n + '.js'));
+ .concat(['money','i18n','ui-state','tables','reservations','payments','customers','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','kitchen','bookings','translations','matrix','close','profiles','tracking','prep','digest','illustrations','render-chunks','costs','health','service','feedback','outbox','pantry','split','pin','dayparts','backup','receiving','backupstate','photos','discovery','inbox','platform-client','guest-account','reorder','offline-queue','focus-trap','delivery','loyalty','branches','menu-import','till','waitlist','round24','premium-assets','app','qr','admin29','admin'].map((n) => 'js/' + n + '.js'));
 
 self.addEventListener('install', (e) => {
  e.waitUntil(caches.open(CACHE).then(async (c) => { const results = await Promise.allSettled(SHELL.map((u) => c.add(u))); const missing = SHELL.filter((u, i) => results[i].status !== 'fulfilled'); if (missing.length) { const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); for (const client of clients) client.postMessage({ type: 'precache-holes', missing }); throw new Error('precache holes: ' + missing.join(',')); } }));

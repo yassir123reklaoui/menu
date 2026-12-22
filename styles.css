@@ -7054,3 +7054,66 @@ html[dir="rtl"] body.admin .tabs.at-end,
 html:not([dir="ltr"]) body.admin .tabs.at-end {
   -webkit-mask-image: none; mask-image: none;
 }
+
+/* Round 29 admin (Muse, v28.0.0): live board, bulk editing, reports,
+   profile/branches/QR, dish stock. Inside the v26 system: emerald/ivory/
+   gold in light, black & gold in dark, logical properties for RTL. */
+html body.admin .r29-card { min-width: 0; }
+html body.admin .r29-card .card { box-shadow: none; }
+html body.admin .r29-pick { inline-size: 20px; block-size: 20px; accent-color: var(--accent); flex: none; }
+html body.admin .r29-board-controls { display: grid; gap: var(--s2); margin-block: var(--s3); }
+html body.admin .r29-col-bulk { margin-block-end: var(--s2); inline-size: 100%; }
+html body.admin .board-card.is-fresh {
+  border-color: var(--gold); box-shadow: 0 0 0 2px var(--glow-strong, var(--glow));
+}
+html body.admin .r29-new-badge {
+  display: inline-block; padding: 2px 8px; margin-inline-end: 6px; border-radius: var(--r-pill);
+  background: var(--gold); color: var(--on-gold, #241a05); font-weight: 800; font-size: var(--t-xs);
+  letter-spacing: .04em; vertical-align: middle;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html body.admin .board-card.is-fresh { animation: r29-fresh 1.6s ease-in-out 3; }
+  @keyframes r29-fresh { 50% { box-shadow: 0 0 0 5px var(--glow); } }
+}
+html body.admin .r29-profile { display: flex; gap: var(--s4); flex-wrap: wrap; align-items: flex-start; }
+html body.admin .r29-qr { inline-size: 148px; block-size: 148px; flex: none; }
+html body.admin .r29-qr svg { inline-size: 100%; block-size: 100%; }
+html body.admin .r29-profile-meta { flex: 1 1 260px; min-width: 0; display: grid; gap: var(--s2); }
+html body.admin .r29-profile-name { margin: 0; font-family: var(--display); font-size: 1.35rem; font-weight: 700; }
+html body.admin .r29-link { margin: 0; overflow-wrap: anywhere; }
+html body.admin .status-pill.is-open { background: var(--accent-soft); color: var(--accent-ink, var(--ink)); }
+html body.admin .status-pill.is-closed { background: var(--glow); color: var(--gold-text, var(--ink)); }
+html body.admin .r29-branch, html body.admin .r29-cat-row, html body.admin .r29-stock-row {
+  display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center;
+  justify-content: space-between; padding: var(--s2) var(--s3); margin-block-end: var(--s2);
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+}
+html body.admin .r29-branch-who, html body.admin .r29-cat-who, html body.admin .r29-stock-who {
+  display: grid; gap: 2px; min-width: 0; flex: 1 1 180px;
+}
+html body.admin .r29-branch-form { margin-block-end: var(--s3); }
+html body.admin .r29-cat-edit { display: flex; flex-wrap: wrap; gap: var(--s2); flex: 1 1 100%; }
+html body.admin .r29-cat-edit input, html body.admin .r29-cat-edit select { flex: 1 1 150px; min-width: 0; }
+html body.admin .r29-stock-row.is-out { border-color: var(--danger); }
+html body.admin .r29-stock-row.is-low { border-color: var(--gold); }
+html body.admin .r29-history-row { margin: 2px 0; }
+html body.admin .r29-hourly {
+  display: flex; align-items: flex-end; gap: 2px; min-block-size: 92px;
+  padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--accent-soft); overflow-x: auto;
+}
+html body.admin .r29-hour { flex: 1 0 10px; display: grid; justify-items: center; align-content: end; gap: 2px; }
+html body.admin .r29-hour-bar {
+  inline-size: 100%; max-inline-size: 22px; border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, var(--gold), var(--accent));
+}
+html body.admin .r29-hour-label { font-size: 10px; color: var(--muted); min-block-size: 12px; }
+@media (max-width: 620px) {
+  html body.admin .r29-profile { flex-direction: column; }
+  html body.admin .r29-qr { inline-size: 128px; block-size: 128px; }
+  html body.admin .r29-branch .row-actions, html body.admin .r29-stock-row .row-actions { flex: 1 1 100%; }
+  html body.admin .r29-stock-row .row-actions .btn { flex: 1 1 auto; }
+}
+@media print {
+  html body.admin .r29-board-controls, html body.admin .r29-bulk, html body.admin .r29-pick { display: none; }
+}
