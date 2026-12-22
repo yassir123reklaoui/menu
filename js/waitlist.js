@@ -38,9 +38,17 @@
   const o = opts || {}, rows = clean(list);
   const name = text(o.name);
   if (!name) return { ok: false, reason: 'no-name', list: rows };
+  // A mistyped party is refused, not silently queued as one guest: the size
+  // decides which tables can seat it and how long the door quotes.
+  const rawSize = o.partySize;
+  const partySize = (rawSize === undefined || rawSize === null || rawSize === '')
+   ? 1 : Math.round(Number(rawSize));
+  if (!Number.isFinite(partySize) || partySize < 1 || partySize > 40) {
+   return { ok: false, reason: 'party-size', list: rows };
+  }
   const addedAtMs = at(o.atMs, Date.now());
   const entry = { id: text(o.id) || 'party-' + addedAtMs + '-' + (rows.length + 1), name: name.slice(0, 40),
-   partySize: Math.max(1, Math.min(40, Math.round(Number(o.partySize) || 1))),
+   partySize,
    phone: text(o.phone), note: text(o.note), state: 'waiting', addedAtMs,
    calledAtMs: null, seatedAtMs: null, closedAtMs: null, tableId: '', priority: o.priority === true };
   return { ok: true, entry, list: [...rows, entry] };

@@ -197,3 +197,43 @@ test('26.1: the auth header is serif with a scrim behind the title, in both them
     }
   } finally { await server.close(); }
 });
+
+test('26.1: dark is matte black and gold, not deep-emerald dark, on guest and console', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  const emerald = ['rgb(10, 77, 54)', 'rgb(6, 54, 38)', 'rgb(13, 110, 76)', '#0a4d36', '#063626'];
+  try {
+    for (const [width, height, where] of [[390, 844, 'guest'], [1280, 900, 'guest'], [390, 844, 'console'], [1280, 900, 'console']]) {
+      const page = await pageWith(width, height, 'dark');
+      try {
+        const url = where === 'guest' ? '/?lang=en' : '/admin.html?lang=en';
+        await page.goto(server.origin + url, where === 'guest' ? 1800 : 2400);
+        const got = await page.waitFor(`(() => {
+          const cs = getComputedStyle(document.body);
+          const g = (name) => cs.getPropertyValue(name).trim();
+          const bg = getComputedStyle(document.body).backgroundColor;
+          const html = getComputedStyle(document.documentElement).backgroundColor;
+          const bar = document.getElementById('tabbar');
+          const centre = document.querySelector('.tabbar-center-btn');
+          return {
+            bg: g('--bg'), card: g('--card'), accent: g('--accent'), ink: g('--ink'), emerald: g('--emerald'),
+            bodyBg: bg, htmlBg: html,
+            barBg: bar ? getComputedStyle(bar).backgroundColor : '',
+            centreBg: centre ? (getComputedStyle(centre).backgroundImage || getComputedStyle(centre).backgroundColor) : '',
+          };
+        })()`, 6000);
+        const label = where + ' at ' + width;
+        assert.equal(got.bg, '#070707', label + ': matte black ground');
+        assert.equal(got.card, '#161513', label + ': charcoal cards');
+        assert.equal(got.accent, '#d9b45c', label + ': gold accent');
+        assert.equal(got.ink, '#f5edd8', label + ': cream text');
+        assert.equal(got.htmlBg, 'rgb(7, 7, 7)', label + ': the page ground is black');
+        for (const value of [got.bodyBg, got.barBg, got.centreBg, got.emerald]) {
+          for (const banned of emerald) {
+            assert.ok(!String(value).includes(banned), label + ': no deep-emerald dark surface (' + banned + ' in ' + value + ')');
+          }
+        }
+      } finally { await page.close(); }
+    }
+  } finally { await server.close(); }
+});

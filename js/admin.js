@@ -2425,7 +2425,10 @@ function applyConsoleLang() {
   card.appendChild(el('div', { class: 'row-actions' }, [name, size,
    el('button', { class: 'btn primary', text: T('admin.r25.waitAdd'), onclick: () => {
     const result = MenuWaitlist.add(list, { name: name.value, partySize: Number(size.value), atMs: Date.now() });
-    if (!result.ok) { setStatus(T('admin.r25.waitName'), 'error'); return; }
+    if (!result.ok) {
+     setStatus(T(result.reason === 'party-size' ? 'admin.r25.waitBadSize' : 'admin.r25.waitName'), 'error');
+     return;
+    }
     save(result.list);
    } })]));
   card.appendChild(quoteLine);
@@ -2483,7 +2486,9 @@ function applyConsoleLang() {
    card.appendChild(el('div', { class: 'row-actions' }, [
     el('label', { class: 'small' }, [document.createTextNode(T('admin.r25.tillFloat') + ' '), floatInput]),
     el('button', { class: 'btn primary', text: T('admin.r25.tillOpen'), onclick: () => {
-     saveTillSession(MenuTill.open({ floatMinor: Math.round(Number(floatInput.value) * 100) }));
+     const opened = MenuTill.open({ floatMinor: Math.round(Number(floatInput.value) * 100) });
+     if (!opened) { setStatus(T('admin.r25.tillBadFloat'), 'error'); return; }
+     saveTillSession(opened);
      renderFloor();
     } }),
    ]));
