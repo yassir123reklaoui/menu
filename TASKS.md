@@ -2068,6 +2068,14 @@ Version 27.1.0 in `version.json`, `package.json`, `sw.js`, `js/app.js`,
 list is unchanged. New strings in EN/AR/FR/ES (`admin.items.*`,
 `admin.savedNote`, `admin.unsavedNote`, `r24.branchesNote`), i18n parity green.
 `tests/round28-admin.test.js` holds the seven fixes in seven browser tests; each
-one fails on the 27.0.0 code. The one known red test on main
-(`round25-stage3` "on desktop the controls share the name line") is Muse's
+one fails on the 27.0.0 code.
+
+One inherited red is fixed here too: `tests/round26-followup.test.js` test 6 (the
+phone strip's fade) was failing on main before this round, because Muse's 26.2.0
+console layer ended the file with a physical `mask-image: linear-gradient(90deg)`
+at the same specificity as the 26.1.3 logical fade. Behind it was a real Arabic
+bug: the `.at-end` rule that clears the fade ties on specificity with the RTL
+rule and loses to it, so in Arabic the fade never came off at the end of the
+strip. Both fixed; test 6 green. The one red still on main is
+`round25-stage3` "on desktop the controls share the name line", which is Muse's
 round-27 cart line and the owner's call; this round does not touch it.

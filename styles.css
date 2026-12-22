@@ -7042,3 +7042,15 @@ html body.admin #save-button[disabled], html body.admin #save-button.is-saved {
   background: var(--accent-soft); color: var(--muted); border-color: var(--line);
 }
 html body.admin #save-button.is-saved:hover { transform: none; box-shadow: none; }
+
+/* 27.1: in Arabic the strip's fade never came off at the end. The `.at-end`
+   rule that clears it (3 classes, 2 elements) and the RTL rule that sets the
+   mirrored fade have the same specificity, and the RTL one sits later in the
+   file, so `mask-image: none` lost in RTL only: the last tab kept a fade that
+   promised more tabs to the left. This pair is later still and names .at-end in
+   both directions. */
+html body.admin .tabs.at-end,
+html[dir="rtl"] body.admin .tabs.at-end,
+html:not([dir="ltr"]) body.admin .tabs.at-end {
+  -webkit-mask-image: none; mask-image: none;
+}
