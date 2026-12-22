@@ -1,6 +1,6 @@
 // Admin: the owner console. Edits a working copy of the menu document, commits
 (function () {
- const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuKitchen, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos, MenuPlatformClient, MenuTill, MenuWaitlist, MenuDelivery } = window; const LOCALES = MenuI18n.LOCALES;
+ const { MenuMenu, MenuMoney, MenuQr, MenuI18n, MenuOrders, MenuHours, MenuOffers, MenuAnalytics, MenuTicket, MenuShare, MenuAvailability, MenuPricing, MenuToday, MenuPrint, MenuClosures, MenuGuest, MenuStock, MenuSpreadsheet, MenuStatus, MenuBookings, MenuTranslations, MenuMatrix, MenuClose, MenuProfiles, MenuPrep, MenuTracking, MenuDigest, MenuCosts, MenuHealth, MenuService, MenuFeedback, MenuOutbox, MenuKitchen, MenuStore, MenuPantry, MenuDayparts, MenuPin, MenuBackup, MenuReceiving, MenuBackupState, MenuInbox, MenuPhotos, MenuPlatformClient, MenuTill, MenuWaitlist, MenuDelivery, MenuAdmin29 } = window; const LOCALES = MenuI18n.LOCALES;
  const LOCALE_NAMES = { en:'English', ar:'العربية', fr:'Français', es:'Español' };
  const DAY_LABELS = { mon:'Monday', tue:'Tuesday', wed:'Wednesday', thu:'Thursday', fri:'Friday', sat:'Saturday', sun:'Sunday' };
  const ALLERGENS = MenuMenu.ALLERGENS; let doc = clone(MenuMenu.getMenu()); const $ = (id) => document.getElementById(id);
@@ -472,7 +472,7 @@ function applyConsoleLang() {
    view.textContent = T('admin.viewMenu');
    view.href = 'index.html' + (consoleLang === 'en' ? '' : '?lang=' + consoleLang);
   }
-  const save = $('save-button'); if (save) save.textContent = T('admin.save');
+  const save = $('save-button'); if (save) paintSaveState();
   const switcher = $('role-switch');
   if (switcher) switcher.textContent = role === 'staff' ? T('admin.ownerView') : T('admin.staffView');
   for (const tab of document.querySelectorAll('.tab')) {
@@ -1447,6 +1447,423 @@ function activateTab(panel, options) {
   panel.appendChild(host);
   window.MenuRound24Console.mount(panelName, host);
  }
+ // ---- Round 29 admin (Muse, v28.0.0) -----------------------------------
+ // Five systems on top of the existing console: live board controls, bulk
+ // item editing + category manager, reports, profile/branches/QR, and the
+ // dish-stock workflow. Pure decisions live in js/admin29.js (MenuAdmin29);
+ // everything here renders, commits through commit()/MenuStore, and reads
+ // only real records (order log, payments map, menu document, branches).
+ let r29BoardQuery = '', r29BoardMode = 'all';
+ let r29SelectedOrders = new Set();
+ let r29SeenOrderIds = null; // null until first board paint seeds it
+ let r29FreshOrderIds = new Set();
+ let r29Sound = null; // loaded lazily from the store
+ let r29SelectedItems = new Set();
+ let r29ReportDays = 7;
+ let r29EditingBranchId = '';
+ function r29DishName(item) {
+  return MenuI18n.pickName(item && item.name, consoleLang) || (item && item.id) || '';
+ }
+ function r29SoundOn() {
+  if (r29Sound === null) r29Sound = MenuStore.load('admin29Sound', false) === true;
+  return r29Sound;
+ }
+ function r29Beep() {
+  try {
+   const Ctx = window.AudioContext || window.webkitAudioContext;
+   if (!Ctx) return;
+   const ctx = r29Beep.ctx || (r29Beep.ctx = new Ctx());
+   const osc = ctx.createOscillator(); const gain = ctx.createGain();
+   osc.frequency.value = 880; gain.gain.value = 0.06;
+   osc.connect(gain); gain.connect(ctx.destination);
+   osc.start(); osc.stop(ctx.currentTime + 0.18);
+  } catch (e) { /* sound is a courtesy, never a blocker */ }
+ }
+ // 4. Unified profile / hours / QR card (Restaurant tab, above the editors
+ // it summarises; the editors below remain the one place fields change).
+ function renderProfileCard() {
+  const restaurant = doc.restaurant;
+  let openNow = false;
+  try { openNow = MenuClosures.status(restaurant, Date.now(), restaurant.timezone).open === true; } catch (e) { openNow = false; }
+  const link = MenuAdmin29.qrLink(menuPageUrl(), { lang: consoleLang });
+  const qrBox = el('div', { class: 'qr r29-qr' });
+  try { qrBox.innerHTML = MenuQr.toSvgText(link, { ecLevel: 'M', margin: 2 }); qrBox.setAttribute('title', link); }
+  catch (e) { qrBox.textContent = link; }
+  const linkOut = el('p', { class: 'small r29-link', dir: 'ltr', text: link });
+  const card = el('div', { class: 'card r29-card' }, [
+   el('h2', { text: T('admin.r29.profileTitle') }),
+   el('div', { class: 'r29-profile' }, [
+    qrBox,
+    el('div', { class: 'r29-profile-meta' }, [
+     el('p', { class: 'r29-profile-name', text: MenuI18n.pickName(restaurant.name, consoleLang) || '' }),
+     el('p', { class: 'small muted', text: [restaurant.city, restaurant.currency, restaurant.timezone]
+      .filter(Boolean).join(' · ') }),
+     el('p', {}, [el('span', { class: 'status-pill ' + (openNow ? 'is-open' : 'is-closed'),
+      text: openNow ? T('admin.r29.openNow') : T('admin.r29.closedNow') })]),
+     linkOut,
+     el('div', { class: 'row-actions' }, [
+      el('button', { class: 'btn primary', text: T('admin.r29.copyMenuLink'), onclick: async () => {
+       try { await navigator.clipboard.writeText(link); setStatus(T('admin.r29.linkCopied'), 'ok'); }
+       catch (e) { setStatus(T('admin.r29.linkCopyFailed'), 'error'); }
+      } }),
+      el('button', { class: 'btn', text: T('admin.r29.downloadQr'), onclick: () => {
+       try { downloadText('menu-qr.svg', MenuQr.toSvgText(link, { ecLevel: 'M', margin: 2 }), 'image/svg+xml'); }
+       catch (e) { setStatus(T('admin.r29.linkCopyFailed'), 'error'); }
+      } }),
+      el('button', { class: 'btn', text: T('admin.r29.qrPoster'), onclick: () => activateTab('print') }),
+      el('button', { class: 'btn', text: T('admin.r29.shareTab'), onclick: () => activateTab('share') }),
+      el('button', { class: 'btn', text: T('admin.r29.tablesTab'), onclick: () => activateTab('tables') }),
+     ]),
+     el('div', { class: 'row-actions' }, [
+      el('button', { class: 'btn', text: T('admin.r29.copyMonday'), onclick: () => {
+       restaurant.hours = MenuAdmin29.copyHoursToDays(restaurant.hours || {}, 'mon', ['tue', 'wed', 'thu', 'fri']);
+       if (commit(T('admin.r29.hoursCopied'))) renderSettings();
+      } }),
+      el('button', { class: 'btn', text: T('admin.r29.copyMondayAll'), onclick: () => {
+       restaurant.hours = MenuAdmin29.copyHoursToDays(restaurant.hours || {}, 'mon',
+        ['tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+       if (commit(T('admin.r29.hoursCopied'))) renderSettings();
+      } }),
+     ]),
+    ]),
+   ]),
+  ]);
+  return card;
+ }
+ // 4b. Branch CRUD. Same store key the guest picker reads ('branches'), so
+ // what the owner saves here is exactly what guests choose from.
+ function storedBranches() {
+  const raw = MenuStore.load('branches', null);
+  return Array.isArray(raw) ? raw.map((b) => MenuAdmin29.cleanBranch(b)).filter((b) => b.id && b.name) : [];
+ }
+ function renderBranchesCard() {
+  const branches = storedBranches();
+  const card = el('div', { class: 'card r29-card' }, [
+   el('h2', { text: T('admin.r29.branchesTitle') }),
+   el('p', { class: 'small muted', text: T('admin.r29.branchesHint') }),
+  ]);
+  if (!branches.length) card.appendChild(el('p', { class: 'empty', text: T('admin.r29.noBranches') }));
+  for (const branch of branches) {
+   const editing = r29EditingBranchId === branch.id;
+   const row = el('div', { class: 'r29-branch' }, [
+    el('div', { class: 'r29-branch-who' }, [
+     el('strong', { text: branch.name }),
+     el('span', { class: 'small muted', text: [branch.city, branch.address, branch.phone].filter(Boolean).join(' · ')
+      + (branch.active ? '' : ' · ' + T('admin.r29.closedNow')) }),
+    ]),
+    el('div', { class: 'row-actions' }, [
+     el('button', { class: 'btn', text: T('admin.r29.rename'), 'aria-expanded': String(editing), onclick: () => {
+      r29EditingBranchId = editing ? '' : branch.id; renderSettings();
+     } }),
+     el('button', { class: 'btn danger', text: T('admin.r29.deleteBranch'), onclick: () => {
+      const result = MenuAdmin29.deleteBranch(branches, branch.id);
+      if (result.ok) { MenuStore.save('branches', result.branches); r29EditingBranchId = '';
+       setStatus(T('admin.r29.branchDeleted'), 'ok'); renderSettings(); }
+     } }),
+    ]),
+   ]);
+   card.appendChild(row);
+   if (editing) card.appendChild(branchForm(branch));
+  }
+  card.appendChild(el('h3', { class: 'small muted', text: T('admin.r29.addBranch') }));
+  card.appendChild(branchForm(null));
+  return card;
+ }
+ function branchForm(branch) {
+  const draft = branch || { name: '', city: '', address: '', phone: '', active: true };
+  const name = el('input', { type: 'text', value: draft.name, maxlength: '60' });
+  const city = el('input', { type: 'text', value: draft.city, maxlength: '40' });
+  const address = el('input', { type: 'text', value: draft.address, maxlength: '120' });
+  const phone = el('input', { type: 'tel', value: draft.phone, maxlength: '24' });
+  const active = el('input', { type: 'checkbox', checked: draft.active !== false });
+  return el('div', { class: 'r29-branch-form' }, [
+   el('div', { class: 'grid' }, [
+    field(T('admin.r29.branchName'), name),
+    field(T('admin.r29.branchCity'), city),
+    field(T('admin.r29.branchAddress'), address),
+    field(T('admin.r29.branchPhone'), phone),
+    el('label', { class: 'field-inline field-check' }, [el('span', { text: T('admin.r29.branchActive') }), active]),
+   ]),
+   el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn primary', text: branch ? T('admin.r29.saveBranch') : T('admin.r29.addBranch'),
+     onclick: () => {
+      const result = MenuAdmin29.upsertBranch(storedBranches(), {
+       id: branch ? branch.id : '', name: name.value, city: city.value,
+       address: address.value, phone: phone.value, active: active.checked,
+      });
+      if (!result.ok) { setStatus(T('admin.r29.branchNeedsName'), 'error'); return; }
+      MenuStore.save('branches', result.branches);
+      r29EditingBranchId = '';
+      setStatus(T('admin.r29.branchSaved'), 'ok');
+      renderSettings();
+     } }),
+   ]),
+  ]);
+ }
+ // 2b. Category manager (Categories tab, above the per-category editors).
+ function renderCategoryManager() {
+  const cats = MenuAdmin29.sortedCategories(doc.categories);
+  const card = el('div', { class: 'card r29-card' }, [
+   el('h2', { text: T('admin.r29.catManager') }),
+   el('p', { class: 'small muted', text: T('admin.r29.catHint') }),
+  ]);
+  cats.forEach((category, index) => {
+   const name = MenuI18n.pickName(category.name, consoleLang) || category.id;
+   const count = doc.items.filter((item) => item.categoryId === category.id).length;
+   const rename = el('input', { type: 'text', value: name, maxlength: '60',
+    'aria-label': T('admin.r29.rename') + ' ' + name });
+   const target = el('select', { 'aria-label': T('admin.r29.mergeInto') + ' ' + name },
+    cats.filter((c) => c.id !== category.id).map((c) =>
+     el('option', { value: c.id, text: MenuI18n.pickName(c.name, consoleLang) || c.id })));
+   const applyMerge = (kind) => {
+    if (!target.value) return;
+    const result = kind === 'merge'
+     ? MenuAdmin29.mergeCategory(doc.categories, doc.items, category.id, target.value)
+     : MenuAdmin29.deleteCategoryWithMove(doc.categories, doc.items, category.id, target.value);
+    if (!result.ok) { setStatus(T('admin.r29.catRefused', { reason: result.reason }), 'error'); return; }
+    const beforeCats = doc.categories, beforeItems = doc.items;
+    doc.categories = result.categories; doc.items = result.items;
+    const message = T(kind === 'merge' ? 'admin.r29.catMerged' : 'admin.r29.catDeleted',
+     { n: result.movedItems });
+    if (!commit(message)) { doc.categories = beforeCats; doc.items = beforeItems; }
+    renderCategories(); renderItems();
+   };
+   card.appendChild(el('div', { class: 'r29-cat-row' }, [
+    el('div', { class: 'r29-cat-who' }, [
+     el('strong', { text: name }),
+     el('span', { class: 'small muted', text: T('admin.r29.dishesCount', { n: count }) }),
+    ]),
+    el('div', { class: 'row-actions' }, [
+     el('button', { class: 'btn', text: '↑', 'aria-label': T('admin.r29.moveUp', { name }),
+      disabled: index === 0, onclick: () => {
+       doc.categories = MenuAdmin29.reorderCategory(doc.categories, category.id, -1).categories;
+       if (commit()) { renderCategories(); renderItems(); }
+      } }),
+     el('button', { class: 'btn', text: '↓', 'aria-label': T('admin.r29.moveDown', { name }),
+      disabled: index === cats.length - 1, onclick: () => {
+       doc.categories = MenuAdmin29.reorderCategory(doc.categories, category.id, 1).categories;
+       if (commit()) { renderCategories(); renderItems(); }
+      } }),
+    ]),
+    el('div', { class: 'r29-cat-edit' }, [
+     rename,
+     el('button', { class: 'btn', text: T('admin.r29.rename'), onclick: () => {
+      const result = MenuAdmin29.renameCategory(doc.categories, category.id, rename.value, consoleLang);
+      if (!result.renamed) return;
+      doc.categories = result.categories;
+      if (commit()) { renderCategories(); renderItems(); }
+     } }),
+     target,
+     el('button', { class: 'btn', text: T('admin.r29.merge'), onclick: () => applyMerge('merge') }),
+     el('button', { class: 'btn danger', text: T('admin.r29.deleteMove'), onclick: () => applyMerge('delete') }),
+    ]),
+   ]));
+  });
+  return card;
+ }
+ // 2a. Bulk bar (Items tab). Selection lives in r29SelectedItems; each dish
+ // card carries its checkbox in the summary.
+ function applyBulk(op) {
+  if (!r29SelectedItems.size) { setStatus(T('admin.r29.bulkNone'), 'error'); return; }
+  const result = MenuAdmin29.bulkEditItems(doc.items, [...r29SelectedItems], op);
+  const before = doc.items;
+  doc.items = result.items;
+  if (!commit(T('admin.r29.bulkChanged', { n: result.changed }))) { doc.items = before; return; }
+  renderItems();
+ }
+ function renderBulkBar() {
+  const percent = el('input', { type: 'number', step: '1', value: '10', style: 'width:90px',
+   'aria-label': T('admin.r29.pricePercent') });
+  const fixed = el('input', { type: 'text', inputmode: 'decimal', value: '', style: 'width:110px',
+   'aria-label': T('admin.r29.priceFixed') });
+  const category = el('select', { 'aria-label': T('admin.r29.moveToCategory') },
+   doc.categories.map((c) => el('option', { value: c.id,
+    text: MenuI18n.pickName(c.name, consoleLang) || c.id })));
+  return el('div', { class: 'card r29-card r29-bulk' }, [
+   el('h2', { text: T('admin.r29.bulkTitle') }),
+   el('p', { class: 'small muted', text: T('admin.r29.bulkHint') }),
+   el('p', { class: 'small r29-bulk-count', role: 'status', text: T('admin.r29.selected', { n: r29SelectedItems.size }) }),
+   el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn', text: T('admin.r29.selectVisible'), onclick: () => {
+     for (const item of doc.items.filter(itemMatches)) r29SelectedItems.add(item.id);
+     renderItems();
+    } }),
+    el('button', { class: 'btn', text: T('admin.r29.clearSelection'), onclick: () => {
+     r29SelectedItems.clear(); renderItems();
+    } }),
+    el('button', { class: 'btn', text: T('admin.r29.bulkAvailable'),
+     onclick: () => applyBulk({ kind: 'available', available: true }) }),
+    el('button', { class: 'btn', text: T('admin.r29.bulkUnavailable'),
+     onclick: () => applyBulk({ kind: 'available', available: false }) }),
+   ]),
+   el('div', { class: 'grid' }, [
+    field(T('admin.r29.pricePercent'), percent),
+    field(T('admin.r29.priceFixed'), fixed),
+    field(T('admin.r29.moveToCategory'), category),
+   ]),
+   el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn primary', text: T('admin.r29.applyPercent'), onclick: () => {
+     const pct = Number(percent.value);
+     if (!Number.isFinite(pct) || pct <= -100) { setStatus(T('admin.r29.bulkBadPercent'), 'error'); return; }
+     applyBulk({ kind: 'price-percent', percent: pct });
+    } }),
+    el('button', { class: 'btn primary', text: T('admin.r29.applyFixed'), onclick: () => {
+     const raw = String(fixed.value || '').trim();
+     const negative = raw.startsWith('-');
+     const parsed = MenuMoney.parseMoneyInput(negative ? raw.slice(1) : raw, doc.restaurant.currency);
+     if (!parsed.ok) { setStatus(T('admin.r29.stockBad'), 'error'); return; }
+     applyBulk({ kind: 'price-fixed', deltaMinor: negative ? -parsed.minor : parsed.minor });
+    } }),
+    el('button', { class: 'btn primary', text: T('admin.r29.move'),
+     onclick: () => applyBulk({ kind: 'category', categoryId: category.value }) }),
+   ]),
+  ]);
+ }
+ // 3. Reports dashboard (Analytics tab, above the existing analytics).
+ function renderReportCard() {
+  const rep = MenuAdmin29.report(scopedOrders(), allPayments(), {
+   days: r29ReportDays, nowMs: Date.now(), tz: doc.restaurant.timezone,
+  });
+  const fmt = (n) => MenuMoney.formatMoney(n, doc.restaurant.currency, consoleLang);
+  const card = el('div', { class: 'card r29-card' }, [
+   el('h2', { text: T('admin.r29.reportTitle') }),
+   el('p', { class: 'small muted', text: T('admin.r29.reportHint', { tz: doc.restaurant.timezone }) }),
+   el('div', { class: 'row-actions', role: 'group', 'aria-label': T('admin.r29.reportTitle') },
+    [[1, 'admin.r29.today'], [7, 'admin.r29.days7'], [30, 'admin.r29.days30']].map(([days, key]) =>
+     el('button', { class: 'btn' + (r29ReportDays === days ? ' primary' : ''), text: T(key),
+      'aria-pressed': String(r29ReportDays === days),
+      onclick: () => { r29ReportDays = days; renderAnalytics(); } }))),
+  ]);
+  if (!rep.count) {
+   card.appendChild(el('p', { class: 'empty', text: T('admin.r29.noReportData') }));
+  } else {
+   card.appendChild(el('div', { class: 'grid' }, [
+    stat(T('admin.r29.revenue'), fmt(rep.revenueMinor)),
+    stat(T('admin.r29.ordersCount'), String(rep.count)),
+    stat(T('admin.r29.avgTicket'), fmt(rep.averageMinor)),
+    stat(T('admin.r29.cancelledExcluded'), String(rep.cancelled)),
+   ]));
+   const maxHour = Math.max(1, ...rep.perHour);
+   const hourly = el('div', { class: 'r29-hourly', role: 'img',
+    'aria-label': T('admin.r29.hourly') + ': ' + rep.perHour.map((n, h) => h + ':00 ' + n).join(', ') });
+   rep.perHour.forEach((n, hour) => {
+    hourly.appendChild(el('div', { class: 'r29-hour' }, [
+     el('span', { class: 'r29-hour-bar', style: 'height:' + Math.max(2, Math.round((n / maxHour) * 72)) + 'px',
+      title: pad2(hour) + ':00 · ' + n }),
+     el('span', { class: 'r29-hour-label', text: hour % 3 === 0 ? String(hour) : '' }),
+    ]));
+   });
+   card.appendChild(el('h3', { class: 'small muted', text: T('admin.r29.hourly') }));
+   card.appendChild(hourly);
+   const mixRows = [['cash', 'admin.r29.payCash'], ['card', 'admin.r29.payCard'],
+    ['mixed', 'admin.r29.payMixed'], ['unpaid', 'admin.r29.payUnpaid']]
+    .map(([tender, key]) => ({ label: T(key), value: rep.paymentMix[tender].amountMinor,
+     text: rep.paymentMix[tender].count + ' · ' + fmt(rep.paymentMix[tender].amountMinor) }));
+   card.appendChild(bars(T('admin.r29.paymentMix'), mixRows));
+   card.appendChild(ranked(T('admin.r29.topDishes'), rep.topDishes,
+    (dish) => dish.qty + '× · ' + fmt(dish.revenueMinor)));
+  }
+  card.appendChild(el('div', { class: 'row-actions' }, [
+   el('button', { class: 'btn primary', text: T('admin.r29.exportCsv'), onclick: () => {
+    downloadText('report-' + rep.days + 'd-' + new Date().toISOString().slice(0, 10) + '.csv',
+     MenuAdmin29.reportCSV(rep, doc.restaurant.currency), 'text/csv');
+   } }),
+  ]));
+  return card;
+ }
+ function pad2(n) { return String(n).padStart(2, '0'); }
+ // 5. Dish stock workflow (Stock tab, above ingredient purchase).
+ function stockHistory() { return MenuAdmin29.cleanHistory(MenuStore.load('stockHistory', []), 100); }
+ function applyStockChange(item, change, reason) {
+  const result = MenuAdmin29.adjustStock(doc.items, item.id, change, {
+   atMs: Date.now(), reason, threshold: MenuStock.threshold(doc.restaurant),
+  });
+  if (!result.ok) { setStatus(T('admin.r29.stockBad'), 'error'); return; }
+  const before = doc.items;
+  doc.items = result.items;
+  // Restocking from zero also lifts a same-day sold-out mark, so the dish
+  // the owner just restocked is actually sellable again.
+  const next = doc.items.find((row) => row.id === item.id);
+  if (next && next.stockQty > 0 && soldOutToday(next)) delete next.soldOutOn;
+  const message = T('admin.r29.stockChanged', { name: r29DishName(item),
+   from: result.entry.from === null ? '—' : result.entry.from, to: result.entry.to });
+  if (!commit(message)) { doc.items = before; return; }
+  MenuStore.save('stockHistory', MenuAdmin29.pushHistory(stockHistory(), result.entry, 100));
+  renderStock(); renderItems();
+ }
+ function stockRow(item, threshold) {
+  const state = MenuAdmin29.stockState(item, threshold);
+  const set = el('input', { type: 'number', min: '0', step: '1', value: String(item.stockQty || 0),
+   style: 'width:84px', 'aria-label': T('admin.r29.setStock', { name: r29DishName(item) }) });
+  set.addEventListener('change', () => {
+   const parsed = Number(String(set.value).trim());
+   if (!Number.isInteger(parsed) || parsed < 0) { setStatus(T('admin.r29.stockBad'), 'error'); renderStock(); return; }
+   applyStockChange(item, { set: parsed }, 'set');
+  });
+  return el('div', { class: 'r29-stock-row is-' + state }, [
+   el('div', { class: 'r29-stock-who' }, [
+    el('strong', { text: r29DishName(item) }),
+    el('span', { class: 'small muted', text: state === 'out' ? T('admin.r29.outBadge')
+     : T('admin.r29.left', { n: item.stockQty }) + (state === 'low' ? ' · ' + T('admin.r29.lowBadge') : '') }),
+   ]),
+   el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn', text: '−1', 'aria-label': T('admin.r29.removeOne', { name: r29DishName(item) }),
+     onclick: () => applyStockChange(item, { delta: -1 }, 'adjust') }),
+    el('button', { class: 'btn', text: '+1', 'aria-label': T('admin.r29.addOne', { name: r29DishName(item) }),
+     onclick: () => applyStockChange(item, { delta: 1 }, 'adjust') }),
+    el('button', { class: 'btn primary', text: T('admin.r29.restock5'),
+     onclick: () => applyStockChange(item, { delta: 5 }, 'restock') }),
+    set,
+   ]),
+  ]);
+ }
+ function renderDishStockCard() {
+  const threshold = MenuStock.threshold(doc.restaurant);
+  const trackedItems = doc.items.filter((item) => MenuAdmin29.tracked(item));
+  const untrackedItems = doc.items.filter((item) => !MenuAdmin29.tracked(item));
+  const low = MenuAdmin29.lowStockList(doc.items, threshold);
+  const thresholdInput = el('input', { type: 'number', min: '0', step: '1', value: String(threshold),
+   style: 'width:84px', 'aria-label': T('admin.r29.threshold') });
+  thresholdInput.addEventListener('change', () => {
+   const parsed = Number(String(thresholdInput.value).trim());
+   if (!Number.isInteger(parsed) || parsed < 0) { setStatus(T('admin.r29.stockBad'), 'error'); renderStock(); return; }
+   doc.restaurant.lowStockThreshold = parsed;
+   if (commit()) { renderStock(); renderSettings(); }
+  });
+  const card = el('div', { class: 'card r29-card' }, [
+   el('h2', { text: T('admin.r29.stockTitle') }),
+   el('p', { class: 'small muted', text: T('admin.r29.stockHint') }),
+   field(T('admin.r29.threshold'), thresholdInput),
+   el('h3', { class: 'small muted', text: T('admin.r29.lowStock') + ' (' + low.length + ')' }),
+  ]);
+  if (!low.length) card.appendChild(el('p', { class: 'empty', text: T('admin.r29.noLowStock') }));
+  for (const row of low) {
+   const item = doc.items.find((entry) => entry.id === row.id);
+   if (item) card.appendChild(stockRow(item, threshold));
+  }
+  const rest = trackedItems.filter((item) => !low.some((row) => row.id === item.id));
+  for (const item of rest) card.appendChild(stockRow(item, threshold));
+  if (untrackedItems.length) {
+   card.appendChild(el('h3', { class: 'small muted', text: T('admin.r29.untrackedDishes') }));
+   for (const item of untrackedItems) {
+    card.appendChild(el('div', { class: 'r29-stock-row is-untracked' }, [
+     el('strong', { text: r29DishName(item) }),
+     el('button', { class: 'btn', text: T('admin.r29.startTracking'),
+      onclick: () => applyStockChange(item, { set: 0 }, 'start-tracking') }),
+    ]));
+   }
+  }
+  const history = stockHistory().slice(-20).reverse();
+  card.appendChild(el('h3', { class: 'small muted', text: T('admin.r29.stockHistory') }));
+  if (!history.length) card.appendChild(el('p', { class: 'empty', text: T('admin.r29.noStockHistory') }));
+  for (const entry of history) {
+   card.appendChild(el('p', { class: 'small r29-history-row', text:
+    MenuHours.formatDayTime(consoleZone(), entry.atMs, consoleLang) + ' · '
+    + T('admin.r29.stockChanged', { name: entry.name,
+     from: entry.from === null ? '—' : entry.from, to: entry.to }) }));
+  }
+  return card;
+ }
  function renderSettings() {
   const panel = $('panel-settings'); panel.innerHTML = ''; const restaurant = doc.restaurant;
   if (!restaurant.hours || typeof restaurant.hours !== 'object') restaurant.hours = {};
@@ -1490,7 +1907,7 @@ function activateTab(panel, options) {
    el('p', { class: 'small muted', text: TT('Prices are stored as integer minor units ({exp} decimals for {currency}).',
      { exp: MenuMoney.currencyExponent(restaurant.currency), currency: restaurant.currency }) }),
    el('p', { class: 'small muted', text: TT('Order figures run subtotal → discount → tax → service → total. Tax and service are whole percents of the discounted subtotal, rounded half-up per order. With "prices include tax" on, the tax figure is the tax already inside the prices and only the service charge is added.') }),
-  ]); panel.appendChild(identity); panel.appendChild(renderLocation()); const hoursCard = el('div', { class: 'card' }, [
+  ]); panel.appendChild(renderProfileCard()); panel.appendChild(identity); panel.appendChild(renderLocation()); panel.appendChild(renderBranchesCard()); const hoursCard = el('div', { class: 'card' }, [
    el('h2', { text: TT('Opening hours') }),
    el('p', { class: 'small muted', text: TT('Empty day = closed. A range ending before it starts runs past midnight (18:00–02:00).') }),
   ]); for (const day of MenuMenu.DAYS) {
@@ -1779,7 +2196,7 @@ function activateTab(panel, options) {
    }).catch(() => keepLocal(T('admin.r17.photoFallback', 'Saved on this device only')));
  }
  function renderCategories() {
-  const panel = $('panel-categories'); panel.innerHTML = ''; doc.categories.forEach((category, index) => {
+  const panel = $('panel-categories'); panel.innerHTML = ''; panel.appendChild(renderCategoryManager()); doc.categories.forEach((category, index) => {
    const card = el('div', { class: 'card' }, [
     el('div', { class: 'grid' }, [
      field('Id', textInput(category.id, (value) => {
@@ -1868,14 +2285,17 @@ function activateTab(panel, options) {
   if (itemCategory && item.categoryId !== itemCategory) return false;
   if (itemState === 'soldout' && !soldOutToday(item)) return false;
   if (itemState === 'unavailable' && item.available !== false) return false;
-  if (itemState === 'untracked' && !MenuStock.tracked(item)) return false;
+  if (itemState === 'untracked' && MenuStock.tracked(item)) return false;
   const query = itemQuery.trim().toLowerCase();
   if (!query) return true;
   const names = item.name && typeof item.name === 'object' ? Object.keys(item.name).map((key) => item.name[key]) : [item.name];
   return [item.id].concat(names).filter(Boolean).join(' ').toLowerCase().indexOf(query) !== -1;
  }
  function renderItems() {
-  const panel = $('panel-items'); panel.innerHTML = ''; panel.appendChild(renderTranslations());
+  const panel = $('panel-items'); panel.innerHTML = '';
+  if (itemCategory && !doc.categories.some((c) => c.id === itemCategory)) itemCategory = '';
+  r29SelectedItems = new Set([...r29SelectedItems].filter((id) => doc.items.some((i) => i.id === id)));
+  panel.appendChild(renderTranslations()); panel.appendChild(renderBulkBar());
   const quick = el('div', { class: 'card' }, [
    el('h2', { text: TT('Sold out today') }),
    el('p', { class: 'small muted', text: TT('One tap marks a dish sold out for the rest of today ({tz}); it comes back by itself at midnight. Each tap is a revision.',
@@ -1915,7 +2335,18 @@ function activateTab(panel, options) {
   panel.appendChild(quick);
   const categoryOptions = () => doc.categories.map((c) => ({ value: c.id, label: c.name.en || c.id }));
   const buildItem = (item, index) => {
+   const pick = el('input', { type: 'checkbox', class: 'r29-pick', checked: r29SelectedItems.has(item.id),
+    'aria-label': T('admin.r29.selectDish', { name: r29DishName(item) }) });
+   pick.addEventListener('click', (event) => event.stopPropagation());
+   pick.addEventListener('change', () => {
+    if (pick.checked) r29SelectedItems.add(item.id); else r29SelectedItems.delete(item.id);
+    // Update the count in place: re-rendering would collapse every open
+    // dish card and lose the owner's scroll position mid-selection.
+    const count = document.querySelector('.r29-bulk-count');
+    if (count) count.textContent = T('admin.r29.selected', { n: r29SelectedItems.size });
+   });
    const summary = el('summary', {}, [
+    pick,
     el('span', { text: (item.name.en || item.id) + (item.available ? '' : ' — unavailable') +
      (soldOutToday(item) ? ' — sold out today' : '') +
      (item.availableFrom || item.availableTo
@@ -2459,7 +2890,11 @@ function activateTab(panel, options) {
    const seats = el('input', { type: 'number', min: '1', max: '40', value: String(table.seats), style: 'width:72px',
     'aria-label': T('admin.r23.seats') + ' ' + table.label });
    seats.addEventListener('change', () => {
-    tables = tables.map((row) => (row.id === table.id ? MenuTables.make(row.label, { ...row, seats: Number(seats.value) }) : row));
+    const parsed = Number(seats.value);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 40) {
+     setStatus(T('admin.r29.stockBad'), 'error'); renderFloor(); return;
+    }
+    tables = tables.map((row) => (row.id === table.id ? MenuTables.make(row.label, { ...row, seats: parsed }) : row));
     saveFloorTables(tables); renderFloor();
    });
    const zone = el('input', { type: 'text', maxlength: '16', value: table.zone, style: 'width:110px',
@@ -2470,6 +2905,12 @@ function activateTab(panel, options) {
    });
    const party = el('input', { type: 'number', min: '1', max: '40', value: String(table.partySize || 2), style: 'width:64px',
     'aria-label': T('admin.r23.partySize') + ' ' + table.label });
+   party.addEventListener('change', () => {
+    const parsed = Number(party.value);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 40) { renderFloor(); return; }
+    tables = tables.map((row) => (row.id === table.id ? { ...row, partySize: parsed } : row));
+    saveFloorTables(tables);
+   });
    const actions = [];
    if (table.state === 'seated') {
     actions.push(el('button', { class: 'btn', text: T('admin.r23.clearTable'), onclick: () => { tables = MenuTables.free(tables, table.id); saveFloorTables(tables); renderFloor(); } }));
@@ -3022,7 +3463,24 @@ function activateTab(panel, options) {
   // rendered disabled with the reason beside it, and a failed action writes
   // its reason onto the card instead of failing silently.
   const outboxEntries = MenuStore.load('outbox', []) || [];
-  const view = MenuKitchen.boardView({ orders: mergedOrders, platformReadable: platformReadable(),
+  // Round 29: fresh-order highlight/sound. First paint seeds the seen set so
+  // opening the console does not beep for yesterday's orders; an order that
+  // arrives later (poll, another tab) is highlighted until it leaves New.
+  if (r29SeenOrderIds === null) {
+   r29SeenOrderIds = new Set(mergedOrders.map((o) => String(o.id)));
+  } else {
+   const fresh = MenuAdmin29.freshNewIds(mergedOrders, [...r29SeenOrderIds]);
+   if (fresh.length) {
+    for (const id of fresh) { r29FreshOrderIds.add(id); r29SeenOrderIds.add(id); }
+    if (r29SoundOn()) r29Beep();
+   }
+   for (const o of mergedOrders) r29SeenOrderIds.add(String(o.id));
+  }
+  r29SelectedOrders = new Set([...r29SelectedOrders]
+   .filter((id) => mergedOrders.some((o) => String(o.id) === id)));
+  const boardOrders = MenuAdmin29.boardFilter(mergedOrders,
+   { query: r29BoardQuery, mode: r29BoardMode });
+  const view = MenuKitchen.boardView({ orders: boardOrders, platformReadable: platformReadable(),
    outbox: outboxEntries, nowMs: Date.now(), errors: boardErrors });
   const runAction = async (order, action) => {
    if (!action || !action.enabled) return;
@@ -3062,10 +3520,66 @@ function activateTab(panel, options) {
     renderOrders();
    }
   };
+  const bulkAdvanceIds = async (ids) => {
+   const plan = MenuAdmin29.bulkAdvance(mergedOrders, ids);
+   for (const move of plan.moves) await moveKitchen(move.order, move.to);
+   r29SelectedOrders.clear();
+   setStatus(T('admin.r29.bulkDone', { n: plan.moves.length, skipped: plan.skipped.length }), 'ok');
+   renderOrders(); renderToday();
+  };
+  const boardSearch = el('input', { type: 'search', id: 'r29-board-search', value: r29BoardQuery,
+   placeholder: T('admin.r29.searchOrdersPh'), 'aria-label': T('admin.r29.searchOrders') });
+  boardSearch.addEventListener('input', () => {
+   r29BoardQuery = boardSearch.value;
+   const pos = boardSearch.selectionStart;
+   renderOrders();
+   const again = document.getElementById('r29-board-search');
+   if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) { /* search fields */ } }
+  });
+  const boardMode = el('select', { 'aria-label': T('admin.r29.modeAll') },
+   [['all', 'admin.r29.modeAll'], ['table', 'admin.r29.modeTable'],
+    ['pickup', 'admin.r29.modePickup'], ['delivery', 'admin.r29.modeDelivery']]
+    .map(([value, key]) => el('option', { value, text: T(key), selected: r29BoardMode === value })));
+  boardMode.addEventListener('change', () => { r29BoardMode = boardMode.value; renderOrders(); });
+  const soundBox = el('input', { type: 'checkbox', checked: r29SoundOn() });
+  soundBox.addEventListener('change', () => {
+   r29Sound = soundBox.checked; MenuStore.save('admin29Sound', r29Sound);
+   if (r29Sound) r29Beep();
+  });
+  boardCard.appendChild(el('div', { class: 'r29-board-controls' }, [
+   el('h3', { class: 'small muted', text: T('admin.r29.boardTitle') }),
+   el('p', { class: 'small muted', text: T('admin.r29.boardHint') }),
+   el('div', { class: 'grid' }, [
+    el('label', { class: 'field-inline' }, [el('span', { text: T('admin.r29.searchOrders') }), boardSearch]),
+    el('label', { class: 'field-inline' }, [el('span', { text: T('admin.r29.modeAll') }), boardMode]),
+    el('label', { class: 'field-inline field-check' }, [el('span', { text: T('admin.r29.sound') }), soundBox]),
+   ]),
+   el('div', { class: 'row-actions' }, [
+    el('span', { class: 'small r29-board-selected', role: 'status',
+     text: T('admin.r29.selected', { n: r29SelectedOrders.size }) }),
+    el('button', { class: 'btn primary r29-board-bulk', text: T('admin.r29.bulkAdvance'),
+     disabled: !r29SelectedOrders.size,
+     onclick: () => bulkAdvanceIds([...r29SelectedOrders]) }),
+   ]),
+   boardOrders.length ? '' : el('p', { class: 'empty', text: T('admin.r29.noBoardMatch') }),
+  ]));
+  if (!document.body.dataset.r29Timer) {
+   document.body.dataset.r29Timer = '1';
+   setInterval(() => {
+    for (const node of document.querySelectorAll('.r29-elapsed[data-at]')) {
+     const mins = MenuAdmin29.elapsedMinutes({ atMs: Number(node.dataset.at) }, Date.now());
+     node.textContent = T('admin.r29.elapsed', { n: mins });
+    }
+   }, 30000);
+  }
   const boardEl = el('div', { class: 'board' });
   for (const column of view.columns) {
    const col = el('div', { class: 'board-col' }, [
     el('h3', { text: kitchenColumnLabel(column) + ' (' + column.orders.length + ')' }),
+    column.orders.length && column.status !== 'served' ? el('button', {
+     class: 'btn r29-col-bulk', text: T('admin.r29.bulkAdvanceColumn'),
+     onclick: () => bulkAdvanceIds(column.orders.map((c) => c.id)),
+    }) : '',
    ]);
    if (!column.orders.length) col.appendChild(el('p', { class: 'empty small', text: '—' }));
    for (const card of column.orders) {
@@ -3099,8 +3613,24 @@ function activateTab(panel, options) {
         onclick: () => advanceDelivery(order) }) : '',
      ]),
     ]) : '';
-    col.appendChild(el('div', { class: 'board-card' }, [
-     el('p', {}, [el('span', { class: 'status-pill', text: T('status.' + card.status) }),
+    const pickOrder = el('input', { type: 'checkbox', class: 'r29-pick',
+     checked: r29SelectedOrders.has(String(card.id)),
+     'aria-label': T('admin.r29.selectOrder', { id: card.id }) });
+    pickOrder.addEventListener('change', () => {
+     if (pickOrder.checked) r29SelectedOrders.add(String(card.id));
+     else r29SelectedOrders.delete(String(card.id));
+     const count = document.querySelector('.r29-board-selected');
+     if (count) count.textContent = T('admin.r29.selected', { n: r29SelectedOrders.size });
+     const bulk = document.querySelector('.r29-board-bulk');
+     if (bulk) bulk.disabled = !r29SelectedOrders.size;
+    });
+    actionRow.appendChild(el('button', { class: 'btn', text: T('admin.r29.printTicket'),
+     onclick: () => printTicket(order) }));
+    const isFresh = r29FreshOrderIds.has(String(card.id)) && card.status === 'new';
+    col.appendChild(el('div', { class: 'board-card' + (isFresh ? ' is-fresh' : '') }, [
+     el('p', {}, [pickOrder,
+      isFresh ? el('span', { class: 'r29-new-badge', text: T('admin.r29.newBadge') }) : '',
+      el('span', { class: 'status-pill', text: T('status.' + card.status) }),
       ' ' + (card.table ? T('table') + ' ' + card.table + ' · ' : '') +
       (Number.isInteger(card.totalMinor) ? fmt(card.totalMinor) : '') +
       (card.remote ? ' · ' + TX('admin.r14.sourcePlatform', 'platform')
@@ -3108,9 +3638,14 @@ function activateTab(panel, options) {
       card.unsent ? el('span', { class: 'unsent-badge',
        text: TX('admin.r15.unsentBadge', 'message not sent yet') }) : '']),
      el('p', { text: (card.lines || []).map((line) => line.qty + '× ' + line.name).join(', ') }),
-     el('p', { class: 'board-age', text: TX('admin.r14.ageMinutes', '{n} min ago', { n: card.ageMinutes }) +
+     el('p', { class: 'board-age' }, [
+      el('span', { class: 'r29-elapsed', 'data-at': String(card.atMs || ''),
+       text: T('admin.r29.elapsed', { n: card.ageMinutes }) }),
       ' · ' + MenuHours.formatDayTime(consoleZone(), card.atMs, consoleLang) +
-      (boardEstimateText(order) ? ' · ' + boardEstimateText(order) : '') }),
+      ' · ' + T('admin.r29.mode' + (MenuAdmin29.orderMode(order) === 'table' ? 'Table'
+       : MenuAdmin29.orderMode(order) === 'delivery' ? 'Delivery' : 'Pickup')) +
+      (boardEstimateText(order) ? ' · ' + boardEstimateText(order) : ''),
+     ]),
      deliveryRow,
      actionRow,
      card.error ? el('span', { class: 'action-error', text: TT(card.error) }) : '',
@@ -4344,7 +4879,7 @@ function r14MaybeLoad() {
 }
 
  function renderAnalytics() {
-  const panel = $('panel-analytics'); panel.innerHTML = '';
+  const panel = $('panel-analytics'); panel.innerHTML = ''; panel.appendChild(renderReportCard());
   const report = MenuAnalytics.report(scopedOrders(), {
    days: analyticsDays, nowMs: Date.now(), tz: doc.restaurant.timezone, cap: MenuOrders.cap(), dayparts: doc.dayparts || [],
   });
@@ -5322,6 +5857,7 @@ function downloadText(filename, text, type) {
  function renderStock() {
   const panel = $('panel-stock'); if (!panel) return; panel.innerHTML = '';
   if (!Array.isArray(doc.ingredients)) doc.ingredients = [];
+  panel.appendChild(renderDishStockCard());
   const purchase = currentPurchase();
   const rows = purchase.rows;
   const incomplete = rows.filter((row) => !row.complete || row.problems.length);

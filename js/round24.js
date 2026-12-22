@@ -196,9 +196,14 @@
  }
  function branchesCard(host) {
   if (!window.MenuBranches) return;
-  const branches = store.get('branches', DEFAULT_BRANCHES);
+  const stored = store.get('branches', null);
+  const branches = Array.isArray(stored) ? stored : DEFAULT_BRANCHES;
   const stats = window.MenuBranches.stats(branches, window.MenuMenu ? window.MenuMenu.getMenu().items : []);
-  const wrap = card(host, t('r24.branches'), t('r24.branchesNote', { active: stats.active, total: stats.branches }));
+  // Round 29: the demo list is labelled as demo until the owner saves real
+  // branches in the CRUD card above; it must not read as their own branches.
+  const wrap = card(host, t('r24.branches'), Array.isArray(stored)
+   ? t('r24.branchesNote', { active: stats.active, total: stats.branches })
+   : t('admin.r29.noBranches'));
   const list = document.createElement('ul'); list.className = 'branch-list';
   for (const branch of branches) {
    const item = document.createElement('li');

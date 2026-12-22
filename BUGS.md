@@ -100,6 +100,27 @@ items 6, phone layout 4, save state 4, control naming 7.
 - [x] **The Items tab had no way to find a dish** — fixed in 27.1.0 — evidence: the tab listed every dish as a collapsed card in menu order with no search, no category filter and no count; at 9 dishes it is a scroll, at 100 it is unusable, and the only sold-out control was a second copy of the per-dish checkbox. A filter card now searches every language a dish carries plus its id, narrows by category and by state (sold out / unavailable / stock not tracked), and states "Showing 3 of 9 dishes" so an empty result reads as "nothing matches". `tests/round28-admin.test.js` test 5. Severity: med.
 - [x] **The console strip's fade was physical, and in Arabic it never came off at the end** — fixed in 27.1.0 — evidence: `styles.css` on 27.0.0 ended its console layer with `mask-image: linear-gradient(90deg, …)` (270deg for RTL) at `html body.admin .tabs`, the same specificity as the round-26.1.3 rule and later in the file, so the logical `to right`/`to left` never shipped and `tests/round26-followup.test.js` test 6 failed on main at `en: the fade runs to the inline end (right)` before this round touched anything (verified on a worktree at e7c46c96). Behind that failure sat a second, real one: the `.at-end` rule that clears the fade (`html body.admin .tabs.at-end`, 3 classes + 2 elements) ties on specificity with the RTL rule (`html[dir="rtl"] body.admin .tabs`, also 3 + 2) which sits later, so in Arabic only, the fade stayed on at the end of the strip and promised more tabs to the left. Both are fixed: the layer now says `to right`/`to left`, and a later rule clears the mask on `.at-end` in both directions. `tests/round26-followup.test.js` test 6 passes. Severity: med (a red test on main that was not the known cart-line one, plus a wrong edge in Arabic).
 
+## Round 28 review — Muse
+
+Ratings (tested 22 Dec 2026 on e111ebd, v27.1.0; baseline suite 1143 tests /
+1079 pass / 0 fail / 64 skipped, no Chrome on this machine so browser tests
+skip; code probed directly): shell/save 8/10, debug relocation 7/10,
+floor labels 7/10, items filter 6/10, phone layout 8/10 — 7/10 overall.
+The shell and phone fixes are real and well-tested; the items filter shipped
+with its untracked state inverted (below), which its own test never drove.
+
+- [x] **The "Stock not tracked" filter shows the tracked dishes** — fixed in 28.0.0 (round 29 working tree) — evidence: `itemMatches()` read `if (itemState === 'untracked' && !MenuStock.tracked(item)) return false;` (js/admin.js, round 28), which excludes exactly the untracked dishes the owner asked for and lists the tracked ones under that label. `tests/round28-admin.test.js` 28.5 drives search and category but never the state select. Inverted back; `tests/round29-admin.test.js` 29.6 holds it. Severity: med.
+- [x] **A deleted category leaves the Items filter stuck on "Showing 0"** — fixed in 28.0.0 — evidence: `itemCategory` is module state that survives tab changes; deleting that category (Categories tab) and returning to Items left the filter pointing at a category that no longer exists, the select showing "All categories" while the count read 0 of N with no way to see why. `renderItems()` now clears a stale category filter. Severity: low.
+- [x] **Floor party size is not persisted until seating, and invalid seats silently reset to 4** — fixed in 28.0.0 — evidence: the party input had no change handler (js/admin.js renderFloor, round 28), so typing a party size and touching seats/zone (which re-renders) lost it; seats went through `MenuTables.make`, which rewrites 0/blank/NaN to 4 with no message. Party size now saves on change; seats outside 1–40 are refused with a status line. Severity: low.
+- [x] **The relocated branches card presented the demo branches as the owner's** — fixed in 28.0.0 — evidence: `branchesCard()` read `store.get('branches', DEFAULT_BRANCHES)` (js/round24.js), so a console that had never configured a branch listed "Café Atlas — Centre / Corniche" in Restaurant with "2 of 2 branches are open to guests" — invented data in the owner's own settings, against the never-fake-data rule. It now labels the demo list as demo until real branches are saved (round 29 adds the CRUD card above it). Severity: med.
+- [x] **Save-state label reset in staff/locked views** — fixed in 28.0.0 — evidence: `applyConsoleLang()` set the button text to "Save changes" unconditionally and only the owner path of `renderAll()` called `paintSaveState()` afterwards; the staff and locked paths return early, so switching language there left a disabled button reading "Save changes". `applyConsoleLang()` now paints the true state itself. Severity: low.
+
+Open defects against Muse checked before building: the only unchecked entry
+was the dead `qa-*.js` scripts (round 27 section), deleted in this round.
+The known `round25-stage3` cart-line red did not reproduce here — it is a
+browser test and skips without Chrome (baseline above is 0 fail); not
+claimed as fixed.
+
 ## Round 27 — found by Muse in Instinct's work
 
 Ratings (tested 22 Dec 2026 on f583624, v26.1.1; suite 1078 pass / 0 fail /
@@ -112,7 +133,7 @@ discovery hero + badges 6/10, auth + pill nav 6/10.
 - [x] **A long category label paints over the next tile** — fixed in 26.2.0 — evidence: `.rail-label` is `nowrap` + `overflow:visible` and the tile shrinks below its 84px min-width (measured 69–75px); setting a label to "Plats traditionnels maison" at 390 makes it 148px wide and overlap the next tile by 51px. Labels now ellipsise inside a fixed tile. Severity: med.
 - [x] **Pill-nav labels shrink to 9.4px at 390** — fixed in 26.2.0 — evidence: computed label size at 390 is 10.24px and the centre Order label 9.36px (`clamp(.56rem, 2.4vw, .78rem)`), the smallest text in the app, on the primary navigation. Labels now floor at .68rem and still fit EN/FR/ES/AR without truncation. Severity: med.
 - [x] **The discovery silk band still cuts across the headline** — fixed in 26.2.0 — evidence: screenshots at 390 and 1280, light and dark: the olive/gold wave band runs through "Where are you eating?" and its subtitle, and at desktop the hero is mostly empty mint with an oval photo edge. Task 4 claimed softer waves and a title budget; the band was still on the copy. Waves are pushed to the edges and softened, the photo fade widened. Severity: med.
-- [ ] **Dead QA scripts shipped in the repo root** — evidence: `qa-d1.js`…`qa-d5.js` (round 26), joined by `qa-b1.js` and `qa-t1.js`…`qa-t4.js` in 26.1.2–26.1.4 require `/workspace/menu/tests/helpers/browser.js`, an absolute path that exists on no other machine, are not in the sw precache, and are not tests. They should be deleted, not shipped. Severity: low.
+- [x] **Dead QA scripts shipped in the repo root** — fixed in 28.0.0 (round 29 working tree, uncommitted): all twelve `qa-*.js` root scripts deleted; `tests/round29-admin.test.js` 29.6 asserts none remain — — evidence: `qa-d1.js`…`qa-d5.js` (round 26), joined by `qa-b1.js` and `qa-t1.js`…`qa-t4.js` in 26.1.2–26.1.4 require `/workspace/menu/tests/helpers/browser.js`, an absolute path that exists on no other machine, are not in the sw precache, and are not tests. They should be deleted, not shipped. Severity: low.
 
 ## Round 25 — found by Muse in Instinct's work
 
