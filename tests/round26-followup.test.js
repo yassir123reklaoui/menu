@@ -121,3 +121,59 @@ test('26.1.1: the dark category rail reads against the black page', async (t) =>
     }
   } finally { await page.close(); await server.close(); }
 });
+
+test('26.1.2: every console tab is fully visible at 1024 and 1280', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  try {
+    for (const width of [1024, 1280]) {
+      for (const theme of ['light', 'dark']) {
+        const page = await pageWith(width, 900, theme);
+        try {
+          await page.goto(server.origin + '/admin.html?lang=en', 2400);
+          const info = await page.evaluate(`(() => {
+            const strip = document.getElementById('tabs');
+            const sb = strip.getBoundingClientRect();
+            const tabs = Array.from(strip.querySelectorAll('.tab'));
+            const clipped = tabs.filter((tab) => {
+              const b = tab.getBoundingClientRect();
+              return b.right > sb.right + 1 || b.left < sb.left - 1;
+            }).map((tab) => tab.textContent.trim());
+            return {
+              scrolls: strip.scrollWidth > strip.clientWidth + 1,
+              clipped, count: tabs.length,
+              rows: new Set(tabs.map((tab) => Math.round(tab.getBoundingClientRect().top))).size,
+            };
+          })()`);
+          assert.ok(info.count >= 20, width + ': the console still has its tabs');
+          assert.equal(info.scrolls, false, width + '/' + theme + ': the strip does not scroll on a desktop');
+          assert.deepEqual(info.clipped, [], width + '/' + theme + ': no tab is clipped at the edge');
+          assert.ok(info.rows >= 1 && info.rows <= 4, width + ': the tabs wrap into a readable block, not a single squeezed row');
+        } finally { await page.close(); }
+      }
+    }
+  } finally { await server.close(); }
+});
+
+test('26.1.2: on a phone the tab strip scrolls, and the active tab is brought into view', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  const page = await pageWith(390, 844, 'light');
+  try {
+    await page.goto(server.origin + '/admin.html?lang=en', 2400);
+    const scrolled = await page.evaluate(`document.getElementById('tabs').scrollWidth > document.getElementById('tabs').clientWidth + 1`);
+    assert.equal(scrolled, true, 'the strip scrolls at 390, by design');
+    await page.evaluate(`(() => { const b = document.querySelector('#tabs [data-panel="data"]'); if (b) b.click(); })()`);
+    await sleep(800);
+    const view = await page.evaluate(`(() => {
+      const strip = document.getElementById('tabs');
+      const sb = strip.getBoundingClientRect();
+      const active = strip.querySelector('.tab[aria-selected="true"]');
+      const ab = active.getBoundingClientRect();
+      return { label: active.textContent.trim(), inView: ab.left >= sb.left - 1 && ab.right <= sb.right + 1, scrollLeft: Math.round(strip.scrollLeft) };
+    })()`);
+    assert.ok(view.label.length > 0, 'a tab is active');
+    assert.ok(view.scrollLeft > 0, 'the strip scrolled to reach the far tab');
+    assert.equal(view.inView, true, 'the active tab "' + view.label + '" is fully visible after it is selected');
+  } finally { await page.close(); await server.close(); }
+});
