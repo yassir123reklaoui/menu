@@ -667,6 +667,15 @@ function applyConsoleLang() {
   // Round 23: the floor and the staff panels read their own state on the way in.
   if (target === 'floor') renderFloor();
   if (target === 'staff' && !consoleLocked) loadStaff(false).catch(() => {});
+  // Round 26.1.2: on a narrow console the tab strip scrolls, so the tab that has
+  // just become active must be brought into view — a chip on the today strip, a
+  // health warning or the URL hash can select a tab that is off-screen.
+  const strip = document.getElementById('tabs');
+  const activeTab = strip ? strip.querySelector('.tab[aria-selected="true"]') : null;
+  if (strip && activeTab && strip.scrollWidth > strip.clientWidth + 1) {
+   const centred = activeTab.offsetLeft - (strip.clientWidth - activeTab.offsetWidth) / 2;
+   strip.scrollLeft = Math.max(0, Math.min(centred, strip.scrollWidth - strip.clientWidth));
+  }
   try { window.history.replaceState(null, '', '#' + target); } catch (e) { /* file:// */ }
   return true;
  }

@@ -1904,3 +1904,13 @@ discovery grid `minmax(0, 1fr)` are untouched.
 
 `tests/round26-followup.test.js` (3 tests) holds both: the header stack, the
 profile grid, and the rail's contrast against the page in dark.
+
+## 26.1.2 — the console tab strip, same day
+
+At 1280 the strip was one `nowrap` row inside a scrolling pill, so the tab at
+the right edge was sliced mid-word ("Bo…"). From 900px up the tabs wrap and all
+25 are visible (1024, 1280 and 1440: `scrollWidth == clientWidth`, nothing
+outside the strip, three rows); below 900 the strip still scrolls by design and
+`activateTab()` now brings the newly active tab into view, so a today-strip
+chip, a health warning or the URL hash cannot leave the selection off-screen.
+`tests/round26-followup.test.js` tests 4 and 5 hold both halves.

@@ -6265,3 +6265,25 @@ html[data-theme="dark"] body:not(.admin) .rail-tile[aria-pressed="true"] .rail-i
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 55%, transparent), 0 12px 26px rgba(0, 0, 0, .6);
 }
 html[data-theme="dark"] body:not(.admin) .rail-tile[aria-pressed="true"] .rail-label { color: var(--gold); }
+
+/* =======================================================================
+   26.1.2 — Round 26 follow-up (Instinct): the console tab strip
+   At 1280 the strip was a single nowrap row inside a scrolling pill, so the
+   last visible tab was sliced mid-word ("Bo…"). A tab strip that hides tabs
+   is a navigation the owner cannot read, so from 900px up the tabs wrap and
+   every one of them is visible; below 900 the strip keeps scrolling (it
+   cannot fit five-and-twenty words on a phone) and the active tab is
+   scrolled into view by activateTab().
+   ======================================================================= */
+@media (min-width: 900px) {
+  html body.admin .tabs {
+    flex-wrap: wrap; overflow: visible; row-gap: 6px;
+    border-radius: 26px; padding: 8px 10px;
+  }
+  html body.admin .tabs .tab {
+    min-height: 38px; padding: 7px 13px; font-size: .95rem;
+  }
+}
+@media (min-width: 900px) and (max-width: 1180px) {
+  html body.admin .tabs .tab { padding: 6px 10px; font-size: .86rem; }
+}
