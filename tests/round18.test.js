@@ -272,12 +272,13 @@ function cssVars(block) {
 }
 test('a11y: AA contrast for text pairs in light and dark, console included', () => {
  const css = read('styles.css');
- const layer = css.slice(css.indexOf('26.0 \u2014 Owner-approved'));
- const lightBlock = layer.slice(layer.indexOf('html body {'), layer.indexOf('html[data-theme="dark"] body {'));
+ const layer = css.slice(css.indexOf('30.0 \u2014 GUEST'));
+ const lightStart = layer.lastIndexOf('html[data-theme="light"] body:not(.admin) {');
+ const lightBlock = layer.slice(lightStart, layer.indexOf('}', lightStart));
  const light = cssVars(lightBlock);
- const darkStart = layer.indexOf('html[data-theme="dark"] body {');
+ const darkStart = layer.lastIndexOf('html[data-theme="dark"] body:not(.admin) {');
  const darkBlock = layer.slice(darkStart, layer.indexOf('}', darkStart));
- assert.ok(darkBlock.includes('--bg: #070707'), 'black & gold dark palette');
+ assert.ok(darkBlock.includes('--bg: #0b0b0c'), 'dark palette');
  const dark = { ...light, ...cssVars(darkBlock) };
  for (const [name, vars] of [['light', light], ['dark', dark]]) {
   for (const [fg, bg] of [['--ink', '--bg'], ['--ink', '--card'],

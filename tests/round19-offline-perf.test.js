@@ -140,7 +140,7 @@ test('precache: every script the page loads is precached, and the shell has a bu
  // design system layer for every surface, owner-approved).
  // Round 29 raised it 2.2 -> 2.35 MB: five admin systems (live board, bulk
  // editing, reports, branches/QR, dish stock) plus 110 strings x4 languages.
- assert.ok(total < 2_580_000, 'the precached shell stays under 2.58 MB (v29.2.0 bug-79 exact 4-language console strings; owner cancelled the JS cap, this is a runaway guard), was ' + total);
+ assert.ok(total < 2_650_000, 'the precached shell stays under 2.65 MB (raised once from 2.58 MB for the 30.2 palette and console-nav layer: ~880 CSS lines, measured 2,595,075; v29.2.0 bug-79 exact 4-language console strings still hold, owner cancelled the JS cap, this is a runaway guard), was ' + total);
  const biggest = files.map((file) => [path.basename(file), fs.statSync(file).size])
   .sort((a, b) => b[1] - a[1])[0];
  // Round 29: admin.js was 398 KB before five admin systems landed in it;

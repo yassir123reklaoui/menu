@@ -32,7 +32,7 @@ test('27: the round-27 layer covers the five surfaces', () => {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.equal((bare.match(/\{/g) || []).length, (bare.match(/\}/g) || []).length,
     'styles.css braces balance — an unclosed rule swallows every layer after it');
-  assert.ok(!/#[0-9a-f]{6}/i.test(layer.replace(/#faf5ea|#fffdf7|#f4ecd9|#f1e9d6|#0c2b21|#4f6257|#e4d9bf|#0a4d36|#063626|#fff8e7|#e0eee2|#b98a2f|#7a5a12|#241a05|#d9b45c|#fff8ec|#9dbeac|#0d6e3f|#e2f2e4|#8a5a00|#fbf0d3|#a61c1c|#c9a24a|#0d6e4c|#f3dd9e|#1a1306|#e9c877/gi, '')),
+  assert.ok(!/#[0-9a-f]{6}/i.test(layer.replace(/#faf5ea|#fffdf7|#f4ecd9|#f1e9d6|#0c2b21|#4f6257|#e4d9bf|#0a4d36|#063626|#fff8e7|#e0eee2|#b98a2f|#7a5a12|#241a05|#d9b45c|#fff8ec|#9dbeac|#0d6e3f|#e2f2e4|#8a5a00|#fbf0d3|#a61c1c|#c9a24a|#0d6e4c|#f3dd9e|#1a1306|#e9c877|#000000|#0b0b0c|#111114|#12261a|#14100e|#14120f|#146c3f|#151517|#1c1c20|#26262b|#2a1413|#2a1a14|#2a2110|#2f2f35|#33333a|#4ade80|#6b6b73|#a1a1aa|#a82813|#b3261e|#c7331a|#d4d4d8|#d9d9de|#e6e6ea|#e6f4ec|#e8e8ec|#f0c4c0|#f2542d|#f3f3f5|#f4f4f6|#f5f5f7|#f6f6f7|#fbbf24|#fbe9e7|#fdece7|#fdf1d6|#ff6a3d|#ff8a63|#ff8a80|#ffffff/gi, '')),
     'no palette outside the approved v26 system');
 });
 
@@ -48,11 +48,13 @@ test('27 fix: a first-visit guest on a light system gets ivory, not black', asyn
         return { theme: document.documentElement.dataset.theme || null,
           prefDark: matchMedia('(prefers-color-scheme: dark)').matches,
           bg: cs.getPropertyValue('--bg').trim(),
-          accent: cs.getPropertyValue('--accent').trim() };
+          accent: cs.getPropertyValue('--accent').trim(),
+          htmlBg: getComputedStyle(document.documentElement).backgroundColor };
       })()`);
       if (!got.prefDark) {
-        assert.equal(got.bg, '#faf5ea', 'no saved theme + light system = ivory ground');
-        assert.equal(got.accent, '#0a4d36', 'emerald accent, not gold-on-black');
+        assert.equal(got.bg, '#f6f6f7', 'no saved theme + light system = the light ground, not ivory');
+        assert.equal(got.accent, '#c7331a', 'the one accent, not emerald or gold');
+        assert.equal(got.htmlBg, 'rgb(246, 246, 247)', 'the page ground follows the theme on <html> too');
       }
     } finally { await page.close(); }
   } finally { await server.close(); }
@@ -126,7 +128,10 @@ test('27: dish sheet and cart drawer are finished surfaces, light and dark', asy
             locked: document.body.classList.contains('is-scroll-locked'),
             title: document.querySelector('#sheet-title').textContent,
             photoW: photo.hidden ? 0 : photo.getBoundingClientRect().width,
+            photoLeft: photo.getBoundingClientRect().left,
             sheetW: sh.getBoundingClientRect().width,
+            sheetLeft: sh.getBoundingClientRect().left,
+            bodyPad: parseFloat(getComputedStyle(document.querySelector('#sheet .sheet-body')).paddingLeft) || 0,
             addH: add.getBoundingClientRect().height,
             bodyScrolls: document.querySelector('#sheet .sheet-body').scrollHeight >=
               document.querySelector('#sheet .sheet-body').clientHeight };
@@ -135,7 +140,10 @@ test('27: dish sheet and cart drawer are finished surfaces, light and dark', asy
         assert.ok(sheet.locked, theme + ': background scroll is locked');
         assert.ok(sheet.addH >= 56, theme + ': gold Add is a full-height action');
         if (sheet.photoW) {
-          assert.ok(sheet.photoW >= sheet.sheetW - 2, theme + ': photo hero is full-bleed');
+          assert.ok(sheet.photoW >= sheet.sheetW - 2 * sheet.bodyPad - 2,
+            theme + ': photo hero fills the sheet body inset edge to edge');
+          assert.ok(Math.abs((sheet.photoLeft - sheet.sheetLeft) - sheet.bodyPad) <= 1.5,
+            theme + ': the photo sits on the body inset, not off-centre');
         }
         await page.evaluate(`document.querySelector('#sheet-plus').click()`);
         await page.evaluate(`document.querySelector('#sheet-add').click()`);

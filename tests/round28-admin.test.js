@@ -32,11 +32,15 @@ test('28.1: a tab change opens the new panel at its top, under the sticky strip'
       await new Promise((r) => setTimeout(r, 900));
       const panel = document.getElementById('panel-orders').getBoundingClientRect();
       const strip = document.getElementById('tabs').getBoundingClientRect();
-      return { before, after: window.scrollY, panelTop: Math.round(panel.top), stripBottom: Math.round(strip.bottom) };
+      const railLayout = strip.height > strip.width;
+      return { before, after: window.scrollY, panelTop: Math.round(panel.top), stripBottom: Math.round(strip.bottom), railLayout };
     })()`);
     assert.ok(info.before > 1000, 'the console was scrolled down before the tab change (' + info.before + ')');
     assert.ok(info.after < info.before - 500, 'the console scrolled back up to the new panel (' + info.after + ')');
-    assert.ok(info.panelTop >= info.stripBottom - 1, 'the panel starts below the strip, not under it (' + info.panelTop + ' vs ' + info.stripBottom + ')');
+    // 30.2: at desktop the tabs are a sticky rail beside the panel, not a strip
+  // above it, so the panel only has to start at the top of the viewport there.
+  if (info.railLayout) assert.ok(info.panelTop >= -1, 'the panel starts at the top, beside the rail (' + info.panelTop + ')');
+  else assert.ok(info.panelTop >= info.stripBottom - 1, 'the panel starts below the strip, not under it (' + info.panelTop + ' vs ' + info.stripBottom + ')');
     assert.ok(info.panelTop < 260, 'the panel starts near the top of the viewport (' + info.panelTop + ')');
   } finally { await page.close(); await server.close(); }
 });

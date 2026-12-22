@@ -476,9 +476,14 @@ function applyConsoleLang() {
   const switcher = $('role-switch');
   if (switcher) switcher.textContent = role === 'staff' ? T('admin.ownerView') : T('admin.staffView');
   for (const tab of document.querySelectorAll('.tab')) {
-   tab.textContent = T('admin.tab.' + tab.dataset.panel);
+   // 30.1: the tab now carries an icon and a label span; writing textContent
+   // would wipe the icon on every language switch.
+   const tabLabel = tab.querySelector('.tab-label');
+   if (tabLabel) tabLabel.textContent = T('admin.tab.' + tab.dataset.panel);
+   else tab.textContent = T('admin.tab.' + tab.dataset.panel);
   }
   updateSubtitle();
+  if (window.__paintQuickNav) window.__paintQuickNav();
  }
  function clone(value) { return JSON.parse(JSON.stringify(value)); }
  function el(tag, props, children) {
@@ -788,6 +793,64 @@ function updateTabFade(strip) {
  const atEnd = rtl ? strip.scrollLeft <= -max + 2 : strip.scrollLeft >= max - 2;
  strip.classList.toggle('at-end', atEnd);
 }
+// 30.1: the phone console is four destinations plus a More drawer, not a
+// 25-pill scroller. The quick bar drives the real tabs by id, so every existing
+// handler, hash and aria wiring stays the single source of truth; the drawer is
+// the tab list itself, slid in from the inline start.
+function initQuickNav() {
+ const bar = document.getElementById('quicknav');
+ const tabs = document.getElementById('tabs');
+ if (!bar || !tabs) return;
+ const more = document.getElementById('nav-more');
+ const isPhone = () => window.matchMedia('(max-width: 999px)').matches;
+ function setOpen(open) {
+  tabs.classList.toggle('is-open', open);
+  document.body.classList.toggle('has-nav-drawer', open);
+  if (more) more.setAttribute('aria-expanded', String(open));
+ }
+ function sync() {
+  for (const button of bar.querySelectorAll('.quicknav-item[data-panel]')) {
+   const tab = document.getElementById('tab-' + button.dataset.panel);
+   const selected = !!(tab && tab.getAttribute('aria-selected') === 'true');
+   button.classList.toggle('is-active', selected);
+   button.setAttribute('aria-current', selected ? 'page' : 'false');
+  }
+  const active = tabs.querySelector('.tab[aria-selected="true"]');
+  if (more) more.classList.toggle('is-active', !!active && !bar.querySelector('.quicknav-item[data-panel="' + active.dataset.panel + '"]'));
+ }
+ for (const button of bar.querySelectorAll('.quicknav-item[data-panel]')) {
+  button.addEventListener('click', () => {
+   const tab = document.getElementById('tab-' + button.dataset.panel);
+   if (tab) tab.click();
+   setOpen(false);
+   sync();
+  });
+ }
+ if (more) more.addEventListener('click', () => setOpen(!tabs.classList.contains('is-open')));
+ function paintLabels() {
+  bar.setAttribute('aria-label', T('admin.nav.label'));
+  for (const button of bar.querySelectorAll('.quicknav-item')) {
+   const span = button.querySelector('span');
+   if (!span) continue;
+   if (button.dataset.panel) span.textContent = T('admin.tab.' + button.dataset.panel);
+   else span.textContent = T('admin.nav.more');
+  }
+  const title = document.getElementById('drawer-title');
+  if (title) title.textContent = T('admin.nav.sections');
+  const closeBtn = document.getElementById('nav-close');
+  if (closeBtn) closeBtn.setAttribute('aria-label', T('admin.nav.close'));
+ }
+ window.__paintQuickNav = paintLabels;
+ paintLabels();
+ const closeBtn = document.getElementById('nav-close');
+ if (closeBtn) closeBtn.addEventListener('click', () => { setOpen(false); if (more) more.focus(); });
+ tabs.addEventListener('click', (event) => { if (event.target.closest('.tab') && isPhone()) setOpen(false); });
+ document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && tabs.classList.contains('is-open')) { setOpen(false); if (more) more.focus(); } });
+ const observer = new MutationObserver(sync);
+ observer.observe(tabs, { subtree: true, attributes: true, attributeFilter: ['aria-selected'] });
+ window.addEventListener('resize', () => { if (!isPhone()) setOpen(false); });
+ sync();
+}
 function activateTab(panel, options) {
   if (consoleLocked) return false;
   const previousPanel = document.querySelector('.panel.is-active');
@@ -862,7 +925,18 @@ function activateTab(panel, options) {
   const panel = document.getElementById('panel-' + target);
   if (!panel) return;
   const strip = document.getElementById('tabs');
-  const offset = strip ? strip.getBoundingClientRect().height + 10 + 18 : 0;
+  // 30.1: on a wide console the tabs are a sticky left rail, not a strip above
+  // the panel, so their height must not become the scroll offset — it would
+  // scroll the panel off the top of the screen by the rail's full height.
+  const stripBox = strip ? strip.getBoundingClientRect() : null;
+  const railLayout = stripBox ? stripBox.height > stripBox.width : false;
+  // 30.2: at phone width the tabs are an off-screen drawer and the sticky quick
+  // bar is what sits above the panel, so the bar's height is the offset there.
+  const quick = document.getElementById('quicknav');
+  const quickBox = quick && getComputedStyle(quick).display !== 'none' ? quick.getBoundingClientRect() : null;
+  const offset = quickBox && quickBox.height
+    ? quickBox.height + 16
+    : (strip && !railLayout ? stripBox.height + 10 + 18 : 24);
   const top = Math.max(0, Math.round(panel.getBoundingClientRect().top + window.scrollY - offset));
   if (Math.abs(window.scrollY - top) < 4) return;
   window.scrollTo({ top, behavior: 'auto' });
@@ -8343,7 +8417,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '29.3.2') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '30.2.0') showBanner(); })
   .catch(() => {});
 }
 function renderAll() {
@@ -8430,4 +8504,5 @@ function renderAll() {
  // Round 11: the console opens on the inbox — what came in — rather than on
  // the restaurant form. The hash still wins when one is present.
  if (!consoleLocked) activateTab(hashPanel() || 'inbox', { scroll: false });
+ initQuickNav();
 })();

@@ -33,34 +33,54 @@
 
   <p class="status-line no-print" id="status" role="status" aria-live="polite"></p>
 
+
+
+
+  <div id="ticket-sheet" class="ticket-sheet"></div>
+  <div id="print-sheet" class="print-sheet"></div>
+
+  <div class="console-shell">
+  <div class="console-quicknav no-print" id="quicknav" role="navigation" aria-label="Console sections">
+    <button type="button" class="quicknav-item" data-panel="inbox"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13h4l1.5 2.5h5L16 13h4"/><path d="M5 5h14l1 8v6H4v-6Z"/></svg><span>Inbox</span></button>
+    <button type="button" class="quicknav-item" data-panel="items"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span>Items</span></button>
+    <button type="button" class="quicknav-item" data-panel="orders"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg><span>Orders</span></button>
+    <button type="button" class="quicknav-item" data-panel="bookings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg><span>Bookings</span></button>
+    <button type="button" class="quicknav-item quicknav-more" id="nav-more" aria-expanded="false" aria-controls="tabs"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>More</span></button>
+  </div>
+
   <nav class="tabs no-print" role="tablist" id="tabs">
-    <button class="tab" role="tab" id="tab-inbox" aria-controls="panel-inbox" data-panel="inbox" aria-selected="true" type="button">Inbox</button>
-    <button class="tab" role="tab" id="tab-platform" aria-controls="panel-platform" data-panel="platform" aria-selected="false" type="button">Platform</button>
-    <button class="tab" role="tab" id="tab-publishing" aria-controls="panel-publishing" data-panel="publishing" aria-selected="false" type="button">Publishing</button>
-    <button class="tab" role="tab" id="tab-settings" aria-controls="panel-settings" data-panel="settings" aria-selected="false" type="button">Restaurant</button>
-    <button class="tab" role="tab" id="tab-categories" aria-controls="panel-categories" data-panel="categories" aria-selected="false" type="button">Categories</button>
-    <button class="tab" role="tab" id="tab-items" aria-controls="panel-items" data-panel="items" aria-selected="false" type="button">Items</button>
-    <button class="tab" role="tab" id="tab-floor" aria-controls="panel-floor" data-panel="floor" aria-selected="false" type="button">Floor</button>
-    <button class="tab" role="tab" id="tab-staff" aria-controls="panel-staff" data-panel="staff" aria-selected="false" type="button">Staff &amp; audit</button>
-    <button class="tab" role="tab" id="tab-tables" aria-controls="panel-tables" data-panel="tables" aria-selected="false" type="button">Tables &amp; QR</button>
-    <button class="tab" role="tab" id="tab-orders" aria-controls="panel-orders" data-panel="orders" aria-selected="false" type="button">Orders</button>
-    <button class="tab" role="tab" id="tab-bookings" aria-controls="panel-bookings" data-panel="bookings" aria-selected="false" type="button">Bookings</button>
-    <button class="tab" role="tab" id="tab-service" aria-controls="panel-service" data-panel="service" aria-selected="false" type="button">Service</button>
-    <button class="tab" role="tab" id="tab-costs" aria-controls="panel-costs" data-panel="costs" aria-selected="false" type="button">Costs &amp; margin</button>
-    <button class="tab" role="tab" id="tab-stock" aria-controls="panel-stock" data-panel="stock" aria-selected="false" type="button">Stock &amp; purchase</button>
-    <button class="tab" role="tab" id="tab-dayparts" aria-controls="panel-dayparts" data-panel="dayparts" aria-selected="false" type="button">Dayparts</button>
-    <button class="tab" role="tab" id="tab-feedback" aria-controls="panel-feedback" data-panel="feedback" aria-selected="false" type="button">Feedback</button>
-    <button class="tab" role="tab" id="tab-offers" aria-controls="panel-offers" data-panel="offers" aria-selected="false" type="button">Offers</button>
-    <button class="tab" role="tab" id="tab-analytics" aria-controls="panel-analytics" data-panel="analytics" aria-selected="false" type="button">Analytics</button>
-    <button class="tab" role="tab" id="tab-digest" aria-controls="panel-digest" data-panel="digest" aria-selected="false" type="button">Weekly digest</button>
-    <button class="tab" role="tab" id="tab-share" aria-controls="panel-share" data-panel="share" aria-selected="false" type="button">Share</button>
-    <button class="tab" role="tab" id="tab-print" aria-controls="panel-print" data-panel="print" aria-selected="false" type="button">Print</button>
-    <button class="tab" role="tab" id="tab-revisions" aria-controls="panel-revisions" data-panel="revisions" aria-selected="false" type="button">Revisions</button>
-    <button class="tab" role="tab" id="tab-backup" aria-controls="panel-backup" data-panel="backup" aria-selected="false" type="button">Backup &amp; restore</button>
-    <button class="tab" role="tab" id="tab-lock" aria-controls="panel-lock" data-panel="lock" aria-selected="false" type="button">Lock &amp; staff</button>
-    <button class="tab" role="tab" id="tab-data" aria-controls="panel-data" data-panel="data" aria-selected="false" type="button">Import / export</button>
+    <div class="console-drawer-head" role="presentation">
+      <span class="console-drawer-title" id="drawer-title">Sections</span>
+      <button type="button" class="console-drawer-close" id="nav-close" aria-label="Close sections"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <button class="tab" role="tab" id="tab-inbox" aria-controls="panel-inbox" data-panel="inbox" aria-selected="true" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13h4l1.5 2.5h5L16 13h4"/><path d="M5 5h14l1 8v6H4v-6Z"/></svg><span class="tab-label">Inbox</span></button>
+    <button class="tab" role="tab" id="tab-platform" aria-controls="panel-platform" data-panel="platform" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 0 0-5.7-5.7L11 6.3"/><path d="M14 11a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7L13 17.7"/></svg><span class="tab-label">Platform</span></button>
+    <button class="tab" role="tab" id="tab-publishing" aria-controls="panel-publishing" data-panel="publishing" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4c2.6 2.6 2.6 13.4 0 16M12 4c-2.6 2.6-2.6 13.4 0 16"/></svg><span class="tab-label">Publishing</span></button>
+    <button class="tab" role="tab" id="tab-settings" aria-controls="panel-settings" data-panel="settings" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="m4 9 2-5h12l2 5"/><path d="M9 20v-6h6v6"/></svg><span class="tab-label">Restaurant</span></button>
+    <button class="tab" role="tab" id="tab-categories" aria-controls="panel-categories" data-panel="categories" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span class="tab-label">Categories</span></button>
+    <button class="tab" role="tab" id="tab-items" aria-controls="panel-items" data-panel="items" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span class="tab-label">Items</span></button>
+    <button class="tab" role="tab" id="tab-floor" aria-controls="panel-floor" data-panel="floor" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M6 9v11M18 9v11"/></svg><span class="tab-label">Floor</span></button>
+    <button class="tab" role="tab" id="tab-staff" aria-controls="panel-staff" data-panel="staff" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c.5-3.5 2.8-5.5 5.5-5.5s5 2 5.5 5.5"/><path d="M16 5.5a3 3 0 0 1 0 5"/><path d="M17 14.5c2 .6 3.3 2.3 3.5 5.5"/></svg><span class="tab-label">Staff &amp; audit</span></button>
+    <button class="tab" role="tab" id="tab-tables" aria-controls="panel-tables" data-panel="tables" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h3v3h-3zM20 20h-3"/></svg><span class="tab-label">Tables &amp; QR</span></button>
+    <button class="tab" role="tab" id="tab-orders" aria-controls="panel-orders" data-panel="orders" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg><span class="tab-label">Orders</span></button>
+    <button class="tab" role="tab" id="tab-bookings" aria-controls="panel-bookings" data-panel="bookings" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg><span class="tab-label">Bookings</span></button>
+    <button class="tab" role="tab" id="tab-service" aria-controls="panel-service" data-panel="service" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14"/><path d="M8 17a4 4 0 0 1 8 0"/><path d="M12 4v3"/><path d="M4 20h16"/></svg><span class="tab-label">Service</span></button>
+    <button class="tab" role="tab" id="tab-costs" aria-controls="panel-costs" data-panel="costs" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m8 15 4-5 3 3 4-6"/></svg><span class="tab-label">Costs &amp; margin</span></button>
+    <button class="tab" role="tab" id="tab-stock" aria-controls="panel-stock" data-panel="stock" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 8 8-4 8 4v8l-8 4-8-4Z"/><path d="m4 8 8 4 8-4M12 12v8"/></svg><span class="tab-label">Stock &amp; purchase</span></button>
+    <button class="tab" role="tab" id="tab-dayparts" aria-controls="panel-dayparts" data-panel="dayparts" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span class="tab-label">Dayparts</span></button>
+    <button class="tab" role="tab" id="tab-feedback" aria-controls="panel-feedback" data-panel="feedback" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 4 2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9L9.6 9Z"/></svg><span class="tab-label">Feedback</span></button>
+    <button class="tab" role="tab" id="tab-offers" aria-controls="panel-offers" data-panel="offers" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 12.5 4H20v7.5L11.5 20Z"/><circle cx="16" cy="8" r="1.3"/></svg><span class="tab-label">Offers</span></button>
+    <button class="tab" role="tab" id="tab-analytics" aria-controls="panel-analytics" data-panel="analytics" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19V9M12 19V5M19 19v-6"/></svg><span class="tab-label">Analytics</span></button>
+    <button class="tab" role="tab" id="tab-digest" aria-controls="panel-digest" data-panel="digest" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span class="tab-label">Weekly digest</span></button>
+    <button class="tab" role="tab" id="tab-share" aria-controls="panel-share" data-panel="share" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="17" cy="6" r="2.5"/><circle cx="7" cy="12" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="m9.2 10.8 5.6-3.4M9.2 13.2l5.6 3.4"/></svg><span class="tab-label">Share</span></button>
+    <button class="tab" role="tab" id="tab-print" aria-controls="panel-print" data-panel="print" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 16h10v4H7z"/></svg><span class="tab-label">Print</span></button>
+    <button class="tab" role="tab" id="tab-revisions" aria-controls="panel-revisions" data-panel="revisions" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/></svg><span class="tab-label">Revisions</span></button>
+    <button class="tab" role="tab" id="tab-backup" aria-controls="panel-backup" data-panel="backup" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg><span class="tab-label">Backup &amp; restore</span></button>
+    <button class="tab" role="tab" id="tab-lock" aria-controls="panel-lock" data-panel="lock" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span class="tab-label">Lock &amp; staff</span></button>
+    <button class="tab" role="tab" id="tab-data" aria-controls="panel-data" data-panel="data" aria-selected="false" type="button"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span class="tab-label">Import / export</span></button>
   </nav>
 
+    <div class="console-top">
   <section id="profile-bar" class="profile-bar no-print" aria-label="Menu profiles"></section>
 
   <section id="onboarding" class="onboarding no-print" aria-label="Restaurant setup" hidden></section>
@@ -71,11 +91,8 @@
 
   <section id="today-strip" class="today-strip no-print" aria-label="Today"></section>
   <section id="health-warnings" class="health-warnings no-print" aria-label="Health warnings"></section>
-
-
-  <div id="ticket-sheet" class="ticket-sheet"></div>
-  <div id="print-sheet" class="print-sheet"></div>
-
+    </div>
+    <div class="console-panels">
   <section class="panel is-active" id="panel-inbox" role="tabpanel" aria-labelledby="tab-inbox"></section>
   <section class="panel" id="panel-platform" role="tabpanel" aria-labelledby="tab-platform"></section>
   <section class="panel" id="panel-publishing" role="tabpanel" aria-labelledby="tab-publishing"></section>
@@ -101,6 +118,9 @@
   <section class="panel" id="panel-backup" role="tabpanel" aria-labelledby="tab-backup"></section>
   <section class="panel" id="panel-lock" role="tabpanel" aria-labelledby="tab-lock"></section>
   <section class="panel" id="panel-data" role="tabpanel" aria-labelledby="tab-data"></section>
+    </div>
+  </div>
+
 
   <script src="js/money.js"></script>
   <script src="js/i18n.js"></script>

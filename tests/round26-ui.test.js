@@ -16,8 +16,8 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const css = read('styles.css');
 const NO_CHROME = !chromeBinary();
 
-const LIGHT = { bg: '#faf5ea', card: '#fffdf7', accent: '#0a4d36', gold: '#b98a2f', ink: '#0c2b21' };
-const DARK = { bg: '#070707', card: '#161513', accent: '#d9b45c', ink: '#f5edd8' };
+const LIGHT = { bg: '#f6f6f7', card: '#ffffff', accent: '#c7331a', gold: '#c7331a', ink: '#111114' };
+const DARK = { bg: '#0b0b0c', card: '#151517', accent: '#ff6a3d', ink: '#f5f5f7' };
 
 async function pageWith(width, height, theme) {
   const page = await openBrowser({ width, height });
@@ -40,8 +40,8 @@ test('26.1: the approved palette is declared at the selectors that win', () => {
   assert.match(layer, /html\[data-theme="dark"\] body:not\(\.admin\)/);
   assert.match(layer, /body\.admin/);
   // the legacy aliases follow the approved palette instead of the cream set
-  assert.match(layer, /--own-cream: #faf5ea/);
-  assert.match(layer, /--muse-card: #fffdf7/);
+  assert.match(layer, /--own-cream: #f6f6f7/);
+  assert.match(layer, /--muse-card: #ffffff/);
   // the rail's two-line clamp and the tile's box outline are gone
   assert.match(layer, /\.rail-label \{[^}]*white-space: nowrap/);
   assert.match(layer, /\.rail-tile\[aria-pressed="true"\] \{\s*background: transparent; box-shadow: none;/);
@@ -82,7 +82,7 @@ test('26.1: the owner console wears the same tokens as the guest app', async (t)
           const h = document.getElementById('console-title');
           return h ? getComputedStyle(h).fontFamily : '';
         })()`);
-        assert.match(head, /Iowan|Palatino|Georgia/, 'console headings use the serif display stack');
+        assert.ok(!/Iowan|Palatino|Georgia/.test(head), 'console headings use the sans stack, not a serif');
       } finally { await page.close(); }
     }
   } finally { await server.close(); }
@@ -190,7 +190,7 @@ test('26.1: the auth header is serif with a scrim behind the title, in both them
           };
         })()`, 6000);
         assert.ok(auth, theme + ': the platform card is reachable from the console');
-        assert.match(auth.titleFont, /Iowan|Palatino|Georgia/, theme + ': serif display title');
+        assert.ok(!/Iowan|Palatino|Georgia/.test(auth.titleFont), theme + ': sans display title');
         assert.match(auth.scrim, /linear-gradient/, theme + ': a scrim sits under the title');
         assert.ok(auth.waves < 1, theme + ': the waves are toned down behind the copy');
       } finally { await page.close(); }
@@ -223,11 +223,11 @@ test('26.1: dark is matte black and gold, not deep-emerald dark, on guest and co
           };
         })()`, 6000);
         const label = where + ' at ' + width;
-        assert.equal(got.bg, '#070707', label + ': matte black ground');
-        assert.equal(got.card, '#161513', label + ': charcoal cards');
-        assert.equal(got.accent, '#d9b45c', label + ': gold accent');
-        assert.equal(got.ink, '#f5edd8', label + ': cream text');
-        assert.equal(got.htmlBg, 'rgb(7, 7, 7)', label + ': the page ground is black');
+        assert.equal(got.bg, '#0b0b0c', label + ': matte black ground');
+        assert.equal(got.card, '#151517', label + ': charcoal cards');
+        assert.equal(got.accent, '#ff6a3d', label + ': accent');
+        assert.equal(got.ink, '#f5f5f7', label + ': text');
+        assert.equal(got.htmlBg, 'rgb(11, 11, 12)', label + ': the page ground is the new black');
         for (const value of [got.bodyBg, got.barBg, got.centreBg, got.emerald]) {
           for (const banned of emerald) {
             assert.ok(!String(value).includes(banned), label + ': no deep-emerald dark surface (' + banned + ' in ' + value + ')');
@@ -283,7 +283,7 @@ test('26.1: the floating pill nav is emerald in light and black in dark, on the 
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {
-    for (const [theme, want] of [['light', /rgb\(10, 77, 54\)/], ['dark', /rgb\(23, 20, 16\)|rgb\(10, 9, 8\)/]]) {
+    for (const [theme, want] of [['light', /none/], ['dark', /none/]]) {
       const page = await pageWith(390, 844, theme);
       try {
         await page.goto(server.origin + '/?lang=fr', 1700);

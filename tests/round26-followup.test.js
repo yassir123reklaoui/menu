@@ -122,7 +122,7 @@ test('26.1.1: the dark category rail reads against the black page', async (t) =>
   } finally { await page.close(); await server.close(); }
 });
 
-test('26.1.2: every console tab is fully visible at 1024 and 1280', async (t) => {
+test('30.2: the console rail shows every destination at 1024 and 1280', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {
@@ -132,93 +132,83 @@ test('26.1.2: every console tab is fully visible at 1024 and 1280', async (t) =>
         try {
           await page.goto(server.origin + '/admin.html?lang=en', 2400);
           const info = await page.evaluate(`(() => {
-            const strip = document.getElementById('tabs');
-            const sb = strip.getBoundingClientRect();
-            const tabs = Array.from(strip.querySelectorAll('.tab'));
+            const rail = document.getElementById('tabs');
+            const rb = rail.getBoundingClientRect();
+            const tabs = Array.from(rail.querySelectorAll('.tab'));
             const clipped = tabs.filter((tab) => {
               const b = tab.getBoundingClientRect();
-              return b.right > sb.right + 1 || b.left < sb.left - 1;
+              return b.right > rb.right + 1 || b.left < rb.left - 1;
             }).map((tab) => tab.textContent.trim());
-            return {
-              scrolls: strip.scrollWidth > strip.clientWidth + 1,
-              clipped, count: tabs.length,
-              rows: new Set(tabs.map((tab) => Math.round(tab.getBoundingClientRect().top))).size,
-            };
+            return { vertical: rb.height > rb.width, count: tabs.length, clipped,
+              scrollsX: rail.scrollWidth > rail.clientWidth + 1 };
           })()`);
-          assert.ok(info.count >= 20, width + ': the console still has its tabs');
-          assert.equal(info.scrolls, false, width + '/' + theme + ': the strip does not scroll on a desktop');
-          assert.deepEqual(info.clipped, [], width + '/' + theme + ': no tab is clipped at the edge');
-          assert.ok(info.rows >= 1 && info.rows <= 4, width + ': the tabs wrap into a readable block, not a single squeezed row');
+          assert.ok(info.count >= 20, width + ': the console still has its destinations');
+          assert.equal(info.vertical, true, width + '/' + theme + ': the tabs are a vertical rail');
+          assert.equal(info.scrollsX, false, width + '/' + theme + ': the rail does not scroll sideways');
+          assert.deepEqual(info.clipped, [], width + '/' + theme + ': no destination is clipped at the rail edge');
         } finally { await page.close(); }
       }
     }
   } finally { await server.close(); }
 });
-
-test('26.1.2: on a phone the tab strip scrolls, and the active tab is brought into view', async (t) => {
+test('30.2: on a phone every destination is one drawer away, and the active one is marked', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   const page = await pageWith(390, 844, 'light');
   try {
     await page.goto(server.origin + '/admin.html?lang=en', 2400);
-    const scrolled = await page.evaluate(`document.getElementById('tabs').scrollWidth > document.getElementById('tabs').clientWidth + 1`);
-    assert.equal(scrolled, true, 'the strip scrolls at 390, by design');
-    await page.evaluate(`(() => { const b = document.querySelector('#tabs [data-panel="data"]'); if (b) b.click(); })()`);
-    await sleep(800);
-    const view = await page.evaluate(`(() => {
-      const strip = document.getElementById('tabs');
-      const sb = strip.getBoundingClientRect();
-      const active = strip.querySelector('.tab[aria-selected="true"]');
-      const ab = active.getBoundingClientRect();
-      return { label: active.textContent.trim(), inView: ab.left >= sb.left - 1 && ab.right <= sb.right + 1, scrollLeft: Math.round(strip.scrollLeft) };
+    const before = await page.evaluate(`(() => {
+      const t = document.getElementById('tabs');
+      const r = t.getBoundingClientRect();
+      return { offscreen: r.right <= 0 || r.left >= innerWidth, count: t.querySelectorAll('.tab').length };
     })()`);
-    assert.ok(view.label.length > 0, 'a tab is active');
-    assert.ok(view.scrollLeft > 0, 'the strip scrolled to reach the far tab');
-    assert.equal(view.inView, true, 'the active tab "' + view.label + '" is fully visible after it is selected');
+    assert.ok(before.count >= 20, 'the drawer holds every destination');
+    assert.equal(before.offscreen, true, 'the drawer is off screen until it is asked for');
+    await page.evaluate(`document.getElementById('nav-more').click()`);
+    await sleep(700);
+    const open = await page.evaluate(`(() => {
+      const t = document.getElementById('tabs'); const r = t.getBoundingClientRect();
+      return { x: Math.round(r.x), w: Math.round(r.width) };
+    })()`);
+    assert.equal(open.x, 0, 'the drawer covers the screen from the inline start');
+    await page.evaluate(`document.querySelector('#tabs [data-panel="data"]').click()`);
+    await sleep(900);
+    const after = await page.evaluate(`(() => {
+      const t = document.getElementById('tabs');
+      const active = document.querySelector('#tabs .tab[aria-selected="true"]');
+      const panel = document.querySelector('.panel.is-active');
+      return { closed: !t.classList.contains('is-open'),
+        activePanel: active ? active.dataset.panel : null,
+        panel: panel ? panel.id : null };
+    })()`);
+    assert.equal(after.closed, true, 'choosing a destination closes the drawer');
+    assert.equal(after.activePanel, 'data', 'the chosen destination is the active one');
+    assert.equal(after.panel, 'panel-data', 'the chosen panel is on screen');
   } finally { await page.close(); await server.close(); }
 });
-
-test('26.1.3: the phone strip fades at its inline end, mirrored in RTL, and clears at the end', async (t) => {
+test('30.2: the phone drawer opens from the inline start and mirrors in RTL', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
-  const readStrip = `(() => {
-    const strip = document.getElementById('tabs');
-    const cs = getComputedStyle(strip);
-    const active = strip.querySelector('.tab[aria-selected="true"]');
-    const sb = strip.getBoundingClientRect(), ab = active.getBoundingClientRect();
-    return {
-      mask: cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : (cs.webkitMaskImage || 'none'),
-      atEnd: strip.classList.contains('at-end'),
-      label: active.textContent.trim(),
-      inView: ab.left >= sb.left - 1 && ab.right <= sb.right + 1,
-      scrollLeft: Math.round(strip.scrollLeft),
-    };
-  })()`;
   try {
-    for (const [lang, mid, end, dir] of [['en', 'orders', 'data', 'right'], ['ar', 'orders', 'data', 'left']]) {
+    for (const [lang, side] of [['en', 'left'], ['ar', 'right']]) {
       const page = await pageWith(390, 844, 'light');
       try {
         await page.goto(server.origin + '/admin.html?lang=' + lang, 2400);
-        // mid-scroll: the fade is on, in the strip's own inline direction
-        await page.evaluate(`document.querySelector('#tabs [data-panel="${mid}"]').click()`);
+        await page.evaluate(`document.getElementById('nav-more').click()`);
         await sleep(700);
-        const middle = await page.evaluate(readStrip);
-        assert.equal(middle.atEnd, false, lang + ': a mid-list tab does not end the scroll');
-        assert.ok(middle.mask.includes('linear-gradient'), lang + ': the strip fades at the edge instead of cutting a word');
-        assert.ok(middle.mask.includes('to ' + dir), lang + ': the fade runs to the inline end (' + dir + ')');
-        assert.equal(middle.inView, true, lang + ': the active tab stays fully visible');
-        // end of the scroll: nothing left to hint at, so the fade comes off
-        await page.evaluate(`document.querySelector('#tabs [data-panel="${end}"]').click()`);
-        await sleep(800);
-        const last = await page.evaluate(readStrip);
-        assert.equal(last.atEnd, true, lang + ': the last tab is the end of the strip');
-        assert.equal(last.mask, 'none', lang + ': the fade clears at the end so the pill keeps its edge');
-        assert.equal(last.inView, true, lang + ': the last tab is fully visible');
+        const got = await page.evaluate(`(() => {
+          const t = document.getElementById('tabs'); const r = t.getBoundingClientRect();
+          const cs = getComputedStyle(t);
+          return { left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth,
+            mask: cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : 'none' };
+        })()`);
+        if (side === 'left') assert.ok(got.left <= 1, lang + ': the drawer is flush with the inline start (left)');
+        else assert.ok(got.right >= got.vw - 1, lang + ': the drawer is flush with the inline start (right)');
+        assert.equal(got.mask, 'none', lang + ': a drawer needs no edge fade');
       } finally { await page.close(); }
     }
   } finally { await server.close(); }
 });
-
 test('26.1.4: machine text stays LTR inside the RTL console', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
@@ -270,61 +260,26 @@ test('26.1.4: machine text stays LTR inside the RTL console', async (t) => {
   } finally { await server.close(); }
 });
 
-test('26.1.5: the wrapped desktop strip keeps every pill inside the card, in both directions', async (t) => {
+test('30.2: the desktop rail keeps every destination inside its column', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
-  const probe = `(() => {
-    const strip = document.getElementById('tabs');
-    const sb = strip.getBoundingClientRect();
-    const cs = getComputedStyle(strip);
-    const padB = parseFloat(cs.paddingBottom), padT = parseFloat(cs.paddingTop);
-    const padL = parseFloat(cs.paddingLeft), padR = parseFloat(cs.paddingRight);
-    const tabs = Array.from(strip.querySelectorAll('.tab'));
-    const outside = tabs.filter((tab) => {
-      const b = tab.getBoundingClientRect();
-      return b.bottom > sb.bottom - padB + 1 || b.top < sb.top + padT - 1 ||
-        b.right > sb.right - padR + 1 || b.left < sb.left + padL - 1;
-    }).map((tab) => tab.textContent.trim());
-    const active = strip.querySelector('.tab[aria-selected="true"]');
-    const ab = active.getBoundingClientRect();
-    return {
-      outside, overflow: cs.overflow, position: getComputedStyle(active).position,
-      activeBottomGap: Math.round(sb.bottom - padB - ab.bottom),
-      activeTopGap: Math.round(ab.top - (sb.top + padT)),
-      rows: new Set(tabs.map((tab) => Math.round(tab.getBoundingClientRect().top))).size,
-    };
-  })()`;
   try {
-    // geometry does not change with the theme, so the themes are covered once
-    // each at 1280 and the widths at both ends of the desktop range.
-    const combos = [[1280, 'ar', 'light'], [1280, 'ar', 'dark'], [1280, 'en', 'light'], [1024, 'en', 'light'], [1024, 'ar', 'light']];
-    for (const [width, lang, theme] of combos) {
-      {
-        {
-          const page = await pageWith(width, 900, theme);
-          try {
-            await page.goto(server.origin + '/admin.html?lang=' + lang, 2600);
-            await page.evaluate(`document.querySelector('#tabs [data-panel="data"]').click()`);
-            await sleep(900);
-            const r = await page.evaluate(probe);
-            const tag = width + '/' + lang + '/' + theme;
-            assert.ok(r.rows >= 2, tag + ': the tabs wrapped into rows');
-            assert.deepEqual(r.outside, [], tag + ': every pill sits inside the card padding');
-            assert.equal(r.position, 'static', tag + ': the active pill is in the flow, not floated over the card');
-            assert.ok(r.activeBottomGap >= 0 && r.activeTopGap >= 0, tag + ': the active pill keeps the card padding on every side');
-            assert.match(r.overflow, /clip|hidden/, tag + ': the card clips its own overflow');
-          } finally { await page.close(); }
-        }
-      }
+    for (const lang of ['en', 'ar']) {
+      const page = await pageWith(1280, 900, 'light');
+      try {
+        await page.goto(server.origin + '/admin.html?lang=' + lang, 2400);
+        const got = await page.evaluate(`(() => {
+          const rail = document.getElementById('tabs'); const rb = rail.getBoundingClientRect();
+          const tabs = Array.from(rail.querySelectorAll('.tab'));
+          const out = tabs.filter((tab) => {
+            const b = tab.getBoundingClientRect();
+            return b.left < rb.left - 1 || b.right > rb.right + 1;
+          }).length;
+          return { out, count: tabs.length };
+        })()`);
+        assert.ok(got.count >= 20, lang + ': the rail lists every destination');
+        assert.equal(got.out, 0, lang + ': every pill stays inside the rail');
+      } finally { await page.close(); }
     }
-    // the phone strip scrolls, so only the active pill can be checked there
-    const page = await pageWith(390, 844, 'light');
-    try {
-      await page.goto(server.origin + '/admin.html?lang=ar', 2600);
-      await page.evaluate(`document.querySelector('#tabs [data-panel="data"]').click()`);
-      await sleep(900);
-      const r = await page.evaluate(probe);
-      assert.ok(r.activeBottomGap >= 0 && r.activeTopGap >= 0, '390: the active pill sits inside the scrolling card');
-    } finally { await page.close(); }
   } finally { await server.close(); }
 });

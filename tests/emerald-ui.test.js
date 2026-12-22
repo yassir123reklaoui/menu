@@ -12,19 +12,19 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const css = read('styles.css');
 
 test('emerald 26.0: light tokens are emerald/ivory/gold', () => {
-  assert.match(css, /--bg: #faf5ea/);
-  assert.match(css, /--accent: #0a4d36/);
+  assert.match(css, /--bg: #f6f6f7/);
+  assert.match(css, /--accent: #c7331a/);
   assert.match(css, /--emerald-deep: #063626/);
-  assert.match(css, /--gold: #b98a2f/);
+  assert.match(css, /--gold: #c7331a/);
   assert.match(css, /--sage: #9dbeac/);
 });
 
 test('emerald 26.0: dark tokens are black & gold, not emerald', () => {
   const dark = css.slice(css.indexOf('html[data-theme="dark"] body {'));
-  assert.match(dark, /--bg: #070707/);
-  assert.match(dark, /--card: #161513/);
-  assert.match(dark, /--accent: #d9b45c/);
-  assert.match(dark, /--ink: #f5edd8/);
+  assert.match(dark, /--bg: #0b0b0c/);
+  assert.match(dark, /--card: #151517/);
+  assert.match(dark, /--accent: #ff6a3d/);
+  assert.match(dark, /--ink: #f5f5f7/);
 });
 
 test('emerald 26.0: no blue/purple/pink palette leftovers ship', () => {
@@ -47,11 +47,11 @@ test('emerald 26.0: silk waves, serif display, pill tab bar, reduced motion', ()
 });
 
 test('emerald 26.0: version pins move together', () => {
-  assert.equal(require('../version.json').version, '29.3.2');
-  assert.equal(require('../package.json').version, '29.3.2');
-  assert.match(read('sw.js'), /const VERSION = '29\.3\.2'/);
-  assert.match(read('js/app.js'), /const VERSION = '29\.3\.2'/);
-  assert.match(read('platform/api.js'), /const VERSION = '29\.3\.2'/);
+  assert.equal(require('../version.json').version, '30.2.0');
+  assert.equal(require('../package.json').version, '30.2.0');
+  assert.match(read('sw.js'), /const VERSION = '30\.2\.0'/);
+  assert.match(read('js/app.js'), /const VERSION = '30\.2\.0'/);
+  assert.match(read('platform/api.js'), /const VERSION = '30\.2\.0'/);
 });
 
 const NO_CHROME = !chromeBinary();
@@ -77,9 +77,9 @@ test('emerald 26.0: home and login wear the new system in a browser at 390', asy
       };
     })()`, 6000);
     assert.ok(home, 'home rendered');
-    assert.equal(home.titleColor, 'rgb(6, 54, 38)', 'serif headline is emerald-deep');
-    assert.match(home.nearBg, /rgb\(10, 77, 54\)/, 'near-me is emerald');
-    assert.equal(home.barRadius, '999px', 'floating pill tab bar');
+    assert.equal(home.titleColor, 'rgb(255, 255, 255)', 'headline is white on the photo scrim');
+    assert.match(home.nearBg, /none|rgb\(255, 255, 255\)/, 'near-me is a quiet surface');
+    assert.equal(home.barRadius, '0px', 'the tab bar is a full-width delivery bar');
     assert.ok(home.overflow <= 0, 'no horizontal overflow, got ' + home.overflow);
 
     await page.goto(server.origin + '/admin.html?lang=en#platform', 700);
@@ -111,7 +111,7 @@ test('emerald 26.0: home and login wear the new system in a browser at 390', asy
     })()`, 6000);
     assert.ok(dark, 'dark home rendered');
     assert.ok(!/rgb\(10, 77, 54\)/.test(dark.nearBg), 'dark primary is not emerald: ' + dark.nearBg);
-    assert.match(dark.nearBg, /rgb\(2\d\d, 1\d\d, \d\d\)/, 'dark primary is gold: ' + dark.nearBg);
+    assert.match(dark.nearBg, /none|rgb\(21, 21, 23\)/, 'dark secondary is a quiet surface: ' + dark.nearBg);
   } finally {
     await page.close();
     await server.close();
