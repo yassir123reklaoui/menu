@@ -128,25 +128,55 @@
   if ($('r24-side')) return;
   const nav = document.createElement('nav'); nav.id = 'r24-side'; nav.className = 'r24-side'; nav.hidden = true;
   nav.setAttribute('aria-label', t('r24.menuBtn'));
-  const links = [['r24.sideHome', '#menu'], ['r24.sideOrders', '#my-orders'],
-   ['r24.sideFav', '#menu'], ['r24.sideRewards', '#r24-guest']];
-  for (const [key, href] of links) {
-   const a = document.createElement('a'); a.href = href; a.textContent = t(key);
-   a.addEventListener('click', () => { nav.hidden = true; });
+  // 29.3.1: the drawer was a bare list of four words on a hard-coded ivory
+  // panel — a white slab on the black app in dark mode — with no header, no
+  // close button and no icons. It carries the restaurant name, a close button
+  // and the same icon set as the tab bar now, and the section the guest picked
+  // stays marked while the drawer is open.
+  const head = document.createElement('div'); head.className = 'r24-side-head';
+  const title = document.createElement('strong');
+  const doc0 = window.MenuMenu ? window.MenuMenu.getMenu() : null;
+  const rawName = doc0 && doc0.restaurant ? doc0.restaurant.name : '';
+  title.textContent = (rawName && typeof rawName === 'object')
+   ? (rawName[lang()] || rawName.en || '') : String(rawName || '');
+  head.appendChild(title);
+  nav.appendChild(head);
+  const icon = (paths) => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+  const links = [['r24.sideHome', '#menu', '<path d="M4 10.5 12 4l8 6.5"/><path d="M6 9.6V19h12V9.6"/>'],
+   ['r24.sideOrders', '#my-orders', '<path d="M6 8h12l-1.1 12H7.1L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'],
+   ['r24.sideFav', '#menu', '<path d="M12 20s-7-4.4-7-9.2A4.1 4.1 0 0 1 12 8a4.1 4.1 0 0 1 7 2.8C19 15.6 12 20 12 20Z"/>'],
+   ['r24.sideRewards', '#r24-guest', '<path d="m12 4 2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9L9.6 9Z"/>']];
+  const setCurrent = (chosen) => {
+   for (const a of nav.querySelectorAll('a')) a.removeAttribute('aria-current');
+   if (chosen) chosen.setAttribute('aria-current', 'page');
+  };
+  for (const [key, href, paths] of links) {
+   const a = document.createElement('a'); a.href = href;
+   a.innerHTML = icon(paths);
+   const label = document.createElement('span'); label.textContent = t(key);
+   a.appendChild(label);
+   a.addEventListener('click', () => { setCurrent(a); nav.hidden = true; if (toggleEl) toggleEl.setAttribute('aria-expanded', 'false'); });
    nav.appendChild(a);
   }
-  const toggle = document.createElement('button');
+  const close = document.createElement('button');
+  close.type = 'button'; close.className = 'r24-side-close';
+  close.innerHTML = '&times;';
+  close.setAttribute('aria-label', t('close'));
+  head.appendChild(close);
+  close.addEventListener('click', () => { nav.hidden = true; if (toggleEl) { toggleEl.setAttribute('aria-expanded', 'false'); toggleEl.focus(); } });
+  const toggleEl = document.createElement('button');
   // Round 25: the toggle lives in the app bar. Floating it over the hero put a
   // gold circle on the special's photo and, when a sheet was open, on the
   // sheet's own header.
-  toggle.type = 'button'; toggle.className = 'theme-btn r24-side-toggle';
-  toggle.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
-  toggle.setAttribute('aria-label', t('r24.menuBtn')); toggle.setAttribute('aria-expanded', 'false');
-  toggle.addEventListener('click', () => {
-   nav.hidden = !nav.hidden; toggle.setAttribute('aria-expanded', String(!nav.hidden));
+  toggleEl.type = 'button'; toggleEl.className = 'theme-btn r24-side-toggle';
+  toggleEl.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  toggleEl.setAttribute('aria-label', t('r24.menuBtn')); toggleEl.setAttribute('aria-expanded', 'false');
+  toggleEl.addEventListener('click', () => {
+   nav.hidden = !nav.hidden; toggleEl.setAttribute('aria-expanded', String(!nav.hidden));
+   if (!nav.hidden) { const first = nav.querySelector('a'); if (first) first.focus(); }
   });
   const actions = document.querySelector('.appbar-actions');
-  if (actions) actions.insertBefore(toggle, actions.firstChild); else document.body.append(toggle);
+  if (actions) actions.insertBefore(toggleEl, actions.firstChild); else document.body.append(toggleEl);
   document.body.append(nav);
  }
  // 27.1: these three tools used to render into a #r24-console section pinned to

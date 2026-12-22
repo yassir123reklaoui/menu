@@ -1,6 +1,6 @@
 {
   "name": "menu",
-  "version": "29.3.0",
+  "version": "29.3.1",
   "private": true,
   "description": "QR menu and WhatsApp ordering for small restaurants and cafés. Static app plus a platform layer.",
   "scripts": {

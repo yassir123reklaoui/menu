@@ -7133,3 +7133,165 @@ html[data-theme="light"] body.admin input,
 html[data-theme="light"] body.admin textarea {
   background: #fffdf7; color: #1a1306;
 }
+
+/* ==========================================================================
+   29.3.1 — UI/UX consistency pass (owner: "sidebar, icons, buttons")
+   One layer, appended last, so it wins on order without rewriting the 26
+   layers above it. Every rule here fixes something measured in Chrome at 390
+   and 1280, light and dark, EN and AR: see tests/round30-ui.test.js.
+   ========================================================================== */
+
+/* ---- 1. One focus ring on every control, guest and console --------------- */
+html body:not(.admin) :is(a[href], button, select, input, textarea, [role="tab"]):focus-visible,
+html body.admin :is(a[href], button, select, input, textarea, [role="tab"]):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* ---- 2. Guest app bar: four controls, one height, one icon size ---------- */
+/* Measured before: the side-menu toggle was 38x44, the two round buttons
+   44x44 and the language select 83x38 with 13.4px text — four controls in one
+   row with three heights and two shapes. */
+html body:not(.admin) .appbar-actions { display: flex; align-items: center; gap: 8px; }
+html body:not(.admin) .appbar-actions > button,
+html body:not(.admin) .appbar-actions > .r24-side-toggle {
+  width: 44px; height: 44px; min-width: 44px; flex: 0 0 44px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+}
+html body:not(.admin) .appbar-actions svg { width: 20px; height: 20px; }
+html body:not(.admin) .appbar-actions #lang-select,
+html body:not(.admin) .appbar-actions select {
+  width: auto; min-width: 74px; height: 44px; min-height: 44px;
+  padding-block: 0; padding-inline: 14px 30px; border-radius: 999px;
+  font-size: .82rem; font-weight: 800; line-height: 1;
+}
+
+/* ---- 3. Guest bottom nav: one icon set, one weight ----------------------- */
+/* The four items carried filled 22px glyphs while the app bar carried 20px
+   strokes and the centre action a 36px image, so the row read as three
+   different icon systems. */
+html body:not(.admin) #tabbar svg { width: 22px; height: 22px; }
+html body:not(.admin) #tabbar .premium-cart-icon { width: 26px; height: 26px; }
+html body:not(.admin) #tabbar .tabbar-item { gap: 5px; }
+
+/* ---- 4. Dish sheet footer: the price pill no longer sits on the button --- */
+/* Measured at 390 before: footer 388 wide, stepper 128 at x=21, the Add
+   button 208 at x=161 and its own label starting at x=134 — under the
+   stepper's "+" — while the price pill ran to x=396, past the viewport. */
+html body:not(.admin) #sheet .sheet-foot {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px; align-items: center;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+}
+html body:not(.admin) #sheet .sheet-foot .stepper { justify-self: start; }
+html body:not(.admin) #sheet .stepper button { width: 36px; height: 42px; }
+html body:not(.admin) #sheet-qty { min-width: 24px; }
+html body:not(.admin) #sheet-add {
+  min-width: 0; min-height: 56px; padding-inline: 12px; gap: 8px;
+  font-size: .92rem;
+  justify-content: space-between; overflow: hidden;
+}
+html body:not(.admin) #sheet-add-label {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html body:not(.admin) #sheet-price {
+  flex: 0 0 auto; padding: 3px 6px; font-size: .85rem;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+/* ---- 5. The hero kicker stops being a full-width gold bar ---------------- */
+/* A grid child with display:inline-flex is blockified, so "TODAY'S SPECIAL"
+   stretched to the column width and painted a 600px gold band across the
+   photo at 1280. */
+html body:not(.admin) .hero-copy .hero-kicker,
+html body:not(.admin) .hero-kicker {
+  justify-self: start; width: fit-content; max-width: max-content;
+}
+
+/* ---- 6. Console navigation: reachable, even rows, one pill size ---------- */
+/* Before: the strip sat 1445px down a 390x844 console (under five health
+   pills and the profile card) and at 1280 its 25 tabs wrapped into three
+   ragged centred rows of 10, 9 and 6. */
+html body.admin #tabs { margin-block: 10px 4px; }
+html body.admin #tabs .tab { min-height: 44px; }
+@media (min-width: 900px) {
+  /* Natural widths, wrapped from the start edge: a fixed-column grid clipped
+     "Categories" into "Items" and "Costs & margin" into "Stock & purchase". */
+  html body.admin #tabs {
+    display: flex; flex-wrap: wrap; justify-content: flex-start;
+    gap: 8px; padding: 10px 12px; border-radius: 26px;
+    overflow: visible;
+  }
+  html body.admin #tabs .tab { width: auto; padding-inline: 16px; }
+}
+@media (max-width: 899px) {
+  html body.admin #tabs { padding-inline-end: 30px; }
+  html body.admin #tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent);
+  }
+  html[dir="rtl"] body.admin #tabs {
+    mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent);
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent);
+  }
+  html body.admin #tabs.at-end { mask-image: none; -webkit-mask-image: none; }
+}
+
+/* ---- 7. Console buttons: 44px tall, one quiet disabled state ------------- */
+/* Before: the three header actions were 69px tall while every other button
+   was 48px, and the disabled "Saved" was a 96x69 pale pill that read as an
+   empty field rather than a button. */
+html body.admin .admin-bar .row-actions { align-items: center; }
+html body.admin .admin-bar .row-actions .btn { height: 44px; min-height: 44px; padding-block: 0; }
+html body.admin .btn { min-height: 44px; }
+html body.admin #save-button.is-saved,
+html body.admin #save-button[disabled] {
+  background: transparent; color: var(--muted); border: 1px dashed var(--line);
+  box-shadow: none; opacity: 1;
+}
+
+/* ---- 8. The guest side drawer: a real panel, in both themes -------------- */
+/* Before: a bare ivory list (hard-coded #fffdf7 in dark mode, so a white slab
+   on a black app), no header, no close button, no icons, no active state and
+   no scrim behind it. */
+html body:not(.admin) .r24-side {
+  width: min(320px, 86vw);
+  background: var(--card); color: var(--ink);
+  padding: 14px 14px calc(18px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 4px;
+  box-shadow: -28px 0 70px rgba(4, 8, 6, .28);
+}
+html[data-theme="dark"] body:not(.admin) .r24-side {
+  background: #14120f; color: var(--ink);
+  box-shadow: -28px 0 70px rgba(0, 0, 0, .6);
+}
+html body:not(.admin) .r24-side-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 2px 4px 14px; margin-block-end: 8px;
+  border-block-end: 1px solid var(--line);
+}
+html body:not(.admin) .r24-side-head strong {
+  font-family: var(--display); font-size: 1.05rem; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html body:not(.admin) .r24-side-close {
+  width: 40px; height: 40px; flex: 0 0 40px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--line); background: transparent; color: var(--ink);
+  font-size: 1.25rem; line-height: 1;
+}
+html body:not(.admin) .r24-side a {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 52px; padding-inline: 14px; border-radius: 16px; font-weight: 700;
+}
+html body:not(.admin) .r24-side a svg { width: 20px; height: 20px; flex: 0 0 20px; opacity: .8; }
+html body:not(.admin) .r24-side a[aria-current="page"] {
+  background: var(--accent-soft); color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent);
+}
+html body:not(.admin):has(.r24-side:not([hidden]))::after {
+  content: ""; position: fixed; inset: 0; z-index: 58;
+  background: rgba(6, 12, 9, .45);
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+}

@@ -8343,7 +8343,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '29.3.0') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '29.3.1') showBanner(); })
   .catch(() => {});
 }
 function renderAll() {
