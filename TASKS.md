@@ -1914,3 +1914,14 @@ outside the strip, three rows); below 900 the strip still scrolls by design and
 `activateTab()` now brings the newly active tab into view, so a today-strip
 chip, a health warning or the URL hash cannot leave the selection off-screen.
 `tests/round26-followup.test.js` tests 4 and 5 hold both halves.
+
+## 26.1.3 — the phone strip's edge, same day
+
+At 390 the scrolling tab strip ended mid-word ("R" for Restaurant) with no
+fade, which reads as broken rather than scrollable. The strip now fades its
+last 30px on the inline-end side, mirrored in RTL, and the fade comes off when
+the scroll reaches the end so the pill keeps its own edge. `activateTab()`
+centres the active tab with the strip's own scroll direction, which is negative
+in Arabic, so the selected tab is in view in both directions.
+`tests/round26-followup.test.js` test 6 holds the fade, the mirror and the
+end-of-scroll clear.

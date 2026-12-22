@@ -177,3 +177,44 @@ test('26.1.2: on a phone the tab strip scrolls, and the active tab is brought in
     assert.equal(view.inView, true, 'the active tab "' + view.label + '" is fully visible after it is selected');
   } finally { await page.close(); await server.close(); }
 });
+
+test('26.1.3: the phone strip fades at its inline end, mirrored in RTL, and clears at the end', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  const readStrip = `(() => {
+    const strip = document.getElementById('tabs');
+    const cs = getComputedStyle(strip);
+    const active = strip.querySelector('.tab[aria-selected="true"]');
+    const sb = strip.getBoundingClientRect(), ab = active.getBoundingClientRect();
+    return {
+      mask: cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : (cs.webkitMaskImage || 'none'),
+      atEnd: strip.classList.contains('at-end'),
+      label: active.textContent.trim(),
+      inView: ab.left >= sb.left - 1 && ab.right <= sb.right + 1,
+      scrollLeft: Math.round(strip.scrollLeft),
+    };
+  })()`;
+  try {
+    for (const [lang, mid, end, dir] of [['en', 'orders', 'data', 'right'], ['ar', 'orders', 'data', 'left']]) {
+      const page = await pageWith(390, 844, 'light');
+      try {
+        await page.goto(server.origin + '/admin.html?lang=' + lang, 2400);
+        // mid-scroll: the fade is on, in the strip's own inline direction
+        await page.evaluate(`document.querySelector('#tabs [data-panel="${mid}"]').click()`);
+        await sleep(700);
+        const middle = await page.evaluate(readStrip);
+        assert.equal(middle.atEnd, false, lang + ': a mid-list tab does not end the scroll');
+        assert.ok(middle.mask.includes('linear-gradient'), lang + ': the strip fades at the edge instead of cutting a word');
+        assert.ok(middle.mask.includes('to ' + dir), lang + ': the fade runs to the inline end (' + dir + ')');
+        assert.equal(middle.inView, true, lang + ': the active tab stays fully visible');
+        // end of the scroll: nothing left to hint at, so the fade comes off
+        await page.evaluate(`document.querySelector('#tabs [data-panel="${end}"]').click()`);
+        await sleep(800);
+        const last = await page.evaluate(readStrip);
+        assert.equal(last.atEnd, true, lang + ': the last tab is the end of the strip');
+        assert.equal(last.mask, 'none', lang + ': the fade clears at the end so the pill keeps its edge');
+        assert.equal(last.inView, true, lang + ': the last tab is fully visible');
+      } finally { await page.close(); }
+    }
+  } finally { await server.close(); }
+});
