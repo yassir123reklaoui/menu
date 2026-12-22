@@ -6193,3 +6193,18 @@ html body:not(.admin) .tabbar-center-label {
   html body:not(.admin) #tab-order-label { display: none; }
   html body:not(.admin) .tabbar-item { min-height: 48px; }
 }
+
+/* ---------- 26.1b: a dish badge never runs under the favourite star ----------
+   At 390 the badge stack and the star both sit at the top of a 172px card, so
+   "Chef's Special" / "Spécial du chef" / "Especial del chef" ran underneath the
+   star and read as cut text. The badge now sits at the foot of the photo, where
+   nothing else is placed, and keeps its own line budget. */
+html body:not(.admin) .dish-badges {
+  inset-block-start: auto;
+  inset-block-end: 10px;
+  max-inline-size: calc(100% - 20px);
+}
+html body:not(.admin) .dish-badges .dish-badge {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}

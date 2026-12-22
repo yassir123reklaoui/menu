@@ -1834,3 +1834,55 @@ black & gold luxury for dark mode.
 - DESIGN-BRIEF.md updated to the approved system for Instinct/Design AI.
 - QA screenshots for every surface in qa-emerald/ (local, not shipped);
   tests: tests/emerald-ui.test.js + updated reel-login assertions.
+
+---
+
+# I have done this ... (Instinct, round 26, v26.1.0)
+
+Round 26 is a UI-only round inside the owner-approved v26 system. I tested
+Muse's v26.0.0 first (PR #48 merge `1691e32`), rated it 5/10 overall with the
+evidence in `BUGS.md`, fixed the defects logged against my own round-25 work,
+then built these five UI tasks. Every task was checked in Chrome at 390 and
+1280, light and dark, EN/AR/FR/ES, guest and console, and is held by
+`tests/round26-ui.test.js` (10 tests) and `tests/round26-fixes.test.js` (3).
+
+The five UI tasks:
+
+1. **The approved system actually ships (guest + console, light + dark).**
+   The 26.0 tokens were written at a specificity the older cream/brown rules
+   beat, so the app computed `--bg #fbf6ee` / `--accent #7d560f` in light while
+   the stylesheet read emerald/ivory/gold. A final layer now states the
+   approved tokens at the selectors that win, on every surface, plus the
+   legacy aliases (`--plum`, `--cream`, `--own-*`, `--muse-*`, `--r241-*`)
+   mapped onto them so older components follow. Measured at 390 and 1280:
+   guest light `#faf5ea` / `#0a4d36` / `#b98a2f`; dark `#070707` / `#d9b45c`;
+   console identical. Dark is matte black and gold, never deep-emerald dark.
+2. **The owner console wears the same system.** The light console was still
+   cream/brown with emerald buttons (two palettes on one screen). Header,
+   pill tabs, cards, tables, inputs, focus rings and primary actions now use
+   the tokens in both themes, with serif headings and the same gold accents as
+   the guest app; the 390 layout reflows without horizontal scroll.
+3. **Category rail: one-line labels, a ring on the circle, an RTL edge fade.**
+   "Favourites" wrapped to "Favourite / s" at 390 (62px label box over a 24.8px
+   line) and the selected tile drew a rounded-rectangle box. Labels are now
+   one line with an ellipsis, the selected state is a gold ring on the circular
+   photo/icon, the scroll edge fades on the inline-start side in RTL, and the
+   keyboard focus ring is visible in both themes.
+4. **Discovery hero and dish badges in both directions.** The Arabic hero had
+   a hard vertical seam because the RTL mask ran `-90deg`; the fade now leaves
+   the opaque edge on the copy side, the wave layers are softer, and the
+   title/subtitle have a width budget. The "Chef's Special" badge ran under
+   the favourite star at 390 in EN/FR/ES; it now sits at the foot of the photo.
+5. **Auth and the pill nav: legible where the owner actually looks.** The
+   platform header's title sat white on the bright wave band (far under AA) in
+   `system-ui`; it now uses the approved serif display over a scrim in both
+   themes, with the waves held back. The floating pill nav broke at 390 in
+   French ("Commandes" printed over the centre Order button); the five slots
+   now share the width, labels stay on one line, and under 340px the pill goes
+   icon-only instead of clipping.
+
+Version 26.1.0: `version.json`, `package.json`, `sw.js`, `js/app.js`,
+`platform/api.js`, and the version string only in the five test pins. No new
+shell file was added, so the precache list is unchanged (`tests/sw-shell.test.js`
+still passes). The cart two-row rule, the "never cut" assertions and the
+discovery grid `minmax(0, 1fr)` are untouched.

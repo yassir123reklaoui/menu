@@ -299,3 +299,37 @@ test('26.1: the floating pill nav is emerald in light and black in dark, on the 
     }
   } finally { await server.close(); }
 });
+
+test("26.1b: a dish badge never runs under the favourite star at 390", async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  try {
+    for (const theme of ['light', 'dark']) {
+      for (const lang of ['en', 'fr', 'es', 'ar']) {
+        const page = await pageWith(390, 844, theme);
+        try {
+          await page.goto(server.origin + '/?lang=' + lang, 1700);
+          await page.evaluate(`document.querySelector('[data-tab="menu"]').click()`);
+          await new Promise((r) => setTimeout(r, 900));
+          const rows = await page.evaluate(`(() => {
+            const out = [];
+            for (const card of document.querySelectorAll('.special-card, #menu .item')) {
+              const b = card.querySelector('.dish-badges .dish-badge');
+              const f = card.querySelector('.fav-btn');
+              if (!b || !f) continue;
+              const rb = b.getBoundingClientRect(), rf = f.getBoundingClientRect();
+              const overlap = !(rb.right <= rf.left || rb.left >= rf.right || rb.bottom <= rf.top || rb.top >= rf.bottom);
+              out.push({ text: b.textContent.trim(), overlap, clipped: b.scrollWidth > b.clientWidth + 1 });
+            }
+            return out;
+          })()`);
+          assert.ok(rows.length > 0, theme + '/' + lang + ': badges rendered');
+          for (const row of rows) {
+            assert.equal(row.overlap, false, theme + '/' + lang + ': "' + row.text + '" must not sit under the star');
+            assert.equal(row.clipped, false, theme + '/' + lang + ': "' + row.text + '" must not be clipped');
+          }
+        } finally { await page.close(); }
+      }
+    }
+  } finally { await server.close(); }
+});
