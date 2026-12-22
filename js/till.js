@@ -40,7 +40,14 @@
  function open(opts) {
   const o = opts || {};
   const at = Number.isFinite(Number(o.atMs)) ? Number(o.atMs) : Date.now();
-  return clean({ id: text(o.id) || 'till-' + at, openedAtMs: at, floatMinor: o.floatMinor,
+  // A float the owner mistyped is refused, not rounded up to zero: a drawer
+  // that opens short is a variance the owner would chase all shift.
+  const raw = o.floatMinor;
+  if (raw !== undefined && raw !== null && raw !== '') {
+   const n = Number(raw);
+   if (!Number.isFinite(n) || n < 0) return null;
+  }
+  return clean({ id: text(o.id) || 'till-' + at, openedAtMs: at, floatMinor: raw,
    movements: [], note: o.note });
  }
  // Cash in or out. A closed session takes nothing: the drawer it describes is

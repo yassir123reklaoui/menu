@@ -5934,3 +5934,277 @@ html body.admin .auth-brand { margin-block-end: 22px; }
   html body:not(.admin) #lang-select { padding-inline: 8px; min-height: 38px; }
   html body:not(.admin) .brand-mark { width: 34px; height: 34px; }
 }
+
+/* ==========================================================================
+   26.1 — Round 26 (Instinct): the approved system actually ships.
+   The 26.0 token blocks are written as `html body` / `html[data-theme] body`,
+   which lose to the older `body:not(.admin)` and
+   `html[data-theme="light"] body:not(.admin)` rules on specificity, so the
+   rendered palette was still cream/brown: computed --accent was #7d560f on the
+   guest and #8f6516 in the console, --bg #fbf6ee, not the approved #faf5ea.
+   This layer states the approved tokens at the selectors that win, maps the
+   legacy aliases (--plum, --cream, --own-*, --muse-*, --r241-*) onto them so
+   every older component follows, and then fixes the surfaces that hard-coded
+   the cream palette: the home tabbar/restaurant card, the console chrome, the
+   category rail, the discovery hero in RTL, and the auth header's contrast.
+   ========================================================================== */
+
+/* ---- 1. Approved tokens, at winning specificity ------------------------- */
+/* Light: emerald / ivory / gold (owner, 22 Dec 2026). */
+html[data-theme="light"] body:not(.admin),
+html[data-theme="light"] body.admin,
+body.admin {
+  --bg: #faf5ea; --card: #fffdf7; --card-2: #f4ecd9; --surface-2: #f1e9d6;
+  --ink: #0c2b21; --muted: #4f6257; --line: #e4d9bf;
+  --accent: #0a4d36; --accent-deep: #063626; --accent-ink: #fff8e7;
+  --accent-soft: #e0eee2; --gold: #b98a2f; --gold-ink: #7a5a12; --gold-text: #7a5a12;
+  --on-gold: #241a05; --nav-gold: #d9b45c; --nav-plum: #0a4d36; --nav-cream: #fff8ec;
+  --sage: #9dbeac; --emerald: #0a4d36; --emerald-deep: #063626;
+  --ok: #0d6e3f; --ok-soft: #e2f2e4; --warn: #8a5a00; --warn-soft: #fbf0d3; --danger: #a61c1c;
+  --shadow: 0 18px 40px rgba(6, 54, 38, .14); --shadow-soft: 0 10px 28px rgba(6, 54, 38, .10);
+  --shadow-lift: 0 22px 48px rgba(6, 54, 38, .18);
+  --glow: rgba(185, 138, 47, .35); --glow-strong: rgba(185, 138, 47, .55);
+  /* legacy aliases, so older components inherit the approved palette */
+  --plum: #0a4d36; --plum-deep: #063626; --cream: #fff8ec;
+  --own-cream: #faf5ea; --own-cream2: #f1e9d6; --own-brown: #0a4d36; --own-brown2: #0d6e4c;
+  --own-gold: #c9a24a; --own-ink: #0c2b21;
+  --muse-card: #fffdf7; --muse-cream: #fff8ec; --muse-line: #e4d9bf; --muse-brown: #0a4d36;
+  --muse-gold: #b98a2f; --muse-gold-2: #d9b45c;
+  --r241-panel: #fffdf7; --r241-panel-2: #f4ecd9; --r241-gold: #b98a2f; --r241-gold-2: #d9b45c;
+  --r241-on-gold: #241a05;
+  color-scheme: light;
+}
+/* Dark: black & gold luxury. Emerald only as a functional accent. */
+html[data-theme="dark"] body:not(.admin),
+html[data-theme="dark"] body.admin,
+body:not(.admin) {
+  --bg: #070707; --card: #161513; --card-2: #1e1b16; --surface-2: #211d17;
+  --ink: #f5edd8; --muted: #bdb096; --line: #322a1e;
+  --accent: #d9b45c; --accent-deep: #b98a2f; --accent-ink: #1a1306;
+  --accent-soft: #2a2113; --gold: #d9b45c; --gold-ink: #e9c877; --gold-text: #e9c877;
+  --on-gold: #1a1306; --nav-gold: #d9b45c; --nav-plum: #100e0c; --nav-cream: #f5edd8;
+  --sage: #8a7c5c; --emerald: #d9b45c; --emerald-deep: #100e0c;
+  --ok: #7fd6a4; --ok-soft: #17301f; --warn: #f0c46a; --warn-soft: #33270f; --danger: #ff9d8a;
+  --shadow: 0 18px 44px rgba(0, 0, 0, .55); --shadow-soft: 0 12px 32px rgba(0, 0, 0, .45);
+  --shadow-lift: 0 24px 54px rgba(0, 0, 0, .6);
+  --glow: rgba(217, 180, 92, .35); --glow-strong: rgba(217, 180, 92, .6);
+  --plum: #161513; --plum-deep: #0b0a09; --cream: #f5edd8;
+  --own-cream: #070707; --own-cream2: #14120f; --own-brown: #d9b45c; --own-brown2: #e9c877;
+  --own-gold: #d9b45c; --own-ink: #f5edd8;
+  --muse-card: #161513; --muse-cream: #f5edd8; --muse-line: #322a1e; --muse-brown: #d9b45c;
+  --muse-gold: #d9b45c; --muse-gold-2: #e9c877;
+  --r241-panel: #161513; --r241-panel-2: #1e1b16; --r241-gold: #d9b45c; --r241-gold-2: #e9c877;
+  --r241-on-gold: #1a1306;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) body:not(.admin),
+  html:not([data-theme="light"]) body.admin {
+    --bg: #070707; --card: #161513; --card-2: #1e1b16; --surface-2: #211d17;
+    --ink: #f5edd8; --muted: #bdb096; --line: #322a1e;
+    --accent: #d9b45c; --accent-deep: #b98a2f; --accent-ink: #1a1306;
+    --accent-soft: #2a2113; --gold: #d9b45c; --gold-ink: #e9c877; --gold-text: #e9c877;
+    --on-gold: #1a1306; --nav-gold: #d9b45c; --nav-plum: #100e0c; --nav-cream: #f5edd8;
+    --sage: #8a7c5c; --emerald: #d9b45c; --emerald-deep: #100e0c;
+    --ok: #7fd6a4; --ok-soft: #17301f; --warn: #f0c46a; --warn-soft: #33270f; --danger: #ff9d8a;
+    --plum: #161513; --plum-deep: #0b0a09; --cream: #f5edd8;
+    --own-cream: #070707; --own-cream2: #14120f; --own-brown: #d9b45c; --own-brown2: #e9c877;
+    --own-gold: #d9b45c; --own-ink: #f5edd8;
+    --muse-card: #161513; --muse-cream: #f5edd8; --muse-line: #322a1e; --muse-brown: #d9b45c;
+    --muse-gold: #d9b45c; --muse-gold-2: #e9c877;
+    --r241-panel: #161513; --r241-panel-2: #1e1b16; --r241-gold: #d9b45c; --r241-gold-2: #e9c877;
+    --r241-on-gold: #1a1306;
+    color-scheme: dark;
+  }
+}
+/* The console's own cream block and the home tabbar/card hard-coded the old
+   palette; point them at the tokens so both themes follow. */
+html body.is-home .restaurant-card {
+  background: var(--card); border: 1px solid var(--line);
+  box-shadow: var(--shadow-soft); color: var(--ink);
+}
+html body.is-home .r24-panel {
+  background: var(--card); border: 1px solid var(--line);
+  box-shadow: var(--shadow-soft); color: var(--ink);
+}
+html body.is-home .r24-panel select,
+html body.is-home .field input, html body.is-home .field select, html body.is-home .field textarea,
+html body .field input, html body .field select, html body .field textarea,
+html body #booking input, html body #booking select, html body #booking textarea {
+  background: var(--card); border: 1px solid var(--line); color: var(--ink);
+}
+html body.is-home .save-btn { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+
+/* ---- 2. Console chrome in the owner system ------------------------------ */
+html body.admin {
+  background:
+    radial-gradient(760px 380px at 92% -140px, color-mix(in srgb, var(--gold) 16%, transparent), transparent 66%),
+    radial-gradient(640px 340px at -10% 6%, color-mix(in srgb, var(--sage) 22%, transparent), transparent 62%),
+    var(--bg);
+  color: var(--ink);
+}
+html body.admin h1, html body.admin h2, html body.admin h3,
+html body.admin #console-title {
+  font-family: var(--display); font-weight: 600; color: var(--ink); letter-spacing: 0;
+}
+html[dir="rtl"] body.admin h1, html[dir="rtl"] body.admin h2, html[dir="rtl"] body.admin h3 {
+  font-family: inherit;
+}
+html body.admin .topbar, html body.admin .admin-head, html body.admin header {
+  background: linear-gradient(118deg, var(--card) 0%, var(--accent-soft) 58%, color-mix(in srgb, var(--gold) 26%, var(--card)) 100%);
+  border: 1px solid var(--line); border-radius: 26px; box-shadow: var(--shadow-soft);
+}
+html body.admin .console-card, html body.admin .receiving-card, html body.admin .variance-card,
+html body.admin .daypart-card, html body.admin .backup-preview, html body.admin .stat-card {
+  background: var(--card); border: 1px solid var(--line); color: var(--ink);
+}
+html body.admin #tabs { background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); }
+html body.admin #tabs button {
+  border-radius: 999px; color: var(--muted); font-weight: 700;
+  border: 1px solid transparent; background: transparent;
+}
+html body.admin #tabs button[aria-selected="true"],
+html body.admin #tabs button.is-active {
+  background: linear-gradient(120deg, var(--emerald), var(--emerald-deep));
+  color: var(--accent-ink); border-color: color-mix(in srgb, var(--gold) 50%, transparent);
+  box-shadow: 0 8px 20px var(--glow);
+}
+html[data-theme="dark"] body.admin #tabs button[aria-selected="true"],
+html[data-theme="dark"] body.admin #tabs button.is-active {
+  background: linear-gradient(120deg, #e9c877, var(--gold)); color: #1a1306;
+}
+html body.admin .btn.primary, html body.admin button.primary, html body.admin .btn.gold {
+  background: linear-gradient(120deg, var(--emerald), var(--emerald-deep));
+  color: var(--accent-ink); border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  border-radius: 999px; box-shadow: 0 10px 24px var(--glow);
+}
+html[data-theme="dark"] body.admin .btn.primary, html[data-theme="dark"] body.admin button.primary,
+html[data-theme="dark"] body.admin .btn.gold {
+  background: linear-gradient(120deg, #e9c877, var(--gold)); color: #1a1306;
+}
+html body.admin table th { color: var(--muted); font-weight: 800; }
+html body.admin table tr { border-color: var(--line); }
+html body.admin a { color: var(--accent); }
+html[data-theme="dark"] body.admin a { color: var(--gold-ink); }
+html body.admin input, html body.admin select, html body.admin textarea {
+  background: var(--card); border: 1px solid var(--line); color: var(--ink);
+}
+html body.admin input:focus-visible, html body.admin select:focus-visible,
+html body.admin textarea:focus-visible, html body.admin button:focus-visible {
+  outline: 3px solid var(--gold); outline-offset: 2px;
+}
+
+/* The floating pill nav is emerald in light and matte black in dark, per the
+   approved system. The old `body.is-home .tabbar` cream rule is retired here
+   so the discovery page wears the same pill as the rest of the app. */
+html body.is-home .tabbar {
+  background: linear-gradient(120deg, var(--emerald), var(--emerald-deep));
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  box-shadow: var(--shadow-lift);
+}
+html[data-theme="dark"] body.is-home .tabbar {
+  background: linear-gradient(120deg, #171410, #0a0908);
+  border-color: color-mix(in srgb, var(--gold) 65%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) body.is-home .tabbar {
+    background: linear-gradient(120deg, #171410, #0a0908);
+    border-color: color-mix(in srgb, var(--gold) 65%, transparent);
+  }
+}
+
+/* ---- 3. Category rail: labels stay on one line, the ring is round ------- */
+html body:not(.admin) .rail-tile[aria-pressed="true"] {
+  background: transparent; box-shadow: none;
+}
+html body:not(.admin) .rail-label {
+  max-width: none; white-space: nowrap; overflow: visible;
+  display: block; -webkit-line-clamp: none;
+  font-size: .8rem; line-height: 1.25; text-align: center;
+}
+html body:not(.admin) .rail-tile { min-width: 84px; }
+html body:not(.admin) .rail-tile[aria-pressed="true"] .rail-icon,
+html body:not(.admin) .rail-tile[aria-pressed="true"] .rail-photo {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 55%, transparent), 0 12px 26px var(--glow);
+}
+html body:not(.admin) .rail-tile:focus-visible {
+  outline: 3px solid var(--gold); outline-offset: 4px; border-radius: 26px;
+}
+/* The rail's edge fade must mirror in Arabic. */
+html body:not(.admin) .rail {
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+}
+html[dir="rtl"] body:not(.admin) .rail {
+  mask-image: linear-gradient(270deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: linear-gradient(270deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+}
+
+/* ---- 4. Discovery hero in RTL, and a readable title -------------------- */
+/* The photo sits at the inline-end; in RTL that is the left, so the fade has
+   to run the other way. 26.0 used -90deg, which left a hard vertical cut. */
+html[dir="rtl"] body:not(.admin) .discovery-hero-photo {
+  mask-image: linear-gradient(90deg, #000 74%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 74%, transparent 100%);
+}
+html body:not(.admin) #discovery-title { max-width: 62%; }
+html[dir="rtl"] body:not(.admin) #discovery-title { max-width: 64%; }
+html body:not(.admin) #discovery-sub { max-width: 58%; }
+html body:not(.admin) .discovery-head::before { opacity: .58; }
+html body:not(.admin) .discovery-head::after { opacity: .52; }
+
+/* ---- 5. Auth header: serif display, and the title clears AA ------------ */
+html body.admin .auth-hero { position: relative; }
+html body.admin .auth-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(3, 22, 15, .62) 0%, rgba(3, 22, 15, .34) 52%, transparent 78%);
+}
+html[data-theme="dark"] body.admin .auth-hero::before {
+  background: linear-gradient(180deg, rgba(0, 0, 0, .66) 0%, rgba(0, 0, 0, .38) 52%, transparent 78%);
+}
+html body.admin .auth-waves { opacity: .62; }
+html body.admin .auth-title {
+  font-family: var(--display); font-weight: 600; letter-spacing: 0;
+  color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, .45);
+}
+html[dir="rtl"] body.admin .auth-title { font-family: inherit; }
+
+/* ---- 6. Bottom pill nav: five labels fit at 390 in every language ------ */
+/* French is the tight one: "Commander" (centre) and "Commandes" (fourth) met
+   in the middle at 390 and drew over each other. The items may shrink, the
+   labels stay on one line, and the type scales with the viewport instead of
+   overflowing the pill. */
+html body:not(.admin) .tabbar { justify-content: space-between; gap: 2px; }
+html body:not(.admin) .tabbar-item,
+html body:not(.admin) .tabbar-center { flex: 1 1 auto; min-width: 0; }
+html body:not(.admin) .tabbar-item > span,
+html body:not(.admin) .tabbar-center-label {
+  max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: clamp(.56rem, 2.4vw, .78rem); line-height: 1.2; letter-spacing: -.01em;
+  padding-inline: 1px;
+}
+/* Below 340px there is no honest room for five words: the pill goes
+   icon-only rather than clipping a label mid-word. The buttons keep their
+   44px targets and their accessible names. */
+@media (max-width: 340px) {
+  html body:not(.admin) .tabbar-item > span,
+  html body:not(.admin) .tabbar-center-label,
+  html body:not(.admin) #tab-order-label { display: none; }
+  html body:not(.admin) .tabbar-item { min-height: 48px; }
+}
+
+/* ---------- 26.1b: a dish badge never runs under the favourite star ----------
+   At 390 the badge stack and the star both sit at the top of a 172px card, so
+   "Chef's Special" / "Spécial du chef" / "Especial del chef" ran underneath the
+   star and read as cut text. The badge now sits at the foot of the photo, where
+   nothing else is placed, and keeps its own line budget. */
+html body:not(.admin) .dish-badges {
+  inset-block-start: auto;
+  inset-block-end: 10px;
+  max-inline-size: calc(100% - 20px);
+}
+html body:not(.admin) .dish-badges .dish-badge {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}

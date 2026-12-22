@@ -68,7 +68,7 @@ test('round-8 surfaces wired', () => {
  for (const panel of ['service', 'costs', 'feedback']) assert.match(adminHtml, new RegExp('panel-' + panel));
  for (const id of ['call-waiter-btn', 'ask-bill-btn', 'outbox-box', 'receipt-box']) assert.match(indexHtml, new RegExp(id));
  for (const mod of ['costs', 'health', 'service', 'feedback', 'outbox']) assert.match(sw, new RegExp("'" + mod + "'"));
- assert.match(read('version.json'), /26\.0\.0/);
+ assert.match(read('version.json'), /26\.1\.0/);
 });
 
 test('hotfix 8.0.1: profitability rows render localized names, RTL nav fade is logical', () => {
