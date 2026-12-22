@@ -16,7 +16,8 @@
 // (advancing kitchen/service states) and can never open menu, prices or the
 // data export. Inside a staff tab the same line holds per action (bug 15):
 // staff advance states, but exporting or clearing the order log, changing
-// its cap, recording payments and reading customer phones are owner work.
+// its cap, recording payments, reading guest/customer phones, closing the
+// day and managing the driver list are owner work.
 // An unknown role fails closed to staff, never open to owner (bug 44). A forgotten PIN never deletes the menu: the console offers the
 // recovery path (clear the PIN record with the device, menu untouched), and
 // removing a PIN that exists requires the current PIN.
@@ -167,6 +168,7 @@
  ]);
  const OWNER_ACTIONS = Object.freeze([
   'orders.export', 'orders.clear', 'orders.cap', 'orders.customers',
+  'orders.guestPhone', 'day.close', 'delivery.drivers',
   'payments.record', 'payments.split', 'till.open', 'till.move', 'till.close',
   'floor.assign', 'floor.seat', 'waitlist.manage', 'menu.edit',
   'settings.edit', 'data.export', 'data.import', 'pin.manage', 'staff.manage',

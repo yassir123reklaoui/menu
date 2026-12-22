@@ -504,17 +504,23 @@ function applyConsoleLang() {
   return node;
  }
  function field(label, input) {
-  return el('label', { class: 'field-inline' }, [label, input]);
+  // A string label is a child text node, which el() does not translate:
+  // route it through TT here so field('To') reaches an Arabic console.
+  return el('label', { class: 'field-inline' }, [typeof label === 'string' ? TT(label) : label, input]);
  }
  function textInput(value, onChange, extra) {
   const input = el('input', Object.assign({ type: 'text', value: value === undefined ? '' : value }, extra || {}));
   input.addEventListener('change', () => onChange(input.value)); return input;
  }
- function localizedInputs(object, onChange) {
+ function localizedInputs(object, onChange, fieldPrefix) {
   const wrap = el('div', { class: 'grid locales' }); for (const code of LOCALES) {
+   const extra = { dir: MenuI18n.dirFor(code) };
+   // Bug 74: tag the inputs with their document path so a validation
+   // error like categories[1].name can mark the field itself.
+   if (fieldPrefix) extra['data-field'] = fieldPrefix;
    wrap.appendChild(field(LOCALE_NAMES[code], textInput(object[code] || '', (value) => {
     object[code] = value; onChange();
-   }, { dir: MenuI18n.dirFor(code) })));
+   }, extra)));
   }
   return wrap;
  }
@@ -523,30 +529,81 @@ function applyConsoleLang() {
   const error = el('span', { class: 'small', style: 'color:#b91c1c' }); input.addEventListener('change', () => {
    const parsed = MenuMoney.parseMoneyInput(input.value, doc.restaurant.currency); if (!parsed.ok) {
     error.textContent = parsed.error === 'too-many-decimals'
-     ? 'Too many decimals for ' + doc.restaurant.currency
-     : 'Enter a price such as 65 or 65.50';
+     ? TT('Too many decimals for {currency}', { currency: doc.restaurant.currency })
+     : TT('Enter a price such as 65 or 65.50');
+    input.setAttribute('aria-invalid', 'true'); input.classList.add('invalid-field');
     return;
    }
-   error.textContent = ''; onChange(parsed.minor);
+   error.textContent = ''; input.removeAttribute('aria-invalid');
+   input.classList.remove('invalid-field'); onChange(parsed.minor);
   }); return el('div', {}, [input, error]);
  }
  function setStatus(message, kind) {
   const node = $('status'); node.textContent = message || ''; node.className = 'status-line no-print' + (kind ? ' ' + kind : '');
  }
+ // Bug 82: validation errors name dayparts by internal id
+ // (dayparts: "daypart-2" and "lunch" overlap). The owner named them;
+ // show those names wherever an error is displayed.
+ function daypartNamesIn(message, extraDayparts) {
+  let shown = String(message);
+  const parts = [...(doc.dayparts || []), ...(extraDayparts || [])];
+  // Longest id first so a short id cannot eat part of a longer one.
+  parts.sort((a, b) => String(b.id || '').length - String(a.id || '').length);
+  for (const dp of parts) {
+   if (!dp || !dp.id) continue;
+   shown = shown.split(dp.id).join(MenuI18n.pickName(dp.name, consoleLang) || dp.id);
+  }
+  return shown;
+ }
+ // Bug 74: mark the offending field itself and take the owner to it.
+ // Returns the node marked, or null when no field carries that path.
+ function markInvalidField(fieldName, attemptedValue) {
+  const node = document.querySelector('[data-field="' + fieldName + '"]');
+  if (!node) return null;
+  if (attemptedValue !== undefined && 'value' in node) node.value = attemptedValue;
+  node.setAttribute('aria-invalid', 'true'); node.classList.add('invalid-field');
+  if (node.focus) node.focus();
+  if (node.scrollIntoView) node.scrollIntoView({ block: 'center' });
+  return node;
+ }
  function showErrors(errors) {
   const node = $('status'); node.className = 'status-line no-print error';
-  node.textContent = TT('Not saved: {n} problems', { n: errors.length });
   document.querySelectorAll('[aria-invalid="true"]').forEach((n) => {
    n.removeAttribute('aria-invalid'); n.classList.remove('invalid-field');
   });
+  // An error path (restaurant.taxPercent, categories[1].name, items[0].id)
+  // marks every input tagged with that path, its restaurant-less form, or
+  // its last segment -- one invalid field must not block every later save
+  // while staying invisible (bug 74).
+  let firstMarked = null;
   for (const error of errors) {
-   const m = String(error).match(/^(?:restaurant\.)?([A-Za-z]+)/);
-   if (m) document.querySelectorAll('[data-field="' + m[1] + '"]').forEach((n) => {
-    n.setAttribute('aria-invalid', 'true'); n.classList.add('invalid-field');
-   });
+   const path = String(error).split(':')[0].trim();
+   const candidates = [path, path.replace(/^restaurant\./, ''),
+    path.split('.').pop(), path.split(/[.[\]]/).filter(Boolean).pop()];
+   if (path === 'restaurant.lat/lng') candidates.push('lat', 'lng');
+   for (const candidate of [...new Set(candidates.filter(Boolean))]) {
+    document.querySelectorAll('[data-field="' + candidate + '"]').forEach((n) => {
+     n.setAttribute('aria-invalid', 'true'); n.classList.add('invalid-field');
+     n.setAttribute('aria-describedby', 'status');
+     if (!firstMarked) firstMarked = n;
+    });
+    if (firstMarked) break;
+   }
   }
-  const list = el('ul', { class: 'error-list' }); for (const message of errors.slice(0, 8)) list.appendChild(el('li', { text: message }));
-  if (errors.length > 8) list.appendChild(el('li', { text: TT('…and ') + (errors.length - 8) + ' more' })); node.appendChild(list);
+  const shown = errors.map((error) => daypartNamesIn(error));
+  node.textContent = firstMarked
+   ? TT('Fix the marked field, then save again: {error}', { error: shown[0] })
+   : TT('Not saved: {n} problems', { n: errors.length });
+  const list = el('ul', { class: 'error-list' });
+  for (const message of shown.slice(0, 8)) list.appendChild(el('li', { text: message }));
+  if (shown.length > 8) {
+   list.appendChild(el('li', { text: TT('…and {n} more', { n: shown.length - 8 }) }));
+  }
+  node.appendChild(list);
+  if (firstMarked) {
+   if (firstMarked.focus) firstMarked.focus();
+   if (firstMarked.scrollIntoView) firstMarked.scrollIntoView({ block: 'center' });
+  }
  }
  function commit(message, opts) {
   const result = MenuMenu.setMenu(doc, { ...(opts || {}), summary: message || (opts && opts.summary) });
@@ -603,6 +660,12 @@ function applyConsoleLang() {
   if (first) return;
   staffScope.invalidate();
   staffView = { loaded: false, loading: false, error: '', rows: [], members: [], invites: [] };
+  // The platform panel's staff/audit load is profile-scoped too (bug 26):
+  // an in-flight answer for the old profile must not land in the new one,
+  // and its busy flag must not block the new profile's own load.
+  r14StaffScope.invalidate(); r14AuditScope.invalidate();
+  r14View.staff = null; r14View.audit = null; r14View.loadedFor = '';
+  if (r14View.busy === 'staff') r14View.busy = '';
   runOverrides = {}; receivingInputs = {}; lastReceiving = null; stockErrors = [];
   pendingSheet = null; pendingBackup = null;
   itemQuery = ''; itemCategory = ''; itemState = 'all';
@@ -645,7 +708,7 @@ function applyConsoleLang() {
  // committed immediately, but a refused write leaves doc ahead of storage.
  function confirmDiscard(action) {
   if (docIsSaved()) return true;
-  return window.confirm(TT('There are unsaved changes in this profile. ') + action + ' anyway?');
+  return window.confirm(TT('There are unsaved changes in this profile. Continue anyway?'));
  }
  function renderProfiles() {
   const box = $('profile-bar'); if (!box) return;
@@ -664,7 +727,7 @@ function applyConsoleLang() {
    renderAll();
   });
   const askName = (current) => {
-   const next = window.prompt('Profile name', current);
+   const next = window.prompt(TT('Profile name'), current);
    return next === null ? null : next;
   };
   box.append(
@@ -691,7 +754,7 @@ function applyConsoleLang() {
    } }),
    el('button', { class: 'btn danger', text: TX('admin.r21.profileDelete', 'Delete'), onclick: () => {
     const current = MenuMenu.activeProfile();
-    if (!window.confirm(TT('Delete "') + current.name + '" and its revisions? Orders and bookings already logged stay on the device.')) return;
+    if (!window.confirm(TT('Delete "{name}" and its revisions? Orders and bookings already logged stay on the device.', { name: current.name }))) return;
     const result = MenuMenu.deleteProfile(current.id);
     if (!result.ok) { setStatus(TT('Cannot delete: ') + result.reason, 'error'); return; }
     doc = clone(MenuMenu.getMenu()); setStatus(TT('Profile deleted'), 'ok'); renderAll();
@@ -730,7 +793,7 @@ function activateTab(panel, options) {
   const previousPanel = document.querySelector('.panel.is-active');
   let target = ALL_PANELS.indexOf(panel) !== -1 ? panel : (role === 'staff' ? 'orders' : 'settings');
   if (!MenuPin.canAccess(role, target)) {
-   setStatus(TT('Staff view cannot open "') + target + '" — Orders, Service and Bookings only.', 'error');
+   setStatus(TT('Staff view cannot open "{target}" — Orders, Service and Bookings only.', { target: T('admin.tab.' + target) }), 'error');
    target = 'orders';
   }
   for (const tab of document.querySelectorAll('.tab')) {
@@ -1426,41 +1489,47 @@ function activateTab(panel, options) {
    chip('Inbox unread', String(MenuInbox.unreadCount(inboxModel().items)), 'inbox'),
    chip('Running offers', String(strip.runningOffers), 'offers'),
    chip('Last revision', strip.lastRevisionAtMs
-    ? MenuHours.formatDayTime(consoleZone(), strip.lastRevisionAtMs, 'en') : '—', 'revisions'),
+    ? MenuHours.formatDayTime(consoleZone(), strip.lastRevisionAtMs, consoleLang) : '—', 'revisions'),
   );
   const warningText = (warning) => {
    if (warning.id === 'storage-nearly-full') {
-    return ['Browser storage is nearly full: ' + Math.round(warning.bytes / 1024) + ' KB of about ' +
-     Math.round(warning.limitBytes / 1024) + ' KB used. Export the JSON and remove a photo or two.', 'data'];
+    return [TT('Browser storage is nearly full: {used} KB of about {limit} KB used. Export the JSON and remove a photo or two.',
+     { used: Math.round(warning.bytes / 1024), limit: Math.round(warning.limitBytes / 1024) }), 'data'];
    }
    if (warning.id === 'share-too-long') {
-    return ['The share link is ' + warning.length + ' characters, past the ' + warning.limit +
-     ' limit. Send the JSON export instead.', 'share'];
+    return [TT('The share link is {length} characters, past the {limit} limit. Send the JSON export instead.',
+     { length: warning.length, limit: warning.limit }), 'share'];
    }
    if (warning.id === 'no-whatsapp') {
-    return ['No WhatsApp number: guests can browse but cannot order.', 'settings'];
+    return [TT('No WhatsApp number: guests can browse but cannot order.'), 'settings'];
    }
    if (warning.id === 'no-categories-with-items') {
-    return ['No category has any items: the guest menu is empty.', 'categories'];
+    return [TT('No category has any items: the guest menu is empty.'), 'categories'];
    }
    if (warning.id === 'low-stock') {
     const item = doc.items.find((entry) => entry.id === warning.itemId);
-    return [warning.count + ' item(s) at or below ' + warning.threshold + ' left' +
-     (item ? ' (lowest: ' + (item.name.en || item.id) + ', ' + warning.remaining + ' left)' : '') +
-     '. Restock in Items; stock is per device.', 'items'];
+    return [item
+     ? TT('Low stock: {count} at or below {threshold} left. Lowest: {name}, {remaining} left. Restock in Items; stock is per device.',
+       { count: warning.count, threshold: warning.threshold,
+         name: MenuI18n.pickName(item.name, consoleLang) || item.id, remaining: warning.remaining })
+     : TT('Low stock: {count} at or below {threshold} left. Restock in Items; stock is per device.',
+       { count: warning.count, threshold: warning.threshold }), 'items'];
    }
    const item = doc.items.find((entry) => entry.id === warning.itemId);
    const group = item && (item.options || []).find((entry) => entry.id === warning.groupId);
-   return [warning.count + ' required option group(s) have no default choice' +
-    (item ? ' (first: ' + (item.name.en || item.id) + ' / ' +
-     ((group && group.name.en) || warning.groupId) + ')' : '') +
-    '. Tick "Default" on a choice in Items.', 'items'];
+   return [item
+    ? TT('Required option groups with no default choice: {count}. First: {name} / {group}. Tick "Default" on a choice in Items.',
+      { count: warning.count, name: MenuI18n.pickName(item.name, consoleLang) || item.id,
+        group: (group && MenuI18n.pickName(group.name, consoleLang)) || warning.groupId })
+    : TT('Required option groups with no default choice: {count}. Tick "Default" on a choice in Items.',
+      { count: warning.count }), 'items'];
   };
   warnBox.innerHTML = '';
   const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) });
   for (const d of health.deductions) {
    warnBox.appendChild(el('button', { class: 'health-warning', onclick: () => activateTab(d.tab) },
-    [el('span', { text: TT('Health −') + d.points + ' (' + d.key + ', ' + d.count + (d.total ? '/' + d.total : '') + ')' }),
+    [el('span', { text: TT('Health −{points} ({key}, {count}{total})',
+      { points: d.points, key: d.key, count: d.count, total: d.total ? '/' + d.total : '' }) }),
      el('span', { text: TT('Fix →') })]));
   }
   for (const warning of result.warnings) {
@@ -1488,7 +1557,9 @@ function activateTab(panel, options) {
   const host = document.createElement('div');
   host.className = 'r24-mount';
   panel.appendChild(host);
-  window.MenuRound24Console.mount(panelName, host);
+  // The driver list is owner work (bug 15): staff get the card read-only.
+  window.MenuRound24Console.mount(panelName, host,
+   { canManageDrivers: canDo('delivery.drivers') });
  }
  // ---- Round 29 admin (Muse, v28.0.0) -----------------------------------
  // Five systems on top of the existing console: live board controls, bulk
@@ -1508,6 +1579,9 @@ function activateTab(panel, options) {
  function setSelectedOrders(ids) { r29OrderSelection = MenuProfiles.scopedSelection(activeId(), [...ids]); }
  let r29ReportDays = 7;
  let r29EditingBranchId = '';
+ // Bulk advance runs one at a time (bug 18); the guard outlives each
+ // renderOrders() so a double-click cannot start a second run mid-flight.
+ const r29BulkGuard = MenuAdmin29.createInFlightGuard();
  function r29DishName(item) {
   return MenuI18n.pickName(item && item.name, consoleLang) || (item && item.id) || '';
  }
@@ -1534,7 +1608,7 @@ function activateTab(panel, options) {
   try { openNow = MenuClosures.status(restaurant, Date.now(), restaurant.timezone).open === true; } catch (e) { openNow = false; }
   const link = MenuMenu.menuLink(menuPageUrl(), { lang: consoleLang });
   const qrBox = el('div', { class: 'qr r29-qr' });
-  try { qrBox.innerHTML = MenuQr.toSvgText(link, { ecLevel: 'M', margin: 2 }); qrA11y(qrBox, T('admin.r29.profileTitle'), link); }
+  try { qrBox.innerHTML = MenuQr.toSvgText(link, { ecLevel: 'M', margin: 2, title: T('admin.r29.profileTitle') + ': ' + link }); qrA11y(qrBox, T('admin.r29.profileTitle'), link); }
   catch (e) { qrBox.textContent = link; }
   const linkOut = el('p', { class: 'small r29-link', dir: 'ltr', text: link });
   const card = el('div', { class: 'card r29-card' }, [
@@ -1554,7 +1628,7 @@ function activateTab(panel, options) {
        catch (e) { setStatus(T('admin.r29.linkCopyFailed'), 'error'); }
       } }),
       el('button', { class: 'btn', text: T('admin.r29.downloadQr'), onclick: () => {
-       try { downloadText('menu-qr.svg', MenuQr.toSvgText(link, { ecLevel: 'M', margin: 2 }), 'image/svg+xml'); }
+       try { downloadText('menu-qr.svg', MenuQr.toSvgText(link, { ecLevel: 'M', margin: 2, title: TT('Menu QR code') + ': ' + link }), 'image/svg+xml'); }
        catch (e) { setStatus(T('admin.r29.linkCopyFailed'), 'error'); }
       } }),
       el('button', { class: 'btn', text: T('admin.r29.qrPoster'), onclick: () => activateTab('print') }),
@@ -1850,10 +1924,18 @@ function activateTab(panel, options) {
  }
  function pad2(n) { return String(n).padStart(2, '0'); }
  // 5. Dish stock workflow (Stock tab, above ingredient purchase).
- function stockHistory() { return MenuAdmin29.cleanHistory(MenuStore.load('stockHistory', []), 100); }
+ // Stock history is per profile (bug 34): entries carry profileId, legacy
+ // entries belong to the first profile, and saving merges back into the
+ // full list so one café's moves never erase another's.
+ function stockHistoryAll() {
+  const firstId = MenuMenu.profiles().profiles[0].id;
+  return MenuAdmin29.cleanHistory(MenuStore.load('stockHistory', []), Number.MAX_SAFE_INTEGER)
+   .map((entry) => (entry.profileId ? entry : { ...entry, profileId: firstId }));
+ }
+ function stockHistory() { return scoped(stockHistoryAll()); }
  function applyStockChange(item, change, reason) {
   const result = MenuAdmin29.adjustStock(doc.items, item.id, change, {
-   atMs: Date.now(), reason, threshold: MenuStock.threshold(doc.restaurant),
+   atMs: Date.now(), reason, threshold: MenuStock.threshold(doc.restaurant), profileId: activeId(),
   });
   if (!result.ok) { setStatus(T('admin.r29.stockBad'), 'error'); return; }
   const before = doc.items;
@@ -1865,16 +1947,16 @@ function activateTab(panel, options) {
   const message = T('admin.r29.stockChanged', { name: r29DishName(item),
    from: result.entry.from === null ? '—' : result.entry.from, to: result.entry.to });
   if (!commit(message)) { doc.items = before; return; }
-  MenuStore.save('stockHistory', MenuAdmin29.pushHistory(stockHistory(), result.entry, 100));
+  MenuStore.save('stockHistory', MenuAdmin29.pushHistory(stockHistoryAll(), result.entry, 100));
   renderStock(); renderItems();
  }
  function stockRow(item, threshold) {
   const state = MenuAdmin29.stockState(item, threshold);
-  const set = el('input', { type: 'number', min: '0', step: '1', value: String(item.stockQty || 0),
+  const set = el('input', { type: 'number', min: '0', max: String(MenuAdmin29.MAX_STOCK || 1000000), step: '1', value: String(item.stockQty || 0),
    style: 'width:84px', 'aria-label': T('admin.r29.setStock', { name: r29DishName(item) }) });
   set.addEventListener('change', () => {
    const parsed = Number(String(set.value).trim());
-   if (!Number.isInteger(parsed) || parsed < 0) { setStatus(T('admin.r29.stockBad'), 'error'); renderStock(); return; }
+   if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > (MenuAdmin29.MAX_STOCK || 1000000)) { setStatus(T('admin.r29.stockBad'), 'error'); renderStock(); return; }
    applyStockChange(item, { set: parsed }, 'set');
   });
   return el('div', { class: 'r29-stock-row is-' + state }, [
@@ -1955,10 +2037,11 @@ function activateTab(panel, options) {
   const errors = MenuMenu.validateSettings(candidate)
    .filter((e) => e.indexOf('restaurant.' + fieldName) === 0);
   if (errors.length) {
-   setStatus(T('admin.fix65.settingsBad', { error: errors[0] }), 'error');
+   // Bug 74: keep the typed (invalid) value in the marked field and focus
+   // it, instead of re-rendering the old value with a red outline.
+   setStatus(TT('Fix the marked field, then save again: {error}', { error: errors[0] }), 'error');
    renderSettings();
-   const node = document.querySelector('[data-field="' + fieldName + '"]');
-   if (node) { node.setAttribute('aria-invalid', 'true'); node.classList.add('invalid-field'); }
+   markInvalidField(fieldName, value);
    return false;
   }
   const before = restaurant[fieldName];
@@ -1973,10 +2056,9 @@ function activateTab(panel, options) {
   const errors = MenuMenu.validateSettings({ ...doc.restaurant, currency: to })
    .filter((e) => e.indexOf('restaurant.currency') === 0);
   if (errors.length) {
-   setStatus(T('admin.fix65.settingsBad', { error: errors[0] }), 'error');
+   setStatus(TT('Fix the marked field, then save again: {error}', { error: errors[0] }), 'error');
    renderSettings();
-   const node = document.querySelector('[data-field="currency"]');
-   if (node) { node.setAttribute('aria-invalid', 'true'); node.classList.add('invalid-field'); }
+   markInvalidField('currency', to);
    return;
   }
   if (!window.confirm(T('admin.fix65.currencyConfirm', { from, to }))) {
@@ -1994,7 +2076,7 @@ function activateTab(panel, options) {
   if (!restaurant.hours || typeof restaurant.hours !== 'object') restaurant.hours = {};
   const identity = el('div', { class: 'card' }, [
    el('h2', { text: TT('Restaurant') }),
-   el('div', { class: 'field-inline' }, [el('span', { text: TT('Name, per language') }), localizedInputs(restaurant.name, () => commit())]),
+   el('div', { class: 'field-inline' }, [el('span', { text: TT('Name, per language') }), localizedInputs(restaurant.name, () => commit(), 'restaurant.name')]),
    el('div', { class: 'grid', style: 'margin-top:10px' }, [
     field(TT('WhatsApp (digits, international)'), textInput(restaurant.whatsapp, (value) => {
      commitSetting('whatsapp', value.replace(/[^0-9]/g, ''));
@@ -2009,23 +2091,38 @@ function activateTab(panel, options) {
      if (commitSetting('baseUrl', value.trim())) renderTables();
     }, { placeholder: 'https://owner.github.io/menu/', 'data-field': 'baseUrl' })),
     field(TT('Tables (comma-separated)'), textInput((restaurant.tables || []).join(', '), (value) => {
-     restaurant.tables = value.split(',').map((part) => part.trim()).filter(Boolean); commit(); renderTables();
-    })),
+     const before = restaurant.tables;
+     restaurant.tables = value.split(',').map((part) => part.trim()).filter(Boolean);
+     if (!commit()) { restaurant.tables = before; renderSettings(); markInvalidField('tables', value); return; }
+     renderTables();
+    }, { 'data-field': 'tables' })),
     field(TT('Tax % (0–100)'), textInput(String(Number.isInteger(restaurant.taxPercent) ? restaurant.taxPercent : 0), (value) => {
      const parsed = Number(String(value).trim());
-     if (!Number.isInteger(parsed)) { setStatus(TT('Tax must be a whole percent 0–100'), 'error'); return; }
-     restaurant.taxPercent = parsed; commit('Tax saved');
-    }, { inputmode: 'numeric' })),
+     if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+      setStatus(TT('Tax must be a whole percent 0–100'), 'error'); markInvalidField('taxPercent', value); return;
+     }
+     const before = restaurant.taxPercent; restaurant.taxPercent = parsed;
+     if (!commit('Tax saved')) { restaurant.taxPercent = before; renderSettings(); markInvalidField('taxPercent', value); }
+    }, { inputmode: 'numeric', 'data-field': 'taxPercent' })),
     field(TT('Low stock warning at (left)') + ' (' + (Number.isInteger(restaurant.lowStockThreshold) ? restaurant.lowStockThreshold : MenuStock.DEFAULT_LOW) + ')', textInput(String(Number.isInteger(restaurant.lowStockThreshold) ? restaurant.lowStockThreshold : MenuStock.DEFAULT_LOW), (value) => {
      const parsed = Number(String(value).trim());
-     if (!Number.isInteger(parsed) || parsed < 0) { setStatus(TT('Low stock must be a whole count 0 or more'), 'error'); return; }
-     restaurant.lowStockThreshold = parsed; commit('Low stock threshold saved');
-    }, { inputmode: 'numeric' })),
+     if (!Number.isInteger(parsed) || parsed < 0) {
+      setStatus(TT('Low stock must be a whole count 0 or more'), 'error');
+      markInvalidField('lowStockThreshold', value); return;
+     }
+     const before = restaurant.lowStockThreshold; restaurant.lowStockThreshold = parsed;
+     if (!commit('Low stock threshold saved')) {
+      restaurant.lowStockThreshold = before; renderSettings(); markInvalidField('lowStockThreshold', value);
+     }
+    }, { inputmode: 'numeric', 'data-field': 'lowStockThreshold' })),
     field(TT('Service charge % (0–100)'), textInput(String(Number.isInteger(restaurant.servicePercent) ? restaurant.servicePercent : 0), (value) => {
      const parsed = Number(String(value).trim());
-     if (!Number.isInteger(parsed)) { setStatus(TT('Service must be a whole percent 0–100'), 'error'); return; }
-     restaurant.servicePercent = parsed; commit('Service saved');
-    }, { inputmode: 'numeric' })),
+     if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+      setStatus(TT('Service must be a whole percent 0–100'), 'error'); markInvalidField('servicePercent', value); return;
+     }
+     const before = restaurant.servicePercent; restaurant.servicePercent = parsed;
+     if (!commit('Service saved')) { restaurant.servicePercent = before; renderSettings(); markInvalidField('servicePercent', value); }
+    }, { inputmode: 'numeric', 'data-field': 'servicePercent' })),
     (() => {
      const box = el('input', { type: 'checkbox', checked: restaurant.pricesIncludeTax === true });
      box.addEventListener('change', () => { restaurant.pricesIncludeTax = box.checked; commit('Tax display saved'); });
@@ -2053,12 +2150,20 @@ function activateTab(panel, options) {
   const restaurant = doc.restaurant;
   const note = el('p', { class: 'small muted' });
   const round = (value) => Math.round(value * 1000000) / 1000000;
-  const setPoint = (lat, lng, message) => {
+  const setPoint = (lat, lng, message, fieldName, attempted) => {
    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
-    setStatus(T('admin.location.pointInvalid'), 'error'); return;
+    setStatus(T('admin.location.pointInvalid'), 'error');
+    if (fieldName) markInvalidField(fieldName, attempted);
+    return;
    }
+   const beforeLat = restaurant.lat, beforeLng = restaurant.lng;
    restaurant.lat = round(lat); restaurant.lng = round(lng);
-   commit(message || 'Location saved'); renderSettings();
+   if (!commit(message || TT('Location saved'))) {
+    restaurant.lat = beforeLat; restaurant.lng = beforeLng; renderSettings();
+    if (fieldName) markInvalidField(fieldName, attempted);
+    return;
+   }
+   renderSettings();
   };
   const locate = el('button', { class: 'btn', text: T('admin.location.useMine'), onclick: () => {
    if (!navigator.geolocation) { setStatus(T('admin.location.noBrowser'), 'error'); return; }
@@ -2096,30 +2201,41 @@ function activateTab(panel, options) {
    el('p', { class: 'small muted', text: T('admin.location.hint') }),
    el('div', { class: 'grid' }, [
     field(T('admin.location.city'), textInput(restaurant.city || '', (value) => {
-     restaurant.city = value.trim(); commit('City saved');
-    }, { placeholder: 'Tétouan' })),
+     const before = restaurant.city; restaurant.city = value.trim();
+     if (!commit('City saved')) { restaurant.city = before; renderSettings(); markInvalidField('city', value); }
+    }, { placeholder: 'Tétouan', 'data-field': 'city' })),
     field(T('admin.location.country'), textInput(restaurant.country || 'MA', (value) => {
-     restaurant.country = value.trim().toUpperCase().slice(0, 2); commit('Country saved');
-    }, { placeholder: 'MA' })),
+     const code = value.trim().toUpperCase();
+     if (!/^[A-Z]{2}$/.test(code)) {
+      setStatus(TT('Fix the marked field, then save again: {error}',
+       { error: 'restaurant.country: must be a 2-letter code' }), 'error');
+      markInvalidField('country', value); return;
+     }
+     const before = restaurant.country; restaurant.country = code;
+     if (!commit('Country saved')) { restaurant.country = before; renderSettings(); markInvalidField('country', value); }
+    }, { placeholder: 'MA', 'data-field': 'country' })),
     field(T('admin.location.lat'), textInput(hasPoint ? String(restaurant.lat) : '', (value) => {
      const parsed = Number(String(value).trim());
      if (!String(value).trim()) { delete restaurant.lat; delete restaurant.lng; commit('Location cleared'); renderSettings(); return; }
-     setPoint(parsed, hasPoint ? restaurant.lng : NaN);
-    }, { inputmode: 'decimal', placeholder: '35.5785' })),
+     setPoint(parsed, hasPoint ? restaurant.lng : NaN, '', 'lat', value);
+    }, { inputmode: 'decimal', placeholder: '35.5785', 'data-field': 'lat' })),
     field(T('admin.location.lng'), textInput(hasPoint ? String(restaurant.lng) : '', (value) => {
      const parsed = Number(String(value).trim());
      if (!String(value).trim()) { delete restaurant.lat; delete restaurant.lng; commit('Location cleared'); renderSettings(); return; }
-     setPoint(hasPoint ? restaurant.lat : NaN, parsed);
-    }, { inputmode: 'decimal', placeholder: '-5.3684' })),
+     setPoint(hasPoint ? restaurant.lat : NaN, parsed, '', 'lng', value);
+    }, { inputmode: 'decimal', placeholder: '-5.3684', 'data-field': 'lng' })),
     locate,
     field(T('admin.location.slug'), textInput(restaurant.slug || '', (value) => {
      const slug = value.trim().toLowerCase();
      if (!slug) { delete restaurant.slug; commit('Slug cleared'); renderSettings(); return; }
      if (slug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-      setStatus(T('admin.location.slugInvalid'), 'error'); renderSettings(); return;
+      setStatus(T('admin.location.slugInvalid'), 'error'); renderSettings();
+      markInvalidField('slug', value); return;
      }
-     restaurant.slug = slug; commit('Slug saved'); renderSettings();
-    }, { placeholder: 'cafe-atlas', dir: 'ltr' })),
+     const before = restaurant.slug; restaurant.slug = slug;
+     if (!commit('Slug saved')) { restaurant.slug = before; renderSettings(); markInvalidField('slug', value); return; }
+     renderSettings();
+    }, { placeholder: 'cafe-atlas', dir: 'ltr', 'data-field': 'slug' })),
    ]),
    el('p', { class: 'small muted', text: T('admin.location.slugHint') }),
    el('h3', { class: 'small muted', style: 'margin:12px 0 2px', text: T('admin.location.cuisines') }),
@@ -2158,9 +2274,8 @@ function activateTab(panel, options) {
   }
   const card = el('div', { class: 'card' }, [
    el('h2', { text: TT('Holiday closures and special hours') }),
-   el('p', { class: 'small muted', text: TT('Closures are inclusive date ranges in ') + restaurant.timezone + '; the guest sees ' +
-    'the reason and the reopening day, order slots skip those days, and checkout is blocked. Special hours replace ' +
-    'the weekly hours for one date (an empty list closes that day).' }),
+   el('p', { class: 'small muted', text: TT('Closures are inclusive date ranges in {tz}; the guest sees the reason and the reopening day, order slots skip those days, and checkout is blocked. Special hours replace the weekly hours for one date (an empty list closes that day).',
+    { tz: restaurant.timezone }) }),
   ]);
   if (!restaurant.closures.length) card.appendChild(el('p', { class: 'empty', text: TT('No closures yet.') }));
   restaurant.closures.forEach((closure, index) => {
@@ -2207,7 +2322,9 @@ function activateTab(panel, options) {
     start.addEventListener('change', () => { ranges[ri][0] = start.value; commit('Special hours saved'); });
     end.addEventListener('change', () => { ranges[ri][1] = end.value; commit('Special hours saved'); });
     list.append(start, el('span', { text: '–' }), end, el('button', {
-     class: 'btn danger', text: '×', onclick: () => { ranges.splice(ri, 1); commit('Special hours saved'); renderSettings(); },
+     class: 'btn danger', text: '×',
+     'aria-label': TT('Remove range {range}', { range: range[0] + '–' + range[1] }),
+     onclick: () => { ranges.splice(ri, 1); commit('Special hours saved'); renderSettings(); },
     }));
    });
    list.appendChild(el('button', { class: 'btn', text: TT('+ Range'), onclick: () => {
@@ -2239,9 +2356,11 @@ function activateTab(panel, options) {
    const end = el('input', { type: 'time', value: range[1], 'aria-label': TT('Closing time') });
    start.addEventListener('change', () => { ranges[index][0] = start.value; commit(); });
    end.addEventListener('change', () => { ranges[index][1] = end.value; commit(); });
-   const remove = el('button', { class: 'btn danger', text: '×', onclick: () => {
-    ranges.splice(index, 1); commit(); renderSettings();
-   } }); list.append(start, el('span', { text: '–' }), end, remove);
+   const remove = el('button', { class: 'btn danger', text: '×',
+    'aria-label': TT('Remove range {range}', { range: range[0] + '–' + range[1] }),
+    onclick: () => {
+     ranges.splice(index, 1); commit(); renderSettings();
+    } }); list.append(start, el('span', { text: '–' }), end, remove);
   }); list.appendChild(el('button', { class: 'btn', text: TT('+ Range'), onclick: () => {
    if (!Array.isArray(doc.restaurant.hours[day])) doc.restaurant.hours[day] = [];
    doc.restaurant.hours[day].push(['18:00', '23:00']); commit(); renderSettings();
@@ -2324,15 +2443,35 @@ function activateTab(panel, options) {
  }
  function renderCategories() {
   const panel = $('panel-categories'); panel.innerHTML = ''; panel.appendChild(renderCategoryManager()); doc.categories.forEach((category, index) => {
+   const renderedName = clone(category.name);
    const card = el('div', { class: 'card' }, [
     el('div', { class: 'grid' }, [
      field('Id', textInput(category.id, (value) => {
-      const next = value.trim(); if (!next) return; const old = category.id; category.id = next;
-      for (const item of doc.items) if (item.categoryId === old) item.categoryId = next; commit(); renderCategories(); renderItems();
-     })), field(TT('Sort'), textInput(String(category.sort === undefined ? index + 1 : category.sort), (value) => {
-      const parsed = Number(value); if (!Number.isFinite(parsed)) return; category.sort = parsed; commit();
-     }, { inputmode: 'numeric' })),
-    ]), localizedInputs(category.name, () => commit()),
+      const next = value.trim();
+      if (!next) { markInvalidField('categories[' + index + '].id', value); return; }
+      const old = category.id; category.id = next;
+      for (const item of doc.items) if (item.categoryId === old) item.categoryId = next;
+      if (!commit()) {
+       category.id = old;
+       for (const item of doc.items) if (item.categoryId === next) item.categoryId = old;
+       renderCategories(); markInvalidField('categories[' + index + '].id', value); return;
+      }
+      renderCategories(); renderItems();
+     }, { 'data-field': 'categories[' + index + '].id' })),
+     field(TT('Sort'), textInput(String(category.sort === undefined ? index + 1 : category.sort), (value) => {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed)) { markInvalidField('categories[' + index + '].sort', value); return; }
+      const before = category.sort; category.sort = parsed;
+      if (!commit()) { category.sort = before; renderCategories(); markInvalidField('categories[' + index + '].sort', value); }
+     }, { inputmode: 'numeric', 'data-field': 'categories[' + index + '].sort' })),
+    ]), localizedInputs(category.name, () => {
+     // A duplicate category name typed here must not wedge every later
+     // save: revert to the name as rendered and mark the field (83/74).
+     if (!commit()) {
+      category.name = renderedName; renderCategories();
+      markInvalidField('categories[' + index + '].name');
+     }
+    }, 'categories[' + index + '].name'),
     // Round 17: the category's own tile photo (bundled set or upload), the
     // focal point that must survive the round crop, alt text per language,
     // and the visibility switch that hides it from guests without deleting
@@ -2346,8 +2485,8 @@ function activateTab(panel, options) {
        box.addEventListener('change', () => {
         if (box.checked) delete category.hidden; else category.hidden = true;
         commit(box.checked
-         ? T('admin.r17.categoryShown', { name: category.name.en || category.id })
-         : T('admin.r17.categoryHidden', { name: category.name.en || category.id }));
+         ? T('admin.r17.categoryShown', { name: MenuI18n.pickName(category.name, consoleLang) || category.id })
+         : T('admin.r17.categoryHidden', { name: MenuI18n.pickName(category.name, consoleLang) || category.id }));
         renderCategories();
        });
        return box;
@@ -2362,6 +2501,7 @@ function activateTab(panel, options) {
      (() => {
       const input = el('input', {
        type: 'number', min: '1', max: '240', step: '1', placeholder: TT('not set'),
+       'data-field': 'categories[' + index + '].prepMinutes',
        value: Number.isInteger(category.prepMinutes) ? String(category.prepMinutes) : '',
       });
       input.addEventListener('change', () => {
@@ -2369,9 +2509,15 @@ function activateTab(panel, options) {
        if (!raw) { delete category.prepMinutes; commit('Prep time cleared'); renderCategories(); return; }
        const parsed = Number(raw);
        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 240) {
-        setStatus(TT('Prep minutes must be a whole number 1–240'), 'error'); return;
+        setStatus(TT('Prep minutes must be a whole number 1–240'), 'error');
+        markInvalidField('categories[' + index + '].prepMinutes', input.value); return;
        }
-       category.prepMinutes = parsed; commit('Prep time saved'); renderCategories();
+       const beforePrep = category.prepMinutes; category.prepMinutes = parsed;
+       if (!commit('Prep time saved')) {
+        category.prepMinutes = beforePrep; renderCategories();
+        markInvalidField('categories[' + index + '].prepMinutes', input.value); return;
+       }
+       renderCategories();
       });
       return field(TT('Prep minutes (empty = not set)'), input);
      })(),
@@ -2393,9 +2539,21 @@ function activateTab(panel, options) {
     ]),
    ]); panel.appendChild(card);
   }); panel.appendChild(el('button', { class: 'btn primary', text: TT('+ Add category'), onclick: () => {
+   const proposed = { en: 'New category', ar: 'قسم جديد', fr: 'Nouvelle catégorie', es: 'Nueva categoría' };
+   const clashIndex = doc.categories.findIndex((c) => LOCALES.some((code) =>
+    String((typeof c.name === 'string' ? c.name : (c.name || {})[code]) || '')
+     .trim().toLowerCase() === proposed[code].toLowerCase()));
+   if (clashIndex !== -1) {
+    setStatus(TT('Another category already has that name.'), 'error');
+    markInvalidField('categories[' + clashIndex + '].name');
+    return;
+   }
    const id = MenuMenu.uniqueId('category', doc.categories);
-   doc.categories.push({ id, sort: doc.categories.length + 1, name: { en: 'New category', ar: 'قسم جديد', fr: 'Nouvelle catégorie', es: 'Nueva categoría' } });
-   commit('Category added'); renderCategories();
+   doc.categories.push({ id, sort: doc.categories.length + 1, name: proposed });
+   if (!commit('Category added')) {
+    doc.categories = doc.categories.filter((c) => c.id !== id);
+   }
+   renderCategories();
   } }));
  }
  function soldOutToday(item) {
@@ -2404,7 +2562,7 @@ function activateTab(panel, options) {
  function toggleSoldOut(item) {
   if (soldOutToday(item)) delete item.soldOutOn;
   else item.soldOutOn = MenuAvailability.dayKey(Date.now(), doc.restaurant.timezone);
-  commit(soldOutToday(item) ? 'Sold out today: ' + (item.name.en || item.id) : 'Back in stock: ' + (item.name.en || item.id));
+  commit(soldOutToday(item) ? TT('Sold out today: {name}', { name: r29DishName(item) }) : TT('Back in stock: {name}', { name: r29DishName(item) }));
   renderItems();
  }
  // 27.1: the Items tab is the console's biggest list and had no way to narrow
@@ -2437,7 +2595,7 @@ function activateTab(panel, options) {
   for (const item of doc.items) {
    const out = soldOutToday(item);
    quick.appendChild(el('div', { class: 'soldout-row' }, [
-    el('span', { text: (item.name.en || item.id) + (out ? ' — sold out' : '') }),
+    el('span', { text: out ? TT('{name} — sold out', { name: r29DishName(item) }) : r29DishName(item) }),
     el('button', {
      class: 'btn' + (out ? ' primary' : ''), text: out ? TT('Back in stock') : TT('Sold out today'),
      'aria-pressed': String(out), onclick: () => toggleSoldOut(item),
@@ -2455,19 +2613,24 @@ function activateTab(panel, options) {
     const input = el('input', { type: 'number', min: '0', step: '1', value: String(left), style: 'width:90px' });
     input.addEventListener('change', () => {
      const parsed = Number(String(input.value).trim());
-     if (!Number.isInteger(parsed) || parsed < 0) { setStatus(TT('Stock must be a whole count, 0 or more'), 'error'); return; }
-     item.stockQty = parsed; commit('Stock set: ' + (item.name.en || item.id) + ' → ' + parsed); renderItems();
+     if (!Number.isInteger(parsed) || parsed < 0) {
+      setStatus(TT('Stock must be a whole count, 0 or more'), 'error');
+      input.setAttribute('aria-invalid', 'true'); input.classList.add('invalid-field'); input.focus(); return;
+     }
+     item.stockQty = parsed;
+     commit(TT('Stock set: {name} → {n}', { name: r29DishName(item), n: parsed })); renderItems();
     });
     stockCard.appendChild(el('div', { class: 'soldout-row' }, [
-     el('span', { text: (item.name.en || item.id) + (left === 0 ? ' — sold out' : MenuStock.isLow(item, MenuStock.threshold(doc.restaurant)) ? ' — low' : '') }),
+     el('span', { text: left === 0 ? TT('{name} — sold out', { name: r29DishName(item) }) : MenuStock.isLow(item, MenuStock.threshold(doc.restaurant)) ? TT('{name} — low', { name: r29DishName(item) }) : r29DishName(item) }),
      input,
     ]));
    }
    panel.appendChild(stockCard);
   }
   panel.appendChild(quick);
-  const categoryOptions = () => doc.categories.map((c) => ({ value: c.id, label: c.name.en || c.id }));
+  const categoryOptions = () => doc.categories.map((c) => ({ value: c.id, label: MenuI18n.pickName(c.name, consoleLang) || c.id }));
   const buildItem = (item, index) => {
+   const renderedItemName = clone(item.name);
    const pick = el('input', { type: 'checkbox', class: 'r29-pick', checked: selectedItems().has(String(item.id)),
     'aria-label': T('admin.r29.selectDish', { name: r29DishName(item) }) });
    pick.addEventListener('click', (event) => event.stopPropagation());
@@ -2482,14 +2645,19 @@ function activateTab(panel, options) {
    });
    const summary = el('summary', {}, [
     pick,
-    el('span', { text: (item.name.en || item.id) + (item.available ? '' : ' — unavailable') +
-     (soldOutToday(item) ? ' — sold out today' : '') +
+    el('span', { text: (item.available === false
+      ? TT('{name} — unavailable', { name: r29DishName(item) })
+      : soldOutToday(item) ? TT('{name} — sold out today', { name: r29DishName(item) })
+      : r29DishName(item)) +
      (item.availableFrom || item.availableTo
       ? ' — ' + (item.availableFrom || '00:00') + '–' + (item.availableTo || '24:00') : '') }),
     el('span', { class: 'price', text: MenuMoney.formatMoney(item.priceMinor || 0, doc.restaurant.currency, 'en') }),
    ]); const details = el('details', { class: 'item-card' }, [summary]); const idField = field('Id', textInput(item.id, (value) => {
-    const next = value.trim(); if (!next) return; item.id = next; commit();
-   })); const priceField = field(TT('Price (') + doc.restaurant.currency + ')', moneyInput(item.priceMinor, (minor) => {
+    const next = value.trim();
+    if (!next) { markInvalidField('items[' + index + '].id', value); return; }
+    const old = item.id; item.id = next;
+    if (!commit()) { item.id = old; renderItems(); markInvalidField('items[' + index + '].id', value); }
+   }, { 'data-field': 'items[' + index + '].id' })); const priceField = field(TT('Price (') + doc.restaurant.currency + ')', moneyInput(item.priceMinor, (minor) => {
     item.priceMinor = minor; commit(); renderItems();
    })); const categorySelect = el('select', {}, categoryOptions().map((option) =>
     el('option', { value: option.value, selected: option.value === item.categoryId, text: option.label })
@@ -2543,15 +2711,17 @@ function activateTab(panel, options) {
       });
       input.addEventListener('change', () => {
        const raw = String(input.value).trim();
-       if (!raw) { delete item.stockQty; commit('Stock untracked: ' + (item.name.en || item.id)); renderItems(); return; }
+       if (!raw) { delete item.stockQty; commit(TT('Stock untracked: {name}', { name: r29DishName(item) })); renderItems(); return; }
        const parsed = Number(raw);
        if (!Number.isInteger(parsed) || parsed < 0) { setStatus(TT('Stock must be a whole count, 0 or more'), 'error'); return; }
-       item.stockQty = parsed; commit('Stock set: ' + (item.name.en || item.id) + ' → ' + parsed); renderItems();
+       item.stockQty = parsed; commit(TT('Stock set: {name} → {n}', { name: r29DishName(item), n: parsed })); renderItems();
       });
       return el('label', { class: 'field-inline' }, [el('span', { text: TT('Stock left (empty = untracked)') }), input]);
      })(),
     ]),
-    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: TT('Name, per language') }), localizedInputs(item.name, () => commit())]),
+    el('div', { class: 'field-inline', style: 'margin-top:10px' }, [el('span', { text: TT('Name, per language') }), localizedInputs(item.name, () => {
+     if (!commit()) { item.name = renderedItemName; renderItems(); markInvalidField('items[' + index + '].name'); }
+    }, 'items[' + index + '].name')]),
     (() => {
      // Same dirty-doc guard as photo alt: render from a copy, write on edit.
      const desc = item.desc && typeof item.desc === 'object' ? { ...item.desc } : {};
@@ -2572,7 +2742,7 @@ function activateTab(panel, options) {
     renderOptions(item), el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn danger', text: TT('Delete item'), onclick: () => {
       if (doc.items.length === 1) { setStatus(TT('Keep one item in the menu'), 'error'); return; }
-      if (!window.confirm(TT('Delete "') + (item.name.en || item.id) + '"?')) return;
+      if (!window.confirm(TT('Delete "{name}"?', { name: r29DishName(item) }))) return;
       const at = doc.items.indexOf(item); if (at !== -1) doc.items.splice(at, 1);
       commit('Item deleted'); renderItems();
      } }),
@@ -2589,13 +2759,13 @@ function activateTab(panel, options) {
     list.appendChild(el('p', { class: 'empty', text: T('admin.items.noMatch') }));
     return;
    }
-   visible.forEach((item) => list.appendChild(buildItem(item)));
+   visible.forEach((item) => list.appendChild(buildItem(item, doc.items.indexOf(item))));
   };
   const searchField = el('input', { type: 'search', value: itemQuery, placeholder: T('admin.items.searchPlaceholder'), 'aria-label': T('admin.items.search') });
   searchField.addEventListener('input', () => { itemQuery = searchField.value; paintList(); });
   const categoryField = el('select', { 'aria-label': T('admin.items.filterCategory') });
   categoryField.appendChild(el('option', { value: '', text: T('admin.items.allCategories') }));
-  for (const category of doc.categories) categoryField.appendChild(el('option', { value: category.id, text: category.name.en || category.id, selected: category.id === itemCategory }));
+  for (const category of doc.categories) categoryField.appendChild(el('option', { value: category.id, text: MenuI18n.pickName(category.name, consoleLang) || category.id, selected: category.id === itemCategory }));
   categoryField.addEventListener('change', () => { itemCategory = categoryField.value; paintList(); });
   const stateField = el('select', { 'aria-label': T('admin.items.filterState') });
   for (const [value, key] of [['all', 'admin.items.allStates'], ['soldout', 'admin.items.stateSoldOut'], ['unavailable', 'admin.items.stateUnavailable'], ['untracked', 'admin.items.stateUntracked']]) {
@@ -2853,7 +3023,7 @@ function activateTab(panel, options) {
    button.appendChild(el('img', { src: entry.src, alt: '', width: '84', height: '84', loading: 'lazy' }));
    button.appendChild(el('span', { class: 'bundled-name', text: entry.id + (suggested ? ' ★' : '') }));
    button.addEventListener('click', () => {
-    if (applyPhotoPatch(item, { src: entry.src }) && commit('Generated photo chosen: ' + entry.id)) renderItems();
+    if (applyPhotoPatch(item, { src: entry.src }) && commit(TT('Generated photo chosen: {id}', { id: entry.id }))) renderItems();
    });
    strip.appendChild(button);
   }
@@ -2903,7 +3073,7 @@ function activateTab(panel, options) {
     onclick: () => {
      if (isHero) { delete doc.restaurant.heroItemId; commit('Hero special cleared'); renderItems(); return; }
      if (!src) { setStatus(T('admin.photo.heroNeedsPhoto'), 'error'); return; }
-     doc.restaurant.heroItemId = item.id; commit('Hero special: ' + (item.name.en || item.id)); renderItems();
+     doc.restaurant.heroItemId = item.id; commit(TT('Hero special: {name}', { name: r29DishName(item) })); renderItems();
     } }),
    el('span', { class: 'small muted', text: T('admin.photo.heroHint') }),
   ]));
@@ -2932,7 +3102,7 @@ function activateTab(panel, options) {
       const input = el('input', { type: 'text', value: MenuMoney.moneyInputValue(choice.priceDeltaMinor || 0, doc.restaurant.currency), placeholder: '+0.00' });
       input.addEventListener('change', () => {
        const parsed = MenuMoney.parseMoneyInput(input.value || '0', doc.restaurant.currency);
-       if (!parsed.ok) { setStatus(TT('Choice price: ') + parsed.error, 'error'); return; }
+       if (!parsed.ok) { setStatus(TT('Choice price is not a price.'), 'error'); input.setAttribute('aria-invalid', 'true'); input.classList.add('invalid-field'); input.focus(); return; }
        choice.priceDeltaMinor = parsed.minor; commit();
       }); return input;
      })(), (() => {
@@ -2943,9 +3113,12 @@ function activateTab(panel, options) {
        commit('Default choice saved'); renderToday();
       });
       return el('label', { class: 'radio small' }, [box, el('span', { text: TT('Default') })]);
-     })(), el('button', { class: 'btn danger', text: '×', onclick: () => {
-      group.choices = group.choices.filter((c) => c !== choice); commit('Choice removed'); renderItems();
-     } }),
+     })(), el('button', { class: 'btn danger', text: '×',
+      'aria-label': TT('Remove choice {name}',
+       { name: MenuI18n.pickName(choice.name, consoleLang) || choice.id }),
+      onclick: () => {
+       group.choices = group.choices.filter((c) => c !== choice); commit('Choice removed'); renderItems();
+      } }),
     ]); choices.appendChild(row);
    }
    box.append(choices, el('div', { class: 'row-actions' }, [
@@ -3439,7 +3612,8 @@ function activateTab(panel, options) {
   const panel = $('panel-tables'); panel.innerHTML = ''; const tables = doc.restaurant.tables || [];
   const sample = tables.length ? menuUrlFor(tables[0]) : null; panel.appendChild(el('div', { class: 'card no-print' }, [
    el('h2', { text: TT('Table cards') }),
-   el('p', { class: 'small muted', text: TT('Each code points to ') + (sample || 'index.html?table=N').replace(/[^/]*\?.*$/, '') + 'index.html?table=N, generated locally.' }),
+   el('p', { class: 'small muted', text: TT('Each code points to {url}index.html?table=N, generated locally.',
+    { url: (sample || 'index.html?table=N').replace(/[^/]*\?.*$/, '') }) }),
    isLocalFile()
     ? el('p', { class: 'small', style: 'color:#b45309', text: TT('Opened as a local file: a phone cannot open these codes. Serve over http(s) or set a public base URL in Restaurant, then print again.') })
     : null,
@@ -3451,12 +3625,12 @@ function activateTab(panel, options) {
   }
   for (const tableValue of tables) {
    const url = menuUrlFor(tableValue); const card = el('div', { class: 'table-card' }); const qrBox = el('div', { class: 'qr' }); try {
-    qrBox.innerHTML = MenuQr.toSvgText(url, { ecLevel: 'M', margin: 2 }); qrA11y(qrBox, T('table') + ' ' + tableValue, url);
+    qrBox.innerHTML = MenuQr.toSvgText(url, { ecLevel: 'M', margin: 2, title: T('table') + ' ' + tableValue + ': ' + url }); qrA11y(qrBox, T('table') + ' ' + tableValue, url);
    } catch (e) {
-    qrBox.textContent = 'QR error';
+    qrBox.textContent = TT('QR code could not be drawn');
    }
    card.append(qrBox, el('div', { class: 'card-text' }, [
-    el('div', { class: 'card-restaurant', text: doc.restaurant.name.en || '' }),
+    el('div', { class: 'card-restaurant', text: MenuI18n.pickName(doc.restaurant.name, consoleLang) || '' }),
     el('div', { class: 'card-table', text: T('table') + ' ' + tableValue }),
     el('div', { class: 'card-hint screen-only', text: url }), el('div', { class: 'card-hint print-only', text: TT('Scan for the menu') }),
    ])); area.appendChild(card);
@@ -3515,7 +3689,9 @@ function activateTab(panel, options) {
       (o.pricesIncludeTax ? TX('admin.r21.ordersIncl', 'incl.') + ' ' : '+') + fmt(o.taxMinor) : '') +
      (o.serviceMinor ? ' · ' + TX('admin.r21.ordersService', 'service') + ' +' + fmt(o.serviceMinor) : '') +
      (o.deliveryMinor ? ' · ' + TX('admin.r21.ordersDelivery', 'delivery') + ' +' + fmt(o.deliveryMinor) : '') +
-     (o.guestName || o.guestPhone ? ' · ' + [o.guestName, o.guestPhone].filter(Boolean).join(' / ') : '') +
+     // Guest phone is owner-only (bug 15); staff still see the name.
+     (o.guestName || (canDo('orders.guestPhone') && o.guestPhone)
+      ? ' · ' + [o.guestName, canDo('orders.guestPhone') ? o.guestPhone : ''].filter(Boolean).join(' / ') : '') +
      (o.mode === 'delivery' ? ' · ' + TX('admin.r21.ordersDeliveryTo', 'delivery to') + ' ' + (o.address || '—') : '') }),
     el('button', { class: 'btn', text: TX('admin.r21.ordersPrintTicket', 'Print ticket'), onclick: () => printTicket(o) }),
     paymentControls(o),
@@ -3585,26 +3761,10 @@ function activateTab(panel, options) {
   const statusLabel = (status) => (status === 'done' ? T('status.served')
    : status === 'cancelled' ? TX('admin.r14.statusCancelled', 'Cancelled')
     : T('status.' + status));
-  const syncDelivery = (order, to) => {
-   if (!order || !order.delivery || !MenuDelivery) return { ok: true, delivery: order ? order.delivery : undefined };
-   const plan = MenuKitchen.deliveryPlan(order, to);
-   if (!plan.ok) return { ok: false, reason: plan.reason, delivery: order.delivery };
-   let delivery = order.delivery;
-   if (plan.action === 'cancel') {
-    const moved = MenuDelivery.transition(delivery, 'cancelled', Date.now());
-    return moved.ok ? { ok: true, delivery: moved.delivery } : { ok: false, reason: moved.reason, delivery };
-   }
-   if (plan.action === 'advance') {
-    for (const next of plan.path || []) {
-     const moved = MenuDelivery.transition(delivery, next, Date.now());
-     if (!moved.ok) return { ok: false, reason: moved.reason, delivery: order.delivery };
-     delivery = moved.delivery;
-    }
-   }
-   // keep/none: delivery already at or past the kitchen target; never rewind
-   // a rider who has picked the food up.
-   return { ok: true, delivery };
-  };
+  // The plan is executed by the kitchen module (bug 21): advance, cancel
+  // and the pre-pickup rewind an Undo needs all land on the delivery axis,
+  // instead of the rewind being planned here and then dropped.
+  const syncDelivery = (order, to) => MenuKitchen.syncDelivery(order, to, Date.now());
   const applyLocalKitchen = (order, to) => {
    const local = log.orders.find((entry) => entry.id === order.id);
    if (!local) return { ok: true };
@@ -3653,11 +3813,13 @@ function activateTab(panel, options) {
    renderOrders();
   };
   const moveKitchen = async (order, to) => {
+   // canTransition answers a boolean (bug 3): reading gate.ok off it made
+   // every individual kitchen move look refused, bulk included.
    const gate = MenuKitchen.canTransition(order, to);
-   if (!gate.ok) {
-    boardErrors[order.id] = T('admin.fix65.moveFailed', { reason: gate.reason || '' });
+   if (!gate) {
+    boardErrors[order.id] = T('admin.fix65.moveFailed', { reason: 'invalid-transition' });
     renderOrders();
-    return { id: order.id, ok: false, error: gate.reason || 'invalid-transition' };
+    return { id: order.id, ok: false, error: 'invalid-transition' };
    }
    if (order.remote && platformReadable()) {
     const body = { status: to };
@@ -3775,15 +3937,24 @@ function activateTab(panel, options) {
    }
   };
   const bulkAdvanceIds = async (ids) => {
-   const plan = MenuAdmin29.bulkAdvance(mergedOrders, ids);
-   const outcomes = [];
-   for (const move of plan.moves) outcomes.push(await moveKitchen(move.order, move.to));
-   const summary = MenuAdmin29.summarizeBulk(plan, outcomes);
-   const failedIds = new Set(outcomes.filter((o) => o && !o.ok).map((o) => String(o.id)));
-   setSelectedOrders(new Set([...selectedOrders()].filter((id) => failedIds.has(id))));
-   setStatus(T('admin.fix65.bulkDone', { n: summary.movedCount, failed: summary.failedCount,
-    skipped: summary.skippedCount }), summary.failedCount ? 'error' : 'ok');
-   renderOrders(); renderToday();
+   // Double-click guard (bug 18): the second click is refused while the
+   // first run is still moving orders, and the bulk buttons paint
+   // disabled until it finishes (each move re-renders the board).
+   if (!r29BulkGuard.tryAcquire()) return;
+   for (const btn of document.querySelectorAll('.r29-board-bulk, .r29-col-bulk')) btn.disabled = true;
+   try {
+    const plan = MenuAdmin29.bulkAdvance(mergedOrders, ids);
+    const outcomes = [];
+    for (const move of plan.moves) outcomes.push(await moveKitchen(move.order, move.to));
+    const summary = MenuAdmin29.summarizeBulk(plan, outcomes);
+    const failedIds = new Set(outcomes.filter((o) => o && !o.ok).map((o) => String(o.id)));
+    setSelectedOrders(new Set([...selectedOrders()].filter((id) => failedIds.has(id))));
+    setStatus(T('admin.fix65.bulkDone', { n: summary.movedCount, failed: summary.failedCount,
+     skipped: summary.skippedCount }), summary.failedCount ? 'error' : 'ok');
+   } finally {
+    r29BulkGuard.release();
+    renderOrders(); renderToday();
+   }
   };
   const boardSearch = el('input', { type: 'search', id: 'r29-board-search', value: r29BoardQuery,
    placeholder: T('admin.r29.searchOrdersPh'), 'aria-label': T('admin.r29.searchOrders') });
@@ -3816,7 +3987,7 @@ function activateTab(panel, options) {
     el('span', { class: 'small r29-board-selected', role: 'status',
      text: T('admin.r29.selected', { n: selectedOrders().size }) }),
     el('button', { class: 'btn primary r29-board-bulk', text: T('admin.r29.bulkAdvance'),
-     disabled: !selectedOrders().size,
+     disabled: !selectedOrders().size || r29BulkGuard.busy(),
      onclick: () => bulkAdvanceIds([...selectedOrders()]) }),
    ]),
    boardOrders.length ? '' : el('p', { class: 'empty', text: T('admin.r29.noBoardMatch') }),
@@ -3836,6 +4007,7 @@ function activateTab(panel, options) {
     el('h3', { text: kitchenColumnLabel(column) + ' (' + column.orders.length + ')' }),
     column.orders.length && column.status !== 'served' ? el('button', {
      class: 'btn r29-col-bulk', text: T('admin.r29.bulkAdvanceColumn'),
+     disabled: r29BulkGuard.busy(),
      onclick: () => bulkAdvanceIds(column.orders.map((c) => c.id)),
     }) : '',
    ]);
@@ -3886,7 +4058,7 @@ function activateTab(panel, options) {
      const count = document.querySelector('.r29-board-selected');
      if (count) count.textContent = T('admin.r29.selected', { n: selectedOrders().size });
      const bulk = document.querySelector('.r29-board-bulk');
-     if (bulk) bulk.disabled = !selectedOrders().size;
+     if (bulk) bulk.disabled = !selectedOrders().size || r29BulkGuard.busy();
     });
     actionRow.appendChild(el('button', { class: 'btn', text: T('admin.r29.printTicket'),
      onclick: () => printTicket(order) }));
@@ -3948,7 +4120,7 @@ function activateTab(panel, options) {
   try {
    if (!navigator.clipboard) throw new Error('no clipboard');
    await navigator.clipboard.writeText(link);
-   setStatus(TT('Tracking link copied (') + link.length + ' characters)', 'ok');
+   setStatus(TT('Tracking link copied ({n} characters)', { n: link.length }), 'ok');
    return true;
   } catch (e) { setStatus(TT('Copy failed — select this link: ') + link, 'error'); return false; }
  }
@@ -3983,7 +4155,8 @@ function activateTab(panel, options) {
    }) }));
    card.appendChild(el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: TT('Print Z-report'), onclick: () => printClose(active) }),
-    el('button', { class: 'btn', text: TT('Reopen today'), onclick: () => {
+    el('button', { class: 'btn', text: TT('Reopen today'), disabled: !canDo('day.close'), onclick: () => {
+     if (staffRefuse('day.close')) return;
      const result = MenuClose.reopen(closes, today, Date.now());
      if (!result.ok) { setStatus(TT('Cannot reopen: ') + result.reason, 'error'); return; }
      saveScopedCloses(result.closes); setStatus(TT('Day reopened (recorded)'), 'ok'); renderOrders();
@@ -3991,7 +4164,8 @@ function activateTab(panel, options) {
    ]));
   } else {
    card.appendChild(el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: TT('Close the day'), onclick: () => {
+    el('button', { class: 'btn primary', text: TT('Close the day'), disabled: !canDo('day.close'), onclick: () => {
+     if (staffRefuse('day.close')) return;
      const result = MenuClose.closeDay(closes, orders, { day: today, tz, closedAtMs: Date.now(), currency: cur, profileId: activeId(), dayparts: doc.dayparts || [] });
      if (!result.ok) { setStatus(TT('Already closed today — reopen first'), 'error'); return; }
      saveScopedCloses(result.closes);
@@ -4004,7 +4178,7 @@ function activateTab(panel, options) {
    card.appendChild(el('h3', { class: 'small muted', text: TT('Today by daypart') }));
    for (const row of active.byDaypart) {
     card.appendChild(el('p', { class: 'small', text: TT('{name} · {n} orders · {total}', {
-     name: row.daypartId ? MenuDayparts.nameOf({ name: row.name }, 'en') : TT('Outside dayparts'),
+     name: row.daypartId ? MenuDayparts.nameOf({ name: row.name }, consoleLang) : TT('Outside dayparts'),
      n: row.count, total: fmt(row.totalMinor),
     }) }));
    }
@@ -4063,10 +4237,16 @@ function activateTab(panel, options) {
   ]));
   phoneCard.appendChild(el('div', { class: 'row-actions' }, [
    el('button', { class: 'btn primary', text: TT('Add phone booking'), onclick: () => {
-    const atMs = bkWhen.value ? new Date(bkWhen.value).getTime() : NaN;
+    // datetime-local is wall time in the restaurant zone, and the record
+    // needs its date key as well as the instant (bug 72: without `date`
+    // every phone booking was refused as unreadable).
+    const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(bkWhen.value || '');
+    const atMs = parts ? MenuHours.localToUtc(consoleZone(),
+     Number(parts[1]), Number(parts[2]), Number(parts[3]), Number(parts[4]), Number(parts[5])) : NaN;
     const result = MenuBookings.append({
      name: bkName.value.trim(), phone: bkPhone.value.trim(),
-     party: Number(bkParty.value), atMs, note: bkNote.value.trim(), profileId: activeId(),
+     party: Number(bkParty.value), atMs, date: parts ? bkWhen.value.slice(0, 10) : '',
+     tz: consoleZone(), note: bkNote.value.trim(), profileId: activeId(),
     });
     if (!result.ok) { setStatus(TT('Check the booking details and try again.'), 'error'); return; }
     MenuBookings.setStatus(result.booking.id, 'confirmed');
@@ -4082,9 +4262,10 @@ function activateTab(panel, options) {
   const card = el('div', { class: 'card' }, [
    el('h2', { text: TT('Translations') }),
    el('p', { class: 'small muted', text: report.total === 0
-    ? 'Every localized field is filled in all four languages.'
-    : report.total + ' missing field(s): ' + LOCALES.map((code) => LOCALE_NAMES[code] + ' ' + report.byLanguage[code]).join(' · ') +
-      '. Copy from English fills the gap with the English text so nothing renders blank.' }),
+    ? TT('Every localized field is filled in all four languages.')
+    : TT('Missing fields: {n} ({detail}). Copy from English fills the gap with the English text so nothing renders blank.',
+      { n: report.total,
+        detail: LOCALES.map((code) => LOCALE_NAMES[code] + ' ' + report.byLanguage[code]).join(' · ') }) }),
   ]);
   if (report.total > 0) {
    card.appendChild(el('div', { class: 'row-actions' }, LOCALES.filter((code) => code !== 'en' && report.byLanguage[code] > 0)
@@ -4093,12 +4274,12 @@ function activateTab(panel, options) {
      onclick: () => {
       const result = MenuTranslations.copyAll(doc, code);
       doc = result.doc;
-      if (commit('Copied ' + result.filled + ' field(s) into ' + LOCALE_NAMES[code])) renderAll();
+      if (commit(TT('Copied fields into {language}: {n}', { language: LOCALE_NAMES[code], n: result.filled }))) renderAll();
      },
     }))));
    for (const field of report.fields.slice(0, 8)) {
     card.appendChild(el('div', { class: 'translation-row' }, [
-     el('p', { class: 'small', text: field.kind + ' · ' + field.label + ' · missing ' + LOCALE_NAMES[field.language] }),
+     el('p', { class: 'small', text: TT('{kind} · {label} · missing {language}', { kind: TT(field.kind), label: field.label, language: LOCALE_NAMES[field.language] }) }),
      el('div', { class: 'row-actions' }, [
       field.itemId ? el('button', { class: 'btn', text: TT('Jump to item'), onclick: () => {
        activateTab('items');
@@ -4108,12 +4289,12 @@ function activateTab(panel, options) {
       el('button', { class: 'btn', text: TT('Copy from English'), onclick: () => {
        const result = MenuTranslations.copyField(doc, field);
        doc = result.doc;
-       if (commit('Copied ' + result.filled + ' field(s)')) renderAll();
+       if (commit(TT('Copied fields: {n}', { n: result.filled }))) renderAll();
       } }),
      ]),
     ]));
    }
-   if (report.fields.length > 8) card.appendChild(el('p', { class: 'small muted', text: TT('…and ') + (report.fields.length - 8) + ' more' }));
+   if (report.fields.length > 8) card.appendChild(el('p', { class: 'small muted', text: TT('…and {n} more', { n: report.fields.length - 8 }) }));
   }
   return card;
  }
@@ -4133,9 +4314,8 @@ function activateTab(panel, options) {
   const list = doc.restaurant.offers;
   const card = el('div', { class: 'card' }, [
    el('h2', { text: TT('Offers and promo codes') }),
-   el('p', { class: 'small muted', text: TT('A percent is a whole number 1–100 of the subtotal, rounded half-up to the minor unit. ') +
-    'A fixed amount is in ' + doc.restaurant.currency + '. One discount per order: the best valid offer, or the code the guest typed. ' +
-    'Leave the code empty for an offer that applies automatically.' }),
+   el('p', { class: 'small muted', text: TT('A percent is a whole number 1–100 of the subtotal, rounded half-up to the minor unit. A fixed amount is in {currency}. One discount per order: the best valid offer, or the code the guest typed. Leave the code empty for an offer that applies automatically.',
+    { currency: doc.restaurant.currency }) }),
   ]);
   if (!list.length) card.appendChild(el('p', { class: 'empty', text: TT('No offers yet.') }));
   list.forEach((offer, index) => card.appendChild(renderOffer(offer, index)));
@@ -4150,7 +4330,7 @@ function activateTab(panel, options) {
  function renderOffer(offer, index) {
   const list = doc.restaurant.offers;
   const kindSelect = el('select', {}, MenuOffers.KINDS.map((kind) =>
-   el('option', { value: kind, selected: offer.kind === kind, text: kind === 'percent' ? 'Percent off' : 'Fixed amount off' })));
+   el('option', { value: kind, selected: offer.kind === kind, text: kind === 'percent' ? TT('Percent off') : TT('Fixed amount off') })));
   kindSelect.addEventListener('change', () => { offer.kind = kindSelect.value; commit('Offer changed'); renderOffers(); });
   const valueField = offer.kind === 'percent'
    ? textInput(String(Number.isInteger(offer.value) ? offer.value : 0), (value) => {
@@ -4496,7 +4676,7 @@ function platformPublishCard() {
    // The published slug is worth keeping on the document: the guest card and
    // the order sync both address the restaurant by it.
    if (slug && doc.restaurant.slug !== slug) {
-    doc.restaurant.slug = slug; commit('Published as ' + slug);
+    doc.restaurant.slug = slug; commit(TT('Published as {slug}', { slug }));
    }
    platformView.message = T('admin.platform.published', {
     items: result.published ? result.published.items.created + result.published.items.updated : 0,
@@ -4572,7 +4752,10 @@ function platformFunnelCard() {
   card.appendChild(el('h3', { text: T('admin.platform.byDaypart') }));
   card.appendChild(el('table', { class: 'funnel-table' }, [el('tbody', {}, model.byDaypart.slice(0, 6).map((cut) =>
    el('tr', {}, [
-    el('th', { scope: 'row', text: cut.daypartId ? cut.daypartId : T('admin.platform.untagged') }),
+    el('th', { scope: 'row', text: cut.daypartId
+     ? (MenuI18n.pickName(((doc.dayparts || []).find((dp) => dp.id === cut.daypartId) || {}).name, consoleLang)
+       || cut.name || cut.daypartId)
+     : T('admin.platform.untagged') }),
     el('td', { text: String(cut.views.total) }), el('td', { text: String(cut.opens.total) }), el('td', { text: String(cut.orders.total) }),
    ])))]));
  }
@@ -4650,12 +4833,21 @@ const r14View = {
  inviteEmail: '', inviteRole: 'manager',
 };
 function r14Key() {
- return (MenuPlatformClient.baseUrl() || '') + '|' + platformRef() + '|' +
+ // The active profile is part of the key (bug 26): two profiles can share
+ // a slug, so platformRef alone cannot tell their staff/audit apart.
+ return (MenuPlatformClient.baseUrl() || '') + '|' + activeId() + '|' + platformRef() + '|' +
   (platformToken() ? 'session' : 'none');
 }
+// In-flight staff/audit loads capture a scope token; a profile switch (or a
+// newer load) invalidates it and the stale answer is dropped whole — no
+// rows, no error, no busy-flag or render side effects in the new profile.
+const r14StaffScope = MenuProfiles.createScopedState(null);
+const r14AuditScope = MenuProfiles.createScopedState(null);
 function r14ResetIfStale() {
  const key = r14Key();
  if (r14View.loadedFor && r14View.loadedFor !== key) {
+  r14StaffScope.invalidate(); r14AuditScope.invalidate();
+  if (r14View.busy === 'staff') r14View.busy = '';
   r14View.staff = null; r14View.audit = null; r14View.versions = null;
   r14View.diff = null; r14View.storage = null; r14View.diffNote = '';
  }
@@ -4732,35 +4924,48 @@ function r14OfflineNote() {
 async function r14LoadStaff(force) {
  if (!platformReadable() || r14View.busy === 'staff') return;
  if (r14View.staff && !force) return;
+ const key = r14Key();
+ const token = r14StaffScope.begin(key);
+ const ref = platformRef();
+ const path = (suffix) => '/api/restaurants/' + encodeURIComponent(ref) + suffix;
  r14View.busy = 'staff';
  const [staffResult, auditResult] = await Promise.all([
   r14ApiFallback([
-   [r14Path('/staff'), {}],
-   [r14Path('/staff/invites'), {}],
-   [r14Path('/members'), {}],
+   [path('/staff'), {}],
+   [path('/staff/invites'), {}],
+   [path('/members'), {}],
   ]),
   r14LoadAudit(),
  ]);
+ // Stale (profile switched / newer load): drop it without touching the new
+ // profile's busy flag, error line or screen.
+ if (!r14StaffScope.isCurrent(token, r14Key())) return;
  r14View.busy = '';
  if (staffResult.ok) r14View.staff = r14NormalizeStaff(staffResult.payload);
  else r14View.error = r14FailText(staffResult);
- if (auditResult && !auditResult.ok && !r14View.error) r14View.error = r14FailText(auditResult);
+ if (auditResult && !auditResult.stale && !auditResult.ok && !r14View.error) r14View.error = r14FailText(auditResult);
  renderPlatform();
 }
 async function r14LoadAudit() {
+ const key = r14Key();
+ const token = r14AuditScope.begin(key);
+ const ref = platformRef();
+ const path = (suffix) => '/api/restaurants/' + encodeURIComponent(ref) + suffix;
+ const action = r14View.auditAction, actor = r14View.auditActor;
  const params = new URLSearchParams({ limit: '50' });
- if (r14View.auditAction) params.set('action', r14View.auditAction);
- if (r14View.auditActor) params.set('actor', r14View.auditActor);
+ if (action) params.set('action', action);
+ if (actor) params.set('actor', actor);
  const result = await r14ApiFallback([
-  [r14Path('/audit?' + params.toString()), {}],
-  [r14Path('/audit-log?' + params.toString()), {}],
+  [path('/audit?' + params.toString()), {}],
+  [path('/audit-log?' + params.toString()), {}],
  ]);
+ if (!r14AuditScope.isCurrent(token, r14Key())) return { ...result, stale: true };
  if (result.ok) {
   const payload = result.payload || {};
   const rows = Array.isArray(payload.audit) ? payload.audit
    : (Array.isArray(payload.entries) ? payload.entries
     : (Array.isArray(payload.rows) ? payload.rows : []));
-  r14View.audit = r14FilterAudit(rows, { action: r14View.auditAction, actor: r14View.auditActor });
+  r14View.audit = r14FilterAudit(rows, { action, actor });
  }
  return result;
 }
@@ -4901,6 +5106,7 @@ function r14StaffCard() {
     r14View.auditActor = String(actorInput.value || '').trim();
     r14View.error = '';
     const result = await r14LoadAudit();
+    if (result && result.stale) return;
     if (result && !result.ok) r14View.error = r14FailText(result);
     renderPlatform();
    },
@@ -4985,7 +5191,7 @@ function r14VersionsCard() {
  const diff = r14View.diff;
  if (diff) {
   card.appendChild(el('p', { class: 'small', text: TX('admin.r14.diffCounts',
-   '{dishes} dish(es) differ · {prices} price change(s) · {added} added · {changed} changed · {removed} removed',
+   'Dishes differing: {dishes} · price changes: {prices} · added: {added} · changed: {changed} · removed: {removed}',
    diff.counts) }));
   if (!diff.rows.length) {
    card.appendChild(el('p', { class: 'small muted',
@@ -5093,7 +5299,7 @@ function r14StorageCard() {
  if (note) { card.appendChild(note); }
  const local = r14LocalPhotoReport();
  card.appendChild(el('p', { class: 'small', text: TX('admin.r14.storageLocal',
-  'On this device: {count} dish photo(s), about {size} stored locally.',
+  'On this device: dish photos: {count}, about {size} stored locally.',
   { count: local.count, size: r14FormatBytes(local.bytes) }) }));
  card.appendChild(el('div', { class: 'row-actions' }, [
   el('button', { class: 'btn', text: T('admin.platform.refresh'),
@@ -5109,7 +5315,7 @@ function r14StorageCard() {
   'Platform storage for {ref}: {size}{objects}.',
   { ref: platformRef(), size: r14FormatBytes(storage.totalBytes),
    objects: storage.objectCount === null ? ''
-    : ' · ' + TX('admin.r14.storageObjects', '{n} object(s)', { n: storage.objectCount }) }) }));
+    : ' · ' + TX('admin.r14.storageObjects', 'Objects: {n}', { n: storage.objectCount }) }) }));
  for (const row of storage.restaurants) {
   card.appendChild(el('div', { class: 'order-row' }, [
    el('p', { class: 'small', dir: 'auto', text: row.ref }),
@@ -5133,7 +5339,7 @@ function r14StorageCard() {
  card.appendChild(el('div', { class: 'row-actions' }, [
   el('button', {
    class: 'btn danger', disabled: r14View.busy === 'cleanup',
-   text: TX('admin.r14.cleanup', 'Delete {n} unused object(s)', { n: keys.length }),
+   text: TX('admin.r14.cleanup', 'Delete unused objects ({n})', { n: keys.length }),
    onclick: async () => {
     if (!window.confirm(TX('admin.r14.cleanupConfirm',
      'Delete exactly these unused objects?\n{keys}', { keys: keys.join('\n') }))) return;
@@ -5182,11 +5388,10 @@ function r14MaybeLoad() {
   panel.appendChild(el('div', { class: 'card' }, [
    el('h2', { text: T('analytics') }),
    el('div', { class: 'row-actions' }, days),
-   el('p', { class: 'small muted', text: TT('Based on the last ') + report.logCount + ' logged orders (cap ' + MenuOrders.cap() + ')' +
-    (report.capped ? ' — the log is at its cap, older orders were pruned' : '') + '. ' +
-    'Days and hours are in ' + doc.restaurant.timezone + '. ' +
-    'Revenue is the order total the guest owed: after discount, including tax and service, queued orders included. ' +
-    'Top items by revenue use line totals before discount, tax and service.' }),
+   el('p', { class: 'small muted', text: TT('Based on the last {n} logged orders (cap {cap}){capped}. Days and hours are in {tz}. Revenue is the order total the guest owed: after discount, including tax and service, queued orders included. Top items by revenue use line totals before discount, tax and service.',
+    { n: report.logCount, cap: MenuOrders.cap(),
+      capped: report.capped ? TT(' — the log is at its cap, older orders were pruned') : '',
+      tz: doc.restaurant.timezone }) }),
    report.total.count ? null : el('p', { class: 'empty', text: TT('No orders in this period.') }),
    report.total.count && report.byDay.filter((day) => day.count > 0).length < 2
     ? el('p', { class: 'empty', text: TT('Only one day of data so far.') }) : null,
@@ -5205,15 +5410,18 @@ function r14MaybeLoad() {
   panel.appendChild(ranked('Top items by revenue', report.topByRevenue, (item) => {
    const dish = doc.items.find((d) => (d.name.en || d.id) === item.name);
    const m = dish ? MenuCosts.margin(dish, doc.ingredients || []) : null;
-   return fmt(item.revenueMinor) + (m && m.complete ? ' · margin ' + fmt(m.marginMinor) + ' (' + m.marginPct + '%)' : ' · cost incomplete');
+   return fmt(item.revenueMinor) + (m && m.complete
+    ? TT(' · margin {amount} ({pct}%)', { amount: fmt(m.marginMinor), pct: m.marginPct })
+    : TT(' · cost incomplete'));
   }));
   if (report.byDaypart && report.byDaypart.length) {
    const dpCard = el('div', { class: 'card' }, [el('h2', { text: TT('Revenue by daypart') }),
     el('p', { class: 'small muted', text: TT('Each order is attributed to the daypart active when it was placed, at the price the guest paid.') })]);
    for (const row of report.byDaypart) {
-    const name = row.daypartId ? MenuDayparts.nameOf({ name: row.name }, 'en') : 'Outside dayparts';
+    const name = row.daypartId ? MenuDayparts.nameOf({ name: row.name }, consoleLang) : TT('Outside dayparts');
     const prices = (row.topItems || []).flatMap((i) => (i.prices || []).map((p) => i.name + ' @ ' + (p.unitMinor === null ? '—' : fmt(p.unitMinor)) + ' ×' + p.qty)).join(' · ');
-    dpCard.appendChild(el('p', { class: 'small', text: name + ' · ' + row.count + ' orders · ' + fmt(row.revenueMinor) + (prices ? ' · ' + prices : '') }));
+    dpCard.appendChild(el('p', { class: 'small', text: TT('{name} · orders: {count} · {amount}',
+     { name, count: row.count, amount: fmt(row.revenueMinor) }) + (prices ? ' · ' + prices : '') }));
    }
    panel.appendChild(dpCard);
   }
@@ -5221,8 +5429,12 @@ function r14MaybeLoad() {
    { nowMs: Date.now(), days: analyticsDays, tz: doc.restaurant.timezone });
   const closedCard = el('div', { class: 'card' }, [el('h2', { text: TT('Closed days vs live log') })]);
   for (const row of closedRows.filter((entry) => entry.closed || entry.liveCount > 0)) {
-   closedCard.appendChild(el('p', { class: 'small', text: row.day + ' · live ' + row.liveCount + ' orders · ' + fmt(row.liveTotalMinor) +
-    (row.closed ? ' · closed ' + row.closed.count + ' · ' + fmt(row.closed.totalMinor) + (row.matches ? ' · matches' : ' · differs') : ' · not closed') }));
+   closedCard.appendChild(el('p', { class: 'small', text: TT('{day} · live orders: {count} · {amount}',
+     { day: row.day, count: row.liveCount, amount: fmt(row.liveTotalMinor) }) +
+    (row.closed
+     ? TT(' · closed {count} · {amount}', { count: row.closed.count, amount: fmt(row.closed.totalMinor) })
+       + TT(row.matches ? ' · matches' : ' · differs')
+     : TT(' · not closed')) }));
   }
   if (closedCard.children.length === 1) closedCard.appendChild(el('p', { class: 'empty', text: TT('No closed days in this window.') }));
   panel.appendChild(closedCard);
@@ -5354,7 +5566,7 @@ function r14MaybeLoad() {
     } }),
    ]));
    out.appendChild(el('p', { class: 'small', text: TX('admin.r21.shareLength', 'Link length: {n} characters', { n: link.length }) +
-    (result.photos ? ' · ' + TX('admin.r21.sharePhotosOut', '{n} dish photo(s) left out of the link.', { n: result.photos })
+    (result.photos ? ' · ' + TX('admin.r21.sharePhotosOut', 'Dish photos left out of the link: {n}.', { n: result.photos })
      : ' · ' + TX('admin.r21.shareNoPhotos', 'no photos in this menu.')) }));
    if (tooLong) {
     out.appendChild(el('p', { class: 'status-line error', text: TX('admin.r21.shareTooLong',
@@ -5367,7 +5579,7 @@ function r14MaybeLoad() {
    out.appendChild(el('p', { class: 'small', text: TT('QR code for the normal menu link:') + ' ' + menuLink }));
    const qr = el('div', { class: 'qr share-qr' });
    try {
-    qr.innerHTML = MenuQr.toSvgText(menuLink, { ecLevel: 'M', margin: 2 });
+    qr.innerHTML = MenuQr.toSvgText(menuLink, { ecLevel: 'M', margin: 2, title: TT('Menu QR code') + ': ' + menuLink });
     qrA11y(qr, TT('Menu QR code'), menuLink);
     out.appendChild(qr);
    } catch (e) {
@@ -5424,13 +5636,13 @@ function r14MaybeLoad() {
       let shareSvg = null;
       for (const level of ['M', 'L']) {
        if (shareSvg) continue;
-       try { shareSvg = MenuQr.toSvgText(link, { ecLevel: level, margin: 2 }); } catch (e) { /* try weaker */ }
+       try { shareSvg = MenuQr.toSvgText(link, { ecLevel: level, margin: 2, title: MenuI18n.t(printLang, 'menu') + ': ' + link }); } catch (e) { /* try weaker */ }
       }
       const model = MenuPrint.buildPoster({
        restaurant: doc.restaurant, table: printTable,
        tableUrl: menuUrlFor(printTable), shareUrl: link, lang: printLang,
       });
-      const tableSvg = MenuQr.toSvgText(menuUrlFor(printTable), { ecLevel: 'M', margin: 2 });
+      const tableSvg = MenuQr.toSvgText(menuUrlFor(printTable), { ecLevel: 'M', margin: 2, title: MenuI18n.t(printLang, 'table') + ' ' + printTable + ': ' + menuUrlFor(printTable) });
       printDocument(MenuPrint.renderPoster(model, {
        table: tableSvg, share: shareSvg,
        shareNote: MenuI18n.t(printLang, 'shareNoQr'),
@@ -5444,15 +5656,19 @@ function r14MaybeLoad() {
   const panel = $('panel-revisions'); panel.innerHTML = '';
   const revs = MenuMenu.listRevisions(); const card = el('div', { class: 'card' }, [
    el('h2', { text: TT('Menu revisions') }),
-   el('p', { class: 'small muted', text: TT('Every committed change, last ') + MenuMenu.REV_MAX + ' kept. Restoring records a new revision.' }),
+   el('p', { class: 'small muted', text: TT('Every committed change, last {n} kept. Restoring records a new revision.', { n: MenuMenu.REV_MAX }) }),
   ]); if (!revs.length) card.appendChild(el('p', { class: 'empty', text: TT('No revisions yet.') }));
   revs.forEach((rev, index) => {
    const previous = revs[index + 1];
    const healthText = Number.isInteger(rev.health)
-    ? ' · health ' + (previous && Number.isInteger(previous.health) ? previous.health + ' → ' : '') + rev.health : '';
+    ? (previous && Number.isInteger(previous.health)
+      ? TT(' · health {from} → {to}', { from: previous.health, to: rev.health })
+      : TT(' · health {n}', { n: rev.health })) : '';
    card.appendChild(el('div', { class: 'row-actions', style: 'align-items:center' }, [
-    el('span', { class: 'small', text: new Date(rev.atMs).toLocaleString('en-GB') + ' · ' +
-     rev.items + ' items · ' + rev.categories + ' categories' + healthText + ' · ' + rev.summary }),
+    el('span', { class: 'small', text: TT('{date} · items: {items} · categories: {categories}{health} · {summary}',
+     { date: new Date(rev.atMs).toLocaleString(consoleLang === 'en' ? 'en-GB' : consoleLang),
+       items: rev.items, categories: rev.categories, health: healthText,
+       summary: TT(rev.summary) }) }),
     el('button', { class: 'btn', text: TT('Restore'), onclick: () => {
      if (!window.confirm(TT('Restore this revision?'))) return; const result = MenuMenu.restoreRevision(rev.id);
      if (!result.ok) { showErrors(result.errors); return; }
@@ -5512,10 +5728,8 @@ function r14MaybeLoad() {
  function renderSheetImport() {
   const card = el('div', { class: 'card' }, [
    el('h2', { text: TT('Import from a spreadsheet') }),
-   el('p', { class: 'small muted', text: TT('Paste rows from Excel, Numbers or Google Sheets (tab or comma separated). ') +
-    'The first row may be a header: category, name, description, price, allergens, diet. Add name_ar / name_fr / name_es ' +
-    '(and desc_ar and so on) for per-language text. Prices follow the currency rules (' + doc.restaurant.currency + '). ' +
-    'Nothing is written until you confirm; confirming is one revision.' }),
+   el('p', { class: 'small muted', text: TT('Paste rows from Excel, Numbers or Google Sheets (tab or comma separated). The first row may be a header: category, name, description, price, allergens, diet. Add name_ar / name_fr / name_es (and desc_ar and so on) for per-language text. Prices follow the currency rules ({currency}). Nothing is written until you confirm; confirming is one revision.',
+    { currency: doc.restaurant.currency }) }),
   ]);
   const area = el('textarea', {
    rows: '8', dir: 'ltr', placeholder: 'category,name,description,price,allergens',
@@ -5527,17 +5741,19 @@ function r14MaybeLoad() {
   const draw = (result) => {
    out.innerHTML = '';
    if (!result) return;
-   out.appendChild(el('p', { class: 'small', text: result.adds + ' new, ' + result.changes + ' changed, ' +
-    result.same + ' unchanged, ' + result.refused + ' refused' +
-    (result.categories.length ? ' · ' + result.categories.length + ' new category(ies)' : '') }));
+   out.appendChild(el('p', { class: 'small', text: TT('New: {adds}, changed: {changes}, unchanged: {same}, refused: {refused}',
+     { adds: result.adds, changes: result.changes, same: result.same, refused: result.refused }) +
+    (result.categories.length ? TT(' · new categories: {n}', { n: result.categories.length }) : '') }));
    for (const row of result.rows.slice(0, 20)) {
     const label = row.status === 'refused'
-     ? 'row ' + row.row + ': refused — ' + row.reason + (row.value ? ' ("' + row.value + '")' : '')
-     : 'row ' + row.row + ': ' + row.status + (row.fields ? ' (' + row.fields.join(', ') + ')' : '') + (row.id ? ' — ' + row.id : '');
+     ? TT('Row {row}: refused — {reason}', { row: row.row, reason: row.reason })
+       + (row.value ? ' ("' + row.value + '")' : '')
+     : TT('Row {row}: {status}', { row: row.row, status: TT(row.status) })
+       + (row.fields ? ' (' + row.fields.join(', ') + ')' : '') + (row.id ? ' — ' + row.id : '');
     out.appendChild(el('p', { class: 'small ' + (row.status === 'refused' ? 'status-line error' : 'muted'), text: label }));
    }
-   if (result.rows.length > 20) out.appendChild(el('p', { class: 'small muted', text: TT('…and ') + (result.rows.length - 20) + ' more rows' }));
-   const importButton = el('button', { class: 'btn primary', text: TT('Import ') + result.accepted + ' row(s)', disabled: !result.accepted });
+   if (result.rows.length > 20) out.appendChild(el('p', { class: 'small muted', text: TT('…and {n} more', { n: result.rows.length - 20 }) }));
+   const importButton = el('button', { class: 'btn primary', text: TT('Import rows: {n}', { n: result.accepted }), disabled: !result.accepted });
    importButton.addEventListener('click', () => {
     const checked = MenuSpreadsheet.applyChecked(doc, result,
      { replace: replace.checked, profileId: activeId() });
@@ -5549,7 +5765,7 @@ function r14MaybeLoad() {
     if (JSON.stringify(checked.doc) === JSON.stringify(doc)) { setStatus(TT('Nothing to import'), 'ok'); return; }
     const before = doc;
     doc = checked.doc;
-    if (!commit('Imported ' + result.accepted + ' row(s)')) { doc = before; return; }
+    if (!commit(TT('Imported rows: {n}', { n: result.accepted }))) { doc = before; return; }
     pendingSheet = null; renderAll();
    });
    out.appendChild(el('div', { class: 'row-actions' }, [
@@ -5582,16 +5798,16 @@ function r14MaybeLoad() {
   const m = MenuCosts.margin(item, doc.ingredients || []);
   wrap.appendChild(el('h3', { class: 'small muted', text: TT('Recipe & margin') }));
   wrap.appendChild(el('p', { class: 'small margin-line', text: m.complete
-   ? 'Plate cost ' + fmtMinor(m.costMinor) + ' · margin ' + fmtMinor(m.marginMinor) +
-     (m.marginPct !== null ? ' (' + m.marginPct + '%)' : '')
-   : 'Cost incomplete' + (m.missing.length ? ': missing/unpriced ' + m.missing.join(', ') : ' — add a recipe') }));
+   ? TT('Plate cost {amount}', { amount: fmtMinor(m.costMinor) })
+     + TT(' · margin {amount} ({pct}%)', { amount: fmtMinor(m.marginMinor), pct: m.marginPct === null ? '—' : m.marginPct })
+   : TT('Cost incomplete') + (m.missing.length ? ': ' + TT('missing/unpriced {list}', { list: m.missing.join(', ') }) : ' — ' + TT('add a recipe')) }));
   // 27.1: rendering must not edit the document. This used to materialise an
   // empty recipe on every dish it drew, which put the working copy ahead of
   // storage before the owner touched anything.
   const recipe = Array.isArray(item.recipe) ? item.recipe : [];
   recipe.forEach((line, i) => {
    const select = el('select', {}, (doc.ingredients || []).map((ing) =>
-    el('option', { value: ing.id, selected: ing.id === line.ingredientId, text: (ing.name.en || ing.id) + ' (' + ing.unit + ')' })));
+    el('option', { value: ing.id, selected: ing.id === line.ingredientId, text: (MenuI18n.pickName(ing.name, consoleLang) || ing.id) + ' (' + ing.unit + ')' })));
    select.addEventListener('change', () => { line.ingredientId = select.value; commit('Recipe saved'); renderItems(); });
    const qty = el('input', { type: 'number', min: '0', step: 'any', value: String(line.qty), style: 'width:90px' });
    qty.addEventListener('change', () => {
@@ -5619,7 +5835,7 @@ function r14MaybeLoad() {
   const summary = el('div', { class: 'card' }, [
    el('h2', { text: TT('Costs & margin') }),
    el('p', { class: 'small muted', text: TT('Plate cost is computed from recipes, never typed. ') +
-    TX('admin.r21.foodCost', 'Food cost {pct} over {costed} costed dish(es); {incomplete} incomplete (excluded). Menu health {score} / 100.',
+    TX('admin.r21.foodCost', 'Food cost {pct} over costed dishes: {costed}; incomplete: {incomplete} (excluded). Menu health {score} / 100.',
      { pct: fc.pct === null ? '—' : fc.pct + '%', costed: fc.completeCount,
        incomplete: fc.incompleteCount, score: health.score }) }),
   ]);
@@ -5705,8 +5921,9 @@ function r14MaybeLoad() {
    if (row.state === 'acknowledged') actions.push(el('button', { class: 'btn primary', text: TT('Done'), onclick: () => { MenuService.transitionById(row.id, 'done'); renderService(); renderToday(); } }));
    if (row.state !== 'waiting') actions.push(el('button', { class: 'btn', text: TT('Undo'), onclick: () => { MenuService.transitionById(row.id, 'undo'); renderService(); renderToday(); } }));
    card.appendChild(el('div', { class: 'order-row' }, [
-    el('p', { class: 'small', text: (row.kind === 'bill' ? 'Bill' : 'Waiter') + ' · Table ' + row.table +
-     ' · ' + row.state + ' · ' + row.ageMin + ' min ago' }),
+    el('p', { class: 'small', text: TT('{kind} · Table {table} · {state} · {age} min ago',
+     { kind: TT(row.kind === 'bill' ? 'Bill' : 'Waiter'), table: row.table,
+       state: TT(row.state), age: row.ageMin }) }),
     el('div', { class: 'row-actions' }, actions),
    ]));
   }
@@ -5985,19 +6202,17 @@ function downloadText(filename, text, type) {
   if (diff) {
    wrap.appendChild(el('h3', { class: 'small muted', text: TT('What would change on this device') }));
    for (const section of diff.sections) {
-    wrap.appendChild(el('p', { class: 'small diff-row', text: section.key + ': ' + section.current +
-     ' here → ' + section.incoming + ' in file · +' + section.added + ' added · ' +
-     section.replaced + ' replaced · ' + section.removed + ' removed' }));
+    wrap.appendChild(el('p', { class: 'small diff-row', text: TT('{section}: {current} here → {incoming} in file · added: {added} · replaced: {replaced} · removed: {removed}',
+     { section: TT(section.key), current: section.current, incoming: section.incoming,
+       added: section.added, replaced: section.replaced, removed: section.removed }) }));
    }
-   wrap.appendChild(el('p', { class: 'small muted', text: TT('Nothing is written until you confirm the restore below. ') +
-    'Restoring replaces every section above with the file\u2019s copy.' }));
+   wrap.appendChild(el('p', { class: 'small muted', text: TT('Nothing is written until you confirm the restore below. Restoring replaces every section above with the file’s copy.') }));
   }
   const applyButton = el('button', {
    class: 'btn primary', text: TT('Restore this backup (replaces this device)'),
    disabled: !plan || !plan.ok || problems.length > 0,
    onclick: () => {
-    if (!window.confirm('Replace this device\u2019s menus, orders and logs with the backup file? ' +
-     'Export a backup of this device first if you might want it back.')) return;
+    if (!window.confirm(TT('Replace this device’s menus, orders and logs with the backup file? Export a backup of this device first if you might want it back.'))) return;
     const result = MenuBackup.apply(plan, { write: writeBackupSection, remove: removeBackupSection });
     if (!result.ok) {
      setStatus(T('admin.fix65.backupFailed', { section: (result.failed && result.failed.section) || '' }), 'error');
@@ -6096,13 +6311,13 @@ function downloadText(filename, text, type) {
   const model = MenuBackupState.reminder(device, marker);
   panel.appendChild(el('div', { class: 'card console-card' }, [
    el('h2', { text: TT('Backup this device') }),
-   el('p', { class: 'small muted', text: TT('One file with every profile, menu, revision, order, booking, close, ') +
-    'service request, rating and queued order on this device. The PIN is never in it. ' +
-    (marker ? 'Last exported ' + new Date(marker.exportedAtMs).toLocaleString('en-GB') + '.'
-     : 'Never exported from this device.') }),
-   el('p', { class: 'small', text: MenuBackup.SECTIONS.map((key) => counts[key] + ' ' + key).join(' · ') }),
-   model.show ? el('p', { class: 'small backup-banner', text: TT('Unsaved since the last export: ') +
-    model.unsavedOrders + ' order(s), ' + model.unsavedRevisions + ' revision(s).' }) : null,
+   el('p', { class: 'small muted', text: TT('One file with every profile, menu, revision, order, booking, close, service request, rating and queued order on this device. The PIN is never in it. {last}',
+    { last: marker
+      ? TT('Last exported {when}.', { when: new Date(marker.exportedAtMs).toLocaleString(consoleLang === 'en' ? 'en-GB' : consoleLang) })
+      : TT('Never exported from this device.') }) }),
+   el('p', { class: 'small', text: MenuBackup.SECTIONS.map((key) => counts[key] + ' ' + TT(key)).join(' · ') }),
+   model.show ? el('p', { class: 'small backup-banner', text: TT('Unsaved since the last export: orders: {orders}, revisions: {revisions}.',
+    { orders: model.unsavedOrders, revisions: model.unsavedRevisions }) }) : null,
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: TT('Download device backup'), onclick: () => {
      const fresh = gatherDevice();
@@ -6150,7 +6365,7 @@ function downloadText(filename, text, type) {
  let receivingInputs = {}; // ingredientId -> { qty, price } as typed
  let lastReceiving = null; // MenuReceiving result kept for the variance card
  let stockErrors = [];
- function ingName(ing) { return MenuI18n.pickName(ing && ing.name, 'en') || (ing && ing.id) || '?'; }
+ function ingName(ing) { return MenuI18n.pickName(ing && ing.name, consoleLang) || (ing && ing.id) || '?'; }
  function qtyInput(value, onChange, label) {
   const input = el('input', { type: 'number', min: '0', step: 'any', class: 'qty-input',
    value: value === undefined || value === null ? '' : String(value), 'aria-label': label || '' });
@@ -6178,7 +6393,7 @@ function downloadText(filename, text, type) {
   }
   const before = doc.ingredients;
   doc.ingredients = candidate;
-  if (!commit('Stock saved: ' + ingName(target))) { doc.ingredients = before; renderStock(); return; }
+  if (!commit(TT('Stock saved: {name}', { name: ingName(target) }))) { doc.ingredients = before; renderStock(); return; }
   renderStock(); renderCosts();
  }
  function currentPurchase() {
@@ -6254,38 +6469,42 @@ function downloadText(filename, text, type) {
     purchase.list.unknown.join(', ') }));
   }
   if (incomplete.length) {
-   run.appendChild(el('p', { class: 'small incomplete-list', text: TT('Incomplete rows: ') + incomplete.map((row) =>
-    MenuI18n.pickName(row.name, 'en') + ' (' + row.problems.join(', ') + ')').join('; ') +
-    '. Their quantities are real; their costs are not counted in the total.' }));
+   run.appendChild(el('p', { class: 'small incomplete-list', text: TT('Incomplete rows: {list}. Their quantities are real; their costs are not counted in the total.',
+    { list: incomplete.map((row) =>
+      (MenuI18n.pickName(row.name, consoleLang) || '') + ' (' + row.problems.join(', ') + ')').join('; ') }) }));
   }
   if (!rows.length) run.appendChild(el('p', { class: 'empty', text: TT('Nothing to buy: stock covers the run and sits above every reorder level.') }));
   for (const group of purchase.groups) {
    const groupNode = el('div', { class: 'purchase-group' }, [
-    el('h3', { class: 'small muted', text: (group.supplier || 'No supplier') + ' · ' + fmtMinor(group.totalMinor) +
-     (group.incompleteCount ? ' + ' + group.incompleteCount + ' incomplete' : '') }),
+    el('h3', { class: 'small muted', text: group.incompleteCount
+     ? TT('{supplier} · {amount} · incomplete: {n}',
+       { supplier: group.supplier || TT('No supplier'), amount: fmtMinor(group.totalMinor), n: group.incompleteCount })
+     : TT('{supplier} · {amount}',
+       { supplier: group.supplier || TT('No supplier'), amount: fmtMinor(group.totalMinor) }) }),
    ]);
    for (const row of group.rows) {
     groupNode.appendChild(el('div', { class: 'purchase-row' }, [
-     el('span', { text: MenuI18n.pickName(row.name, 'en') + ': need ' + row.required + ' ' + row.unit +
-      ', on hand ' + (row.onHandKnown ? row.onHand : 'not counted') +
-      ', reorder at ' + row.reorderLevel + ' (' + row.reason + ')' }),
+     el('span', { text: TT('{name}: need {required} {unit}, on hand {onHand}, reorder at {level} ({reason})',
+      { name: MenuI18n.pickName(row.name, consoleLang) || '', required: row.required, unit: row.unit,
+        onHand: row.onHandKnown ? row.onHand : TT('not counted'),
+        level: row.reorderLevel, reason: TT(row.reason) }) }),
      field(TT('Buy'), qtyInput(row.buyQty, (v) => {
       const n = Number(v);
       if (!Number.isFinite(n) || n < 0) { setStatus(TT('Buy quantity must be 0 or more.'), 'error'); renderStock(); return; }
       runOverrides[row.ingredientId] = n; renderStock();
-     }, 'Buy quantity ' + MenuI18n.pickName(row.name, 'en'))),
-     el('span', { class: 'small', text: row.unit + ' · ' +
-      (row.costMinor === null ? 'cost incomplete' : fmtMinor(row.costMinor)) +
-      (row.adjusted ? ' · adjusted from ' + row.suggestedQty : '') }),
+     }, TT('Buy quantity {name}', { name: MenuI18n.pickName(row.name, consoleLang) || '' }))),
+     el('span', { class: 'small', text: TT('{unit} · {cost}',
+      { unit: row.unit, cost: row.costMinor === null ? TT('cost incomplete') : fmtMinor(row.costMinor) }) +
+      (row.adjusted ? TT(' · adjusted from {n}', { n: row.suggestedQty }) : '') }),
     ]));
    }
    run.appendChild(groupNode);
   }
-  run.appendChild(el('p', { class: 'small', text: TT('Estimated total ') + fmtMinor(totalMinor) +
-   (incomplete.length ? ' (incomplete rows excluded)' : '') }));
+  run.appendChild(el('p', { class: 'small', text: TT('Estimated total {amount}', { amount: fmtMinor(totalMinor) }) +
+   (incomplete.length ? TT(' (incomplete rows excluded)') : '') }));
   const listText = () => MenuPantry.toText(rows, {
-   labels: { title: TT('Purchase list — ') + (doc.restaurant.name.en || ''), supplier: 'No supplier',
-    total: 'Estimated total', incomplete: 'cost incomplete' },
+   labels: { title: TT('Purchase list — {name}', { name: MenuI18n.pickName(doc.restaurant.name, consoleLang) || '' }),
+    supplier: TT('No supplier'), total: TT('Estimated total'), incomplete: TT('cost incomplete') },
    format: (minor) => fmtMinor(minor),
   });
   run.appendChild(el('div', { class: 'row-actions' }, [
@@ -6319,29 +6538,27 @@ function downloadText(filename, text, type) {
    el('p', { class: 'small muted', text: result.summary }),
   ]);
   for (const row of result.variance) {
-   card.appendChild(el('p', { class: 'small variance-row', text: row.name + ': planned ' + row.plannedQty +
-    ' ' + row.unit + ', received ' + row.receivedQty + ' ' + row.unit +
-    (row.shortQty ? ' (short ' + row.shortQty + ')' : '') +
-    ' · stock now ' + row.onHandAfter + ' ' + row.unit +
-    ' · planned ' + (row.plannedCostMinor === null ? 'unpriced' : fmtMinor(row.plannedCostMinor)) +
-    ', actual ' + (row.actualCostMinor === null ? 'unpriced' : fmtMinor(row.actualCostMinor)) +
-    ', variance ' + (row.varianceMinor === null ? 'incomplete'
-     : (row.varianceMinor > 0 ? '+' : '') + fmtMinor(row.varianceMinor)) +
+   card.appendChild(el('p', { class: 'small variance-row', text: TT('{name}: planned {planned} {unit}, received {received} {unit}{short} · stock now {stock} {unit} · planned {plannedCost}, actual {actualCost}, variance {variance}',
+    { name: row.name, planned: row.plannedQty, unit: row.unit, received: row.receivedQty,
+      short: row.shortQty ? TT(' (short {n})', { n: row.shortQty }) : '',
+      stock: row.onHandAfter,
+      plannedCost: row.plannedCostMinor === null ? TT('unpriced') : fmtMinor(row.plannedCostMinor),
+      actualCost: row.actualCostMinor === null ? TT('unpriced') : fmtMinor(row.actualCostMinor),
+      variance: row.varianceMinor === null ? TT('incomplete')
+       : (row.varianceMinor > 0 ? '+' : '') + fmtMinor(row.varianceMinor) }) +
     (row.problems.length ? ' (' + row.problems.join(', ') + ')' : '') }));
   }
-  card.appendChild(el('p', { class: 'small', text: TT('Planned ') + fmtMinor(result.totals.plannedMinor) +
-   ' · actual ' + fmtMinor(result.totals.actualMinor) + ' · variance ' +
-   (result.totals.varianceMinor > 0 ? '+' : '') + fmtMinor(result.totals.varianceMinor) +
-   (result.totals.incompleteCount ? ' · ' + result.totals.incompleteCount + ' row(s) incomplete' : '') }));
+  card.appendChild(el('p', { class: 'small', text: TT('Planned {planned} · actual {actual} · variance {variance}',
+   { planned: fmtMinor(result.totals.plannedMinor), actual: fmtMinor(result.totals.actualMinor),
+     variance: (result.totals.varianceMinor > 0 ? '+' : '') + fmtMinor(result.totals.varianceMinor) }) +
+   (result.totals.incompleteCount ? TT(' · incomplete rows: {n}', { n: result.totals.incompleteCount }) : '') }));
   return card;
  }
  function renderReceiving(rows) {
   const buyRows = rows.filter((row) => row.buyQty > 0);
   const card = el('div', { class: 'card console-card receiving-card' }, [
    el('h2', { text: TT('Receive a delivery') }),
-   el('p', { class: 'small muted', text: TT('Record what actually arrived against this purchase run: quantity received ') +
-    'and the actual unit price paid. Stock rises by what arrived and the revision names the delivery; ' +
-    'cancelling changes nothing.' }),
+   el('p', { class: 'small muted', text: TT('Record what actually arrived against this purchase run: quantity received and the actual unit price paid. Stock rises by what arrived and the revision names the delivery; cancelling changes nothing.') }),
   ]);
   if (!buyRows.length) {
    card.appendChild(el('p', { class: 'empty', text: TT('Nothing on the purchase list to receive against.') }));
@@ -6351,16 +6568,16 @@ function downloadText(filename, text, type) {
    const typed = receivingInputs[row.ingredientId] || {};
    const qty = qtyInput(typed.qty !== undefined ? typed.qty : row.buyQty, (v) => {
     receivingInputs[row.ingredientId] = { ...(receivingInputs[row.ingredientId] || {}), qty: v };
-   }, 'Received quantity ' + MenuI18n.pickName(row.name, 'en'));
+   }, TT('Received quantity {name}', { name: MenuI18n.pickName(row.name, consoleLang) || '' }));
    const price = el('input', { type: 'text', inputmode: 'decimal', class: 'qty-input',
-    'aria-label': TT('Actual unit price ') + MenuI18n.pickName(row.name, 'en'),
+    'aria-label': TT('Actual unit price {name}', { name: MenuI18n.pickName(row.name, consoleLang) || '' }),
     value: typed.price !== undefined ? typed.price
      : (row.unitCostMinor === null ? '' : MenuMoney.moneyInputValue(row.unitCostMinor, doc.restaurant.currency)) });
    price.addEventListener('change', () => {
     receivingInputs[row.ingredientId] = { ...(receivingInputs[row.ingredientId] || {}), price: price.value };
    });
    card.appendChild(el('div', { class: 'receiving-row' }, [
-    el('span', { text: MenuI18n.pickName(row.name, 'en') + ' — planned ' + row.buyQty + ' ' + row.unit }),
+    el('span', { text: TT('{name} — planned {qty} {unit}', { name: MenuI18n.pickName(row.name, consoleLang) || '', qty: row.buyQty, unit: row.unit }) }),
     field(TT('Received (') + row.unit + ')', qty),
     field(TT('Actual price per ') + row.perQty + ' ' + row.unit + ' (' + doc.restaurant.currency + ')', price),
    ]));
@@ -6378,7 +6595,7 @@ function downloadText(filename, text, type) {
      else {
       const parsed = MenuMoney.parseMoneyInput(priceText, doc.restaurant.currency);
       if (!parsed.ok) {
-       setStatus(TT('Actual price for ') + MenuI18n.pickName(row.name, 'en') + ' is not a price.', 'error');
+       setStatus(TT('Actual price for {name} is not a price.', { name: MenuI18n.pickName(row.name, consoleLang) || '' }), 'error');
        return;
       }
       actualUnitCostMinor = parsed.minor;
@@ -6415,20 +6632,24 @@ function downloadText(filename, text, type) {
  // or a bad rule is shown inline and the saved document is left untouched.
  function commitDayparts(candidate, message) {
   const errors = MenuDayparts.validateDayparts(candidate);
-  candidate.forEach((daypart, i) => {
+  candidate.forEach((daypart) => {
    if (Array.isArray(daypart.days) && !daypart.days.length) {
-    errors.push('dayparts[' + i + '].days: pick at least one weekday');
+    errors.push((MenuI18n.pickName(daypart.name, consoleLang) || daypart.id)
+     + ': ' + TT('pick at least one weekday'));
    }
   });
-  daypartErrors = errors;
+  // Candidate dayparts are not in doc yet, so resolve ids against the
+  // candidate list itself -- a clash with a brand-new window used to
+  // show its internal id (bug 82).
+  daypartErrors = errors.map((error) => daypartNamesIn(error, candidate));
   if (errors.length) {
-   setStatus(TT('Dayparts not saved: ') + errors[0], 'error');
+   setStatus(TT('Dayparts not saved: {error}', { error: daypartErrors[0] }), 'error');
    renderDayparts();
    return false;
   }
   const before = doc.dayparts;
   doc.dayparts = candidate;
-  if (!commit(message || 'Dayparts saved')) { doc.dayparts = before; renderDayparts(); return false; }
+  if (!commit(message ? TT(message) : TT('Dayparts saved'))) { doc.dayparts = before; renderDayparts(); return false; }
   renderDayparts();
   return true;
  }
@@ -6452,13 +6673,15 @@ function downloadText(filename, text, type) {
   }
   const input = el('input', { type: 'text', inputmode: 'decimal', class: 'qty-input',
    value: MenuMoney.moneyInputValue(rule.value, doc.restaurant.currency),
-   'aria-label': rule.kind === 'set' ? 'Set price' : 'Price change' });
+   'aria-label': rule.kind === 'set' ? TT('Set price') : TT('Price change') });
   input.addEventListener('change', () => {
    const raw = input.value.trim();
    const negative = raw.startsWith('-');
    const parsed = MenuMoney.parseMoneyInput(negative ? raw.slice(1) : raw, doc.restaurant.currency);
    if (!parsed.ok || (negative && rule.kind === 'set')) {
-    setStatus(TT('Enter a price such as 65 or 65.50') + (rule.kind === 'fixed' ? ' (a leading - lowers it).' : '.'), 'error');
+    setStatus(rule.kind === 'fixed'
+     ? TT('Enter a price such as 65 or 65.50 (a leading - lowers it).')
+     : TT('Enter a price such as 65 or 65.50'), 'error');
     renderDayparts(); return;
    }
    onChange(negative ? -parsed.minor : parsed.minor);
@@ -6485,8 +6708,8 @@ function downloadText(filename, text, type) {
     dp.price[scope][targetId] = { kind: kindSelect.value, value: 0 };
    }, 'Daypart price rule saved'));
    wrap.appendChild(el('div', { class: 'row-actions daypart-rule' }, [
-    el('span', { class: 'small', text: (scope === 'categories' ? 'Category ' : 'Item ') +
-     (target ? MenuI18n.pickName(target.name, 'en') : targetId) }),
+    el('span', { class: 'small', text: TT(scope === 'categories' ? 'Category {name}' : 'Item {name}',
+     { name: target ? (MenuI18n.pickName(target.name, consoleLang) || targetId) : targetId }) }),
     kindSelect,
     ruleValueInput(rule, (value) => editDaypart(index, (dp) => {
      dp.price[scope][targetId] = { kind: rule.kind, value };
@@ -6505,7 +6728,7 @@ function downloadText(filename, text, type) {
    targetSelect.innerHTML = '';
    const source = scopeSelect.value === 'categories' ? doc.categories : doc.items;
    for (const entry of source) {
-    targetSelect.appendChild(el('option', { value: entry.id, text: MenuI18n.pickName(entry.name, 'en') || entry.id }));
+    targetSelect.appendChild(el('option', { value: entry.id, text: MenuI18n.pickName(entry.name, consoleLang) || entry.id }));
    }
   };
   scopeSelect.addEventListener('change', fillTargets);
@@ -6525,14 +6748,14 @@ function downloadText(filename, text, type) {
  }
  function hidePicker(label, entries, hidden, onToggle) {
   const details = el('details', { class: 'hide-picker' }, [
-   el('summary', { class: 'small', text: label + ' (' + hidden.length + ' hidden)' }),
+   el('summary', { class: 'small', text: TT('{label} ({count} hidden)', { label: TT(label), count: hidden.length }) }),
   ]);
   if (!entries.length) details.appendChild(el('p', { class: 'small muted', text: TT('Nothing here yet.') }));
   for (const entry of entries) {
    const box = el('input', { type: 'checkbox', checked: hidden.indexOf(entry.id) !== -1 });
    box.addEventListener('change', () => onToggle(entry.id, box.checked));
    details.appendChild(el('label', { class: 'field-inline' }, [
-    el('span', { text: MenuI18n.pickName(entry.name, 'en') || entry.id }), box,
+    el('span', { text: MenuI18n.pickName(entry.name, consoleLang) || entry.id }), box,
    ]));
   }
   return details;
@@ -6549,11 +6772,7 @@ function downloadText(filename, text, type) {
   if (daypartErrors.length) {
    const list = el('ul', { class: 'error-list inline-errors' });
    for (const message of daypartErrors) {
-    let shown = String(message);
-    for (const dp of doc.dayparts || []) {
-     shown = shown.split(dp.id).join(MenuI18n.pickName(dp.name, consoleLang) || dp.id);
-    }
-    list.appendChild(el('li', { text: shown }));
+    list.appendChild(el('li', { text: daypartNamesIn(message) }));
    }
    intro.appendChild(list);
   }
@@ -6586,7 +6805,7 @@ function downloadText(filename, text, type) {
      if (box.checked) current.add(day); else current.delete(day);
      dp.days = WEEKDAYS.filter((d) => current.has(d));
     }, 'Daypart saved'));
-    picker.appendChild(el('label', { class: 'field-inline weekday' }, [el('span', { text: DAY_LABELS[day].slice(0, 3) }), box]));
+    picker.appendChild(el('label', { class: 'field-inline weekday' }, [el('span', { text: T('day.' + day) }), box]));
    }
    card.appendChild(picker);
    card.appendChild(hidePicker('Hidden categories', doc.categories, daypart.hideCategories || [], (id, hide) =>
@@ -6624,24 +6843,24 @@ function downloadText(filename, text, type) {
   const view = MenuDayparts.guestMenu(doc, { dayKey: previewDate, minutes: minutes === null ? 0 : minutes });
   const card = el('div', { class: 'card console-card daypart-preview' }, [
    el('h2', { text: TT('Guest preview') }),
-   el('p', { class: 'small muted', text: TT('What a guest sees at the chosen moment (') + tz + '). ' +
+   el('p', { class: 'small muted', text: TT('What a guest sees at the chosen moment ({tz}).', { tz }) + ' ' +
     (view.daypart
-     ? TT('Active: ') + MenuDayparts.nameOf(view.daypart, consoleLang) + ' (' + view.daypart.from + '–' + view.daypart.to + '), ' +
-       view.priced + TT(' price(s) changed, ') + view.hiddenCategories.length + TT(' categor(ies) and ') +
-       view.hiddenItems.length + TT(' item(s) hidden.')
+     ? TT('Active: {name} ({from}–{to}), prices changed: {priced}, categories hidden: {cats}, items hidden: {items}.',
+       { name: MenuDayparts.nameOf(view.daypart, consoleLang), from: view.daypart.from, to: view.daypart.to,
+         priced: view.priced, cats: view.hiddenCategories.length, items: view.hiddenItems.length })
      : TT('No daypart is active then: the full menu at base prices.')) }),
    el('div', { class: 'grid' }, [field(TT('Date'), dateInput), field(TT('Time'), timeInput)]),
   ]);
   const list = el('div', { class: 'preview-list' });
   for (const category of view.categories) {
-   list.appendChild(el('h3', { class: 'small muted', text: MenuI18n.pickName(category.name, 'en') || category.id }));
+   list.appendChild(el('h3', { class: 'small muted', text: MenuI18n.pickName(category.name, consoleLang) || category.id }));
    const items = view.items.filter((item) => item.categoryId === category.id);
    if (!items.length) list.appendChild(el('p', { class: 'small muted', text: TT('No dishes visible.') }));
    for (const item of items) {
-    list.appendChild(el('p', { class: 'small preview-row', text: (MenuI18n.pickName(item.name, 'en') || item.id) +
+    list.appendChild(el('p', { class: 'small preview-row', text: (MenuI18n.pickName(item.name, consoleLang) || item.id) +
      ' — ' + fmtMinor(item.priceMinor) +
      (Number.isInteger(item.basePriceMinor) && item.basePriceMinor !== item.priceMinor
-      ? ' (was ' + fmtMinor(item.basePriceMinor) + ')' : '') }));
+      ? ' ' + TT('(was {price})', { price: fmtMinor(item.basePriceMinor) }) : '') }));
    }
   }
   if (!view.categories.length) list.appendChild(el('p', { class: 'empty', text: TT('The guest menu is empty at that moment.') }));
@@ -8039,7 +8258,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '29.0.0') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '29.1.0') showBanner(); })
   .catch(() => {});
 }
 function renderAll() {

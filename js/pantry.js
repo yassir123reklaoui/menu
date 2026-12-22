@@ -231,7 +231,12 @@
   });
  }
  function csvCell(value) {
-  const s = String(value === undefined || value === null ? '' : value);
+  let s = String(value === undefined || value === null ? '' : value);
+  // Formula injection (bug 46): owner-typed supplier/ingredient/unit text
+  // starting with = + - @ (even after blanks a spreadsheet trims) would run
+  // as a formula when the export is opened; a leading apostrophe keeps it
+  // text. A plain number, negative included, is not a formula and stays one.
+  if (/^[ \t\r]*[=+\-@]/.test(s) && !/^[ \t\r]*[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s;
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
  }
  function toCSV(rows) {

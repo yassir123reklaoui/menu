@@ -6,6 +6,10 @@
 // discounted subtotal reaches the owner's free-over threshold.
 (function (root) {
  const NAME_MAX = 40, PHONE_DIGITS_MIN = 6, PHONE_DIGITS_MAX = 15;
+ // Same money ceiling as js/money.js (bug 54): a 1e21 delivery fee is past
+ // float precision, so it is not a fee anyone can be charged.
+ const MAX_MINOR = 100000000000;
+ const safeMinor = (v) => Number.isSafeInteger(v) && v > 0 && v <= MAX_MINOR ? v : 0;
  const MODES = ['pickup', 'delivery'];
  function cleanName(text) {
   return Array.from(String(text === undefined || text === null ? '' : text).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('');
@@ -32,9 +36,8 @@
  }
  function settings(restaurant) {
   const r = restaurant || {};
-  const fee = Number.isInteger(r.deliveryFeeMinor) && r.deliveryFeeMinor > 0 ? r.deliveryFeeMinor : 0;
-  const freeOver = Number.isInteger(r.deliveryFreeOverMinor) && r.deliveryFreeOverMinor > 0
-   ? r.deliveryFreeOverMinor : 0;
+  const fee = safeMinor(r.deliveryFeeMinor);
+  const freeOver = safeMinor(r.deliveryFreeOverMinor);
   return { enabled: r.deliveryEnabled === true, feeMinor: fee, freeOverMinor: freeOver };
  }
  // The fee for one order: zero for pickup, zero when the discounted subtotal
@@ -42,7 +45,8 @@
  function feeFor(restaurant, input) {
   const given = input || {};
   const config = settings(restaurant);
-  const discountedMinor = Number.isInteger(given.discountedMinor) ? Math.max(0, given.discountedMinor) : 0;
+  const discountedMinor = Number.isSafeInteger(given.discountedMinor)
+   ? Math.max(0, given.discountedMinor) : 0;
   if (given.mode !== 'delivery' || !config.enabled) {
    return { mode: given.mode === 'delivery' ? 'delivery' : 'pickup', feeMinor: 0, waived: false, freeOverMinor: config.freeOverMinor };
   }
@@ -73,12 +77,13 @@
   }
   for (const key of ['deliveryFeeMinor', 'deliveryFreeOverMinor']) {
    const value = restaurant[key];
-   if (value !== undefined && value !== null && (!Number.isInteger(value) || value < 0)) {
-    E.push('restaurant.' + key + ': must be an integer in minor units, 0 or more');
+   if (value !== undefined && value !== null
+    && (!Number.isSafeInteger(value) || value < 0 || value > MAX_MINOR)) {
+    E.push('restaurant.' + key + ': must be an integer in minor units, 0 to ' + MAX_MINOR);
    }
   }
   return E;
 }
-const api = { NAME_MAX, PHONE_DIGITS_MIN, PHONE_DIGITS_MAX, MODES, cleanName, cleanAddress, cleanPhone, digitsOf, phoneProblem, settings, feeFor, check, problems };
+const api = { NAME_MAX, PHONE_DIGITS_MIN, PHONE_DIGITS_MAX, MAX_MINOR, MODES, cleanName, cleanAddress, cleanPhone, digitsOf, phoneProblem, settings, feeFor, check, problems };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuGuest = api;
 })(typeof window !== 'undefined' ? window : globalThis);

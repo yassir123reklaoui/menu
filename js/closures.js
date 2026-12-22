@@ -164,8 +164,17 @@ function slots(restaurant, nowMs, tz, opts) {
      const atMs = hours.localToUtc(zone, slotDate.year, slotDate.month, slotDate.day,
       Math.floor((minute % 1440) / 60), minute % 60);
      if (atMs < earliest) continue;
-     // A slot that spills onto the next calendar date must not land in a closure.
-     if (extraDay > 0 && rangesOn(restaurant, slotDate).closure) continue;
+     // A slot that spills onto the next calendar date must not land in a
+     // closure, nor in a special-hours day outside that day's own ranges:
+     // special hours own the whole calendar day (status() drops yesterday's
+     // tail there), so an empty special list closes the spill too (bug 31).
+     // A spill minute inside the special ranges is a real slot even when
+     // that date's own ranges fall outside the days window.
+     if (extraDay > 0) {
+      const spillDay = rangesOn(restaurant, slotDate);
+      if (spillDay.closure) continue;
+      if (spillDay.special && !openNow(spillDay, minute % 1440).open) continue;
+     }
      if (seen.has(atMs)) continue;
      seen.add(atMs);
      out.push({ atMs });

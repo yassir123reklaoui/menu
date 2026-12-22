@@ -136,6 +136,25 @@
    duplicates: Array.isArray(given.duplicates) ? given.duplicates.slice() : [],
   };
  }
+ // One bulk run at a time (bug 18): a double-click (or a column button
+ // clicked while the selection run is still moving orders through the
+ // platform) must not plan a second run off the same stale snapshot and
+ // move every order twice. The guard lives outside the render, so the
+ // re-render after each individual move cannot reset it.
+ function createInFlightGuard() {
+  let busy = false;
+  const tryAcquire = () => { if (busy) return false; busy = true; return true; };
+  const release = () => { busy = false; };
+  return {
+   busy: () => busy,
+   tryAcquire,
+   release,
+   async run(fn) {
+    if (!tryAcquire()) return { ok: false, reason: 'in-flight' };
+    try { return { ok: true, value: await fn() }; } finally { release(); }
+   },
+  };
+ }
  // New-order detection: ids that are 'new' now and were not seen before.
  // First paint seeds the seen set (nothing is "new" just for opening).
  function freshNewIds(orders, seenIds) {
@@ -346,7 +365,12 @@
    paymentMix: mix, orders: included };
  }
  function csvCell(value) {
-  const text = String(value === undefined || value === null ? '' : value);
+  let text = String(value === undefined || value === null ? '' : value);
+  // Formula injection (bug 46): an order id, table or dish name starting
+  // with = + - @ (even after blanks a spreadsheet trims) would run as a
+  // formula when the report is opened; a leading apostrophe keeps it text.
+  // A plain number, negative included, is not a formula and stays one.
+  if (/^[ \t\r]*[=+\-@]/.test(text) && !/^[ \t\r]*[+-]?\d+(\.\d+)?$/.test(text)) text = "'" + text;
   return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
  }
  // One row per included order plus a summary block; amounts stay integer
@@ -441,6 +465,10 @@
  }
 
  // ---- 5. Inventory / low-stock workflow ---------------------------------
+ // Same stock ceiling menu validation enforces (bug 56): a count of 1e15
+ // is not stock, it is a corrupt number the console must refuse to write.
+ const MAX_STOCK = 1000000;
+ const validStock = (v) => Number.isSafeInteger(v) && v >= 0 && v <= MAX_STOCK;
  function tracked(item) { return !!item && Number.isInteger(item.stockQty); }
  function stockState(item, threshold) {
   if (!tracked(item)) return 'untracked';
@@ -464,15 +492,27 @@
   const index = rows.findIndex((item) => item && String(item.id) === String(id));
   if (index === -1) return { ok: false, reason: 'missing', items: rows, entry: null };
   const item = rows[index];
-  const from = tracked(item) ? item.stockQty : null;
+  // A corrupt stored count (negative, or past the ceiling) is read as the
+  // nearest real count, so the history entry never records -5 or 1e15
+  // as where stock came from (bug 56).
+  const from = tracked(item) ? Math.max(0, Math.min(MAX_STOCK, item.stockQty)) : null;
   let to;
-  if (change && Number.isInteger(change.set)) to = change.set;
-  else if (change && Number.isInteger(change.delta)) to = (from === null ? 0 : from) + change.delta;
-  else return { ok: false, reason: 'change', items: rows, entry: null };
-  if (to < 0) to = 0;
+  if (change && Number.isInteger(change.set)) {
+   if (!validStock(change.set)) return { ok: false, reason: 'range', items: rows, entry: null };
+   to = change.set;
+  } else if (change && Number.isInteger(change.delta)) {
+   if (!Number.isSafeInteger(change.delta) || Math.abs(change.delta) > MAX_STOCK)
+    return { ok: false, reason: 'range', items: rows, entry: null };
+   to = (from === null ? 0 : from) + change.delta;
+   if (to < 0) to = 0; // removing more than remains floors at sold out
+   if (to > MAX_STOCK) return { ok: false, reason: 'range', items: rows, entry: null };
+  } else return { ok: false, reason: 'change', items: rows, entry: null };
   const next = rows.slice();
   next[index] = { ...item, stockQty: to };
-  const entry = { atMs: Number.isFinite(given.atMs) ? given.atMs : Date.now(),
+  const entry = { atMs: Number.isFinite(given.atMs) && given.atMs > 0 ? given.atMs : Date.now(),
+   // The history belongs to the profile whose stock moved (bug 34); the
+   // console filters on this, legacy entries count as the first profile.
+   ...(typeof given.profileId === 'string' && given.profileId ? { profileId: given.profileId } : {}),
    itemId: String(item.id),
    name: item.name && typeof item.name === 'object' ? (item.name.en || item.id) : String(item.name || item.id),
    from, to, delta: to - (from === null ? 0 : from),
@@ -481,21 +521,37 @@
  }
  function cleanHistory(list, cap) {
   const limit = Number.isInteger(cap) && cap > 0 ? cap : 100;
+  // A history row is only a row if its counts could be stock (bug 56):
+  // negative or 1e15 from/to/delta, and null/epoch timestamps, are
+  // corruption and are dropped, not displayed as movements.
   return (Array.isArray(list) ? list : [])
-   .filter((e) => e && Number.isFinite(e.atMs) && e.itemId && Number.isInteger(e.to))
+   .filter((e) => e && Number.isFinite(e.atMs) && e.atMs > 0 && e.itemId && validStock(e.to)
+    && (e.from === null || e.from === undefined || validStock(e.from))
+    && (e.delta === undefined || (Number.isSafeInteger(e.delta) && Math.abs(e.delta) <= MAX_STOCK)))
    .slice(-limit);
  }
  function pushHistory(list, entry, cap) {
-  if (!entry) return cleanHistory(list, cap);
-  return cleanHistory(cleanHistory(list, cap).concat(entry), cap);
+  const limit = Number.isInteger(cap) && cap > 0 ? cap : 100;
+  if (!entry) return cleanHistory(list, limit);
+  // The cap is per profile (bug 34): one café's stock moves must not evict
+  // another café's history from the shared store, and pushing one profile's
+  // entry never drops the others. Order is preserved.
+  const all = cleanHistory((Array.isArray(list) ? list : []).concat(entry), Number.MAX_SAFE_INTEGER);
+  const counts = new Map();
+  for (let i = all.length - 1; i >= 0; i -= 1) {
+   const key = typeof all[i].profileId === 'string' ? all[i].profileId : '';
+   counts.set(key, (counts.get(key) || 0) + 1);
+   if (counts.get(key) > limit) all.splice(i, 1);
+  }
+  return all;
  }
 
  const api = { BOARD_COLUMNS, DELIVERY_STATES, DAYS, kitchenStatus, nextStatus, backStatus,
-  advanceTarget, elapsedMinutes, orderMode, boardFilter, boardColumns, bulkAdvance, summarizeBulk, freshNewIds, isVoid, VOID,
+  advanceTarget, elapsedMinutes, orderMode, boardFilter, boardColumns, bulkAdvance, summarizeBulk, createInFlightGuard, freshNewIds, isVoid, VOID,
   bulkEditItems, sortedCategories, reorderCategory, renameCategory, mergeCategory,
   deleteCategoryWithMove, report, reportCSV, dayKey, hourOf, isCancelled,
   cleanBranch, upsertBranch, deleteBranch, copyHoursToDays, qrLink,
-  tracked, stockState, lowStockList, adjustStock, cleanHistory, pushHistory };
+  tracked, stockState, lowStockList, adjustStock, cleanHistory, pushHistory, MAX_STOCK };
  if (isNode) module.exports = api;
  root.MenuAdmin29 = api;
 })(typeof window !== 'undefined' ? window : globalThis);

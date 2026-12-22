@@ -286,8 +286,16 @@
     path += 'M' + (x + margin) + ' ' + (y + margin) + 'h' + run + 'v1h-' + run + 'z'; x += run;
    }
   }
+  // Bug 60: an SVG with role="img" and no name is a silent picture to a
+  // screen reader, and a downloaded QR file had no title at all. Callers
+  // pass a localized title; the plain default names the graphic without
+  // embedding the encoded URL in the file.
+  const esc = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+   .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const title = esc(options.title || 'QR code');
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + dim + ' ' + dim +
-   '" width="100%" height="100%" role="img" shape-rendering="crispEdges">' +
+   '" width="100%" height="100%" role="img" aria-label="' + title +
+   '" shape-rendering="crispEdges"><title>' + title + '</title>' +
    '<rect width="' + dim + '" height="' + dim + '" fill="' + light + '"/>' +
    '<path d="' + path + '" fill="' + dark + '"/></svg>';
  }

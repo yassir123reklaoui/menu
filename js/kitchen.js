@@ -13,6 +13,8 @@
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports;
  const status = isNode ? require('./status.js') : root.MenuStatus;
+ // Resolved lazily in the browser: delivery.js loads after kitchen.js there.
+ const deliveryModule = isNode ? require('./delivery.js') : null;
  const text = (value) => (typeof value === 'string' ? value.trim() : '');
  const COLUMNS = ['new', 'preparing', 'ready', 'served'];
  const VOID = ['cancelled', 'canceled', 'void', 'refunded'];
@@ -107,9 +109,9 @@
  // Delivery is a second axis, but it is not an independent one (bug 21):
  // undoing or cancelling the kitchen side must say what happens to the
  // delivery side, and a parcel already with the driver cannot be rewound
- // or cancelled from the board. This returns the plan; js/delivery.js owns
- // executing a state change, so a 'rewind' plan needs a legal backward
- // edge there before the console can apply it.
+ // or cancelled from the board. This returns the plan; syncDelivery below
+ // executes it through js/delivery.js (whose rewind is the legal backward
+ // edge, pre-pickup only).
  const DELIVERY_FOR_KITCHEN = { new: 'placed', preparing: 'preparing', ready: 'ready',
   served: 'ready', done: 'ready', cancelled: 'cancelled' };
  const DELIVERY_PATH = ['placed', 'preparing', 'ready', 'picked-up', 'on-the-way', 'delivered'];
@@ -139,6 +141,40 @@
   if (from === -1 || to === -1) return { ok: false, action: 'blocked', state, target, reason: 'unknown-state' };
   return { ok: true, action: to > from ? 'advance' : 'rewind', state, target,
    path: to > from ? DELIVERY_PATH.slice(from + 1, to + 1) : [target] };
+ }
+ // Execute deliveryPlan against the delivery axis (bug 21). Planning a
+ // 'rewind' is not applying it: an Undo from ready to preparing must move
+ // the delivery state back too, or the two axes diverge on the card.
+ // syncDelivery(order, kitchenTo, nowMs) -> {ok, delivery} | {ok:false, reason, delivery}
+ function syncDelivery(order, kitchenTo, nowMs) {
+  const delivery = deliveryOf(order);
+  if (!delivery) return { ok: true, delivery: order ? order.delivery : undefined };
+  const plan = deliveryPlan(order, kitchenTo);
+  if (!plan.ok) return { ok: false, reason: plan.reason, delivery };
+  const mod = deliveryModule || root.MenuDelivery;
+  if (!mod) return { ok: false, reason: 'no-delivery-module', delivery };
+  const at = Number.isFinite(nowMs) ? nowMs : Date.now();
+  if (plan.action === 'cancel') {
+   const moved = mod.transition(delivery, 'cancelled', at);
+   return moved.ok ? { ok: true, delivery: moved.delivery }
+    : { ok: false, reason: moved.reason, delivery };
+  }
+  if (plan.action === 'advance') {
+   let current = delivery;
+   for (const next of plan.path || []) {
+    const moved = mod.transition(current, next, at);
+    if (!moved.ok) return { ok: false, reason: moved.reason, delivery };
+    current = moved.delivery;
+   }
+   return { ok: true, delivery: current };
+  }
+  if (plan.action === 'rewind') {
+   const moved = mod.rewind(delivery, plan.target, at);
+   return moved.ok ? { ok: true, delivery: moved.delivery }
+    : { ok: false, reason: moved.reason, delivery };
+  }
+  // keep/none: delivery already matches the kitchen target.
+  return { ok: true, delivery };
  }
  // Which delivery controls a card may offer (bug 21): no driver assignment
  // on a delivered/cancelled order, reassignment while it is still out, and
@@ -259,7 +295,7 @@
  }
  const api = { COLUMNS, TRANSITIONS, VOID, kitchenStatus, isVoid, canTransition,
   normalise, actionsFor, boardView, enabledActions, statusLabel,
-  deliveryPlan, deliveryActions };
+  deliveryPlan, deliveryActions, syncDelivery };
  if (isNode) module.exports = api;
  root.MenuKitchen = api;
 })(typeof window !== 'undefined' ? window : globalThis);
