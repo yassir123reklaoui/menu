@@ -6307,3 +6307,21 @@ html[data-theme="dark"] body:not(.admin) .rail-tile[aria-pressed="true"] .rail-l
 @media (max-width: 899px) {
   html body.admin .tabs.at-end { -webkit-mask-image: none; mask-image: none; }
 }
+
+/* =======================================================================
+   26.1.4 — machine text never inherits the page direction (Instinct)
+   In Arabic the export textarea inherited the page's RTL direction, so the JSON
+   rendered with its braces and commas on the wrong side: `,"schemaVersion": 1}`
+   on the left of the line and `} :"restaurant"` on the right. Read as JSON that
+   is simply wrong, on the screen where the owner is meant to trust the file.
+   Anything that prints JSON, CSV, a URL, an id or a hash is LTR and left
+   aligned, with bidi isolation so a neighbour cannot reorder it either. Labels
+   and headings around it stay RTL.
+   ======================================================================= */
+html body.admin textarea[dir="ltr"],
+html body.admin pre[dir="ltr"],
+html body.admin code[dir="ltr"],
+html body.admin output[dir="ltr"] {
+  direction: ltr; text-align: left; unicode-bidi: isolate;
+  font-variant-ligatures: none;
+}

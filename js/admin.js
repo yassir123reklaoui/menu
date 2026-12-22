@@ -4360,7 +4360,7 @@ function r14MaybeLoad() {
    renderToday();
    const tooLong = link.length > MenuShare.MAX_LINK;
    out.innerHTML = '';
-   const area = el('textarea', { rows: '3', readonly: 'readonly', 'aria-label': TT('Share link'), style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.78rem' });
+   const area = el('textarea', { rows: '3', readonly: 'readonly', dir: 'ltr', 'aria-label': TT('Share link'), style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.78rem' });
    area.value = link;
    out.appendChild(area);
    out.appendChild(el('div', { class: 'row-actions share-actions' }, [
@@ -4486,7 +4486,7 @@ function r14MaybeLoad() {
  }
  function renderData() {
   const panel = $('panel-data'); panel.innerHTML = ''; const json = workingJSON();
-  const exportArea = el('textarea', { rows: '10', readonly: 'readonly', 'aria-label': TT('Menu JSON document'), style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
+  const exportArea = el('textarea', { rows: '10', readonly: 'readonly', dir: 'ltr', 'aria-label': TT('Menu JSON document'), style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
   exportArea.value = json; panel.appendChild(el('div', { class: 'card' }, [
    el('h2', { text: TT('Export') }),
    el('p', { class: 'small muted', text: TT('Restaurant, categories, items and photos as one JSON document.') }),
@@ -4503,7 +4503,7 @@ function r14MaybeLoad() {
     } }),
    ]), exportArea,
   ]));
-  const importArea = el('textarea', { rows: '8', placeholder: TT('Paste a menu JSON document here'), style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
+  const importArea = el('textarea', { rows: '8', dir: 'ltr', placeholder: TT('Paste a menu JSON document here'), style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
   const fileInput = el('input', { type: 'file', accept: '.json,application/json', 'aria-label': TT('Choose a JSON file') }); fileInput.addEventListener('change', () => {
    const file = fileInput.files && fileInput.files[0]; if (!file) return; const reader = new FileReader();
    reader.onload = () => { importArea.value = String(reader.result || ''); }; reader.readAsText(file);
@@ -4532,7 +4532,7 @@ function r14MaybeLoad() {
     'Nothing is written until you confirm; confirming is one revision.' }),
   ]);
   const area = el('textarea', {
-   rows: '8', placeholder: 'category,name,description,price,allergens',
+   rows: '8', dir: 'ltr', placeholder: 'category,name,description,price,allergens',
    style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem',
   });
   area.value = pendingSheet ? pendingSheet.text : '';
@@ -5082,7 +5082,7 @@ function downloadText(filename, text, type) {
     } }),
    ]),
   ]));
-  const area = el('textarea', { rows: '8', placeholder: TT('Paste a device backup JSON here, or choose the file'),
+  const area = el('textarea', { rows: '8', dir: 'ltr', placeholder: TT('Paste a device backup JSON here, or choose the file'),
    style: 'width:100%;font-family:ui-monospace,monospace;font-size:0.8rem' });
   area.value = backupText;
   area.addEventListener('input', () => { backupText = area.value; });
