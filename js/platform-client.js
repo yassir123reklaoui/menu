@@ -423,6 +423,17 @@
    if (opts.auth) return authRequest(path, opts);
    return rawRequest(path, opts);
   }
+  // Owner-side reads (audit/staff, bug 26): the stored session goes through
+  // authRequest so a 401 refreshes once; an explicit foreign/legacy token
+  // (the console's round-12 platformToken fallback) goes raw with that token.
+  function authed(path, opts) {
+   const given = opts || {};
+   const current = session();
+   if (given.token && (!current || given.token !== current.token)) {
+    return rawRequest(path, { headers: { authorization: 'Bearer ' + given.token } });
+   }
+   return authRequest(path, {});
+  }
   function skipped(reason) {
    return { ok: false, skipped: true, queued: true, reason, status: 0 };
   }
@@ -492,19 +503,19 @@
    if (given.action) params.push('action=' + encodeURIComponent(given.action));
    if (given.actor) params.push('actor=' + encodeURIComponent(given.actor));
    params.push('limit=' + Math.round(Number(given.limit) || 50));
-   const result = await request('/api/restaurants/' + encodeURIComponent(ref) + '/audit?' + params.join('&'));
+   const result = await authed('/api/restaurants/' + encodeURIComponent(ref) + '/audit?' + params.join('&'), given);
    if (!result || !result.ok) return { ok: false, status: (result && result.status) || 0, reason: (result && result.reason) || 'network', rows: [] };
-   const body = result.body || {};
+   const body = result.payload || {};
    return { ok: true, rows: Array.isArray(body.audit) ? body.audit : (Array.isArray(body.rows) ? body.rows : []) };
   }
-  async function staff(restaurantId) {
+  async function staff(restaurantId, opts) {
    const reason = skipReason();
    if (reason) return { ...skipped(reason), members: [], invites: [] };
    const ref = text(restaurantId);
    if (!ref) return { ok: false, skipped: true, reason: 'no-restaurant', status: 0, members: [], invites: [] };
-   const result = await request('/api/restaurants/' + encodeURIComponent(ref) + '/staff');
+   const result = await authed('/api/restaurants/' + encodeURIComponent(ref) + '/staff', opts);
    if (!result || !result.ok) return { ok: false, status: (result && result.status) || 0, reason: (result && result.reason) || 'network', members: [], invites: [] };
-   const body = result.body || {};
+   const body = result.payload || {};
    return { ok: true, members: Array.isArray(body.members) ? body.members : [], invites: Array.isArray(body.invites) ? body.invites : [] };
   }
   async function listOrders(restaurantId, opts) {
@@ -859,7 +870,7 @@
    configured, baseUrl, config, refresh, pushOrder, listOrders,
    session, setSession, clearSession, signedIn,
    register, signIn, signOut, refreshSession, requestReset, confirmReset,
-   publishMenu, uploadPhoto, postEvent, analytics, serverRestaurants, serverMenu,
+   publishMenu, uploadPhoto, postEvent, analytics, audit, staff, serverRestaurants, serverMenu,
    guestSync, guestState, guestShare, guestShared, guestExport, guestDelete, guestConflicts,
    rotateGuestCode, orderStatus, orderQueue, guestArrived, guestConsent, guestExportFile, guestImport, guestAudit, guestKeepProfile,
    pushSubscribe, pushUnsubscribe, pushState, vapidPublicKey,
@@ -901,7 +912,7 @@
   postEvent: (ref, event) => instance().postEvent(ref, event),
   analytics: (ref, opts) => instance().analytics(ref, opts),
   audit: (ref, opts) => instance().audit(ref, opts),
-  staff: (ref) => instance().staff(ref),
+  staff: (ref, opts) => instance().staff(ref, opts),
   serverRestaurants: (query) => instance().serverRestaurants(query),
   serverMenu: (slug) => instance().serverMenu(slug),
   guestSync: (input) => instance().guestSync(input),

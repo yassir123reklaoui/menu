@@ -659,7 +659,7 @@ function applyConsoleLang() {
   scopedProfileId = id;
   if (first) return;
   staffScope.invalidate();
-  staffView = { loaded: false, loading: false, error: '', rows: [], members: [], invites: [] };
+  staffView = { loaded: false, loadedFor: '', loading: false, error: '', rows: [], members: [], invites: [] };
   // The platform panel's staff/audit load is profile-scoped too (bug 26):
   // an in-flight answer for the old profile must not land in the new one,
   // and its busy flag must not block the new profile's own load.
@@ -1191,7 +1191,7 @@ function activateTab(panel, options) {
     item.snoozed ? el('span', { class: 'inbox-status inbox-snoozed', text: T('admin.inbox.snoozedUntil', {
      time: MenuHours.formatDayTime(doc.restaurant.timezone, item.snoozeUntilMs, consoleLang),
     }) }) : null,
-    el('span', { class: 'inbox-status', text: item.status }),
+    el('span', { class: 'inbox-status', text: TT(item.status) }),
     el('span', { class: 'inbox-time', text: MenuHours.formatTime(doc.restaurant.timezone, item.atMs, consoleLang) }),
    ]);
    open.append(dot, body, tags);
@@ -3531,7 +3531,7 @@ function activateTab(panel, options) {
   panel.appendChild(card);
  }
  // The staff panel: who is on the team, and what the platform recorded.
- let staffView = { loaded: false, loading: false, error: '', rows: [], members: [], invites: [] };
+ let staffView = { loaded: false, loadedFor: '', loading: false, error: '', rows: [], members: [], invites: [] };
  function renderStaff() {
   const panel = $('panel-staff'); if (!panel) return;
   panel.innerHTML = '';
@@ -3565,20 +3565,29 @@ function activateTab(panel, options) {
   panel.appendChild(card);
  }
  async function loadStaff(force) {
-  const scope = MenuProfiles.scopeKey(activeId(), platformRef());
-  if (!platformReadable()) { staffView = { ...staffView, loading: false, error: '', rows: [] }; renderStaff(); return; }
-  if (staffView.loading || (!force && staffView.loaded)) return;
+  // Scope includes the account token (bug 26): signing in as someone else
+  // on the same profile must not keep showing the previous account's
+  // audit/staff, and the load itself carries that token.
+  const scope = MenuProfiles.scopeKey(activeId(), platformRef()) + '|' + platformToken();
+  if (!platformReadable()) {
+   staffScope.invalidate();
+   staffView = { loaded: false, loadedFor: '', loading: false, error: '', rows: [], members: [], invites: [] };
+   renderStaff(); return;
+  }
+  if (staffView.loading && staffView.loadedFor === scope) return;
+  if (!force && staffView.loaded && staffView.loadedFor === scope) return;
   const token = staffScope.begin(scope);
-  staffView = { ...staffView, loading: true, error: '' };
+  staffView = { loaded: false, loadedFor: scope, loading: true, error: '', rows: [], members: [], invites: [] };
   renderStaff();
   const ref = platformRef();
+  const auth = { token: platformToken() };
   const [audit, staff] = await Promise.all([
-   MenuPlatformClient.audit(ref, { limit: 50 }).catch(() => ({ ok: false, reason: 'network', rows: [] })),
-   MenuPlatformClient.staff(ref).catch(() => ({ ok: false, reason: 'network', members: [], invites: [] })),
+   MenuPlatformClient.audit(ref, { limit: 50, ...auth }).catch(() => ({ ok: false, reason: 'network', rows: [] })),
+   MenuPlatformClient.staff(ref, auth).catch(() => ({ ok: false, reason: 'network', members: [], invites: [] })),
   ]);
-  if (!staffScope.isCurrent(token, MenuProfiles.scopeKey(activeId(), platformRef()))) return;
+  if (!staffScope.isCurrent(token, MenuProfiles.scopeKey(activeId(), platformRef()) + '|' + platformToken())) return;
   staffView = {
-   loaded: true, loading: false,
+   loaded: true, loadedFor: scope, loading: false,
    error: audit.ok ? '' : (audit.reason || 'network'),
    rows: audit.ok ? audit.rows : [],
    members: staff.ok ? staff.members : [],
@@ -3679,11 +3688,11 @@ function activateTab(panel, options) {
   ])); const list = el('div', { class: 'card' }, [el('h2', { text: TX('admin.r21.ordersRecent', 'Recent orders') })]); const recent = log.orders.slice(-30).reverse();
   if (!recent.length) list.appendChild(el('p', { class: 'empty', text: TX('admin.r21.ordersNone', 'No orders yet.') })); for (const o of recent) {
    list.appendChild(el('div', { class: 'order-row' }, [
-    el('p', { class: 'small', text: MenuHours.formatDayTime(consoleZone(), o.atMs, 'en') +
+    el('p', { class: 'small', text: MenuHours.formatDayTime(consoleZone(), o.atMs, consoleLang) +
      (o.table ? ' · ' + T('order.table') + ' ' + o.table : '') + ' · ' + o.lines.map((l) => l.qty + '× ' + l.name).join(', ') +
-     ' · ' + fmt(o.totalMinor) + ' · ' + o.status +
+     ' · ' + fmt(o.totalMinor) + ' · ' + TT(o.status) +
      (() => { const e = (MenuStore.load('outbox', []) || []).find((x) => x.orderId === o.id);
-       return e ? ' · ' + TX('admin.r21.ordersOutbox', 'outbox') + ' ' + e.state : ''; })() +
+       return e ? ' · ' + TX('admin.r21.ordersOutbox', 'outbox') + ' ' + TT(e.state) : ''; })() +
      (o.discountMinor ? ' · −' + fmt(o.discountMinor) + (o.code ? ' (' + o.code + ')' : '') : '') +
      (o.taxMinor ? ' · ' + TX('admin.r21.ordersTax', 'tax') + ' ' +
       (o.pricesIncludeTax ? TX('admin.r21.ordersIncl', 'incl.') + ' ' : '+') + fmt(o.taxMinor) : '') +
@@ -6039,8 +6048,7 @@ function downloadText(filename, text, type) {
   box.appendChild(el('div', { class: 'card console-card lock-card auth-card' }, [
    authWaveHeader(TT('Owner console locked'), T('admin.platform.welcomeSub'), 'lock'),
    el('div', { class: 'auth-sheet' }, [
-    el('p', { class: 'small muted', text: TT('Enter the owner PIN to open the full console, or continue as staff ') +
-     '(Orders, Service and Bookings only). This is a convenience lock for a shared device, not account security.' }),
+    el('p', { class: 'small muted', text: TT('Enter the owner PIN to open the full console, or continue as staff (Orders, Service and Bookings only). This is a convenience lock for a shared device, not account security.') }),
     authField(TT('Owner PIN'), pinInput, 'lock'),
     el('button', { class: 'btn primary auth-primary', text: TT('Unlock'), onclick: unlock }),
     el('button', { class: 'btn auth-secondary', text: TT('Continue as staff'), onclick: () => enterStaff() }),
@@ -6080,39 +6088,37 @@ function downloadText(filename, text, type) {
   const card = el('div', { class: 'card console-card' }, [
    el('h2', { text: TT('Lock & staff') }),
    el('p', { class: 'small muted', text: pinRecord
-    ? 'A PIN is set. Reloading the console shows the lock screen; staff can still open Orders, Service and Bookings without it.'
-    : 'No PIN is set, so the console opens straight into the owner view. Set one to get a lock screen on reload.' }),
-   el('p', { class: 'small muted', text: TT('The PIN is a convenience lock for a shared device, stored only as a salted hash ') +
-    'on this device and never in a backup. Five wrong attempts lock unlocking for 30 seconds, then 1, 5 and 15 minutes. ' +
-    'Staff view hides every owner tab, including by URL hash.' }),
+    ? TT('A PIN is set. Reloading the console shows the lock screen; staff can still open Orders, Service and Bookings without it.')
+    : TT('No PIN is set, so the console opens straight into the owner view. Set one to get a lock screen on reload.') }),
+   el('p', { class: 'small muted', text: TT('The PIN is a convenience lock for a shared device, stored only as a salted hash on this device and never in a backup. Five wrong attempts lock unlocking for 30 seconds, then 1, 5 and 15 minutes. Staff view hides every owner tab, including by URL hash.') }),
   ]);
   const error = el('p', { class: 'small lock-message', role: 'alert' });
   const fail = (text) => { error.textContent = text; setStatus(text, 'error'); };
   if (!pinRecord) {
-   const next = pinField('New PIN', 'new-password');
-   const again = pinField('Repeat PIN', 'new-password');
+   const next = pinField(TT('New PIN'), 'new-password');
+   const again = pinField(TT('Repeat PIN'), 'new-password');
    card.append(el('div', { class: 'grid console-grid' }, [next.wrap, again.wrap]),
     el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn primary', text: TT('Set PIN'), onclick: () => {
-      if (next.input.value !== again.input.value) { fail('The two PINs do not match.'); return; }
+      if (next.input.value !== again.input.value) { fail(TT('The two PINs do not match.')); return; }
       const created = MenuPin.createRecord(next.input.value, { nowMs: Date.now() });
-      if (!created.ok) { fail('PIN must be 4–8 digits.'); return; }
+      if (!created.ok) { fail(TT('PIN must be 4–8 digits.')); return; }
       pinRecord = created.record; ownerUnlocked = true;
       MenuStore.save('pin', pinRecord);
       setStatus(TT('PIN set — the lock screen will show on reload.'), 'ok'); renderLock();
      } }),
     ]));
   } else {
-   const current = pinField('Current PIN', 'current-password');
-   const next = pinField('New PIN', 'new-password');
-   const again = pinField('Repeat new PIN', 'new-password');
+   const current = pinField(TT('Current PIN'), 'current-password');
+   const next = pinField(TT('New PIN'), 'new-password');
+   const again = pinField(TT('Repeat new PIN'), 'new-password');
    card.append(el('div', { class: 'grid console-grid' }, [current.wrap, next.wrap, again.wrap]),
     el('div', { class: 'row-actions' }, [
      el('button', { class: 'btn primary', text: TT('Change PIN'), onclick: () => {
-      if (next.input.value !== again.input.value) { fail('The two new PINs do not match.'); return; }
+      if (next.input.value !== again.input.value) { fail(TT('The two new PINs do not match.')); return; }
       const changed = MenuPin.change(pinRecord, current.input.value, next.input.value, { nowMs: Date.now() });
       if (!changed.ok) {
-       fail(changed.reason === 'wrong-pin' ? 'Current PIN is wrong; nothing changed.' : 'New PIN must be 4–8 digits.');
+       fail(changed.reason === 'wrong-pin' ? TT('Current PIN is wrong; nothing changed.') : TT('New PIN must be 4–8 digits.'));
        return;
       }
       pinRecord = changed.record; MenuStore.save('pin', pinRecord);
@@ -6120,7 +6126,7 @@ function downloadText(filename, text, type) {
      } }),
      el('button', { class: 'btn danger', text: TT('Remove PIN'), onclick: () => {
       const removed = MenuPin.remove(pinRecord, current.input.value);
-      if (!removed.ok) { fail('Current PIN is wrong; the PIN stays.'); return; }
+      if (!removed.ok) { fail(TT('Current PIN is wrong; the PIN stays.')); return; }
       pinRecord = null; ownerUnlocked = true; consoleLocked = false;
       MenuStore.remove('pin');
       pinAttempts = MenuPin.normalizeState(null); savePinAttempts();
@@ -6166,12 +6172,12 @@ function downloadText(filename, text, type) {
   box.innerHTML = '';
   if (!model.show) return;
   const parts = [];
-  if (model.unsavedOrders) parts.push(model.unsavedOrders + ' order' + (model.unsavedOrders === 1 ? '' : 's'));
-  if (model.unsavedRevisions) parts.push(model.unsavedRevisions + ' menu revision' + (model.unsavedRevisions === 1 ? '' : 's'));
+  if (model.unsavedOrders) parts.push(TT('{n} orders', { n: model.unsavedOrders }));
+  if (model.unsavedRevisions) parts.push(TT('{n} menu revisions', { n: model.unsavedRevisions }));
   const text = model.neverExported
-   ? 'No device backup yet: ' + parts.join(' and ') + ' live only on this device.'
-   : parts.join(' and ') + ' since the last backup export (' +
-     new Date(model.exportedAtMs).toLocaleString('en-GB') + ').';
+   ? TT('No device backup yet: {parts} live only on this device.', { parts: parts.join(TT(' and ')) })
+   : TT('{parts} since the last backup export ({when}).', { parts: parts.join(TT(' and ')),
+     when: new Date(model.exportedAtMs).toLocaleString(consoleLang === 'en' ? 'en-GB' : consoleLang) });
   box.appendChild(el('div', { class: 'backup-banner' }, [
    el('span', { text: '⚠ ' + text }),
    el('button', { class: 'btn', text: TT('Back up now'), onclick: () => activateTab('backup') }),
@@ -6179,6 +6185,42 @@ function downloadText(filename, text, type) {
  }
  let pendingBackup = null; // { plan, diff, problems, counts }
  let backupText = '';
+ // Restore problems arrive as codes (backup.js) or sentences (preview
+ // checks here); the console says them in its own language (bug 79).
+ function backupProblemText(problem) {
+  const text = String(problem || '');
+  const known = {
+   'not valid JSON': TT('not valid JSON'),
+   'this is a menu-only JSON file — import it in Import / export instead':
+    TT('this is a menu-only JSON file — import it in Import / export instead'),
+   'not a device backup file': TT('not a device backup file'),
+   'the backup holds no menu profile, so restoring it would empty this device':
+    TT('the backup holds no menu profile, so restoring it would empty this device'),
+   'not-object': TT('the file is not a backup object'),
+   format: TT('the file format is not a device backup'),
+   'schema-missing': TT('the backup version is missing'),
+   'schema-newer': TT('the backup was made by a newer version'),
+   'schema-unsupported': TT('the backup version is not supported'),
+   'section-missing': TT('a backup section is missing'),
+   manifest: TT('the backup manifest is missing or damaged'),
+   checksum: TT('the backup checksum does not match'),
+   counts: TT('the backup counts do not match its contents'),
+  };
+  if (known[text]) return known[text];
+  const menu = /^menu for profile (.+): (.+)$/.exec(text);
+  if (menu) return TT('menu for profile {profile}: {problem}', { profile: menu[1], problem: menu[2] });
+  const dup = /^duplicate-([a-z-]+):(.+)$/.exec(text);
+  if (dup) return TT('duplicate {kind}: {id}', { kind: TT(dup[1]), id: dup[2] });
+  const unknown = /^unknown-profile:(.+)$/.exec(text);
+  if (unknown) return TT('unknown profile: {id}', { id: unknown[1] });
+  const missing = /^missing-document:(.+)$/.exec(text);
+  if (missing) return TT('missing menu document for profile {id}', { id: missing[1] });
+  const section = /^(unknown-section|manifest-duplicate|section-schema|section-missing|section-type|section-count|manifest):(.+)$/.exec(text);
+  if (section) return TT('{problem}: {section}', { problem: TT(section[1]), section: TT(section[2]) });
+  const record = /^record:(.+)$/.exec(text);
+  if (record) return TT('damaged record: {id}', { id: record[1] });
+  return text;
+ }
  function backupPreviewNode() {
   const wrap = el('div', { class: 'backup-preview' });
   if (!pendingBackup) return wrap;
@@ -6186,14 +6228,14 @@ function downloadText(filename, text, type) {
   if (problems.length) {
    wrap.appendChild(el('p', { class: 'small', text: TT('This file cannot be restored:') }));
    const list = el('ul', { class: 'error-list inline-errors' });
-   for (const problem of problems) list.appendChild(el('li', { text: problem }));
+   for (const problem of problems) list.appendChild(el('li', { text: backupProblemText(problem) }));
    wrap.appendChild(list);
   }
   if (plan && plan.preview) {
    const counts = plan.preview.counts;
    wrap.appendChild(el('p', { class: 'small', text: TT('In the file: ') +
-    MenuBackup.SECTIONS.map((key) => counts[key] + ' ' + key).join(' · ') +
-    (plan.preview.createdAtMs ? ' · exported ' + new Date(plan.preview.createdAtMs).toLocaleString('en-GB') : '') }));
+    MenuBackup.SECTIONS.map((key) => counts[key] + ' ' + TT(key)).join(' · ') +
+    (plan.preview.createdAtMs ? ' · ' + TT('exported {when}', { when: new Date(plan.preview.createdAtMs).toLocaleString(consoleLang === 'en' ? 'en-GB' : consoleLang) }) : '') }));
    if (plan.preview.renamed.length) {
     wrap.appendChild(el('p', { class: 'small', text: TT('Profiles renamed to avoid clashing with this device: ') +
      plan.preview.renamed.map((r) => r.from + ' → ' + r.to).join(', ') }));
@@ -6223,7 +6265,7 @@ function downloadText(filename, text, type) {
     // active document: switching to the restored active profile reloads it.
     MenuMenu.switchProfile(MenuMenu.profiles().activeId);
     doc = clone(MenuMenu.getMenu());
-    setStatus(TT('Backup restored: ') + result.written.join(', ') + '.', 'ok');
+    setStatus(TT('Backup restored: {sections}.', { sections: result.written.map((key) => TT(key)).join(', ') }), 'ok');
     renderAll(); activateTab('backup');
    },
   });
@@ -6262,7 +6304,7 @@ function downloadText(filename, text, type) {
  }
  function announceBackupPreview() {
   if (pendingBackup && pendingBackup.problems && pendingBackup.problems.length) {
-   setStatus(TT('This backup cannot be restored: {problem}', { problem: pendingBackup.problems[0] }), 'error');
+   setStatus(TT('This backup cannot be restored: {problem}', { problem: backupProblemText(pendingBackup.problems[0]) }), 'error');
   } else if (pendingBackup && pendingBackup.plan && pendingBackup.plan.ok) {
    setStatus(TT('Backup checked — review what would change, then confirm.'), 'ok');
   }
@@ -6343,9 +6385,7 @@ function downloadText(filename, text, type) {
   });
   const restore = el('div', { class: 'card console-card' }, [
    el('h2', { text: TT('Restore a backup') }),
-   el('p', { class: 'small muted', text: TT('The file is checked whole first (checksum, sections, counts) and previewed ') +
-    'against this device. A corrupt or newer file is refused with nothing written; a passing file replaces this ' +
-    'device only when you confirm.' }),
+   el('p', { class: 'small muted', text: TT('The file is checked whole first (checksum, sections, counts) and previewed against this device. A corrupt or newer file is refused with nothing written; a passing file replaces this device only when you confirm.') }),
    fileInput, area,
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn', text: TT('Preview restore'), onclick: () => {
@@ -8258,7 +8298,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '29.1.0') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '29.2.0') showBanner(); })
   .catch(() => {});
 }
 function renderAll() {

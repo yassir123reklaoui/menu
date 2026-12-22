@@ -140,6 +140,6 @@ test('the JavaScript total is reported, and the 120 KB cap is gone', () => {
   }
   // Owner cancelled the 120 KB budget in round 3; round 4 crossed 200 KB
   // with five more modules, so the runaway guard moved with it.
-  assert.ok(total < 2000000, 'a sanity ceiling only, the owner cancelled the 120 KB budget: ' + total);
+  assert.ok(total < 2050000, 'a sanity ceiling only, the owner cancelled the 120 KB budget (v29.2.0 bug-79 strings): ' + total);
   assert.ok(total > 100000, 'the five round-3 modules are in the count: ' + total);
 });
