@@ -3,6 +3,11 @@
 (function (root) {
  const VERSION = 1;
  const text = (v) => String(v == null ? '' : v).trim();
+ // null/''/boolean are "not set", never 0: Number(null) === 0 would invent a
+ // free price, zero stock, or a point in the Gulf of Guinea.
+ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v
+  : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null));
+ const coord = (v, limit) => { const n = num(v); return n === null || Math.abs(n) > limit ? null : n; };
  function clean(list) {
   const seen = new Set(), out = [];
   for (const b of (Array.isArray(list) ? list : []).slice(0, 50)) {
@@ -12,8 +17,8 @@
    seen.add(id);
    out.push({ id, name: text(b.name).slice(0, 60), city: text(b.city).slice(0, 40),
     address: text(b.address).slice(0, 120), phone: text(b.phone).slice(0, 24),
-    lat: Number.isFinite(Number(b.lat)) ? Number(b.lat) : null,
-    lng: Number.isFinite(Number(b.lng)) ? Number(b.lng) : null,
+    lat: coord(b.lat, 90),
+    lng: coord(b.lng, 180),
     active: b.active !== false,
     hours: b.hours && typeof b.hours === 'object' ? b.hours : null,
     // Per-branch overrides keyed by dish id: {priceMinor?, available?, stock?}
@@ -29,22 +34,31 @@
   return (Array.isArray(items) ? items : []).filter(Boolean).map((item) => {
    const o = overrides[item.id] || {};
    if (o.available === false) return null;
+   const price = num(o.priceMinor);
+   // The override is stored as `stock`; every reader (availability, stock)
+   // reads `stockQty`. Write both so the override actually applies.
+   const stock = num(o.stockQty !== undefined ? o.stockQty : o.stock);
+   const stockQty = stock === null ? item.stockQty : Math.max(0, Math.round(stock));
    return { ...item,
-    priceMinor: Number.isFinite(Number(o.priceMinor)) ? Math.max(0, Math.round(Number(o.priceMinor))) : item.priceMinor,
-    stock: Number.isFinite(Number(o.stock)) ? Math.max(0, Math.round(Number(o.stock))) : item.stock,
+    priceMinor: price === null ? item.priceMinor : Math.max(0, Math.round(price)),
+    stockQty, stock: stockQty,
     branchId: branch ? branch.id : '' };
   }).filter(Boolean);
  }
  function setOverride(branch, dishId, patch) {
   const next = { ...(branch || {}), overrides: { ...((branch && branch.overrides) || {}) } };
   const current = { ...(next.overrides[dishId] || {}) };
-  for (const key of ['priceMinor', 'available', 'stock'])
-   if (patch && key in patch) { if (patch[key] === null) delete current[key]; else current[key] = patch[key]; }
+  for (const key of ['priceMinor', 'available', 'stock', 'stockQty'])
+   if (patch && key in patch) {
+    const stored = key === 'stockQty' ? 'stock' : key;
+    if (patch[key] === null) delete current[stored]; else current[stored] = patch[key];
+   }
   if (Object.keys(current).length) next.overrides[dishId] = current; else delete next.overrides[dishId];
   return next;
  }
  function distanceKm(a, b) {
-  if (!a || !b || ![a.lat, a.lng, b.lat, b.lng].every((n) => n != null && Number.isFinite(Number(n)))) return null;
+  if (!a || !b || coord(a.lat, 90) === null || coord(a.lng, 180) === null
+   || coord(b.lat, 90) === null || coord(b.lng, 180) === null) return null;
   const rad = (d) => Number(d) * Math.PI / 180;
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2
    + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;

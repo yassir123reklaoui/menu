@@ -2153,3 +2153,55 @@ written to assert it where Chrome exists. Sound uses WebAudio and only
 after the owner turns it on. Stock and branches remain per-device
 (localStorage) like the rest of the console; there is no backend sync
 for them yet. Left uncommitted for the owner/parent to merge.
+
+## Fix-83 — 83 owner-QA bugs (v29.0.0, working tree, uncommitted)
+
+Suite: 1230 tests, 1165 pass, 0 fail, 65 skipped (browser tests, no
+Chrome on this machine). Version 29.0.0 on every pin (version.json,
+package.json, sw.js, js/app.js, platform/api.js, test pins). JS runaway
+guard raised documented: total JS measured 1,913,080 -> 2.0 MB ceiling;
+precache shell measured 2,413,386 -> 2.55 MB; single-file guard 500 KB
+(i18n.js 452,880, exact EN/AR/FR/ES parity at 1461 keys). The owner
+cancelled the 120 KB cap long ago; these are runaway guards only.
+
+Bugs 1-65 (fix-65): pure/guest/ops modules fixed by three workers
+(tests/fix65-*.test.js) and wired into the console here: kitchen
+canTransition + per-card errors, bulk summarizeBulk with real outcomes,
+staff canDo gates (export/clear/cap/payments/customers), floor
+mergeBookings, till parseAmountMinor x3, atomic seatReservation/
+seatParty, customers panel un-dead + split UI (makeShares/splitState/
+payShare, mixed tender), delivery card address + deliveryActions/
+reassign/deliveryPlan sync, PIN lockNotice i18n, table label maxlength
+40, backup write-returns + remove deletes + failure announce, order
+cap validateOrderCap with prune confirm, profile-scoped staff/stock/
+purchase/bulk-selection state, branch mergeBranchPatch + lat/lng,
+uniqueId creation sites, spreadsheet applyChecked with profile/stale
+refusal, currency convert-confirm/revert + settings validate/revert,
+QR menuLink everywhere, bulk validateBulkEdit, renameLocalized,
+profile duplicate-name surfaced. i18n: checkoutLocal, syncConsoleNote,
+codeInactive, order.timeTable, order.timeDelivery, admin.pin.locked,
+admin.r23.mixed + fix65 keys, day/commit source strings, plurals —
+exact parity. Bug 60 shell: FAB retirement CSS removed (FAB shows with
+items, hidden empty/on orders), admin light theme wins on dark systems,
+SW registered in admin + update banner, aria-controls/labels/QR titles,
+qa-*.js deleted locally (parent push is changed-only and cannot delete:
+the deletion must be made in the parent's commit).
+
+Bugs 66-83 (the 18 extra): 66 category delete moves dishes, never
+deletes them; 67 add item asks name+price, starts hidden; 68 bulk
+invalid % refuses; 69 currency XYZ refused/reverted; 70 copy-Monday
+empty refuses; 71 share/poster QR encodes the normal menu link;
+72 phone-booking form in Bookings; 73 corrupt backup preview
+announced; 74 invalid field marked on the field; 75 floor seats error
+names seats; 76 start tracking asks quantity; 77 low-stock label shows
+threshold; 78 invalid edits never announce Saved; 79 Arabic console
+sentences translated; 80 costs ranking complete-only, non-overlapping;
+81 stale board error clears on success; 82 daypart clash shows names;
+83 duplicate category names refused. Regression tests:
+tests/fix83-admin.test.js.
+
+Honest limits: order messages use the neutral time label for table/
+delivery (order.timeTable/timeDelivery keys exist in all four
+languages if specific labels are wanted later); delivery rewind after
+pickup is blocked with a message rather than executed, by design.
+Browser rendering not screenshot-verified (no Chrome here).

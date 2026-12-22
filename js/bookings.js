@@ -29,14 +29,14 @@
  const DEFAULT_LEAD_MINUTES = 60, DEFAULT_STEP_MINUTES = 30;
  const DEFAULT_OPEN_MINUTE = 11 * 60, DEFAULT_CLOSE_MINUTE = 22 * 60;
  const STATUSES = ['pending', 'confirmed', 'declined'];
- function zoneOf(restaurant, tz) { return tz || (restaurant && restaurant.timezone) || 'UTC'; }
+ function zoneOf(restaurant, tz) { return hours.zoneOr(tz || (restaurant && restaurant.timezone)); }
  function parseDateKey(dateKey) {
   if (!hours.validDay(dateKey)) return null;
   const parts = String(dateKey).trim().split('-').map(Number);
   return { year: parts[0], month: parts[1], day: parts[2] };
  }
  function dayKey(ms, tz) {
-  try { return closures.dayKey(ms, tz || 'UTC'); }
+  try { return closures.dayKey(ms, hours.zoneOr(tz)); }
   catch (e) { return new Date(ms).toISOString().slice(0, 10); }
  }
  // Step-aligned minutes of one range, kept inside [windowStart, windowEnd)
@@ -218,7 +218,10 @@
   const zone = options.tz || options.timezone || zoneOf(restaurant, null);
   const locale = lang || 'en';
   const out = [];
-  const name = options.restaurantName || pickName(restaurant && restaurant.name, locale);
+  // Every guest-typed field is one line: a newline in a note must not inject
+  // a fake "Total: 0" (or any other) line into the WhatsApp request.
+  const oneLine = (v) => String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
+  const name = oneLine(options.restaurantName || pickName(restaurant && restaurant.name, locale));
   if (name) out.push('🍽️ ' + name);
   out.push(label(translate, 'booking.title', { party: given.party }));
   if (Number.isFinite(given.atMs)) {
@@ -231,9 +234,9 @@
   if (given.party !== undefined && given.party !== null) {
    out.push(label(translate, 'booking.party', { party: given.party }) + ': ' + given.party);
   }
-  if (given.name) out.push(label(translate, 'booking.name') + ': ' + given.name);
-  if (given.phone) out.push(label(translate, 'booking.phone') + ': ' + given.phone);
-  if (given.note) out.push(label(translate, 'booking.note') + ': ' + given.note);
+  if (given.name) out.push(label(translate, 'booking.name') + ': ' + oneLine(given.name));
+  if (given.phone) out.push(label(translate, 'booking.phone') + ': ' + oneLine(given.phone));
+  if (given.note) out.push(label(translate, 'booking.note') + ': ' + oneLine(given.note));
   return out.join('\n');
  }
  function cap() {
@@ -320,7 +323,7 @@
  // owner can undo a decline. Grouping is by the slot instant's local date.
  function upcoming(bookings, nowMs, tz) {
   const now = nowMs === undefined ? Date.now() : nowMs;
-  const zone = tz || 'UTC';
+  const zone = hours.zoneOr(tz);
   const todayKey = dayKey(now, zone);
   const out = { today: [], upcoming: [] };
   for (const booking of Array.isArray(bookings) ? bookings : []) {

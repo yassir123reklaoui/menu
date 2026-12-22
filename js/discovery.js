@@ -33,10 +33,35 @@
   if (!object(value)) return '';
   return text(value[lang]) || text(value.en) || LOCALES.map((code) => text(value[code])).find(Boolean) || '';
  }
+ const AR_FOLD = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ى': 'ي', 'ة': 'ه', 'ؤ': 'و', 'ئ': 'ي' };
  function fold(value) {
+  // Same folding as menu search: accents, Arabic diacritics/tatweel and the
+  // hamza/ya/ta-marbuta variants, so الاطلس finds الأطلس.
   return String(value === undefined || value === null ? '' : value)
-   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+   .normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '')
+   .replace(/[أإآٱىةؤئ]/g, (c) => AR_FOLD[c])
+   .replace(/\s+/g, ' ').trim().toLowerCase();
  }
+ // Cuisine words guests actually type, in the app's languages, mapped to the
+ // canonical vocabulary: marocain/marroquí/مغربي all mean moroccan.
+ const CUISINE_ALIASES = {
+  moroccan: ['marocain', 'marocaine', 'marroqui', 'مغربي', 'مغربية'],
+  italian: ['italien', 'italienne', 'italiano', 'italiana', 'ايطالي'],
+  french: ['francais', 'francaise', 'frances', 'فرنسي'],
+  spanish: ['espagnol', 'espagnole', 'espanol', 'espanola', 'اسباني'],
+  lebanese: ['libanais', 'libanaise', 'libanes', 'لبناني'],
+  turkish: ['turc', 'turque', 'turco', 'تركي'],
+  indian: ['indien', 'indienne', 'indio', 'هندي'],
+  chinese: ['chinois', 'chinoise', 'chino', 'صيني'],
+  japanese: ['japonais', 'japonaise', 'japones', 'ياباني'],
+  mexican: ['mexicain', 'mexicaine', 'mexicano', 'مكسيكي'],
+  american: ['americain', 'americaine', 'americano', 'امريكي'],
+  cafe: ['cafeteria', 'قهوة', 'مقهى'],
+  bakery: ['boulangerie', 'patisserie', 'panaderia', 'مخبز', 'حلويات'],
+  seafood: ['poisson', 'mariscos', 'ماكولات بحرية', 'سمك'],
+  grill: ['grillade', 'parrilla', 'مشويات'],
+  vegetarian: ['vegetarien', 'vegetarienne', 'vegetariano', 'نباتي'],
+ };
  function validPoint(lat, lng) {
   return typeof lat === 'number' && Number.isFinite(lat) && lat >= -90 && lat <= 90 &&
    typeof lng === 'number' && Number.isFinite(lng) && lng >= -180 && lng <= 180;
@@ -410,12 +435,16 @@
   return wanted.some((id) => ids.has(id));
  }
  function matches(card, query) {
-  const q = fold(query);
-  if (!q) return true;
+  const terms = fold(query).split(' ').filter(Boolean);
+  if (!terms.length) return true;
   const names = card.names && typeof card.names === 'object' ? Object.values(card.names) : [];
+  const cuisines = cleanCuisines(card.cuisines);
+  const aliases = cuisines.flatMap((cuisine) => CUISINE_ALIASES[cuisine] || []);
   const haystack = [card.name, card.city, card.heroName, card.profileId, card.slug]
-   .concat(names, cleanCuisines(card.cuisines)).map(fold).join(' ');
-  return haystack.indexOf(q) !== -1;
+   .concat(names, cuisines, aliases).map(fold).join(' ');
+  // Every word must land somewhere, in any order: "Atlas Café" finds
+  // Café Atlas, and "marocain tetouan" composes cuisine + city.
+  return terms.every((term) => haystack.indexOf(term) !== -1);
  }
  // filter(cards, {query, city, cuisine, savedOnly, savedIds}) — the city and
  // the cuisine are exact folded matches, the query is a substring over the

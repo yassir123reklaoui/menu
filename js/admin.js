@@ -535,13 +535,26 @@ function applyConsoleLang() {
  }
  function showErrors(errors) {
   const node = $('status'); node.className = 'status-line no-print error';
-  node.textContent = 'Not saved: ' + errors.length + ' problem' + (errors.length === 1 ? '' : 's');
+  node.textContent = TT('Not saved: {n} problems', { n: errors.length });
+  document.querySelectorAll('[aria-invalid="true"]').forEach((n) => {
+   n.removeAttribute('aria-invalid'); n.classList.remove('invalid-field');
+  });
+  for (const error of errors) {
+   const m = String(error).match(/^(?:restaurant\.)?([A-Za-z]+)/);
+   if (m) document.querySelectorAll('[data-field="' + m[1] + '"]').forEach((n) => {
+    n.setAttribute('aria-invalid', 'true'); n.classList.add('invalid-field');
+   });
+  }
   const list = el('ul', { class: 'error-list' }); for (const message of errors.slice(0, 8)) list.appendChild(el('li', { text: message }));
   if (errors.length > 8) list.appendChild(el('li', { text: TT('…and ') + (errors.length - 8) + ' more' })); node.appendChild(list);
  }
- function commit(message) {
-  const result = MenuMenu.setMenu(doc, message ? { summary: message } : undefined); if (!result.ok) { showErrors(result.errors); paintSaveState(); return false; }
-  setStatus(message || T('admin.saved'), 'ok'); updateSubtitle(); renderToday(); renderBackupReminder(); paintSaveState(); return true;
+ function commit(message, opts) {
+  const result = MenuMenu.setMenu(doc, { ...(opts || {}), summary: message || (opts && opts.summary) });
+  if (!result.ok) { showErrors(result.errors); paintSaveState(); return false; }
+  document.querySelectorAll('[aria-invalid="true"]').forEach((n) => {
+   n.removeAttribute('aria-invalid'); n.classList.remove('invalid-field');
+  });
+  setStatus(message ? TT(message) : T('admin.saved'), 'ok'); updateSubtitle(); renderToday(); renderBackupReminder(); paintSaveState(); return true;
  }
  // 27.1: every field in this console commits as it is edited, so the header's
  // primary button was not how work got saved: it was always enabled, always
@@ -566,6 +579,36 @@ function applyConsoleLang() {
  function scopedOrders() { return scoped(MenuOrders.loadLog().orders); }
  function scopedBookings() { return scoped(MenuBookings.loadLog().bookings); }
  function scopedCloses() { return scoped(MenuClose.loadCloses().closes); }
+ // Fix-65 (bug 15): inside a staff tab the same owner/staff line holds per
+ // action. Every owner-only control below asks MenuPin.canDo first and
+ // refuses in words, instead of relying on the tab being hidden.
+ function canDo(action) { return MenuPin.canDo(role, action); }
+ function staffRefuse(action) {
+  if (canDo(action)) return false;
+  setStatus(T('admin.fix65.staffOnly'), 'error');
+  return true;
+ }
+ // Fix-65 (bugs 26/34): panel state that belongs to one profile (staff &
+ // audit load, stock/purchase overrides, sheet-import preview, bulk
+ // selection, board search) must not leak into the next profile, where the
+ // same seed ids exist. Bulk selections are profile-bound values; the rest
+ // reset when renderAll first sees a new active profile.
+ let scopedProfileId = '';
+ const staffScope = MenuProfiles.createScopedState(null);
+ function resetProfileScopedState() {
+  const id = activeId();
+  if (scopedProfileId === id) return;
+  const first = !scopedProfileId;
+  scopedProfileId = id;
+  if (first) return;
+  staffScope.invalidate();
+  staffView = { loaded: false, loading: false, error: '', rows: [], members: [], invites: [] };
+  runOverrides = {}; receivingInputs = {}; lastReceiving = null; stockErrors = [];
+  pendingSheet = null; pendingBackup = null;
+  itemQuery = ''; itemCategory = ''; itemState = 'all';
+  r29BoardQuery = ''; r29BoardMode = 'all'; r29SeenOrderIds = null;
+  r29FreshOrderIds = new Set(); r29EditingBranchId = ''; boardErrorsState = {};
+ }
  // Saving a scoped subset as the whole store erased other profiles' closes
  // (round-7 defect): merge the scoped result back into the full list.
  function saveScopedCloses(nextScoped) {
@@ -631,13 +674,13 @@ function applyConsoleLang() {
     if (!confirmDiscard('Create a profile')) return;
     const name = askName(''); if (name === null) return;
     const result = MenuMenu.createProfile(name);
-    if (!result.ok) { setStatus(TT('Could not create a profile: ') + result.reason, 'error'); return; }
+    if (!result.ok) { setStatus(result.reason === 'duplicate-name' ? T('admin.fix65.profileDuplicate') : TT('Could not create a profile: ') + result.reason, 'error'); return; }
     doc = clone(MenuMenu.getMenu()); setStatus(TT('Profile created: ') + result.profile.name, 'ok'); renderAll();
    } }),
    el('button', { class: 'btn', text: TX('admin.r21.profileRename', 'Rename'), onclick: () => {
     const name = askName(MenuMenu.activeProfile().name); if (name === null) return;
     const result = MenuMenu.renameProfile(activeId(), name);
-    if (!result.ok) { setStatus(TT('Could not rename: ') + result.reason, 'error'); return; }
+    if (!result.ok) { setStatus(result.reason === 'duplicate-name' ? T('admin.fix65.profileDuplicate') : TT('Could not rename: ') + result.reason, 'error'); return; }
     setStatus(TT('Renamed'), 'ok'); renderProfiles(); updateSubtitle();
    } }),
    el('button', { class: 'btn', text: TX('admin.r21.profileDuplicate', 'Duplicate'), onclick: () => {
@@ -1454,11 +1497,15 @@ function activateTab(panel, options) {
  // everything here renders, commits through commit()/MenuStore, and reads
  // only real records (order log, payments map, menu document, branches).
  let r29BoardQuery = '', r29BoardMode = 'all';
- let r29SelectedOrders = new Set();
+ let r29OrderSelection = MenuProfiles.scopedSelection('', []);
  let r29SeenOrderIds = null; // null until first board paint seeds it
  let r29FreshOrderIds = new Set();
  let r29Sound = null; // loaded lazily from the store
- let r29SelectedItems = new Set();
+ let r29ItemSelection = MenuProfiles.scopedSelection('', []);
+ function selectedItems() { return MenuProfiles.selectionFor(r29ItemSelection, activeId()); }
+ function setSelectedItems(ids) { r29ItemSelection = MenuProfiles.scopedSelection(activeId(), [...ids]); }
+ function selectedOrders() { return MenuProfiles.selectionFor(r29OrderSelection, activeId()); }
+ function setSelectedOrders(ids) { r29OrderSelection = MenuProfiles.scopedSelection(activeId(), [...ids]); }
  let r29ReportDays = 7;
  let r29EditingBranchId = '';
  function r29DishName(item) {
@@ -1485,9 +1532,9 @@ function activateTab(panel, options) {
   const restaurant = doc.restaurant;
   let openNow = false;
   try { openNow = MenuClosures.status(restaurant, Date.now(), restaurant.timezone).open === true; } catch (e) { openNow = false; }
-  const link = MenuAdmin29.qrLink(menuPageUrl(), { lang: consoleLang });
+  const link = MenuMenu.menuLink(menuPageUrl(), { lang: consoleLang });
   const qrBox = el('div', { class: 'qr r29-qr' });
-  try { qrBox.innerHTML = MenuQr.toSvgText(link, { ecLevel: 'M', margin: 2 }); qrBox.setAttribute('title', link); }
+  try { qrBox.innerHTML = MenuQr.toSvgText(link, { ecLevel: 'M', margin: 2 }); qrA11y(qrBox, T('admin.r29.profileTitle'), link); }
   catch (e) { qrBox.textContent = link; }
   const linkOut = el('p', { class: 'small r29-link', dir: 'ltr', text: link });
   const card = el('div', { class: 'card r29-card' }, [
@@ -1516,10 +1563,12 @@ function activateTab(panel, options) {
      ]),
      el('div', { class: 'row-actions' }, [
       el('button', { class: 'btn', text: T('admin.r29.copyMonday'), onclick: () => {
+       if (!((restaurant.hours || {}).mon || []).length) { setStatus(TT('Monday has no hours to copy — set Monday first, nothing was changed.'), 'error'); return; }
        restaurant.hours = MenuAdmin29.copyHoursToDays(restaurant.hours || {}, 'mon', ['tue', 'wed', 'thu', 'fri']);
        if (commit(T('admin.r29.hoursCopied'))) renderSettings();
       } }),
       el('button', { class: 'btn', text: T('admin.r29.copyMondayAll'), onclick: () => {
+       if (!((restaurant.hours || {}).mon || []).length) { setStatus(TT('Monday has no hours to copy — set Monday first, nothing was changed.'), 'error'); return; }
        restaurant.hours = MenuAdmin29.copyHoursToDays(restaurant.hours || {}, 'mon',
         ['tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
        if (commit(T('admin.r29.hoursCopied'))) renderSettings();
@@ -1575,6 +1624,10 @@ function activateTab(panel, options) {
   const city = el('input', { type: 'text', value: draft.city, maxlength: '40' });
   const address = el('input', { type: 'text', value: draft.address, maxlength: '120' });
   const phone = el('input', { type: 'tel', value: draft.phone, maxlength: '24' });
+  const lat = el('input', { type: 'text', inputmode: 'decimal',
+   value: draft.lat === null || draft.lat === undefined ? '' : String(draft.lat) });
+  const lng = el('input', { type: 'text', inputmode: 'decimal',
+   value: draft.lng === null || draft.lng === undefined ? '' : String(draft.lng) });
   const active = el('input', { type: 'checkbox', checked: draft.active !== false });
   return el('div', { class: 'r29-branch-form' }, [
    el('div', { class: 'grid' }, [
@@ -1582,15 +1635,23 @@ function activateTab(panel, options) {
     field(T('admin.r29.branchCity'), city),
     field(T('admin.r29.branchAddress'), address),
     field(T('admin.r29.branchPhone'), phone),
+    field(TT('Latitude'), lat),
+    field(TT('Longitude'), lng),
     el('label', { class: 'field-inline field-check' }, [el('span', { text: T('admin.r29.branchActive') }), active]),
    ]),
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: branch ? T('admin.r29.saveBranch') : T('admin.r29.addBranch'),
      onclick: () => {
-      const result = MenuAdmin29.upsertBranch(storedBranches(), {
+      const merged = MenuMenu.mergeBranchPatch(branch || {}, {
        id: branch ? branch.id : '', name: name.value, city: city.value,
        address: address.value, phone: phone.value, active: active.checked,
+       lat: lat.value.trim() === '' ? null : Number(lat.value),
+       lng: lng.value.trim() === '' ? null : Number(lng.value),
       });
+      if (!merged.ok) { setStatus(T('admin.fix65.branchBad'), 'error'); return; }
+      const check = MenuMenu.validateBranches([merged.branch]);
+      if (!check.ok) { setStatus(T('admin.fix65.branchBad'), 'error'); return; }
+      const result = MenuAdmin29.upsertBranch(storedBranches(), merged.branch);
       if (!result.ok) { setStatus(T('admin.r29.branchNeedsName'), 'error'); return; }
       MenuStore.save('branches', result.branches);
       r29EditingBranchId = '';
@@ -1648,10 +1709,16 @@ function activateTab(panel, options) {
     el('div', { class: 'r29-cat-edit' }, [
      rename,
      el('button', { class: 'btn', text: T('admin.r29.rename'), onclick: () => {
-      const result = MenuAdmin29.renameCategory(doc.categories, category.id, rename.value, consoleLang);
-      if (!result.renamed) return;
-      doc.categories = result.categories;
-      if (commit()) { renderCategories(); renderItems(); }
+      const value = rename.value.trim();
+      if (!value) { setStatus(TT('Give the category a name first.'), 'error'); return; }
+      const clash = doc.categories.some((c) => c.id !== category.id
+       && String((c.name || {})[consoleLang] || '').trim().toLowerCase() === value.toLowerCase());
+      if (clash) { setStatus(TT('Another category already has that name.'), 'error'); renderCategories(); return; }
+      const before = doc.categories;
+      doc.categories = doc.categories.map((c) => (c.id === category.id
+       ? { ...c, name: MenuMenu.renameLocalized(c.name, consoleLang, value) } : c));
+      if (!commit()) { doc.categories = before; }
+      renderCategories(); renderItems();
      } }),
      target,
      el('button', { class: 'btn', text: T('admin.r29.merge'), onclick: () => applyMerge('merge') }),
@@ -1661,11 +1728,16 @@ function activateTab(panel, options) {
   });
   return card;
  }
- // 2a. Bulk bar (Items tab). Selection lives in r29SelectedItems; each dish
+ // 2a. Bulk bar (Items tab). Selection is profile-bound (selectedItems()); each dish
  // card carries its checkbox in the summary.
  function applyBulk(op) {
-  if (!r29SelectedItems.size) { setStatus(T('admin.r29.bulkNone'), 'error'); return; }
-  const result = MenuAdmin29.bulkEditItems(doc.items, [...r29SelectedItems], op);
+  const selected = selectedItems();
+  if (!selected.size) { setStatus(T('admin.r29.bulkNone'), 'error'); return; }
+  // Fix-65 (bug 36): bounds and unknown categories refuse up front, before
+  // anything mutates or announces success.
+  const guard = MenuMenu.validateBulkEdit(doc.items, [...selected], op, doc.categories);
+  if (!guard.ok) { setStatus(T('admin.fix65.bulkBad', { reason: guard.reason }), 'error'); return; }
+  const result = MenuAdmin29.bulkEditItems(doc.items, [...selected], op);
   const before = doc.items;
   doc.items = result.items;
   if (!commit(T('admin.r29.bulkChanged', { n: result.changed }))) { doc.items = before; return; }
@@ -1682,14 +1754,16 @@ function activateTab(panel, options) {
   return el('div', { class: 'card r29-card r29-bulk' }, [
    el('h2', { text: T('admin.r29.bulkTitle') }),
    el('p', { class: 'small muted', text: T('admin.r29.bulkHint') }),
-   el('p', { class: 'small r29-bulk-count', role: 'status', text: T('admin.r29.selected', { n: r29SelectedItems.size }) }),
+   el('p', { class: 'small r29-bulk-count', role: 'status', text: T('admin.r29.selected', { n: selectedItems().size }) }),
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn', text: T('admin.r29.selectVisible'), onclick: () => {
-     for (const item of doc.items.filter(itemMatches)) r29SelectedItems.add(item.id);
+     const next = selectedItems();
+     for (const item of doc.items.filter(itemMatches)) next.add(item.id);
+     setSelectedItems(next);
      renderItems();
     } }),
     el('button', { class: 'btn', text: T('admin.r29.clearSelection'), onclick: () => {
-     r29SelectedItems.clear(); renderItems();
+     setSelectedItems(new Set()); renderItems();
     } }),
     el('button', { class: 'btn', text: T('admin.r29.bulkAvailable'),
      onclick: () => applyBulk({ kind: 'available', available: true }) }),
@@ -1703,6 +1777,9 @@ function activateTab(panel, options) {
    ]),
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn primary', text: T('admin.r29.applyPercent'), onclick: () => {
+     if (!String(percent.value).trim() || !Number.isFinite(Number(percent.value))) {
+      setStatus(T('admin.fix65.bulkBad', { reason: 'percent' }), 'error'); return;
+     }
      const pct = Number(percent.value);
      if (!Number.isFinite(pct) || pct <= -100) { setStatus(T('admin.r29.bulkBadPercent'), 'error'); return; }
      applyBulk({ kind: 'price-percent', percent: pct });
@@ -1833,7 +1910,7 @@ function activateTab(panel, options) {
   const card = el('div', { class: 'card r29-card' }, [
    el('h2', { text: T('admin.r29.stockTitle') }),
    el('p', { class: 'small muted', text: T('admin.r29.stockHint') }),
-   field(T('admin.r29.threshold'), thresholdInput),
+   field(T('admin.r29.threshold') + ' (' + threshold + ')', thresholdInput),
    el('h3', { class: 'small muted', text: T('admin.r29.lowStock') + ' (' + low.length + ')' }),
   ]);
   if (!low.length) card.appendChild(el('p', { class: 'empty', text: T('admin.r29.noLowStock') }));
@@ -1849,7 +1926,15 @@ function activateTab(panel, options) {
     card.appendChild(el('div', { class: 'r29-stock-row is-untracked' }, [
      el('strong', { text: r29DishName(item) }),
      el('button', { class: 'btn', text: T('admin.r29.startTracking'),
-      onclick: () => applyStockChange(item, { set: 0 }, 'start-tracking') }),
+      onclick: () => {
+       const raw = window.prompt(T('admin.r29.startTrackingQty'), '');
+       if (raw === null) return;
+       const qty = Number(String(raw).trim());
+       if (!String(raw).trim() || !Number.isInteger(qty) || qty < 0) {
+        setStatus(T('admin.r29.stockBad'), 'error'); return;
+       }
+       applyStockChange(item, { set: qty }, 'start-tracking');
+      } }),
     ]));
    }
   }
@@ -1864,6 +1949,46 @@ function activateTab(panel, options) {
   }
   return card;
  }
+ function commitSetting(fieldName, value, message) {
+  const restaurant = doc.restaurant;
+  const candidate = { ...restaurant, [fieldName]: value };
+  const errors = MenuMenu.validateSettings(candidate)
+   .filter((e) => e.indexOf('restaurant.' + fieldName) === 0);
+  if (errors.length) {
+   setStatus(T('admin.fix65.settingsBad', { error: errors[0] }), 'error');
+   renderSettings();
+   const node = document.querySelector('[data-field="' + fieldName + '"]');
+   if (node) { node.setAttribute('aria-invalid', 'true'); node.classList.add('invalid-field'); }
+   return false;
+  }
+  const before = restaurant[fieldName];
+  restaurant[fieldName] = value;
+  if (!commit(message)) { restaurant[fieldName] = before; renderSettings(); return false; }
+  return true;
+ }
+ function changeCurrency(raw) {
+  const from = doc.restaurant.currency;
+  const to = String(raw || '').trim().toUpperCase();
+  if (to === from) { renderSettings(); return; }
+  const errors = MenuMenu.validateSettings({ ...doc.restaurant, currency: to })
+   .filter((e) => e.indexOf('restaurant.currency') === 0);
+  if (errors.length) {
+   setStatus(T('admin.fix65.settingsBad', { error: errors[0] }), 'error');
+   renderSettings();
+   const node = document.querySelector('[data-field="currency"]');
+   if (node) { node.setAttribute('aria-invalid', 'true'); node.classList.add('invalid-field'); }
+   return;
+  }
+  if (!window.confirm(T('admin.fix65.currencyConfirm', { from, to }))) {
+   setStatus(T('admin.fix65.currencyKept', { currency: from }), 'ok');
+   renderSettings();
+   return;
+  }
+  const before = doc;
+  doc = MenuMenu.convertCurrency(doc, from, to);
+  if (!commit('Currency converted', { convertedCurrency: true })) { doc = before; }
+  renderAll();
+ }
  function renderSettings() {
   const panel = $('panel-settings'); panel.innerHTML = ''; const restaurant = doc.restaurant;
   if (!restaurant.hours || typeof restaurant.hours !== 'object') restaurant.hours = {};
@@ -1872,14 +1997,17 @@ function activateTab(panel, options) {
    el('div', { class: 'field-inline' }, [el('span', { text: TT('Name, per language') }), localizedInputs(restaurant.name, () => commit())]),
    el('div', { class: 'grid', style: 'margin-top:10px' }, [
     field(TT('WhatsApp (digits, international)'), textInput(restaurant.whatsapp, (value) => {
-     restaurant.whatsapp = value.replace(/[^0-9]/g, ''); commit();
-    }, { inputmode: 'tel', placeholder: '212600000000' })), field(TT('Currency (ISO code)'), textInput(restaurant.currency, (value) => {
-     restaurant.currency = value.toUpperCase().slice(0, 3); commit(); renderSettings();
-    })), field(TT('Timezone (IANA)'), textInput(restaurant.timezone, (value) => {
-     restaurant.timezone = value.trim(); commit();
-    }, { placeholder: 'Africa/Casablanca' })), field(TT('Public base URL (QR codes)'), textInput(restaurant.baseUrl || '', (value) => {
-     restaurant.baseUrl = value.trim(); commit(); renderTables();
-    }, { placeholder: 'https://owner.github.io/menu/' })),
+     commitSetting('whatsapp', value.replace(/[^0-9]/g, ''));
+    }, { inputmode: 'tel', placeholder: '212600000000', 'data-field': 'whatsapp' })),
+    field(TT('Currency (ISO code)'), textInput(restaurant.currency, (value) => {
+     changeCurrency(value);
+    }, { 'data-field': 'currency' })),
+    field(TT('Timezone (IANA)'), textInput(restaurant.timezone, (value) => {
+     commitSetting('timezone', value.trim());
+    }, { placeholder: 'Africa/Casablanca', 'data-field': 'timezone' })),
+    field(TT('Public base URL (QR codes)'), textInput(restaurant.baseUrl || '', (value) => {
+     if (commitSetting('baseUrl', value.trim())) renderTables();
+    }, { placeholder: 'https://owner.github.io/menu/', 'data-field': 'baseUrl' })),
     field(TT('Tables (comma-separated)'), textInput((restaurant.tables || []).join(', '), (value) => {
      restaurant.tables = value.split(',').map((part) => part.trim()).filter(Boolean); commit(); renderTables();
     })),
@@ -1888,7 +2016,7 @@ function activateTab(panel, options) {
      if (!Number.isInteger(parsed)) { setStatus(TT('Tax must be a whole percent 0–100'), 'error'); return; }
      restaurant.taxPercent = parsed; commit('Tax saved');
     }, { inputmode: 'numeric' })),
-    field(TT('Low stock warning at (left)'), textInput(String(Number.isInteger(restaurant.lowStockThreshold) ? restaurant.lowStockThreshold : MenuStock.DEFAULT_LOW), (value) => {
+    field(TT('Low stock warning at (left)') + ' (' + (Number.isInteger(restaurant.lowStockThreshold) ? restaurant.lowStockThreshold : MenuStock.DEFAULT_LOW) + ')', textInput(String(Number.isInteger(restaurant.lowStockThreshold) ? restaurant.lowStockThreshold : MenuStock.DEFAULT_LOW), (value) => {
      const parsed = Number(String(value).trim());
      if (!Number.isInteger(parsed) || parsed < 0) { setStatus(TT('Low stock must be a whole count 0 or more'), 'error'); return; }
      restaurant.lowStockThreshold = parsed; commit('Low stock threshold saved');
@@ -2053,8 +2181,7 @@ function activateTab(panel, options) {
   card.appendChild(el('button', { class: 'btn primary', text: TT('+ Add closure'), onclick: () => {
    const today = MenuClosures.dayKey(Date.now(), restaurant.timezone);
    let n = restaurant.closures.length + 1;
-   while (restaurant.closures.some((c) => c.id === 'closure-' + n)) n += 1;
-   restaurant.closures.push({ id: 'closure-' + n, from: today, to: today,
+   restaurant.closures.push({ id: MenuMenu.uniqueId('closure', restaurant.closures), from: today, to: today,
     reason: { en: 'Holiday', ar: 'عطلة', fr: 'Jour férié', es: 'Festivo' } });
    commit('Closure added'); renderSettings();
   } }));
@@ -2105,7 +2232,7 @@ function activateTab(panel, options) {
  }
  function renderDay(day) {
   const ranges = Array.isArray(doc.restaurant.hours[day]) ? doc.restaurant.hours[day] : [];
-  const row = el('div', { class: 'hours-day' }, [el('strong', { text: DAY_LABELS[day] })]);
+  const row = el('div', { class: 'hours-day' }, [el('strong', { text: T('day.' + day) })]);
   const list = el('div', { class: 'hours-ranges' });
   if (!ranges.length) list.appendChild(el('span', { class: 'small muted', text: TT('Closed') })); ranges.forEach((range, index) => {
    const start = el('input', { type: 'time', value: range[0], 'aria-label': TT('Opening time') });
@@ -2252,15 +2379,21 @@ function activateTab(panel, options) {
      el('button', { class: 'btn danger', text: TT('Delete category'), onclick: () => {
       if (doc.categories.length === 1) { setStatus(TT('Keep one category'), 'error'); return; }
       const items = doc.items.filter((item) => item.categoryId === category.id);
-      if (items.length && !window.confirm(TT('Delete "') + (category.name.en || category.id) + '" and its ' + items.length + ' item(s)?')) return;
-      if (items.length >= doc.items.length) { setStatus(TT('Keep one item in the menu'), 'error'); return; }
-      doc.items = doc.items.filter((item) => item.categoryId !== category.id);
-      doc.categories.splice(index, 1); commit('Category deleted'); renderCategories(); renderItems();
+      const targetCat = doc.categories.find((c) => c.id !== category.id);
+      // Dishes are NEVER deleted with a category: they move to another one.
+      if (items.length && !window.confirm(TT('Delete this category? Its dishes move to {name} — no dish is deleted.',
+       { name: MenuI18n.pickName(targetCat.name, consoleLang) || targetCat.id }))) return;
+      const beforeCats = doc.categories, beforeItems = doc.items;
+      doc.items = doc.items.map((item) => (item.categoryId === category.id
+       ? { ...item, categoryId: targetCat.id } : item));
+      doc.categories = doc.categories.filter((c) => c.id !== category.id);
+      if (!commit('Category deleted')) { doc.categories = beforeCats; doc.items = beforeItems; }
+      renderCategories(); renderItems();
      } }),
     ]),
    ]); panel.appendChild(card);
   }); panel.appendChild(el('button', { class: 'btn primary', text: TT('+ Add category'), onclick: () => {
-   const id = 'category-' + (doc.categories.length + 1);
+   const id = MenuMenu.uniqueId('category', doc.categories);
    doc.categories.push({ id, sort: doc.categories.length + 1, name: { en: 'New category', ar: 'قسم جديد', fr: 'Nouvelle catégorie', es: 'Nueva categoría' } });
    commit('Category added'); renderCategories();
   } }));
@@ -2294,7 +2427,7 @@ function activateTab(panel, options) {
  function renderItems() {
   const panel = $('panel-items'); panel.innerHTML = '';
   if (itemCategory && !doc.categories.some((c) => c.id === itemCategory)) itemCategory = '';
-  r29SelectedItems = new Set([...r29SelectedItems].filter((id) => doc.items.some((i) => i.id === id)));
+  setSelectedItems(new Set([...selectedItems()].filter((id) => doc.items.some((i) => String(i.id) === String(id)))));
   panel.appendChild(renderTranslations()); panel.appendChild(renderBulkBar());
   const quick = el('div', { class: 'card' }, [
    el('h2', { text: TT('Sold out today') }),
@@ -2335,15 +2468,17 @@ function activateTab(panel, options) {
   panel.appendChild(quick);
   const categoryOptions = () => doc.categories.map((c) => ({ value: c.id, label: c.name.en || c.id }));
   const buildItem = (item, index) => {
-   const pick = el('input', { type: 'checkbox', class: 'r29-pick', checked: r29SelectedItems.has(item.id),
+   const pick = el('input', { type: 'checkbox', class: 'r29-pick', checked: selectedItems().has(String(item.id)),
     'aria-label': T('admin.r29.selectDish', { name: r29DishName(item) }) });
    pick.addEventListener('click', (event) => event.stopPropagation());
    pick.addEventListener('change', () => {
-    if (pick.checked) r29SelectedItems.add(item.id); else r29SelectedItems.delete(item.id);
+    const next = selectedItems();
+    if (pick.checked) next.add(String(item.id)); else next.delete(String(item.id));
+    setSelectedItems(next);
     // Update the count in place: re-rendering would collapse every open
     // dish card and lose the owner's scroll position mid-selection.
     const count = document.querySelector('.r29-bulk-count');
-    if (count) count.textContent = T('admin.r29.selected', { n: r29SelectedItems.size });
+    if (count) count.textContent = T('admin.r29.selected', { n: selectedItems().size });
    });
    const summary = el('summary', {}, [
     pick,
@@ -2479,10 +2614,18 @@ function activateTab(panel, options) {
   panel.appendChild(list);
   paintList();
   panel.appendChild(el('button', { class: 'btn primary', text: TT('+ Add item'), onclick: () => {
-   const id = 'item-' + (doc.items.length + 1); doc.items.push({
-    id, categoryId: (doc.categories[0] || {}).id, priceMinor: 0, allergens: [], available: true,
-    name: { en: 'New item', ar: 'طبق جديد', fr: 'Nouveau plat', es: 'Nuevo plato' }, desc: { en: '', ar: '', fr: '', es: '' }, options: [],
-   }); commit('Item added'); renderItems();
+   const name = window.prompt(TT('Dish name'), '');
+   if (name === null || !name.trim()) { if (name !== null) setStatus(TT('Give the dish a name first.'), 'error'); return; }
+   const priceRaw = window.prompt(TT('Price ({currency})', { currency: doc.restaurant.currency }), '');
+   if (priceRaw === null) return;
+   const parsedPrice = MenuTill.parseAmountMinor(priceRaw, doc.restaurant.currency);
+   if (!parsedPrice.ok || parsedPrice.minor <= 0) { setStatus(TT('Enter a price above zero.'), 'error'); return; }
+   const id = MenuMenu.uniqueId('item', doc.items); doc.items.push({
+    id, categoryId: (doc.categories[0] || {}).id, priceMinor: parsedPrice.minor, allergens: [], available: false,
+    name: { en: name.trim(), ar: '', fr: '', es: '' }, desc: { en: '', ar: '', fr: '', es: '' }, options: [],
+   });
+   if (commit('Item added')) setStatus(TT('Dish added hidden — finish it, then switch it on.'), 'ok');
+   renderItems();
   } }));
  }
  function processPhoto(file) {
@@ -2808,7 +2951,7 @@ function activateTab(panel, options) {
    box.append(choices, el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn', text: TT('+ Choice'), onclick: () => {
      const n = group.choices.length + 1;
-     group.choices.push({ id: 'choice-' + n, name: { en: 'Choice ' + n, ar: 'خيار ' + n, fr: 'Choix ' + n, es: 'Opción ' + n }, priceDeltaMinor: 0 });
+     group.choices.push({ id: MenuMenu.uniqueId('choice', group.choices), name: { en: 'Choice ' + n, ar: 'خيار ' + n, fr: 'Choix ' + n, es: 'Opción ' + n }, priceDeltaMinor: 0 });
      commit('Choice added'); renderItems();
     } }), el('button', { class: 'btn danger', text: TT('Delete group'), onclick: () => {
      item.options.splice(gi, 1); commit('Option group deleted'); renderItems();
@@ -2816,7 +2959,7 @@ function activateTab(panel, options) {
    ])); wrap.appendChild(box);
   }); wrap.appendChild(el('button', { class: 'btn', text: TT('+ Option group'), onclick: () => {
    const n = item.options.length + 1; item.options.push({
-    id: 'group-' + n, required: false, name: { en: 'Group ' + n, ar: 'مجموعة ' + n, fr: 'Groupe ' + n, es: 'Grupo ' + n }, choices: [
+    id: MenuMenu.uniqueId('group', item.options), required: false, name: { en: 'Group ' + n, ar: 'مجموعة ' + n, fr: 'Groupe ' + n, es: 'Grupo ' + n }, choices: [
      { id: 'a', name: { en: 'A', ar: 'أ', fr: 'A', es: 'A' }, priceDeltaMinor: 0 },
      { id: 'b', name: { en: 'B', ar: 'ب', fr: 'B', es: 'B' }, priceDeltaMinor: 0 },
     ],
@@ -2825,41 +2968,86 @@ function activateTab(panel, options) {
  }
  function menuPageUrl() {
   const base = (doc.restaurant.baseUrl || '').trim();
-  if (base) return base.replace(/\/+$/, '') + '/index.html';
+  if (base) return MenuMenu.menuLink(base);
   const path = location.pathname;
   const dir = path.slice(-1) === '/' ? path : (/\.[a-z0-9]+$/i.test(path) ? path.replace(/[^/]*$/, '') : path + '/');
   const origin = location.origin && location.origin !== 'null' ? location.origin : location.protocol + '//';
-  return origin + dir + 'index.html';
+  return MenuMenu.menuLink(origin + dir);
  }
- function menuUrlFor(tableValue) { return menuPageUrl() + '?table=' + encodeURIComponent(tableValue); }
+ function menuUrlFor(tableValue) { return MenuMenu.menuLink(menuPageUrl(), { table: tableValue }); }
+ function qrA11y(box, label, url) {
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', label + ': ' + url);
+  box.setAttribute('title', url);
+ }
  function isLocalFile() {
   const base = (doc.restaurant.baseUrl || '').trim(); return !base && location.protocol !== 'http:' && location.protocol !== 'https:';
  }
  // Round 23: paid or unpaid, cash or card, right on the order row, so the
  // close reconciles what the owner recorded rather than what the totals imply.
  function paymentControls(order) {
-  const wrap = el('span', { class: 'row-actions' });
+  const wrap = el('div', { class: 'payment-controls' });
   const payment = paymentOf(order.id);
-  wrap.appendChild(el('span', { class: 'small muted', text: payment.status === 'paid'
-   ? T('admin.r23.paid') + (payment.tender ? ' · ' + T('admin.r23.' + payment.tender) : '')
-   : T('admin.r23.unpaid') }));
-  if (payment.status === 'paid') {
-   wrap.appendChild(el('button', { class: 'btn', text: T('admin.r23.markUnpaid'), onclick: () => {
-    savePayment(order.id, MenuPayments.unpay(payment)); renderOrders();
-   } }));
-  } else {
-   for (const tender of MenuPayments.TENDERS) {
-    wrap.appendChild(el('button', { class: 'btn' + (tender === 'cash' ? ' primary' : ''), text: T('admin.r23.' + tender), onclick: () => {
-     savePayment(order.id, MenuPayments.record(payment, { tender, amountMinor: order.totalMinor })); renderOrders();
-    } }));
+  const fmt = (n) => MenuMoney.formatMoney(n, doc.restaurant.currency, 'en');
+  wrap.appendChild(el('span', { class: 'status-pill', text:
+   T('admin.r23.' + (payment.status === 'paid' ? 'paid' : 'unpaid'))
+   + (payment.status === 'paid' && payment.tender ? ' · ' + T('admin.r23.' + payment.tender) : '') }));
+  if (!canDo('payments.record')) return wrap;
+  const saveNextPayment = (next) => {
+   if (next && next.ok === false) { setStatus(T('admin.fix65.splitBad'), 'error'); return; }
+   savePayment(order.id, next); renderOrders(); renderToday();
+  };
+  const row = el('div', { class: 'row-actions' });
+  if (payment.status !== 'paid') {
+   for (const tender of ['cash', 'card']) {
+    row.appendChild(el('button', { class: 'btn', text: T('admin.r23.' + tender),
+     onclick: () => saveNextPayment(MenuPayments.record(payment, { tender, amountMinor: order.totalMinor })) }));
    }
+  } else {
+   row.appendChild(el('button', { class: 'btn', text: T('admin.r23.markUnpaid'),
+    onclick: () => saveNextPayment(MenuPayments.unpay(payment)) }));
+  }
+  wrap.appendChild(row);
+  if (canDo('payments.split') && Number.isInteger(order.totalMinor) && order.totalMinor > 0) {
+   const state = MenuPayments.splitState(payment, order.totalMinor);
+   if (state.shares.length) {
+    wrap.appendChild(el('p', { class: 'small', text: T('admin.fix65.splitState',
+     { collected: fmt(state.collectedMinor), outstanding: fmt(state.outstandingMinor) }) }));
+    for (const share of state.shares) {
+     const shareRow = el('div', { class: 'row-actions split-share' }, [
+      el('span', { class: 'small', text: (share.label || share.id) + ' · ' + fmt(share.amountMinor)
+       + (share.status === 'paid' ? ' · ' + T('admin.r23.paid') + (share.tender ? ' · ' + T('admin.r23.' + share.tender) : '') : '') }),
+     ]);
+     if (share.canPay) {
+      for (const tender of ['cash', 'card']) {
+       shareRow.appendChild(el('button', { class: 'btn', text: T('admin.r23.' + tender),
+        onclick: () => {
+         const result = MenuPayments.payShare(payment, share.id, tender, { totalMinor: order.totalMinor });
+         if (result && result.ok === false) { setStatus(T('admin.fix65.splitBad'), 'error'); return; }
+         saveNextPayment(result);
+        } }));
+      }
+     }
+     wrap.appendChild(shareRow);
+    }
+   }
+   const countInput = el('input', { type: 'number', min: '2', max: '20', step: '1', value: '2',
+    style: 'width:70px', 'aria-label': T('admin.fix65.splitCount') });
+   wrap.appendChild(el('div', { class: 'row-actions' }, [
+    el('label', { class: 'field-inline' }, [el('span', { text: T('admin.fix65.splitCount') }), countInput]),
+    el('button', { class: 'btn', text: T('admin.fix65.splitApply'), onclick: () => {
+     if (staffRefuse('payments.split')) return;
+     const count = Number(countInput.value);
+     if (!Number.isInteger(count) || count < 2 || count > 20) { setStatus(T('admin.fix65.splitBad'), 'error'); return; }
+     const shares = MenuPayments.makeShares(order.totalMinor, count);
+     const result = MenuPayments.setShares(payment, shares, { totalMinor: order.totalMinor });
+     if (!result || result.ok === false) { setStatus(T('admin.fix65.splitBad'), 'error'); return; }
+     saveNextPayment(result);
+    } }),
+   ]));
   }
   return wrap;
  }
- // ---------------------------------------------------------------- round 23
- // Tables as objects, reservations as a workflow, payments as records, and a
- // staff panel that reads the platform's audit trail. Stored on this device in
- // versioned keys; the comma list round 2 shipped migrates on first read.
  function floorTables() {
   const saved = MenuStore.load('tables', null);
   if (Array.isArray(saved)) return MenuTables.clean(saved);
@@ -2892,7 +3080,7 @@ function activateTab(panel, options) {
    seats.addEventListener('change', () => {
     const parsed = Number(seats.value);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 40) {
-     setStatus(T('admin.r29.stockBad'), 'error'); renderFloor(); return;
+     setStatus(TT('Seats must be a whole number from 1 to 40.'), 'error'); renderFloor(); return;
     }
     tables = tables.map((row) => (row.id === table.id ? MenuTables.make(row.label, { ...row, seats: parsed }) : row));
     saveFloorTables(tables); renderFloor();
@@ -2922,7 +3110,7 @@ function activateTab(panel, options) {
     } }));
    }
    actions.push(el('button', { class: 'btn', text: T('admin.r23.qr'), onclick: () => {
-    setStatus(MenuTables.qrLink(menuPageUrl(), table), 'ok');
+    setStatus(menuUrlFor(table.label), 'ok');
    } }));
    // 27.1: these three fields carried only aria-labels, so on screen the row
    // read "4  [blank]  2" with nothing saying which was seats, which was zone
@@ -2946,19 +3134,22 @@ function activateTab(panel, options) {
     el('div', { class: 'row-actions floor-actions' }, actions),
    ]));
   }
-  const label = el('input', { type: 'text', maxlength: '12', placeholder: TT('e.g. 7 or Terrace A'), style: 'width:140px',
+  const label = el('input', { type: 'text', maxlength: '40', placeholder: TT('e.g. 7 or Terrace A'), style: 'width:140px',
    'aria-label': T('admin.r23.addTable') });
   card.appendChild(el('div', { class: 'row-actions' }, [
    label,
    el('button', { class: 'btn', text: T('admin.r23.addTable'), onclick: () => {
-    const value = label.value.trim(); if (!value) return;
-    tables = MenuTables.clean(tables.concat([MenuTables.make(value, {})])); saveFloorTables(tables); renderFloor();
+    const result = MenuTables.addTable(tables, label.value, {});
+    if (!result.ok) { setStatus(T('admin.fix65.tableBad'), 'error'); return; }
+    tables = result.tables; saveFloorTables(tables); renderFloor();
    } }),
   ]));
   panel.appendChild(card);
 
   // -- reservations: confirm, decline, seat, assign --
-  let reservations = floorReservations();
+  const mergedBookings = MenuReservations.mergeBookings(floorReservations(), scopedBookings());
+  let reservations = mergedBookings.reservations;
+  if (mergedBookings.added) saveFloorReservations(reservations);
   const resCard = el('div', { class: 'card' }, [
    el('h2', { text: T('admin.tab.bookings') }),
    el('p', { class: 'small muted', text: TT('Confirmed bookings hold a table; a request does not. Availability is measured against the tables above.') }),
@@ -2992,12 +3183,14 @@ function activateTab(panel, options) {
     actions.push(pick);
     actions.push(el('button', { class: 'btn', text: T('admin.r23.seatNow'), onclick: () => {
      if (!row.tableId) { setStatus(T('admin.r23.assign'), 'error'); return; }
-     const seated = MenuReservations.transition(reservations, row.id, 'seated');
-     if (seated.ok) {
-      reservations = seated.reservations; saveFloorReservations(reservations);
-      tables = MenuTables.seat(tables, row.tableId, { partySize: row.partySize }).tables; saveFloorTables(tables);
-      renderFloor();
+     const seated = MenuReservations.seatReservation(MenuTables, tables, reservations, row.id, { atMs: Date.now() });
+     if (!seated.ok) {
+      setStatus(seated.reason === 'too-small' ? T('admin.r23.tooSmall', { seats: seated.seats || '' }) : T('admin.r23.taken'), 'error');
+      return;
      }
+     tables = seated.tables; reservations = seated.reservations;
+     saveFloorTables(tables); saveFloorReservations(reservations);
+     renderFloor();
     } }));
    }
    resCard.appendChild(el('div', { class: 'order-row' }, [
@@ -3077,11 +3270,10 @@ function activateTab(panel, options) {
    actions.push(pick);
    actions.push(el('button', { class: 'btn primary', text: T('admin.r25.waitSeated'), onclick: () => {
     if (!pick.value) { setStatus(T('admin.r25.waitSeat'), 'error'); return; }
-    const moved = MenuWaitlist.move(list, row.id, 'seated', { tableId: pick.value, atMs: Date.now() });
-    if (!moved.ok) { setStatus(T('admin.r25.waitSeat'), 'error'); return; }
-    const sat = MenuTables.seat(floorNow, pick.value, { partySize: row.partySize, override: true });
-    if (sat.ok) { saveFloorTables(sat.tables); }
-    save(moved.list);
+    const seated = MenuWaitlist.seatParty(MenuTables, floorNow, list, row.id, pick.value, { atMs: Date.now() });
+    if (!seated.ok) { setStatus(T('admin.r23.taken'), 'error'); return; }
+    saveFloorTables(seated.tables);
+    save(seated.list);
    } }));
    actions.push(el('button', { class: 'btn', text: T('admin.r25.waitNoShow'), onclick: () => {
     save(MenuWaitlist.move(list, row.id, 'no-show', { atMs: Date.now() }).list);
@@ -3112,12 +3304,14 @@ function activateTab(panel, options) {
      time: MenuHours.formatDayTime(consoleZone(), sum.closedAtMs, 'en'), counted: fmt(sum.countedMinor || 0),
      variance: fmt(sum.varianceMinor || 0) }) }));
    }
-   const floatInput = el('input', { type: 'number', min: '0', step: '1', value: '200', style: 'width:110px',
+   const floatInput = el('input', { type: 'text', inputmode: 'decimal', value: '200', style: 'width:110px',
     'aria-label': T('admin.r25.tillFloat') });
    card.appendChild(el('div', { class: 'row-actions' }, [
     el('label', { class: 'small' }, [document.createTextNode(T('admin.r25.tillFloat') + ' '), floatInput]),
     el('button', { class: 'btn primary', text: T('admin.r25.tillOpen'), onclick: () => {
-     const opened = MenuTill.open({ floatMinor: Math.round(Number(floatInput.value) * 100) });
+     const parsedFloat = MenuTill.parseAmountMinor(floatInput.value, doc.restaurant.currency);
+     if (!parsedFloat.ok) { setStatus(T('admin.r25.tillBadFloat'), 'error'); return; }
+     const opened = MenuTill.open({ floatMinor: parsedFloat.minor });
      if (!opened) { setStatus(T('admin.r25.tillBadFloat'), 'error'); return; }
      saveTillSession(opened);
      renderFloor();
@@ -3135,24 +3329,28 @@ function activateTab(panel, options) {
   card.appendChild(el('p', { class: 'small', text: T('admin.r25.tillOpenLine', {
    float: fmt(sum.floatMinor), expected: fmt(sum.expectedMinor), cash: fmt(sum.cashSalesMinor),
    card: fmt(sum.cardSalesMinor) }) }));
-  const amount = el('input', { type: 'number', min: '0', step: '1', value: '0', style: 'width:100px',
+  const amount = el('input', { type: 'text', inputmode: 'decimal', value: '', style: 'width:100px',
    'aria-label': T('admin.r25.tillAmount') });
   const note = el('input', { type: 'text', maxlength: '40', style: 'width:130px',
    'aria-label': T('admin.r25.tillNote'), placeholder: T('admin.r25.tillNote') });
   const move = (kind) => () => {
-   const result = MenuTill.move(tillSession(), kind, Math.round(Number(amount.value) * 100), { note: note.value });
+   const parsedAmount = MenuTill.parseAmountMinor(amount.value, doc.restaurant.currency);
+   if (!parsedAmount.ok || parsedAmount.minor <= 0) { setStatus(T('admin.r25.tillRefused'), 'error'); return; }
+   const result = MenuTill.move(tillSession(), kind, parsedAmount.minor, { note: note.value });
    if (!result.ok) { setStatus(T('admin.r25.tillRefused'), 'error'); return; }
    saveTillSession(result.session); renderFloor();
   };
   card.appendChild(el('div', { class: 'row-actions' }, [amount, note,
    el('button', { class: 'btn', text: T('admin.r25.tillIn'), onclick: move('in') }),
    el('button', { class: 'btn', text: T('admin.r25.tillOut'), onclick: move('out') })]));
-  const counted = el('input', { type: 'number', min: '0', step: '1', style: 'width:110px',
+  const counted = el('input', { type: 'text', inputmode: 'decimal', style: 'width:110px',
    'aria-label': T('admin.r25.tillCounted') });
   card.appendChild(el('div', { class: 'row-actions' }, [
    el('label', { class: 'small' }, [document.createTextNode(T('admin.r25.tillCounted') + ' '), counted]),
    el('button', { class: 'btn primary', text: T('admin.r25.tillClose'), onclick: () => {
-    const result = MenuTill.close(tillSession(), { countedMinor: Math.round(Number(counted.value) * 100), totals });
+    const parsedCounted = MenuTill.parseAmountMinor(counted.value, doc.restaurant.currency);
+    if (!parsedCounted.ok) { setStatus(T('admin.r25.tillNeedCount'), 'error'); return; }
+    const result = MenuTill.close(tillSession(), { countedMinor: parsedCounted.minor, totals });
     if (!result.ok) { setStatus(T('admin.r25.tillNeedCount'), 'error'); return; }
     saveTillSession(result.session); saveTillHistory(result.session); renderFloor();
    } }),
@@ -3194,8 +3392,10 @@ function activateTab(panel, options) {
   panel.appendChild(card);
  }
  async function loadStaff(force) {
+  const scope = MenuProfiles.scopeKey(activeId(), platformRef());
   if (!platformReadable()) { staffView = { ...staffView, loading: false, error: '', rows: [] }; renderStaff(); return; }
   if (staffView.loading || (!force && staffView.loaded)) return;
+  const token = staffScope.begin(scope);
   staffView = { ...staffView, loading: true, error: '' };
   renderStaff();
   const ref = platformRef();
@@ -3203,6 +3403,7 @@ function activateTab(panel, options) {
    MenuPlatformClient.audit(ref, { limit: 50 }).catch(() => ({ ok: false, reason: 'network', rows: [] })),
    MenuPlatformClient.staff(ref).catch(() => ({ ok: false, reason: 'network', members: [], invites: [] })),
   ]);
+  if (!staffScope.isCurrent(token, MenuProfiles.scopeKey(activeId(), platformRef()))) return;
   staffView = {
    loaded: true, loading: false,
    error: audit.ok ? '' : (audit.reason || 'network'),
@@ -3250,7 +3451,7 @@ function activateTab(panel, options) {
   }
   for (const tableValue of tables) {
    const url = menuUrlFor(tableValue); const card = el('div', { class: 'table-card' }); const qrBox = el('div', { class: 'qr' }); try {
-    qrBox.innerHTML = MenuQr.toSvgText(url, { ecLevel: 'M', margin: 2 }); qrBox.setAttribute('title', url);
+    qrBox.innerHTML = MenuQr.toSvgText(url, { ecLevel: 'M', margin: 2 }); qrA11y(qrBox, T('table') + ' ' + tableValue, url);
    } catch (e) {
     qrBox.textContent = 'QR error';
    }
@@ -3270,8 +3471,15 @@ function activateTab(panel, options) {
   if (log.notice) panel.appendChild(el('p', { class: 'status-line error', text: TX('admin.r21.ordersCorrupt', 'The saved order log was corrupt or oversized and has been discarded. The menu is unaffected.') }));
   const tz = doc.restaurant.timezone, cur = doc.restaurant.currency;
   const sum = MenuOrders.summarize(log.orders, Date.now(), tz); const fmt = (n) => MenuMoney.formatMoney(n, cur, 'en');
-  const capInput = el('input', { type: 'number', value: String(MenuOrders.cap()), min: '1', max: '1000', style: 'width:90px' });
-  capInput.addEventListener('change', () => { MenuOrders.setCap(Number(capInput.value)); setStatus(TX('admin.r21.ordersCapSaved', 'Cap saved'), 'ok'); renderOrders(); });
+  const capInput = el('input', { type: 'number', value: String(MenuOrders.cap()), min: '1', max: '1000', style: 'width:90px', disabled: !canDo('orders.cap') });
+  capInput.addEventListener('change', () => {
+   if (staffRefuse('orders.cap')) { renderOrders(); return; }
+   const check = MenuMenu.validateOrderCap(capInput.value, MenuOrders.loadLog().orders.length);
+   if (!check.ok) { setStatus(T('admin.fix65.capBad'), 'error'); renderOrders(); return; }
+   if (check.pruneCount > 0 && !window.confirm(T('admin.fix65.capPrune', { n: check.pruneCount }))) { renderOrders(); return; }
+   MenuOrders.setCap(check.cap);
+   setStatus(TX('admin.r21.ordersCapSaved', 'Cap saved'), 'ok'); renderOrders();
+  });
   panel.appendChild(el('div', { class: 'card' }, [
    el('h2', { text: T('admin.tab.orders') }), el('p', { text: TX('admin.r21.ordersToday',
     'Today {today} · {todayAmount} — yesterday {yesterday} · {yesterdayAmount}', {
@@ -3283,12 +3491,14 @@ function activateTab(panel, options) {
     ? el('p', { class: 'small muted orders-platform-note', text: T('admin.orders.platformNote', { n: platformState.remoteOrders.length }) })
     : platformNoteEl('orders-platform-note'),
    field(TX('admin.r21.ordersCap', 'Keep at most (orders)'), capInput), el('div', { class: 'row-actions' }, [
-    el('button', { class: 'btn primary', text: TX('admin.r21.ordersCsv', 'Download CSV'), onclick: () => {
+    el('button', { class: 'btn primary', text: TX('admin.r21.ordersCsv', 'Download CSV'), disabled: !canDo('orders.export'), onclick: () => {
+     if (staffRefuse('orders.export')) return;
      const blob = new Blob([MenuOrders.toCSV(log.orders, MenuStore.load('outbox', []))], { type: 'text/csv' });
      const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
      link.download = 'orders-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(link); link.click();
      setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0);
-    } }), el('button', { class: 'btn danger', text: TX('admin.r21.ordersClear', 'Clear order log'), onclick: () => {
+    } }), el('button', { class: 'btn danger', text: TX('admin.r21.ordersClear', 'Clear order log'), disabled: !canDo('orders.clear'), onclick: () => {
+     if (staffRefuse('orders.clear')) return;
      if (!window.confirm(TX('admin.r21.ordersClearConfirm', 'Delete the order log?'))) return; MenuOrders.clear(); renderOrders();
     } }),
    ]),
@@ -3376,50 +3586,66 @@ function activateTab(panel, options) {
    : status === 'cancelled' ? TX('admin.r14.statusCancelled', 'Cancelled')
     : T('status.' + status));
   const syncDelivery = (order, to) => {
-   if (!order || !order.delivery || !MenuDelivery) return order ? order.delivery : undefined;
-   const wanted = to === 'cancelled' ? 'cancelled' : to === 'new' ? 'placed' : to;
+   if (!order || !order.delivery || !MenuDelivery) return { ok: true, delivery: order ? order.delivery : undefined };
+   const plan = MenuKitchen.deliveryPlan(order, to);
+   if (!plan.ok) return { ok: false, reason: plan.reason, delivery: order.delivery };
    let delivery = order.delivery;
-   const path = ['placed', 'preparing', 'ready', 'picked-up', 'on-the-way', 'delivered'];
-   if (wanted === 'cancelled') {
+   if (plan.action === 'cancel') {
     const moved = MenuDelivery.transition(delivery, 'cancelled', Date.now());
-    return moved.ok ? moved.delivery : delivery;
+    return moved.ok ? { ok: true, delivery: moved.delivery } : { ok: false, reason: moved.reason, delivery };
    }
-   while (path.indexOf(delivery.state) < path.indexOf(wanted)) {
-    const next = path[path.indexOf(delivery.state) + 1];
-    const moved = MenuDelivery.transition(delivery, next, Date.now());
-    if (!moved.ok) break;
-    delivery = moved.delivery;
+   if (plan.action === 'advance') {
+    for (const next of plan.path || []) {
+     const moved = MenuDelivery.transition(delivery, next, Date.now());
+     if (!moved.ok) return { ok: false, reason: moved.reason, delivery: order.delivery };
+     delivery = moved.delivery;
+    }
    }
-   return delivery;
+   // keep/none: delivery already at or past the kitchen target; never rewind
+   // a rider who has picked the food up.
+   return { ok: true, delivery };
   };
   const applyLocalKitchen = (order, to) => {
    const local = log.orders.find((entry) => entry.id === order.id);
-   if (!local) return;
-   const delivery = syncDelivery(local, to);
+   if (!local) return { ok: true };
+   const synced = syncDelivery(local, to);
+   if (!synced.ok) return synced;
+   const delivery = synced.delivery;
    if (to === 'cancelled') {
     MenuOrders.update(order.id, { ...local, kitchenStatus: 'cancelled', delivery });
-    return;
+    return { ok: true };
    }
    const target = to === 'done' ? 'served' : to;
    const moved = MenuStatus.move(local, target, { atMs: Date.now() });
    if (moved) MenuOrders.update(order.id, { ...moved, kitchenStatus: to, delivery });
    else MenuOrders.update(order.id, { ...local, kitchenStatus: to, delivery });
+   return { ok: true };
   };
   const advanceDelivery = (order) => {
    const local = log.orders.find((entry) => entry.id === order.id);
    if (!local || !local.delivery || !MenuDelivery) return;
+   if (!MenuKitchen.deliveryActions(local).canAdvance) {
+    boardErrors[order.id] = T('admin.fix65.deliveryBlocked'); renderOrders(); return;
+   }
    const nextByState = { ready: 'picked-up', 'picked-up': 'on-the-way', 'on-the-way': 'delivered' };
    const next = nextByState[local.delivery.state];
    if (!next) return;
    const moved = MenuDelivery.transition(local.delivery, next, Date.now());
-   if (moved.ok) MenuOrders.update(order.id, { ...local, delivery: moved.delivery });
+   if (moved.ok) { MenuOrders.update(order.id, { ...local, delivery: moved.delivery }); delete boardErrors[order.id]; }
+   else boardErrors[order.id] = T('admin.fix65.deliveryBlocked');
    renderOrders();
   };
   const assignDeliveryDriver = (order) => {
    const local = log.orders.find((entry) => entry.id === order.id);
    if (!local || !local.delivery || !MenuDelivery) return;
+   const actions = MenuKitchen.deliveryActions(local);
+   if (!actions.canAssignDriver && !actions.canReassignDriver) {
+    boardErrors[order.id] = T('admin.fix65.deliveryBlocked'); renderOrders(); return;
+   }
    const deliveries = log.orders.filter((entry) => entry.id !== order.id).map((entry) => entry.delivery).filter(Boolean);
-   const assigned = MenuDelivery.assignDriver(MenuStore.load('deliveryDrivers', []), deliveries);
+   const pool = (MenuStore.load('deliveryDrivers', []) || [])
+    .filter((driver) => !local.delivery.driverId || String(driver.id) !== String(local.delivery.driverId));
+   const assigned = MenuDelivery.assignDriver(pool, deliveries);
    const delivery = assigned.ok
     ? { ...local.delivery, driverId: assigned.driver.id, driverName: assigned.driver.name, assignmentReason: '' }
     : { ...local.delivery, assignmentReason: assigned.reason };
@@ -3427,7 +3653,12 @@ function activateTab(panel, options) {
    renderOrders();
   };
   const moveKitchen = async (order, to) => {
-   if (r14ValidTransitions(order.kitchenStatus).indexOf(to) === -1) return;
+   const gate = MenuKitchen.canTransition(order, to);
+   if (!gate.ok) {
+    boardErrors[order.id] = T('admin.fix65.moveFailed', { reason: gate.reason || '' });
+    renderOrders();
+    return { id: order.id, ok: false, error: gate.reason || 'invalid-transition' };
+   }
    if (order.remote && platformReadable()) {
     const body = { status: to };
     let result = await r14Api('/api/orders/' + encodeURIComponent(order.id),
@@ -3437,9 +3668,11 @@ function activateTab(panel, options) {
       { method: 'POST', body });
     }
     if (!result.ok) {
+     boardErrors[order.id] = r14FailText(result);
      setStatus(r14FailText(result), 'error');
      pollPlatform(true);
-     return;
+     renderOrders();
+     return { id: order.id, ok: false, error: r14FailText(result) };
     }
     if (platformState.remoteOrders) {
      platformState.remoteOrders = platformState.remoteOrders.map((entry) =>
@@ -3447,13 +3680,25 @@ function activateTab(panel, options) {
        ? { ...entry, platformStatus: to, kitchenStatus: to, updatedAtMs: Date.now() }
        : entry);
     }
-    applyLocalKitchen(order, to);
+    const applied = applyLocalKitchen(order, to);
+    if (!applied.ok) {
+     boardErrors[order.id] = T('admin.fix65.deliveryBlocked');
+     renderOrders();
+     return { id: order.id, ok: false, error: applied.reason || 'delivery-blocked' };
+    }
     setStatus(TX('admin.r14.kitchenMoved', 'Order moved to {status}.',
      { status: statusLabel(to) }), 'ok');
    } else {
-    applyLocalKitchen(order, to);
+    const applied = applyLocalKitchen(order, to);
+    if (!applied.ok) {
+     boardErrors[order.id] = T('admin.fix65.deliveryBlocked');
+     renderOrders();
+     return { id: order.id, ok: false, error: applied.reason || 'delivery-blocked' };
+    }
    }
+   delete boardErrors[order.id];
    renderOrders(); renderToday();
+   return { id: order.id, ok: true };
   };
   // Round 15 (owner QA): the board is rendered from MenuKitchen.boardView, a
   // pure view model that decides every action's enabled state, label and
@@ -3476,8 +3721,8 @@ function activateTab(panel, options) {
    }
    for (const o of mergedOrders) r29SeenOrderIds.add(String(o.id));
   }
-  r29SelectedOrders = new Set([...r29SelectedOrders]
-   .filter((id) => mergedOrders.some((o) => String(o.id) === id)));
+  setSelectedOrders(new Set([...selectedOrders()]
+   .filter((id) => mergedOrders.some((o) => String(o.id) === id))));
   const boardOrders = MenuAdmin29.boardFilter(mergedOrders,
    { query: r29BoardQuery, mode: r29BoardMode });
   const view = MenuKitchen.boardView({ orders: boardOrders, platformReadable: platformReadable(),
@@ -3492,6 +3737,12 @@ function activateTab(panel, options) {
     }
     if (action.kind === 'undo') {
      const local = log.orders.find((entry) => entry.id === order.id);
+     const plan = local ? MenuKitchen.deliveryPlan(local, action.to) : { ok: true };
+     if (!plan.ok) {
+      boardErrors[order.id] = T('admin.fix65.deliveryBlocked');
+      renderOrders();
+      return;
+     }
      const moved = local ? MenuStatus.move(local, action.to, { undo: true, atMs: Date.now() }) : null;
      if (!moved) {
       boardErrors[order.id] = TX('admin.r15.undoFailed',
@@ -3499,7 +3750,10 @@ function activateTab(panel, options) {
       renderOrders();
       return;
      }
-     MenuOrders.update(order.id, { ...moved, kitchenStatus: action.to === 'served' ? 'done' : action.to });
+     const synced = syncDelivery(local, action.to);
+     if (!synced.ok) { boardErrors[order.id] = T('admin.fix65.deliveryBlocked'); renderOrders(); return; }
+     MenuOrders.update(order.id, { ...moved, kitchenStatus: action.to === 'served' ? 'done' : action.to, delivery: synced.delivery });
+     delete boardErrors[order.id];
      setStatus(TX('admin.r15.undone', 'Order moved back to {status}.',
       { status: statusLabel(action.to) }), 'ok');
      renderOrders();
@@ -3522,9 +3776,13 @@ function activateTab(panel, options) {
   };
   const bulkAdvanceIds = async (ids) => {
    const plan = MenuAdmin29.bulkAdvance(mergedOrders, ids);
-   for (const move of plan.moves) await moveKitchen(move.order, move.to);
-   r29SelectedOrders.clear();
-   setStatus(T('admin.r29.bulkDone', { n: plan.moves.length, skipped: plan.skipped.length }), 'ok');
+   const outcomes = [];
+   for (const move of plan.moves) outcomes.push(await moveKitchen(move.order, move.to));
+   const summary = MenuAdmin29.summarizeBulk(plan, outcomes);
+   const failedIds = new Set(outcomes.filter((o) => o && !o.ok).map((o) => String(o.id)));
+   setSelectedOrders(new Set([...selectedOrders()].filter((id) => failedIds.has(id))));
+   setStatus(T('admin.fix65.bulkDone', { n: summary.movedCount, failed: summary.failedCount,
+    skipped: summary.skippedCount }), summary.failedCount ? 'error' : 'ok');
    renderOrders(); renderToday();
   };
   const boardSearch = el('input', { type: 'search', id: 'r29-board-search', value: r29BoardQuery,
@@ -3556,10 +3814,10 @@ function activateTab(panel, options) {
    ]),
    el('div', { class: 'row-actions' }, [
     el('span', { class: 'small r29-board-selected', role: 'status',
-     text: T('admin.r29.selected', { n: r29SelectedOrders.size }) }),
+     text: T('admin.r29.selected', { n: selectedOrders().size }) }),
     el('button', { class: 'btn primary r29-board-bulk', text: T('admin.r29.bulkAdvance'),
-     disabled: !r29SelectedOrders.size,
-     onclick: () => bulkAdvanceIds([...r29SelectedOrders]) }),
+     disabled: !selectedOrders().size,
+     onclick: () => bulkAdvanceIds([...selectedOrders()]) }),
    ]),
    boardOrders.length ? '' : el('p', { class: 'empty', text: T('admin.r29.noBoardMatch') }),
   ]));
@@ -3602,27 +3860,33 @@ function activateTab(panel, options) {
      if (action.kind === 'note') notes.push(TT(action.reason));
      if (action.kind !== 'error' && !action.enabled && action.reason) notes.push(TT(action.label) + ': ' + TT(action.reason));
     }
+    const dActions = MenuKitchen.deliveryActions(order);
     const deliveryRow = order.delivery ? el('div', { class: 'delivery-row' }, [
      el('p', { class: 'small', text: T('r24.deliveryState', { state: T('r24.state.' + (order.delivery.state || 'placed')) })
       + ' · ' + (order.delivery.driverName ? T('r24.driver') + ': ' + order.delivery.driverName : T('r24.noDriver')) }),
+     (card.address || order.address) ? el('p', { class: 'small', text:
+      TX('admin.r21.ordersDeliveryTo', 'delivery to') + ' ' + (card.address || order.address) }) : '',
      el('div', { class: 'row-actions' }, [
-      !order.delivery.driverId ? el('button', { class: 'btn', text: T('r24.assignDriver'),
+      dActions.canAssignDriver ? el('button', { class: 'btn', text: T('r24.assignDriver'),
        onclick: () => assignDeliveryDriver(order) }) : '',
-      ['ready', 'picked-up', 'on-the-way'].includes(order.delivery.state)
-       ? el('button', { class: 'btn primary', text: T('r24.advanceDelivery'),
-        onclick: () => advanceDelivery(order) }) : '',
+      dActions.canReassignDriver ? el('button', { class: 'btn', text: T('admin.fix65.reassignDriver'),
+       onclick: () => assignDeliveryDriver(order) }) : '',
+      dActions.canAdvance ? el('button', { class: 'btn primary', text: T('r24.advanceDelivery'),
+       onclick: () => advanceDelivery(order) }) : '',
      ]),
     ]) : '';
     const pickOrder = el('input', { type: 'checkbox', class: 'r29-pick',
-     checked: r29SelectedOrders.has(String(card.id)),
+     checked: selectedOrders().has(String(card.id)),
      'aria-label': T('admin.r29.selectOrder', { id: card.id }) });
     pickOrder.addEventListener('change', () => {
-     if (pickOrder.checked) r29SelectedOrders.add(String(card.id));
-     else r29SelectedOrders.delete(String(card.id));
+     const next = selectedOrders();
+     if (pickOrder.checked) next.add(String(card.id));
+     else next.delete(String(card.id));
+     setSelectedOrders(next);
      const count = document.querySelector('.r29-board-selected');
-     if (count) count.textContent = T('admin.r29.selected', { n: r29SelectedOrders.size });
+     if (count) count.textContent = T('admin.r29.selected', { n: selectedOrders().size });
      const bulk = document.querySelector('.r29-board-bulk');
-     if (bulk) bulk.disabled = !r29SelectedOrders.size;
+     if (bulk) bulk.disabled = !selectedOrders().size;
     });
     actionRow.appendChild(el('button', { class: 'btn', text: T('admin.r29.printTicket'),
      onclick: () => printTicket(order) }));
@@ -3657,6 +3921,7 @@ function activateTab(panel, options) {
   boardCard.appendChild(boardEl);
   panel.appendChild(boardCard);
   panel.appendChild(renderCloseCard(log.orders));
+  if (canDo('orders.customers')) renderCustomers();
   mountRound24Cards('orders');
  }
 
@@ -3756,7 +4021,6 @@ function activateTab(panel, options) {
    }
   }
   return card;
-  renderCustomers();
  }
  function renderBookings() {
   const panel = $('panel-bookings'); panel.innerHTML = '';
@@ -3777,15 +4041,41 @@ function activateTab(panel, options) {
     if (b.status !== 'confirmed') actions.push(el('button', { class: 'btn primary', text: TT('Confirm'), onclick: () => { MenuBookings.setStatus(b.id, 'confirmed'); renderBookings(); } }));
     if (b.status !== 'declined') actions.push(el('button', { class: 'btn danger', text: TT('Decline'), onclick: () => { MenuBookings.setStatus(b.id, 'declined'); renderBookings(); } }));
     card.appendChild(el('div', { class: 'order-row' }, [
-     el('p', { class: 'small', text: MenuHours.formatDayTime(consoleZone(), b.atMs, 'en') + ' · ' + b.party + ' guests · ' +
-      b.name + ' · ' + b.phone + ' · ' + b.status + (b.note ? ' · ' + b.note : '') }),
+     el('p', { class: 'small', text: MenuHours.formatDayTime(consoleZone(), b.atMs, consoleLang) + ' · ' + b.party + ' ' + TT('guests') + ' · ' +
+      b.name + ' · ' + b.phone + ' · ' + TT(b.status) + (b.note ? ' · ' + b.note : '') }),
      el('div', { class: 'row-actions' }, actions),
     ]));
    }
   };
-  section('Today', groups.today);
-  section('Upcoming', groups.upcoming);
+  section(TT('Today'), groups.today);
+  section(TT('Upcoming'), groups.upcoming);
+  // Phone bookings: the owner takes a booking by phone and logs it here;
+  // it lands confirmed and merges into the floor like a guest booking.
+  const phoneCard = el('div', { class: 'card' }, [el('h2', { text: TT('Add a phone booking') })]);
+  const bkName = el('input', { type: 'text', 'aria-label': TT('Guest name') });
+  const bkPhone = el('input', { type: 'tel', inputmode: 'tel', 'aria-label': TT('Phone') });
+  const bkParty = el('input', { type: 'number', min: '1', max: '50', value: '2', style: 'width:80px', 'aria-label': TT('Party size') });
+  const bkWhen = el('input', { type: 'datetime-local', 'aria-label': TT('Date and time') });
+  const bkNote = el('input', { type: 'text', 'aria-label': TT('Note (optional)') });
+  phoneCard.appendChild(el('div', { class: 'grid' }, [
+   field(TT('Guest name'), bkName), field(TT('Phone'), bkPhone),
+   field(TT('Party size'), bkParty), field(TT('Date and time'), bkWhen), field(TT('Note (optional)'), bkNote),
+  ]));
+  phoneCard.appendChild(el('div', { class: 'row-actions' }, [
+   el('button', { class: 'btn primary', text: TT('Add phone booking'), onclick: () => {
+    const atMs = bkWhen.value ? new Date(bkWhen.value).getTime() : NaN;
+    const result = MenuBookings.append({
+     name: bkName.value.trim(), phone: bkPhone.value.trim(),
+     party: Number(bkParty.value), atMs, note: bkNote.value.trim(), profileId: activeId(),
+    });
+    if (!result.ok) { setStatus(TT('Check the booking details and try again.'), 'error'); return; }
+    MenuBookings.setStatus(result.booking.id, 'confirmed');
+    setStatus(TT('Phone booking added'), 'ok');
+    renderBookings();
+   } }),
+  ]));
   panel.appendChild(card);
+  panel.appendChild(phoneCard);
  }
  function renderTranslations() {
   const report = MenuTranslations.missing(doc);
@@ -5070,19 +5360,19 @@ function r14MaybeLoad() {
     out.appendChild(el('p', { class: 'status-line error', text: TX('admin.r21.shareTooLong',
      'This menu is too big for a link ({n} characters, limit {max}). Use Import / export to send the JSON file instead.',
      { n: link.length, max: MenuShare.MAX_LINK }) }));
-    return;
    }
+   // The QR always encodes the normal (short) menu link, never the
+   // whole-menu share fragment: a 3,700-character QR cannot be scanned.
+   const menuLink = MenuMenu.menuLink(menuPageUrl(), { lang: consoleLang });
+   out.appendChild(el('p', { class: 'small', text: TT('QR code for the normal menu link:') + ' ' + menuLink }));
    const qr = el('div', { class: 'qr share-qr' });
-   let drawn = false;
-   for (const level of ['M', 'L']) {
-    if (drawn) continue;
-    try { qr.innerHTML = MenuQr.toSvgText(link, { ecLevel: level, margin: 2 }); qr.setAttribute('title', link); drawn = true; }
-    catch (e) { /* this menu needs a lower error-correction level, or no QR */ }
+   try {
+    qr.innerHTML = MenuQr.toSvgText(menuLink, { ecLevel: 'M', margin: 2 });
+    qrA11y(qr, TT('Menu QR code'), menuLink);
+    out.appendChild(qr);
+   } catch (e) {
+    out.appendChild(el('p', { class: 'small muted', text: TT('Copy the menu link above instead of a QR code.') }));
    }
-   if (drawn) out.appendChild(qr);
-   else out.appendChild(el('p', { class: 'small muted', text: TX('admin.r21.shareNoQr',
-    'No QR for this menu: the link is {n} characters, past the largest QR code (version 40, {max} bytes). Copy the link, or send the JSON file.',
-    { n: link.length, max: MenuQr.dataCapacityBytes(40, 'L') }) }));
   });
  }
  let printLang = 'en'; let printPaper = 'A4'; let printTable = '';
@@ -5128,7 +5418,9 @@ function r14MaybeLoad() {
     } }),
     el('button', { class: 'btn primary', text: TT('Print poster'), onclick: () => {
      MenuShare.encode(doc).then((result) => {
-      const link = MenuShare.link(menuPageUrl(), result.fragment);
+      // Poster QR is the normal menu link: the whole-menu share fragment
+      // is thousands of characters and cannot be scanned as a QR.
+      const link = MenuMenu.menuLink(menuPageUrl(), { lang: printLang });
       let shareSvg = null;
       for (const level of ['M', 'L']) {
        if (shareSvg) continue;
@@ -5247,10 +5539,17 @@ function r14MaybeLoad() {
    if (result.rows.length > 20) out.appendChild(el('p', { class: 'small muted', text: TT('…and ') + (result.rows.length - 20) + ' more rows' }));
    const importButton = el('button', { class: 'btn primary', text: TT('Import ') + result.accepted + ' row(s)', disabled: !result.accepted });
    importButton.addEventListener('click', () => {
-    const next = MenuSpreadsheet.apply(doc, result, { replace: replace.checked });
-    if (JSON.stringify(next) === JSON.stringify(doc)) { setStatus(TT('Nothing to import'), 'ok'); return; }
-    doc = next;
-    if (!commit('Imported ' + result.accepted + ' row(s)')) return;
+    const checked = MenuSpreadsheet.applyChecked(doc, result,
+     { replace: replace.checked, profileId: activeId() });
+    if (!checked.ok) {
+     setStatus(T('admin.fix65.importStale'), 'error');
+     pendingSheet = null; renderData();
+     return;
+    }
+    if (JSON.stringify(checked.doc) === JSON.stringify(doc)) { setStatus(TT('Nothing to import'), 'ok'); return; }
+    const before = doc;
+    doc = checked.doc;
+    if (!commit('Imported ' + result.accepted + ' row(s)')) { doc = before; return; }
     pendingSheet = null; renderAll();
    });
    out.appendChild(el('div', { class: 'row-actions' }, [
@@ -5262,8 +5561,9 @@ function r14MaybeLoad() {
   area.addEventListener('input', () => { pendingSheet = null; });
   card.append(area, el('div', { class: 'row-actions' }, [
    el('button', { class: 'btn', text: TT('Preview'), onclick: () => {
-    const result = MenuSpreadsheet.preview(area.value, { menu: doc, currency: doc.restaurant.currency });
-    pendingSheet = { text: area.value, result };
+    const result = MenuSpreadsheet.preview(area.value,
+     { menu: doc, currency: doc.restaurant.currency, profileId: activeId() });
+    pendingSheet = { text: area.value, result, profileId: activeId() };
     draw(result);
    } }),
    el('button', { class: 'btn', text: TT('Clear paste'), onclick: () => { area.value = ''; pendingSheet = null; draw(null); } }),
@@ -5358,19 +5658,32 @@ function r14MaybeLoad() {
    card.appendChild(box);
   });
   card.appendChild(el('button', { class: 'btn primary', text: TT('+ Add ingredient'), onclick: () => {
-   doc.ingredients.push({ id: 'ing-' + Date.now().toString(36), name: { en: 'New ingredient' }, unit: 'g', unitCostMinor: null });
+   doc.ingredients.push({ id: MenuMenu.uniqueId('ing', doc.ingredients), name: { en: 'New ingredient' }, unit: 'g', unitCostMinor: null });
    commit('Ingredient added'); renderCosts();
   } }));
   panel.appendChild(card);
   const rank = el('div', { class: 'card' }, [el('h2', { text: TT('Most / least profitable') })]);
-  for (const dir of ['desc', 'asc']) {
-   rank.appendChild(el('h3', { class: 'small muted', text: dir === 'desc' ? 'Most profitable' : 'Least profitable' }));
-   const list = el('ol', { class: 'ranked' });
-   for (const row of MenuCosts.profitability(doc, dir).slice(0, 5)) {
-    list.appendChild(el('li', {}, [el('span', { text: MenuI18n.pickName(row.name, 'en') }),
-     el('b', { text: row.complete && row.marginPct !== null ? row.marginPct + '% · ' + fmtMinor(row.marginMinor) : 'cost incomplete' })]));
+  const complete = MenuCosts.profitability(doc, 'desc')
+   .filter((row) => row.complete && row.marginPct !== null);
+  if (!complete.length) {
+   rank.appendChild(el('p', { class: 'empty', text: TT('No dish has a complete cost yet, so there is no ranking.') }));
+  } else {
+   const mostCount = Math.min(5, Math.ceil(complete.length / 2));
+   const groups = [[TT('Most profitable'), complete.slice(0, mostCount)],
+    [TT('Least profitable'), complete.slice(mostCount).slice(-5).reverse()]];
+   for (const [title, rows] of groups) {
+    if (!rows.length) continue;
+    rank.appendChild(el('h3', { class: 'small muted', text: title }));
+    const list = el('ol', { class: 'ranked' });
+    for (const row of rows) {
+     list.appendChild(el('li', {}, [el('span', { text: MenuI18n.pickName(row.name, consoleLang) }),
+      el('b', { text: row.marginPct + '% · ' + fmtMinor(row.marginMinor) })]));
+    }
+    rank.appendChild(list);
    }
-   rank.appendChild(list);
+   const incompleteCount = doc.items.length - complete.length;
+   if (incompleteCount > 0) rank.appendChild(el('p', { class: 'small muted',
+    text: TT('{n} dishes have incomplete costs and are not ranked.', { n: incompleteCount }) }));
   }
   panel.appendChild(rank);
  }
@@ -5479,10 +5792,11 @@ function downloadText(filename, text, type) {
   const tick = () => {
    const remaining = pinAttempts.lockedUntilMs - Date.now();
    if (remaining > 0) {
-    message.textContent = 'Too many wrong PINs. Try again in ' + lockoutText(remaining) + '.';
+    const notice = MenuPin.lockNotice(remaining);
+    message.textContent = T(notice.key, { seconds: notice.seconds });
    } else if (lockTimer) {
     clearInterval(lockTimer); lockTimer = null;
-    message.textContent = 'You can try again now.';
+    message.textContent = TT('You can try again now.');
    }
   };
   if (pinAttempts.lockedUntilMs > Date.now()) {
@@ -5500,8 +5814,8 @@ function downloadText(filename, text, type) {
     return;
    }
    lockMessage = result.retryInMs > 0
-    ? 'Too many wrong PINs. Try again in ' + lockoutText(result.retryInMs) + '.'
-    : 'Wrong PIN.';
+    ? T(MenuPin.lockNotice(result.retryInMs).key, { seconds: MenuPin.lockNotice(result.retryInMs).seconds })
+    : TT('Wrong PIN.');
    renderLockScreen();
   };
   pinInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') unlock(); });
@@ -5684,8 +5998,11 @@ function downloadText(filename, text, type) {
    onclick: () => {
     if (!window.confirm('Replace this device\u2019s menus, orders and logs with the backup file? ' +
      'Export a backup of this device first if you might want it back.')) return;
-    const result = MenuBackup.apply(plan, { write: writeBackupSection });
-    if (!result.ok) { setStatus(TT('Restore refused: the plan did not pass.'), 'error'); return; }
+    const result = MenuBackup.apply(plan, { write: writeBackupSection, remove: removeBackupSection });
+    if (!result.ok) {
+     setStatus(T('admin.fix65.backupFailed', { section: (result.failed && result.failed.section) || '' }), 'error');
+     return;
+    }
     pendingBackup = null;
     // The registry may point at a renamed profile and menu.js caches the
     // active document: switching to the restored active profile reloads it.
@@ -5699,23 +6016,41 @@ function downloadText(filename, text, type) {
   return wrap;
  }
  function writeBackupSection(key, value) {
-  if (key === 'profiles') { MenuStore.save('profiles', value); return; }
+  const save = (k, v) => MenuStore.save(k, v) !== false;
+  if (key === 'profiles') return save('profiles', value);
   if (key === 'documents') {
+   let ok = true;
    for (const entry of value) {
-    if (entry && entry.profileId && entry.doc) MenuStore.save(MenuProfiles.docKey(entry.profileId), entry.doc);
+    if (entry && entry.profileId && entry.doc) ok = save(MenuProfiles.docKey(entry.profileId), entry.doc) && ok;
    }
-   return;
+   return ok;
   }
   if (key === 'revisions') {
-   for (const id of Object.keys(value)) MenuStore.save(MenuProfiles.revisionsKey(id), value[id]);
-   return;
+   let ok = true;
+   for (const id of Object.keys(value)) ok = save(MenuProfiles.revisionsKey(id), value[id]) && ok;
+   return ok;
   }
-  if (key === 'orders') { MenuStore.save('ordersSeen', 1); MenuStore.save('orders', { orders: value }); return; }
-  if (key === 'bookings') { MenuStore.save('bookingsSeen', 1); MenuStore.save('bookings', { bookings: value }); return; }
-  if (key === 'closes') { MenuStore.save('closesSeen', 1); MenuStore.save('closes', { closes: value }); return; }
-  if (key === 'service') { MenuStore.save('serviceRequestsSeen', 1); MenuStore.save('serviceRequests', { requests: value }); return; }
-  if (key === 'feedback') { MenuStore.save('feedback', value); return; }
-  if (key === 'outbox') { MenuStore.save('outbox', value); }
+  if (key === 'orders') return save('ordersSeen', 1) && save('orders', { orders: value });
+  if (key === 'bookings') return save('bookingsSeen', 1) && save('bookings', { bookings: value });
+  if (key === 'closes') return save('closesSeen', 1) && save('closes', { closes: value });
+  if (key === 'service') return save('serviceRequestsSeen', 1) && save('serviceRequests', { requests: value });
+  if (key === 'feedback') return save('feedback', value);
+  if (key === 'outbox') return save('outbox', value);
+  return false;
+ }
+ function removeBackupSection(section, entry) {
+  try {
+   if (section === 'documents') return MenuStore.remove(MenuProfiles.docKey(entry.profileId)) !== false;
+   if (section === 'revisions') return MenuStore.remove(MenuProfiles.revisionsKey(entry.profileId)) !== false;
+  } catch (e) { return false; }
+  return false;
+ }
+ function announceBackupPreview() {
+  if (pendingBackup && pendingBackup.problems && pendingBackup.problems.length) {
+   setStatus(TT('This backup cannot be restored: {problem}', { problem: pendingBackup.problems[0] }), 'error');
+  } else if (pendingBackup && pendingBackup.plan && pendingBackup.plan.ok) {
+   setStatus(TT('Backup checked — review what would change, then confirm.'), 'ok');
+  }
  }
  function previewBackupText(text) {
   const parsed = MenuBackup.parse(text);
@@ -5788,7 +6123,7 @@ function downloadText(filename, text, type) {
   fileInput.addEventListener('change', () => {
    const file = fileInput.files && fileInput.files[0]; if (!file) return;
    const reader = new FileReader();
-   reader.onload = () => { backupText = String(reader.result || ''); previewBackupText(backupText); renderBackup(); };
+   reader.onload = () => { backupText = String(reader.result || ''); previewBackupText(backupText); announceBackupPreview(); renderBackup(); };
    reader.readAsText(file);
   });
   const restore = el('div', { class: 'card console-card' }, [
@@ -5799,7 +6134,7 @@ function downloadText(filename, text, type) {
    fileInput, area,
    el('div', { class: 'row-actions' }, [
     el('button', { class: 'btn', text: TT('Preview restore'), onclick: () => {
-     previewBackupText(area.value); renderBackup();
+     previewBackupText(area.value); announceBackupPreview(); renderBackup();
     } }),
     el('button', { class: 'btn', text: TT('Clear'), onclick: () => { pendingBackup = null; backupText = ''; renderBackup(); } }),
    ]),
@@ -6213,15 +6548,19 @@ function downloadText(filename, text, type) {
   ]);
   if (daypartErrors.length) {
    const list = el('ul', { class: 'error-list inline-errors' });
-   for (const message of daypartErrors) list.appendChild(el('li', { text: message }));
+   for (const message of daypartErrors) {
+    let shown = String(message);
+    for (const dp of doc.dayparts || []) {
+     shown = shown.split(dp.id).join(MenuI18n.pickName(dp.name, consoleLang) || dp.id);
+    }
+    list.appendChild(el('li', { text: shown }));
+   }
    intro.appendChild(list);
   }
   if (!doc.dayparts.length) intro.appendChild(el('p', { class: 'empty', text: TT('No dayparts: guests always see the full menu at base prices.') }));
   intro.appendChild(el('button', { class: 'btn primary', text: TT('+ Add daypart'), onclick: () => {
-   let n = doc.dayparts.length + 1;
-   while (doc.dayparts.some((dp) => dp.id === 'daypart-' + n)) n += 1;
    commitDayparts(clone(doc.dayparts).concat([{
-    id: 'daypart-' + n,
+    id: MenuMenu.uniqueId('daypart', doc.dayparts),
     name: { en: 'New daypart', ar: '', fr: '', es: '' },
     days: WEEKDAYS.slice(), from: '12:00', to: '15:00',
     hideCategories: [], hideItems: [], price: { categories: {}, items: {} },
@@ -7674,7 +8013,37 @@ if (typeof MutationObserver === 'function') {
  const tableObserver = new MutationObserver(() => r21LabelTables());
  tableObserver.observe(document.body, { childList: true, subtree: true });
 }
+function registerAdminServiceWorker() {
+ if (!/^https?:$/.test(location.protocol)) return;
+ const banner = document.getElementById('update-banner');
+ const showBanner = () => {
+  if (!banner) return;
+  banner.hidden = false;
+  const text = banner.querySelector('[data-update-text]');
+  if (text) text.textContent = T('updateReady');
+  const button = banner.querySelector('[data-update-reload]');
+  if (button) {
+   button.textContent = T('reload');
+   button.onclick = () => location.reload();
+  }
+ };
+ if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then((registration) => {
+   if (registration.waiting) showBanner();
+   registration.addEventListener('updatefound', () => {
+    const worker = registration.installing;
+    if (worker) worker.addEventListener('statechange', () => {
+     if (worker.state === 'installed' && navigator.serviceWorker.controller) showBanner();
+    });
+   });
+  }).catch(() => {});
+ }
+ fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
+  .then((data) => { if (data && data.version && data.version !== '29.0.0') showBanner(); })
+  .catch(() => {});
+}
 function renderAll() {
+  resetProfileScopedState();
   applyConsoleLang();
   applyRoleChrome();
   renderLockScreen();
@@ -7752,6 +8121,7 @@ function renderAll() {
   renderAll();
  });
  startInboxPoll();
+ registerAdminServiceWorker();
  renderAll();
  // Round 11: the console opens on the inbox — what came in — rather than on
  // the restaurant form. The hash still wins when one is present.

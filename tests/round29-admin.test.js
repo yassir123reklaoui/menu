@@ -231,11 +231,11 @@ test('29.7 wiring: admin29 in shell + precache, i18n parity, version 28.0.0 ever
     'admin29 loads before admin.js');
   const sw = read('sw.js');
   assert.match(sw, /'admin29'/, 'admin29 is precached');
-  assert.equal(require('../version.json').version, '28.0.0');
-  assert.equal(require('../package.json').version, '28.0.0');
-  assert.match(sw, /VERSION = '28\.0\.0'/);
-  assert.match(read('js/app.js'), /VERSION = '28\.0\.0'/);
-  assert.match(read('platform/api.js'), /VERSION = '28\.0\.0'/);
+  assert.equal(require('../version.json').version, '29.0.0');
+  assert.equal(require('../package.json').version, '29.0.0');
+  assert.match(sw, /VERSION = '29\.0\.0'/);
+  assert.match(read('js/app.js'), /VERSION = '29\.0\.0'/);
+  assert.match(read('platform/api.js'), /VERSION = '29\.0\.0'/);
   const admin = read('js/admin.js');
   for (const hook of ['renderProfileCard()', 'renderBranchesCard()', 'renderCategoryManager()',
     'renderBulkBar()', 'renderReportCard()', 'renderDishStockCard()', 'bulkAdvanceIds',

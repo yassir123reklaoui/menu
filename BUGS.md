@@ -145,3 +145,47 @@ actually contains from TASKS.md. Severity: med.
 
 - [x] **Waitlist silently rewrites party size 0 to 1** — fixed in the 26.1 commit — evidence: `Waitlist.add([], {name:'A', partySize:0})` returned ok with partySize 1 (js/waitlist.js add/clean clamp) instead of refusing. `add()` now refuses a size outside 1..40 with `reason:'party-size'` (an omitted size is still one guest), the console shows `admin.r25.waitBadSize` in EN/AR/FR/ES, and `tests/round26-fixes.test.js` fails on the old code. Severity: low.
 - [x] **Till float negative silently becomes 0** — fixed in the 26.1 commit — evidence: `Till.open({floatMinor:-500})` opened with floatMinor 0, no refusal (js/till.js open/clean). `open()` now returns null for a negative or non-numeric float (an unentered float is still zero), the console shows `admin.r25.tillBadFloat` in EN/AR/FR/ES and does not save, and `tests/round26-fixes.test.js` fails on the old code. Severity: low.
+
+## Fix-83 — 83 bugs fixed in 29.0.0 (working tree, uncommitted)
+
+- [x] Bugs 1-65 (fix-65) — fixed in 29.0.0 working tree: guest/data/ops
+  pure fixes (tests/fix65-guest|data|ops.test.js) plus full console
+  wiring in js/admin.js (kitchen/delivery/bulk/staff gates/floor/till/
+  atomic seating/customers+split/PIN i18n/backup write+remove/cap/
+  scoped state/branch patch/uniqueId/import applyChecked/currency
+  convert/QR menuLink/bulk guard/renameLocalized/duplicate profile),
+  i18n keys + parity at 1461, FAB retirement removed, admin light
+  theme, admin SW + update banner, a11y aria/QR titles, qa-*.js
+  deleted locally (parent changed-only push cannot delete — delete in
+  the parent commit), version 29.0.0 everywhere, size guards raised
+  documented (JS 1,913,080 measured -> 2.0 MB; shell 2,413,386 ->
+  2.55 MB). Suite 1230 tests: 1165 pass / 0 fail / 65 skipped.
+- [x] 66 CRITICAL category delete deleted dishes despite copy — dishes
+  now move to another category, confirm says so.
+- [x] 67 Add item published a nameless 0 dish — prompts name+price,
+  starts hidden.
+- [x] 68 Bulk invalid % applied +10 — raw value validated, refuses.
+- [x] 69 Currency accepted any text (XYZ) — ISO-validated, reverted,
+  conversion confirmed.
+- [x] 70 Copy Monday empty wiped hours — refuses, nothing changed.
+- [x] 71 No QR for normal menu (share link 3728 chars) — share and
+  poster QR encode the normal menu link.
+- [x] 72 Bookings had no phone-booking controls — form added, lands
+  confirmed and merges to floor.
+- [x] 73 Preview restore corrupt was silent — announced with problem.
+- [x] 74 One invalid field blocked all saves unmarked — field itself
+  gets aria-invalid + outline.
+- [x] 75 Floor seats error said stock — names seats 1-40.
+- [x] 76 Start tracking at 0 sold out — asks quantity.
+- [x] 77 Low-stock label missing number — threshold shown.
+- [x] 78 Invalid edits silently said Saved — errors shown, no Saved.
+- [x] 79 Arabic console English sentences — source-text translations.
+- [x] 80 Costs most/least same incomplete — complete-only ranking.
+- [x] 81 Stale error survived success — cleared on successful move/save.
+- [x] 82 Daypart clash showed internal ids — shows daypart names.
+- [x] 83 Duplicate category names — refused in validation and rename.
+
+Not fully as originally worded: order time label is neutral for
+table/delivery (keys order.timeTable/timeDelivery exist); delivery
+rewind after pickup is blocked, not executed. Browser pass skipped
+(no Chrome).

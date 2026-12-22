@@ -11,9 +11,9 @@ const NO_CHROME = !chromeBinary();
 const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 const i18n = fs.readFileSync(path.join(__dirname, '..', 'js', 'i18n.js'), 'utf8');
 
-test('round25 stage3: the floating cart is phone-hidden, orders-hidden and the plural is real', () => {
-  assert.match(css, /@media \(max-width: 640px\) \{ body:not\(\.admin\) #cart-fab \{ display: none; \} \}/);
-  assert.match(css, /body\[data-tab="orders"\]:not\(\.admin\) #cart-fab \{ display: none; \}/);
+test('round25 stage3: the floating cart shows with items and the plural is real', () => {
+  assert.doesNotMatch(css, /@media \(max-width: 640px\) \{ body:not\(\.admin\) #cart-fab \{ display: none; \} \}/);
+  assert.doesNotMatch(css, /body\[data-tab="orders"\]:not\(\.admin\) #cart-fab \{ display: none; \}/);
   // The cart's price-change notice is the one that was on screen; it takes a
   // real singular in every language instead of "(s)".
   assert.doesNotMatch(i18n, /daypartChanged:[^\n]*line\(s\)/, 'no "line(s)" in the price-change notice');
@@ -42,7 +42,7 @@ for (const lang of ['en', 'ar']) {
         const el = document.getElementById('cart-fab');
         const cs = getComputedStyle(el);
         return { display: cs.display, right: Math.round(el.getBoundingClientRect().right), vw: innerWidth }; })()`);
-      assert.equal(fab.display, 'none', 'the floating cart is not drawn on a phone (' + lang + ')');
+      assert.notEqual(fab.display, 'none', 'the floating cart shows with items on a phone (' + lang + ')');
       await page.evaluate(`(() => { document.querySelector('[data-tab="orders"]').click(); return 1; })()`);
       await sleep(900);
       const notes = await page.evaluate(`(() => {

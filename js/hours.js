@@ -1,6 +1,19 @@
 // Hours: opening hours, open/closed status and order-time slots.
 (function (root) {
- const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']; function parseTime(value) {
+ const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+ // The restaurant's zone, validated. A missing/invalid zone falls back to the
+ // seed home zone (Africa/Casablanca, as discovery already did) — never to
+ // the guest device's zone and never silently to UTC, which showed a closed
+ // restaurant as open on a UTC device.
+ const DEFAULT_ZONE = 'Africa/Casablanca';
+ function zoneOr(tz, fallback) {
+  const wanted = typeof tz === 'string' ? tz.trim() : '';
+  if (wanted) {
+   try { new Intl.DateTimeFormat('en', { timeZone: wanted }); return wanted; } catch (e) { /* fall through */ }
+  }
+  return fallback || DEFAULT_ZONE;
+ }
+ function parseTime(value) {
   if (typeof value !== 'string') return null; const m = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
   if (!m) return null; const h = Number(m[1]); const min = Number(m[2]);
   if (h > 24 || min > 59) return null; if (h === 24 && min !== 0) return null; return h * 60 + min;
@@ -66,7 +79,7 @@
   return { open: false, closesAtMinute: null };
  }
  function status(hours, nowMs, tz) {
-  const now = nowMs === undefined ? Date.now() : nowMs; const zone = tz || 'UTC'; if (!hasSchedule(hours)) {
+  const now = nowMs === undefined ? Date.now() : nowMs; const zone = zoneOr(tz); if (!hasSchedule(hours)) {
    return { open: true, hasSchedule: false, closesAtMs: null, nextOpenMs: null };
   }
   const local = localParts(zone, now); const check = isOpenAt(hours, local.dayKey, local.minutes); if (check.open) {
@@ -86,7 +99,7 @@
   return { open: false, hasSchedule: true, closesAtMs: null, nextOpenMs };
  }
  function slots(hours, nowMs, tz, opts) {
-  const now = nowMs === undefined ? Date.now() : nowMs; const zone = tz || 'UTC';
+  const now = nowMs === undefined ? Date.now() : nowMs; const zone = zoneOr(tz);
   const step = (opts && opts.stepMinutes) || 15; const days = (opts && opts.days) || 7;
   const lead = (opts && opts.leadMinutes) || 20; const limit = (opts && opts.limit) || 60;
   if (!hasSchedule(hours)) return []; const local = localParts(zone, now); const earliest = now + lead * 60000; const out = [];
@@ -105,7 +118,7 @@
   return out;
  }
  function timeFormatter(tz, lang) {
-  const opts = { timeZone: tz || 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  const opts = { timeZone: zoneOr(tz), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
   if (/^ar\b/i.test(lang || '')) opts.numberingSystem = 'latn'; return new Intl.DateTimeFormat(lang || 'en', opts);
  }
  function formatTime(tz, ms, lang) {
@@ -116,7 +129,7 @@
 // split on the date-time string used to leak into the sentence.
 function formatWeekday(tz, ms, lang) {
   if (ms === null || ms === undefined) return '';
-  const opts = { timeZone: tz || 'UTC', weekday: 'short' };
+  const opts = { timeZone: zoneOr(tz), weekday: 'short' };
   if (/^ar\b/i.test(lang || '')) opts.numberingSystem = 'latn';
   let text;
   try { text = new Intl.DateTimeFormat(lang || 'en', opts).format(new Date(ms)); }
@@ -125,11 +138,11 @@ function formatWeekday(tz, ms, lang) {
  }
  function formatDayTime(tz, ms, lang) {
   if (ms === null || ms === undefined) return '';
-  const opts = { timeZone: tz || 'UTC', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  const opts = { timeZone: zoneOr(tz), weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
   if (/^ar\b/i.test(lang || '')) opts.numberingSystem = 'latn'; return new Intl.DateTimeFormat(lang || 'en', opts).format(new Date(ms));
  }
  const api = {
-  DAYS, parseTime, formatMinutes, offsetMinutes, localParts, localToUtc,
+  DAYS, DEFAULT_ZONE, zoneOr, parseTime, formatMinutes, offsetMinutes, localParts, localToUtc,
   rangesFor, hasSchedule, isOpenAt, status, slots, formatTime, formatDayTime, formatWeekday, validDay,
  }; if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuHours = api;
 })(typeof window !== 'undefined' ? window : globalThis);

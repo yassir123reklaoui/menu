@@ -30,6 +30,7 @@
 (function (root) {
  const isNode = typeof module !== 'undefined' && module.exports;
  const hours = isNode ? require('./hours.js') : root.MenuHours;
+ const options = isNode ? require('./options.js') : root.MenuOptions;
  const list = (value) => (Array.isArray(value) ? value : []);
  const object = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
  const hasText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -45,7 +46,7 @@
  function pad(n) { return String(n).padStart(2, '0'); }
  function dayKeyFor(ms, tz) {
   try {
-   const p = hours.localParts(tz || 'UTC', ms);
+   const p = hours.localParts(hours.zoneOr(tz), ms);
    return p.year + '-' + pad(p.month) + '-' + pad(p.day);
   } catch (e) {
    const d = new Date(ms);
@@ -170,7 +171,7 @@
  }
  function localMinutes(ms, tz) {
   try {
-   const p = hours.localParts(tz || 'UTC', ms);
+   const p = hours.localParts(hours.zoneOr(tz), ms);
    return p.minutes;
   } catch (e) {
    const d = new Date(ms);
@@ -239,7 +240,9 @@
   for (const line of list(lines)) {
    const item = object(line) ? byId.get(line.itemId) : null;
    if (!item) { problems.push({ key: line && line.key, itemId: line && line.itemId, reason: 'hidden' }); continue; }
-   const nowMinor = item.priceMinor;
+   // Snapshots record the unit price the guest saw, option deltas included;
+   // comparing against the bare dish price flagged every paid option forever.
+   const nowMinor = options ? options.unitPriceMinor(item, line.choices) : item.priceMinor;
    const wasMinor = Number.isInteger(known[line.key]) ? known[line.key] : null;
    if (wasMinor === null) problems.push({ key: line.key, itemId: line.itemId, reason: 'unpriced', nowMinor });
    else if (wasMinor !== nowMinor) problems.push({ key: line.key, itemId: line.itemId, reason: 'price', wasMinor, nowMinor });

@@ -12,17 +12,29 @@
   while (taken.has(id)) { id = base + '-' + n; n += 1; }
   return id;
  }
+ const atOf = (v) => (v === null || v === undefined || v === '' ? null
+  : (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null));
  function make(label, opts) {
   const o = opts || {};
-  const seats = Math.round(Number(o.seats));
+  const seatsRaw = Math.round(Number(o.seats));
+  const seats = Number.isFinite(seatsRaw) && seatsRaw > 0 ? Math.min(MAX_SEATS, seatsRaw) : 4;
+  const state = STATES.includes(o.state) ? o.state : 'free';
+  // A party never outnumbers its table (bug 49), a free table has no
+  // party, and null is not the epoch (bug 48). Labels keep enough length
+  // that two tables differing late in the name stay two tables.
+  const partyRaw = o.partySize === null || o.partySize === undefined || o.partySize === ''
+   ? 0 : Math.round(Number(o.partySize));
+  const partySize = state === 'free' ? 0
+   : Math.max(state === 'seated' ? 1 : 0,
+     Math.min(seats, Number.isFinite(partyRaw) ? partyRaw : 0));
   return {
    id: text(o.id) || idFor(label, new Set()),
-   label: text(label).slice(0, 12),
-   seats: Number.isFinite(seats) && seats > 0 ? Math.min(MAX_SEATS, seats) : 4,
+   label: text(label).slice(0, 40),
+   seats,
    zone: text(o.zone).slice(0, 16),
-   state: STATES.includes(o.state) ? o.state : 'free',
-   partySize: Number.isFinite(Number(o.partySize)) ? Math.max(0, Math.round(Number(o.partySize))) : 0,
-   sinceMs: Number.isFinite(Number(o.sinceMs)) ? Number(o.sinceMs) : null,
+   state,
+   partySize,
+   sinceMs: state === 'free' ? null : atOf(o.sinceMs),
   };
  }
  function clean(list) {
@@ -31,7 +43,10 @@
   for (const row of rows.slice(0, MAX_TABLES)) {
    if (!row) continue;
    const table = make(row.label, row);
-   if (!table.label || taken.has(table.id)) continue;
+   if (!table.label) continue;
+   // A duplicated label/id is a second table with a unique id, not a row
+   // to drop silently (bug 49).
+   if (taken.has(table.id)) table.id = idFor(table.id, taken);
    taken.add(table.id); out.push(table);
   }
   return out;
@@ -49,11 +64,25 @@
    if (table.id !== id) return table;
    const next = { ...table, state, partySize: 0, sinceMs: null };
    if (state !== 'free') {
-    next.partySize = Math.max(0, Math.round(Number(o.partySize) || 0));
-    next.sinceMs = Number.isFinite(Number(o.atMs)) ? Number(o.atMs) : Date.now();
+    const partyRaw = o.partySize === null || o.partySize === undefined || o.partySize === ''
+     ? table.partySize : Math.round(Number(o.partySize));
+    next.partySize = Math.max(state === 'seated' ? 1 : 0,
+     Math.min(table.seats, Number.isFinite(partyRaw) ? partyRaw : 0));
+    next.sinceMs = atOf(o.atMs) === null ? Date.now() : atOf(o.atMs);
    }
    return next;
   });
+ }
+ // Add one table with a stated refusal instead of a silent drop (bug 49).
+ function addTable(list, label, opts) {
+  const rows = clean(list), o = opts || {};
+  if (!text(label)) return { ok: false, reason: 'no-label', tables: rows };
+  if (rows.length >= MAX_TABLES) return { ok: false, reason: 'too-many', tables: rows };
+  const table = make(label, o);
+  if (rows.some((row) => row.id === table.id)) {
+   table.id = idFor(table.label, new Set(rows.map((row) => row.id)));
+  }
+  return { ok: true, table, tables: clean(rows.concat(table)) };
  }
  // Seating is refused, not forced: a party bigger than the table or a table
  // already taken stays where it is and says why. A reserved table is held for a
@@ -64,6 +93,10 @@
   if (!table) return { ok: false, reason: 'missing', tables: clean(list) };
   if (table.state === 'seated') return { ok: false, reason: 'taken', tables: clean(list) };
   if (table.state === 'reserved' && o.override !== true) return { ok: false, reason: 'reserved', tables: clean(list) };
+  if (o.partySize !== undefined && o.partySize !== null && o.partySize !== ''
+   && (!Number.isFinite(Number(o.partySize)) || Math.round(Number(o.partySize)) < 1)) {
+   return { ok: false, reason: 'bad-party', tables: clean(list) };
+  }
   const partySize = Math.max(1, Math.round(Number(o.partySize) || 1));
   if (partySize > table.seats) return { ok: false, reason: 'too-small', tables: clean(list), seats: table.seats };
   return { ok: true, tables: setState(list, id, 'seated', { partySize, atMs: o.atMs }) };
@@ -85,7 +118,7 @@
   const base = String(baseUrl || '').split('?')[0];
   return base + '?table=' + encodeURIComponent(text(table && table.label));
  }
- const api = { VERSION, STATES, make, clean, migrate, byId, setState, seat, free, stats, qrLink };
+ const api = { VERSION, STATES, MAX_SEATS, MAX_TABLES, make, clean, migrate, byId, setState, seat, free, stats, qrLink, addTable };
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
  root.MenuTables = api;
 })(typeof window !== 'undefined' ? window : globalThis);

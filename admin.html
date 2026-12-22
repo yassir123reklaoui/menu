@@ -37,6 +37,7 @@
 
   <section id="onboarding" class="onboarding no-print" aria-label="Restaurant setup" hidden></section>
 
+  <div id="update-banner" class="banner no-print" role="status" hidden><span data-update-text></span> <button data-update-reload class="btn" type="button"></button></div>
   <section id="backup-reminder" class="backup-reminder no-print" aria-label="Backup reminder" hidden></section>
   <section id="lock-screen" class="lock-screen no-print" aria-label="Owner console locked" hidden></section>
 
@@ -44,61 +45,61 @@
   <section id="health-warnings" class="health-warnings no-print" aria-label="Health warnings"></section>
 
   <nav class="tabs no-print" role="tablist" id="tabs">
-    <button class="tab" role="tab" data-panel="inbox" aria-selected="true" type="button">Inbox</button>
-    <button class="tab" role="tab" data-panel="platform" aria-selected="false" type="button">Platform</button>
-    <button class="tab" role="tab" data-panel="publishing" aria-selected="false" type="button">Publishing</button>
-    <button class="tab" role="tab" data-panel="settings" aria-selected="false" type="button">Restaurant</button>
-    <button class="tab" role="tab" data-panel="categories" aria-selected="false" type="button">Categories</button>
-    <button class="tab" role="tab" data-panel="items" aria-selected="false" type="button">Items</button>
-    <button class="tab" role="tab" data-panel="floor" aria-selected="false" type="button">Floor</button>
-    <button class="tab" role="tab" data-panel="staff" aria-selected="false" type="button">Staff &amp; audit</button>
-    <button class="tab" role="tab" data-panel="tables" aria-selected="false" type="button">Tables &amp; QR</button>
-    <button class="tab" role="tab" data-panel="orders" aria-selected="false" type="button">Orders</button>
-    <button class="tab" role="tab" data-panel="bookings" aria-selected="false" type="button">Bookings</button>
-    <button class="tab" role="tab" data-panel="service" aria-selected="false" type="button">Service</button>
-    <button class="tab" role="tab" data-panel="costs" aria-selected="false" type="button">Costs &amp; margin</button>
-    <button class="tab" role="tab" data-panel="stock" aria-selected="false" type="button">Stock &amp; purchase</button>
-    <button class="tab" role="tab" data-panel="dayparts" aria-selected="false" type="button">Dayparts</button>
-    <button class="tab" role="tab" data-panel="feedback" aria-selected="false" type="button">Feedback</button>
-    <button class="tab" role="tab" data-panel="offers" aria-selected="false" type="button">Offers</button>
-    <button class="tab" role="tab" data-panel="analytics" aria-selected="false" type="button">Analytics</button>
-    <button class="tab" role="tab" data-panel="digest" aria-selected="false" type="button">Weekly digest</button>
-    <button class="tab" role="tab" data-panel="share" aria-selected="false" type="button">Share</button>
-    <button class="tab" role="tab" data-panel="print" aria-selected="false" type="button">Print</button>
-    <button class="tab" role="tab" data-panel="revisions" aria-selected="false" type="button">Revisions</button>
-    <button class="tab" role="tab" data-panel="backup" aria-selected="false" type="button">Backup &amp; restore</button>
-    <button class="tab" role="tab" data-panel="lock" aria-selected="false" type="button">Lock &amp; staff</button>
-    <button class="tab" role="tab" data-panel="data" aria-selected="false" type="button">Import / export</button>
+    <button class="tab" role="tab" id="tab-inbox" aria-controls="panel-inbox" data-panel="inbox" aria-selected="true" type="button">Inbox</button>
+    <button class="tab" role="tab" id="tab-platform" aria-controls="panel-platform" data-panel="platform" aria-selected="false" type="button">Platform</button>
+    <button class="tab" role="tab" id="tab-publishing" aria-controls="panel-publishing" data-panel="publishing" aria-selected="false" type="button">Publishing</button>
+    <button class="tab" role="tab" id="tab-settings" aria-controls="panel-settings" data-panel="settings" aria-selected="false" type="button">Restaurant</button>
+    <button class="tab" role="tab" id="tab-categories" aria-controls="panel-categories" data-panel="categories" aria-selected="false" type="button">Categories</button>
+    <button class="tab" role="tab" id="tab-items" aria-controls="panel-items" data-panel="items" aria-selected="false" type="button">Items</button>
+    <button class="tab" role="tab" id="tab-floor" aria-controls="panel-floor" data-panel="floor" aria-selected="false" type="button">Floor</button>
+    <button class="tab" role="tab" id="tab-staff" aria-controls="panel-staff" data-panel="staff" aria-selected="false" type="button">Staff &amp; audit</button>
+    <button class="tab" role="tab" id="tab-tables" aria-controls="panel-tables" data-panel="tables" aria-selected="false" type="button">Tables &amp; QR</button>
+    <button class="tab" role="tab" id="tab-orders" aria-controls="panel-orders" data-panel="orders" aria-selected="false" type="button">Orders</button>
+    <button class="tab" role="tab" id="tab-bookings" aria-controls="panel-bookings" data-panel="bookings" aria-selected="false" type="button">Bookings</button>
+    <button class="tab" role="tab" id="tab-service" aria-controls="panel-service" data-panel="service" aria-selected="false" type="button">Service</button>
+    <button class="tab" role="tab" id="tab-costs" aria-controls="panel-costs" data-panel="costs" aria-selected="false" type="button">Costs &amp; margin</button>
+    <button class="tab" role="tab" id="tab-stock" aria-controls="panel-stock" data-panel="stock" aria-selected="false" type="button">Stock &amp; purchase</button>
+    <button class="tab" role="tab" id="tab-dayparts" aria-controls="panel-dayparts" data-panel="dayparts" aria-selected="false" type="button">Dayparts</button>
+    <button class="tab" role="tab" id="tab-feedback" aria-controls="panel-feedback" data-panel="feedback" aria-selected="false" type="button">Feedback</button>
+    <button class="tab" role="tab" id="tab-offers" aria-controls="panel-offers" data-panel="offers" aria-selected="false" type="button">Offers</button>
+    <button class="tab" role="tab" id="tab-analytics" aria-controls="panel-analytics" data-panel="analytics" aria-selected="false" type="button">Analytics</button>
+    <button class="tab" role="tab" id="tab-digest" aria-controls="panel-digest" data-panel="digest" aria-selected="false" type="button">Weekly digest</button>
+    <button class="tab" role="tab" id="tab-share" aria-controls="panel-share" data-panel="share" aria-selected="false" type="button">Share</button>
+    <button class="tab" role="tab" id="tab-print" aria-controls="panel-print" data-panel="print" aria-selected="false" type="button">Print</button>
+    <button class="tab" role="tab" id="tab-revisions" aria-controls="panel-revisions" data-panel="revisions" aria-selected="false" type="button">Revisions</button>
+    <button class="tab" role="tab" id="tab-backup" aria-controls="panel-backup" data-panel="backup" aria-selected="false" type="button">Backup &amp; restore</button>
+    <button class="tab" role="tab" id="tab-lock" aria-controls="panel-lock" data-panel="lock" aria-selected="false" type="button">Lock &amp; staff</button>
+    <button class="tab" role="tab" id="tab-data" aria-controls="panel-data" data-panel="data" aria-selected="false" type="button">Import / export</button>
   </nav>
 
   <div id="ticket-sheet" class="ticket-sheet"></div>
   <div id="print-sheet" class="print-sheet"></div>
 
-  <section class="panel is-active" id="panel-inbox" role="tabpanel" aria-label="Inbox"></section>
-  <section class="panel" id="panel-platform" role="tabpanel" aria-label="Platform"></section>
-  <section class="panel" id="panel-publishing" role="tabpanel" aria-label="Publishing"></section>
+  <section class="panel is-active" id="panel-inbox" role="tabpanel" aria-labelledby="tab-inbox"></section>
+  <section class="panel" id="panel-platform" role="tabpanel" aria-labelledby="tab-platform"></section>
+  <section class="panel" id="panel-publishing" role="tabpanel" aria-labelledby="tab-publishing"></section>
   <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings"></section>
-  <section class="panel" id="panel-categories" role="tabpanel"></section>
-  <section class="panel" id="panel-items" role="tabpanel"></section>
-  <section class="panel" id="panel-floor" role="tabpanel" aria-label="Floor"></section>
-  <section class="panel" id="panel-staff" role="tabpanel" aria-label="Staff and audit"></section>
-  <section class="panel" id="panel-tables" role="tabpanel"></section>
-  <section class="panel" id="panel-orders" role="tabpanel"></section>
-  <section class="panel" id="panel-bookings" role="tabpanel"></section>
-  <section class="panel" id="panel-service" role="tabpanel"></section>
-  <section class="panel" id="panel-costs" role="tabpanel"></section>
-  <section class="panel" id="panel-stock" role="tabpanel"></section>
-  <section class="panel" id="panel-dayparts" role="tabpanel"></section>
-  <section class="panel" id="panel-feedback" role="tabpanel"></section>
-  <section class="panel" id="panel-offers" role="tabpanel"></section>
-  <section class="panel" id="panel-analytics" role="tabpanel"></section>
-  <section class="panel" id="panel-digest" role="tabpanel"></section>
-  <section class="panel" id="panel-share" role="tabpanel"></section>
-  <section class="panel" id="panel-print" role="tabpanel"></section>
-  <section class="panel" id="panel-revisions" role="tabpanel"></section>
-  <section class="panel" id="panel-backup" role="tabpanel"></section>
-  <section class="panel" id="panel-lock" role="tabpanel"></section>
-  <section class="panel" id="panel-data" role="tabpanel"></section>
+  <section class="panel" id="panel-categories" role="tabpanel" aria-labelledby="tab-categories"></section>
+  <section class="panel" id="panel-items" role="tabpanel" aria-labelledby="tab-items"></section>
+  <section class="panel" id="panel-floor" role="tabpanel" aria-labelledby="tab-floor"></section>
+  <section class="panel" id="panel-staff" role="tabpanel" aria-labelledby="tab-staff"></section>
+  <section class="panel" id="panel-tables" role="tabpanel" aria-labelledby="tab-tables"></section>
+  <section class="panel" id="panel-orders" role="tabpanel" aria-labelledby="tab-orders"></section>
+  <section class="panel" id="panel-bookings" role="tabpanel" aria-labelledby="tab-bookings"></section>
+  <section class="panel" id="panel-service" role="tabpanel" aria-labelledby="tab-service"></section>
+  <section class="panel" id="panel-costs" role="tabpanel" aria-labelledby="tab-costs"></section>
+  <section class="panel" id="panel-stock" role="tabpanel" aria-labelledby="tab-stock"></section>
+  <section class="panel" id="panel-dayparts" role="tabpanel" aria-labelledby="tab-dayparts"></section>
+  <section class="panel" id="panel-feedback" role="tabpanel" aria-labelledby="tab-feedback"></section>
+  <section class="panel" id="panel-offers" role="tabpanel" aria-labelledby="tab-offers"></section>
+  <section class="panel" id="panel-analytics" role="tabpanel" aria-labelledby="tab-analytics"></section>
+  <section class="panel" id="panel-digest" role="tabpanel" aria-labelledby="tab-digest"></section>
+  <section class="panel" id="panel-share" role="tabpanel" aria-labelledby="tab-share"></section>
+  <section class="panel" id="panel-print" role="tabpanel" aria-labelledby="tab-print"></section>
+  <section class="panel" id="panel-revisions" role="tabpanel" aria-labelledby="tab-revisions"></section>
+  <section class="panel" id="panel-backup" role="tabpanel" aria-labelledby="tab-backup"></section>
+  <section class="panel" id="panel-lock" role="tabpanel" aria-labelledby="tab-lock"></section>
+  <section class="panel" id="panel-data" role="tabpanel" aria-labelledby="tab-data"></section>
 
   <script src="js/money.js"></script>
   <script src="js/i18n.js"></script>

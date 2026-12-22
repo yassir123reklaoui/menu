@@ -292,7 +292,9 @@ test('round21: every landmark in the console shell has a translation', () => {
  // English in the source and the console translates them at runtime. A label
  // with no entry is a landmark that stays English for a screen reader.
  const labels = [...read('admin.html').matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
- assert.ok(labels.length >= 8, 'the shell still declares its landmarks');
+ const labelledBy = [...read('admin.html').matchAll(/aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
+ assert.ok(labels.length + labelledBy.length >= 8, 'the shell still declares its landmarks');
+ for (const id of labelledBy) assert.ok(read('admin.html').includes('id="' + id + '"'), id + ' exists');
  for (const lang of ['ar', 'fr', 'es']) {
   const missing = labels.filter((label) => !i18n.SOURCE_TEXT[lang][label]);
   assert.deepEqual(missing, [], lang + ' translates every landmark');

@@ -101,6 +101,101 @@
   if (object(value.menu) && object(value.menu.restaurant)) return 'menu';
   return 'unknown';
  }
+
+ // Deep record validation (bug 5): a checksum only proves the file was not
+ // damaged; it does not prove the records inside make sense. Duplicate or
+ // missing profiles/documents, documents for unknown profiles, and garbage
+ // records are refused whole, before any write is planned.
+ function recordProblems(data) {
+  const problems = [];
+  const registry = object(data.profiles) || {};
+  const profiles = list(registry.profiles);
+  const profileIds = new Set(), profileNames = new Set();
+  profiles.forEach((profile, i) => {
+   const at = 'profiles[' + i + ']';
+   if (!object(profile)) { problems.push('record:' + at); return; }
+   if (!hasText(profile.id)) problems.push('record:' + at + '.id');
+   else if (profileIds.has(profile.id)) problems.push('duplicate-profile:' + profile.id);
+   else profileIds.add(profile.id);
+   if (!hasText(profile.name)) problems.push('record:' + at + '.name');
+   else {
+    const key = profile.name.trim().toLowerCase();
+    if (profileNames.has(key)) problems.push('duplicate-profile-name:' + profile.name.trim());
+    profileNames.add(key);
+   }
+   if (profile.createdAtMs !== undefined && !Number.isFinite(profile.createdAtMs)) {
+    problems.push('record:' + at + '.createdAtMs');
+   }
+  });
+  if (profiles.length) {
+   if (!hasText(registry.activeId) || !profileIds.has(registry.activeId)) {
+    problems.push('record:profiles.activeId');
+   }
+  } else if (registry.activeId) problems.push('record:profiles.activeId');
+  const docIds = new Set();
+  list(data.documents).forEach((entry, i) => {
+   const at = 'documents[' + i + ']';
+   if (!object(entry) || !hasText(entry.profileId)) { problems.push('record:' + at + '.profileId'); return; }
+   if (!profileIds.has(entry.profileId)) problems.push('unknown-profile:' + at + ':' + entry.profileId);
+   if (docIds.has(entry.profileId)) problems.push('duplicate-document:' + entry.profileId);
+   docIds.add(entry.profileId);
+   const doc = object(entry.doc);
+   if (!doc || !object(doc.restaurant) || !Array.isArray(doc.items) ||
+    (doc.categories !== undefined && !Array.isArray(doc.categories))) {
+    problems.push('record:' + at + '.doc');
+   } else if (doc.schemaVersion !== undefined &&
+    (!Number.isInteger(doc.schemaVersion) || doc.schemaVersion < 1 || doc.schemaVersion > SCHEMA_VERSION)) {
+    problems.push('record:' + at + '.doc.schemaVersion');
+   }
+  });
+  for (const id of profileIds) {
+   if (!docIds.has(id)) problems.push('missing-document:' + id);
+  }
+  const revisions = object(data.revisions) || {};
+  for (const id of Object.keys(revisions)) {
+   if (!profileIds.has(id)) problems.push('unknown-profile:revisions:' + id);
+   if (!Array.isArray(revisions[id])) { problems.push('record:revisions.' + id); continue; }
+   const seen = new Set();
+   revisions[id].forEach((entry, i) => {
+    const at = 'revisions.' + id + '[' + i + ']';
+    if (!object(entry) || !hasText(entry.id)) { problems.push('record:' + at + '.id'); return; }
+    if (seen.has(entry.id)) problems.push('duplicate-revision:' + id + ':' + entry.id);
+    seen.add(entry.id);
+    if (entry.atMs !== undefined && !Number.isFinite(entry.atMs)) problems.push('record:' + at + '.atMs');
+    if (entry.doc !== undefined && !object(entry.doc)) problems.push('record:' + at + '.doc');
+   });
+  }
+  const identityOf = (section, entry) => {
+   if (section === 'closes') {
+    const day = entry.day || entry.dayKey || entry.date;
+    return hasText(day) ? (entry.profileId || '') + ':' + day : null;
+   }
+   if (hasText(entry.id)) return entry.id;
+   if (hasText(entry.orderId)) return 'order:' + entry.orderId;
+   return null;
+  };
+  for (const section of ['orders', 'bookings', 'closes', 'service', 'feedback', 'outbox']) {
+   const seen = new Set();
+   list(data[section]).forEach((entry, i) => {
+    const at = section + '[' + i + ']';
+    if (!object(entry)) { problems.push('record:' + at); return; }
+    if (entry.profileId !== undefined && entry.profileId !== null && entry.profileId !== '' &&
+     !profileIds.has(entry.profileId)) {
+     problems.push('unknown-profile:' + at + ':' + entry.profileId);
+    }
+    const identity = identityOf(section, entry);
+    if (!identity) problems.push('record:' + at + '.id');
+    else if (seen.has(identity)) problems.push('duplicate-record:' + section + ':' + identity);
+    else seen.add(identity);
+    if (section === 'orders') {
+     if (!Number.isSafeInteger(entry.totalMinor)) problems.push('record:' + at + '.totalMinor');
+     if (!Array.isArray(entry.lines)) problems.push('record:' + at + '.lines');
+     if (entry.atMs !== undefined && !Number.isFinite(entry.atMs)) problems.push('record:' + at + '.atMs');
+    }
+   });
+  }
+  return problems;
+ }
  // inspect(file) -> { ok, problems, counts, appVersion, createdAtMs }
  // Problems are codes: not-object, format, schema-missing, schema-newer,
  // checksum, manifest, section-missing, section-type, section-count.
@@ -111,13 +206,26 @@
   if (value.format !== FORMAT) problems.push('format');
   if (!Number.isInteger(value.schemaVersion)) problems.push('schema-missing');
   else if (value.schemaVersion > SCHEMA_VERSION) problems.push('schema-newer');
+  else if (value.schemaVersion < SCHEMA_VERSION) problems.push('schema-unsupported');
   if (!object(value.data)) problems.push('section-missing');
   if (!object(value.manifest) || !Array.isArray(value.manifest.sections)) problems.push('manifest');
   if (problems.length) return { ok: false, problems, counts: {} };
   const body = { ...value };
   delete body.checksum;
   if (checksum(body) !== value.checksum) problems.push('checksum');
-  const declared = new Map(value.manifest.sections.map((section) => [section && section.key, section]));
+  for (const key of Object.keys(value.data)) {
+   if (SECTIONS.indexOf(key) === -1) problems.push('unknown-section:' + key);
+  }
+  const declared = new Map();
+  for (const section of value.manifest.sections) {
+   const key = section && section.key;
+   if (SECTIONS.indexOf(key) === -1) { problems.push('unknown-section:' + key); continue; }
+   if (declared.has(key)) problems.push('manifest-duplicate:' + key);
+   if (section.schemaVersion !== undefined && section.schemaVersion !== SCHEMA_VERSION) {
+    problems.push('section-schema:' + key);
+   }
+   declared.set(key, section);
+  }
   for (const key of SECTIONS) {
    const section = value.data[key];
    if (section === undefined) { problems.push('section-missing:' + key); continue; }
@@ -126,6 +234,7 @@
    if (!object(entry) || !Number.isInteger(entry.count)) { problems.push('manifest:' + key); continue; }
    if (entry.count !== countOf(section)) problems.push('section-count:' + key);
   }
+  problems.push(...recordProblems(value.data));
   return {
    ok: problems.length === 0, problems,
    counts: Object.fromEntries(SECTIONS.map((key) => [key, countOf(value.data[key])])),
@@ -145,7 +254,7 @@
  function plan(file, opts) {
   const given = opts || {};
   const checked = inspect(file);
-  if (!checked.ok) return { ok: false, problems: checked.problems, counts: checked.counts, writes: null, renames: {}, preview: null };
+  if (!checked.ok) return { ok: false, problems: checked.problems, counts: checked.counts, writes: null, deletes: [], renames: {}, preview: null };
   const data = file.data;
   const existing = new Set(list(given.existingProfileIds).filter(hasText));
   const renames = new Map();
@@ -175,14 +284,28 @@
   for (const id of Object.keys(data.revisions)) {
    writes.revisions[remapId(id, renames)] = list(data.revisions[id]).map((entry) => ({ ...entry }));
   }
+  // Replace-all means the old device's documents/revisions go too, not
+  // just get shadowed by a new registry (bug 6). The caller may name the
+  // document/revision keys it holds; by default every existing profile
+  // that is not in the restored set is deleted.
+  const restoredIds = new Set(profiles.profiles.map((profile) => profile.id));
+  const deleteFrom = (givenIds) => [...new Set(list(givenIds).filter(hasText))]
+   .filter((id) => !restoredIds.has(id));
+  const deletes = [
+   ...deleteFrom(given.existingDocumentProfileIds || given.existingProfileIds)
+    .map((profileId) => ({ section: 'documents', profileId })),
+   ...deleteFrom(given.existingRevisionProfileIds || given.existingProfileIds)
+    .map((profileId) => ({ section: 'revisions', profileId })),
+  ];
   const preview = {
    counts: checked.counts,
+   deletes,
    profiles: profiles.profiles.map((profile) => ({ id: profile.id, name: profile.name })),
    renamed: [...renames.entries()].map(([from, to]) => ({ from, to })),
    appVersion: checked.appVersion,
    createdAtMs: checked.createdAtMs,
   };
-  return { ok: true, problems: [], counts: checked.counts, writes, renames: Object.fromEntries(renames), preview };
+  return { ok: true, problems: [], counts: checked.counts, writes, deletes, renames: Object.fromEntries(renames), preview };
  }
  // apply(planResult, writer) -> { ok, written } | { ok:false }
  // writer.write(section, value) persists one section. A refused plan writes
@@ -191,12 +314,35 @@
  // happened.
  function apply(planResult, writer) {
   if (!planResult || !planResult.ok || !planResult.writes) return { ok: false, written: [] };
-  const written = [];
-  for (const key of Object.keys(planResult.writes)) {
-   writer.write(key, planResult.writes[key]);
+  const written = [], deleted = [];
+  // Documents and revisions land before the registry that points at them,
+  // so a failed restore never leaves the registry naming a missing menu.
+  const order = ['documents', 'revisions', 'orders', 'bookings', 'closes',
+   'service', 'feedback', 'outbox', 'profiles'];
+  const keys = order.filter((key) => key in planResult.writes)
+   .concat(Object.keys(planResult.writes).filter((key) => order.indexOf(key) === -1));
+  for (const key of keys) {
+   let result;
+   try { result = writer.write(key, planResult.writes[key]); } catch (e) {
+    return { ok: false, written, deleted, failed: key, error: 'write-failed' };
+   }
+   if (result === false) return { ok: false, written, deleted, failed: key, error: 'write-failed' };
    written.push(key);
   }
-  return { ok: true, written };
+  for (const entry of list(planResult.deletes)) {
+   if (!writer || typeof writer.remove !== 'function') {
+    return { ok: false, written, deleted, failed: entry.section, error: 'delete-unsupported' };
+   }
+   let result;
+   try { result = writer.remove(entry.section, entry); } catch (e) {
+    return { ok: false, written, deleted, failed: entry.section, error: 'delete-failed' };
+   }
+   if (result === false) {
+    return { ok: false, written, deleted, failed: entry.section, error: 'delete-failed' };
+   }
+   deleted.push(entry);
+  }
+  return { ok: true, written, deleted };
  }
  function toJSON(file) { return JSON.stringify(file); }
  function parse(text) {

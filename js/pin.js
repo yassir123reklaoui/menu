@@ -14,7 +14,10 @@
 //
 // Roles: owner sees every tab; staff sees Orders, Service and Bookings only
 // (advancing kitchen/service states) and can never open menu, prices or the
-// data export. A forgotten PIN never deletes the menu: the console offers the
+// data export. Inside a staff tab the same line holds per action (bug 15):
+// staff advance states, but exporting or clearing the order log, changing
+// its cap, recording payments and reading customer phones are owner work.
+// An unknown role fails closed to staff, never open to owner (bug 44). A forgotten PIN never deletes the menu: the console offers the
 // recovery path (clear the PIN record with the device, menu untouched), and
 // removing a PIN that exists requires the current PIN.
 (function (root) {
@@ -104,9 +107,19 @@
   };
  }
  function lockFor(failures) {
-  const step = Math.floor(failures / 5);
-  if (step < 1) return 0;
+  // Every fifth consecutive failure locks, escalating 30s, 1m, 5m, then
+  // 15m flat (bug 44): failures between the fifths do not re-lock at the
+  // previous step.
+  if (!Number.isSafeInteger(failures) || failures < 5 || failures % 5 !== 0) return 0;
+  const step = failures / 5;
   return LOCK_STEPS_MS[Math.min(step, LOCK_STEPS_MS.length) - 1];
+ }
+ // The lockout notice as data, so the console says it in its own language
+ // instead of a hardcoded English sentence (bug 44).
+ function lockNotice(retryInMs) {
+  const ms = Number.isFinite(Number(retryInMs)) ? Math.max(0, Number(retryInMs)) : 0;
+  return { key: 'admin.pin.locked', retryInMs: ms,
+   seconds: Math.ceil(ms / 1000), minutes: Math.ceil(ms / 60000) };
  }
  // attempt(record, pin, state, nowMs) -> { ok, reason, state, retryInMs? }
  // Reasons: locked, wrong, unlocked, no-pin, pin-format.
@@ -137,18 +150,41 @@
   if (!verify(record, currentPin)) return { ok: false, reason: 'wrong-pin' };
   return { ok: true, record: null };
  }
- function roleOf(value) { return ROLES.indexOf(value) !== -1 ? value : 'owner'; }
+ function roleOf(value) { return value === 'owner' ? 'owner' : 'staff'; }
  function tabsFor(role) { return roleOf(role) === 'staff' ? STAFF_TABS.slice() : ['*']; }
- // canAccess(role, tab): the owner reaches every tab; staff only its three,
- // and never the menu/prices/data surfaces.
+ // canAccess(role, tab): the owner reaches every tab; staff only its tabs,
+ // and never the menu/prices/data surfaces. A missing role or tab is a no.
  function canAccess(role, tab) {
-  if (roleOf(role) !== 'staff') return true;
+  if (typeof tab !== 'string' || !tab) return false;
+  if (roleOf(role) === 'owner') return true;
   return STAFF_TABS.indexOf(tab) !== -1;
+ }
+ // Action-level permissions inside the tabs staff can open (bug 15).
+ const STAFF_ACTIONS = Object.freeze([
+  'kitchen.advance', 'kitchen.undo', 'kitchen.cancel', 'order.send',
+  'order.print', 'booking.confirm', 'booking.decline', 'service.advance',
+  'inbox.view', 'inbox.reply',
+ ]);
+ const OWNER_ACTIONS = Object.freeze([
+  'orders.export', 'orders.clear', 'orders.cap', 'orders.customers',
+  'payments.record', 'payments.split', 'till.open', 'till.move', 'till.close',
+  'floor.assign', 'floor.seat', 'waitlist.manage', 'menu.edit',
+  'settings.edit', 'data.export', 'data.import', 'pin.manage', 'staff.manage',
+ ]);
+ function canDo(role, action) {
+  if (typeof action !== 'string' || !action) return false;
+  if (roleOf(role) === 'owner') return true;
+  return STAFF_ACTIONS.indexOf(action) !== -1;
+ }
+ function actionsFor(role) {
+  return roleOf(role) === 'owner'
+   ? STAFF_ACTIONS.concat(OWNER_ACTIONS) : STAFF_ACTIONS.slice();
  }
  const api = {
   SCHEMA_VERSION, PIN_MIN, PIN_MAX, DEFAULT_ITERATIONS, LOCK_STEPS_MS, ROLES, STAFF_TABS,
   validatePin, hash, makeSalt, createRecord, validRecord, load, verify,
-  normalizeState, lockFor, attempt, change, remove, roleOf, tabsFor, canAccess,
+  normalizeState, lockFor, lockNotice, attempt, change, remove, roleOf, tabsFor, canAccess,
+  STAFF_ACTIONS, OWNER_ACTIONS, canDo, actionsFor,
  };
  if (typeof module !== 'undefined' && module.exports) module.exports = api; root.MenuPin = api;
 })(typeof window !== 'undefined' ? window : globalThis);

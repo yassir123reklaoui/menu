@@ -11,9 +11,40 @@
   for (const [k, v] of Object.entries(vars || {})) s = s.replace('{' + k + '}', v);
   return s;
  };
+ // Same wrapped shape MenuStore writes ({schemaVersion, value}); reading the
+ // raw JSON made saved branches/loyalty invisible here (empty picker, 0 pts).
  const store = {
-  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem('menu.v1.' + key)); return v == null ? fallback : v; } catch { return fallback; } },
-  set(key, value) { try { localStorage.setItem('menu.v1.' + key, JSON.stringify(value)); } catch { /* private mode */ } },
+  get(key, fallback) {
+   try {
+    const v = JSON.parse(localStorage.getItem('menu.v1.' + key));
+    if (v == null) return fallback;
+    if (v && typeof v === 'object' && 'schemaVersion' in v && 'value' in v) {
+     return typeof v.schemaVersion === 'number' && v.schemaVersion <= 1 ? v.value : fallback;
+    }
+    return v; // round-0 raw shape
+   } catch { return fallback; }
+  },
+  set(key, value) {
+   try { localStorage.setItem('menu.v1.' + key, JSON.stringify({ schemaVersion: 1, value })); }
+   catch { /* private mode */ }
+  },
+ };
+ // The guest's real cart subtotal (base menu prices), for quotes that must
+ // not be priced on an invented MAD 100 basket.
+ const cartSubtotalMinor = () => {
+  const doc = window.MenuMenu ? window.MenuMenu.getMenu() : null;
+  const cart = store.get('cart', null);
+  if (!doc || !cart || !Array.isArray(cart.lines)) return 0;
+  const byId = {};
+  for (const item of doc.items || []) byId[item.id] = item;
+  let total = 0;
+  for (const line of cart.lines) {
+   const item = line && byId[line.itemId];
+   if (!item || !Number.isInteger(line.qty) || line.qty < 1) continue;
+   const unit = window.MenuOptions ? window.MenuOptions.unitPriceMinor(item, line.choices) : item.priceMinor;
+   total += unit * Math.min(99, line.qty);
+  }
+  return total;
  };
  const money = (minor) => {
   const doc = window.MenuMenu ? window.MenuMenu.getMenu() : null;
@@ -23,7 +54,8 @@
  const branchOpen = (branch) => {
   if (!branch || !branch.hours || !window.MenuClosures || !window.MenuMenu) return true;
   const doc = window.MenuMenu.getMenu();
-  return window.MenuClosures.status({ ...doc.restaurant, hours: branch.hours }, Date.now(), doc.restaurant.timezone).open;
+  return window.MenuClosures.status({ ...doc.restaurant, hours: branch.hours }, Date.now(),
+   window.MenuHours ? window.MenuHours.zoneOr(doc.restaurant.timezone) : doc.restaurant.timezone).open;
  };
  const DEFAULT_BRANCHES = [
   { id: 'main', name: 'Café Atlas — Centre', city: 'Tétouan', active: true, lat: 35.5889, lng: -5.3626, overrides: {} },
@@ -35,11 +67,15 @@
  ];
  function guestPanel() {
   const host = $('r24-guest'); if (!host || !window.MenuBranches) return;
-  const branches = window.MenuBranches.picker(store.get('branches', DEFAULT_BRANCHES), store.get('guestPoint', null), branchOpen);
+  // Only branches the owner actually saved. The demo pair used to be offered
+  // to every guest (and stamped on orders) even for a renamed restaurant.
+  const savedBranches = store.get('branches', null);
+  const branches = window.MenuBranches.picker(Array.isArray(savedBranches) ? savedBranches : [],
+   store.get('guestPoint', null), branchOpen);
   const chosen = store.get('branchId', branches[0] && branches[0].id);
   const ledger = store.get('loyaltyLedger', []);
   const bal = window.MenuLoyalty.balance(ledger, Date.now());
-  const redeem = window.MenuLoyalty.redeemQuote(ledger, 10000, null, Date.now());
+  const redeem = window.MenuLoyalty.redeemQuote(ledger, cartSubtotalMinor(), null, Date.now());
   host.innerHTML = '';
   const h = document.createElement('h2'); h.textContent = t('r24.title'); host.appendChild(h);
   const label = document.createElement('label'); label.textContent = t('r24.branch');
@@ -54,8 +90,10 @@
    window.dispatchEvent(new CustomEvent('menu:branch-change'));
    guestPanel();
   });
-  label.appendChild(select); host.appendChild(label);
-  const branchNote = document.createElement('p'); branchNote.className = 'small muted'; branchNote.textContent = t('r24.branchApplied'); host.appendChild(branchNote);
+  label.appendChild(select);
+  if (branches.length) host.appendChild(label);
+  const branchNote = document.createElement('p'); branchNote.className = 'small muted'; branchNote.textContent = t('r24.branchApplied');
+  if (branches.length) host.appendChild(branchNote);
   const row = document.createElement('div'); row.className = 'r24-row';
   const kmLabel = document.createElement('label'); kmLabel.textContent = t('r24.distanceKm');
   const km = document.createElement('input'); km.type = 'number'; km.min = '0'; km.step = '0.1'; km.value = '2'; km.id = 'r24-km';
@@ -67,7 +105,12 @@
   btn.addEventListener('click', () => {
    const distance = km.value === '' ? null : Number(km.value);
    store.set('deliveryDistanceKm', distance);
-   const q = window.MenuDelivery.quote(store.get('deliveryZones', DEFAULT_ZONES), distance, 10000);
+   // The app prices the cart on the discounted subtotal and answers in the
+   // event detail; the storage-cart subtotal is the fallback before it loads.
+   const detail = { distanceKm: distance, quote: null };
+   window.dispatchEvent(new CustomEvent('menu:delivery-quote', { detail }));
+   const q = detail.quote || window.MenuDelivery.quote(
+    store.get('deliveryZones', DEFAULT_ZONES), distance, cartSubtotalMinor());
    out.textContent = !q.ok ? (q.reason === 'below-minimum'
      ? t('r24.belowMin', { amount: money(q.missingMinor) }) : t('r24.outside'))
     : t('r24.fee') + ': ' + money(q.feeMinor) + ' · ' + t('r24.eta', { n: q.etaMinutes }) + ' · ' + t('r24.quoteSaved');
@@ -226,7 +269,7 @@
  function init() { guestPanel(); if ($('r24-guest')) sideMenu(); }
  window.addEventListener('menu:loyalty-change', guestPanel);
  window.addEventListener('storage', (event) => {
-  if (event.key && event.key.indexOf('loyaltyLedger') !== -1) guestPanel();
+  if (event.key && /loyaltyLedger|branches|deliveryZones|deliveryDistanceKm|branchId/.test(event.key)) guestPanel();
  });
  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

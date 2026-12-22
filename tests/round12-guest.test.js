@@ -247,7 +247,7 @@ test('app.js: discovery, deep link, sync and QA wiring', () => {
  assert.match(app, /MenuPlatformOrderSync\.reconcile\(log, \[\]\)\.queue/);
  assert.match(app, /addEventListener\('online', \(\) => \{\n {2}updateOnline\(\); renderOutbox\(\); reconcileOrderSync\(\)/);
  assert.match(app, /syncState: 'synced'/);
- assert.match(app, /t\('syncLocalOnlyNote'\)/);
+ assert.match(app, /t\('syncConsoleNote'\)/);
  assert.match(app, /t\('syncQueuedNote', \{ n: pending \}\)/);
  // Owner QA fixes.
  assert.doesNotMatch(app, /rail-glow|positionRailGlow/, 'the floating glow is gone');
@@ -284,5 +284,5 @@ test('i18n: every cuisine and round-12 guest string exists in all four languages
  // Round 13 adds 88 keys (the account box, the read-only server menu, the
  // re-order flags and the console's platform panel) to every locale, and round
  // 28 adds 15 for the console's save state, the Items filter and the branches.
- assert.deepEqual(counts, [1433, 1433, 1433, 1433], 'same key set in every language');
+ assert.deepEqual(counts, [1461, 1461, 1461, 1461], 'same key set in every language');
 });

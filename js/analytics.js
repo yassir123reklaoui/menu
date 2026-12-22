@@ -19,8 +19,34 @@
   return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
  }
  function key(date) { return date.year + '-' + pad(date.month) + '-' + pad(date.day); }
+ const VOID = ['cancelled', 'canceled', 'void', 'refunded'];
+ // Cancelled/void/refunded wherever it was recorded (bug 25): an explicit
+ // kitchen/platform status, the last history entry, or a void `status`.
+ function isVoid(o) {
+  if (!o || typeof o !== 'object') return true;
+  if (o.cancelled === true) return true;
+  const word = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+  if (VOID.indexOf(word(o.kitchenStatus)) !== -1) return true;
+  if (VOID.indexOf(word(o.platformStatus)) !== -1) return true;
+  if (VOID.indexOf(word(o.status)) !== -1) return true;
+  const hist = Array.isArray(o.statusHistory) ? o.statusHistory : [];
+  for (let i = hist.length - 1; i >= 0; i -= 1) {
+   const w = word(hist[i] && hist[i].status);
+   if (w) return VOID.indexOf(w) !== -1;
+  }
+  return false;
+ }
+ // One population for every figure in the report (bug 25): no void orders,
+ // no negative or unsafe money, no duplicated id, no epoch-from-null.
  function usable(orders) {
-  return (Array.isArray(orders) ? orders : []).filter((o) => o && Number.isFinite(o.atMs) && Number.isInteger(o.totalMinor));
+  const seen = new Set();
+  return (Array.isArray(orders) ? orders : []).filter((o) => {
+   if (!o || !Number.isFinite(o.atMs) || o.atMs < 0) return false;
+   if (!Number.isSafeInteger(o.totalMinor) || o.totalMinor < 0) return false;
+   if (isVoid(o)) return false;
+   if (o.id) { if (seen.has(o.id)) return false; seen.add(o.id); }
+   return true;
+  });
  }
  function byQty(a, b) { return b.qty - a.qty || b.revenueMinor - a.revenueMinor || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); }
  function byRevenue(a, b) { return b.revenueMinor - a.revenueMinor || b.qty - a.qty || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); }
@@ -71,8 +97,11 @@
  // The entry keeps the combined quantity across prices; the price rows sit
  // beside it and are only attached to the output when dayparts are in play.
  function addLine(items, line) {
-  const qty = Number.isInteger(line && line.qty) ? line.qty : 0; if (!qty) return;
-  const money = Number.isInteger(line.lineMinor) ? line.lineMinor : (Number.isInteger(line.unitMinor) ? line.unitMinor * qty : 0);
+  const qty = Number.isSafeInteger(line && line.qty) ? line.qty : 0; if (qty < 1) return;
+  const lineMoney = Number.isSafeInteger(line.lineMinor) && line.lineMinor >= 0 ? line.lineMinor : null;
+  const unitMoney = Number.isSafeInteger(line.unitMinor) && line.unitMinor >= 0 ? line.unitMinor : null;
+  const money = lineMoney !== null ? lineMoney
+   : (unitMoney !== null && Number.isSafeInteger(unitMoney * qty) ? unitMoney * qty : 0);
   const id = line.itemId || line.name || '?';
   const slot = items.get(id) || {
    entry: { id, name: String(line.name || id), qty: 0, revenueMinor: 0 }, prices: new Map(),
@@ -82,7 +111,7 @@
   // The price the guest actually paid for one: the recorded unit price, or
   // the line total divided back when it divides exactly. Unknown stays
   // null rather than inventing a price; its qty and revenue still count.
-  const unitMinor = Number.isInteger(line.unitMinor) ? line.unitMinor
+  const unitMinor = unitMoney !== null ? unitMoney
    : (qty > 0 && money % qty === 0 ? money / qty : null);
   const priceKey = unitMinor === null ? 'unknown' : String(unitMinor);
   const price = slot.prices.get(priceKey) || { unitMinor, qty: 0, revenueMinor: 0 };
@@ -163,6 +192,6 @@
   }
   return result;
  }
- const api = { dayKey, report, effectiveDayparts, daypartAt, attributeOrder };
+ const api = { dayKey, report, effectiveDayparts, daypartAt, attributeOrder, isVoid, VOID };
  if (isNode) module.exports = api; root.MenuAnalytics = api;
 })(typeof window !== 'undefined' ? window : globalThis);

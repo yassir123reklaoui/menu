@@ -44,7 +44,10 @@
  function detectDelimiter(text) {
   const firstLine = String(text || '').split(/\r?\n/).find((line) => line.trim().length > 0) || '';
   if (firstLine.indexOf('\t') !== -1) return '\t';
-  if (firstLine.indexOf(';') !== -1 && firstLine.indexOf(',') === -1) return ';';
+  const semis = (firstLine.match(/;/g) || []).length;
+  const commas = (firstLine.match(/,/g) || []).length;
+  // "Mains;Tagine;65,50": semicolon columns, decimal comma in the price.
+  if (semis > 0 && semis >= commas) return ';';
   return ',';
  }
  // RFC 4180-ish: quoted cells, doubled quotes, newlines inside quotes.
@@ -60,7 +63,7 @@
     } else cell += ch;
     continue;
    }
-   if (ch === '"') { quoted = true; continue; }
+   if (ch === '"' && cell.trim() === '') { quoted = true; cell = ''; continue; }
    if (ch === delimiter) { row.push(cell); cell = ''; continue; }
    if (ch === '\r') continue;
    if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; continue; }
@@ -116,12 +119,27 @@
  function categoriesIndex(menu) {
   const list = menu && Array.isArray(menu.categories) ? menu.categories : [];
   const index = new Map();
+  const put = (key, id) => {
+   const normalized = tags.normalize(key);
+   if (!normalized) return;
+   if (index.has(normalized) && index.get(normalized) !== id) index.set(normalized, null);
+   else index.set(normalized, id);
+  };
   for (const category of list) {
-   index.set(tags.normalize(category.id), category.id);
+   put(category.id, category.id);
    const names = typeof category.name === 'string' ? { en: category.name } : (category.name || {});
-   for (const key of Object.keys(names)) index.set(tags.normalize(names[key]), category.id);
+   for (const key of Object.keys(names)) put(names[key], category.id);
   }
   return index;
+ }
+ function fingerprint(menu) {
+  const given = menu || {};
+  const text = JSON.stringify({ items: given.items || [], categories: given.categories || [] });
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+   h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return ('00000000' + h.toString(16)).slice(-8) + ':' + text.length;
  }
  function cellAt(row, map, key) {
   const index = map[key];
@@ -138,6 +156,7 @@
   const result = {
    ok: true, delimiter, rows: [], items: [], categories: [], acceptedIds: [],
    adds: 0, changes: 0, same: 0, refused: 0, accepted: 0, empty: rows.length === 0,
+   baseFingerprint: fingerprint(menu), profileId: given.profileId || null,
   };
   if (!rows.length) return result;
   const header = readHeader(rows[0]);
@@ -183,6 +202,11 @@
     if (diet.indexOf(key) === -1) diet.push(key);
    }
    // Category: an existing one by id or any localized name, else a new one.
+   // A name two categories share is ambiguous, never last-one-wins (bug 55).
+   if (categoryIndex.has(tags.normalize(categoryText)) &&
+    categoryIndex.get(tags.normalize(categoryText)) === null) {
+    refuse('category-ambiguous', 'category', categoryText); return;
+   }
    let categoryId = categoryIndex.get(tags.normalize(categoryText)) || null;
    if (!categoryId) {
     categoryId = slug(categoryText) || 'category-' + (newCategories.length + 1);
@@ -222,6 +246,7 @@
     // already in the pasted category is the same dish. A name match elsewhere
     // alone is ambiguous, so the row becomes a new dish instead of moving one.
     const inCategory = matches.filter((item) => item.categoryId === categoryId);
+    if (inCategory.length > 1) { refuse('duplicate-name', 'name', nameText); return; }
     if (inCategory.length === 1) id = inCategory[0].id;
     else if (matches.length === 1 && !inCategory.length && matches[0].categoryId === categoryId) id = matches[0].id;
    }
@@ -295,9 +320,37 @@
   result.accepted = result.adds + result.changes;
   return result;
  }
- // The new document the console commits as one revision.
+ // applyChecked(menu, result, options) -> {ok, doc} | {ok:false, reason}
+ // A preview is only valid against the exact menu (and profile) it was
+ // computed from: edits or new dishes since preview make it stale, and a
+ // stale Replace must never delete that newer work (bug 29).
+ function applyChecked(menu, result, options) {
+  const given = options || {};
+  if (result && result.baseFingerprint && result.baseFingerprint !== fingerprint(menu)) {
+   return { ok: false, reason: 'stale-preview', doc: null };
+  }
+  if (result && result.profileId && given.profileId && result.profileId !== given.profileId) {
+   return { ok: false, reason: 'profile-mismatch', doc: null };
+  }
+  return { ok: true, doc: apply(menu, result, { ...given, _checked: true }) };
+ }
+ // The new document the console commits as one revision. Throws on a stale
+ // preview rather than silently overwriting newer work; applyChecked is
+ // the non-throwing form for the console.
  function apply(menu, result, options) {
   const given = options || {};
+  if (!given._checked && result && result.baseFingerprint &&
+   result.baseFingerprint !== fingerprint(menu)) {
+   const error = new Error('stale-preview: the menu changed since this preview; preview again');
+   error.code = 'stale-preview';
+   throw error;
+  }
+  if (!given._checked && result && result.profileId && given.profileId &&
+   result.profileId !== given.profileId) {
+   const error = new Error('profile-mismatch: this preview belongs to another profile');
+   error.code = 'profile-mismatch';
+   throw error;
+  }
   const doc = JSON.parse(JSON.stringify(menu || {}));
   if (!Array.isArray(doc.categories)) doc.categories = [];
   if (!Array.isArray(doc.items)) doc.items = [];
@@ -316,6 +369,6 @@
   }
   return doc;
  }
- const api = { ALIASES, DEFAULT_COLUMNS, detectDelimiter, parseRows, readHeader, columnKey, preview, apply, slug };
+ const api = { ALIASES, DEFAULT_COLUMNS, detectDelimiter, parseRows, readHeader, columnKey, preview, apply, applyChecked, fingerprint, slug };
  if (isNode) module.exports = api; root.MenuSpreadsheet = api;
 })(typeof window !== 'undefined' ? window : globalThis);

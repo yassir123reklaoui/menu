@@ -29,12 +29,12 @@ test('round24.1 UI layer covers all five surfaces in both themes', () => {
   assert.match(css, /body:not\(\.admin\) \.loyalty-redeem/);
 });
 
-test('centre order tab has a visible label and the stray FAB cannot return', () => {
+test('centre order tab has a visible label and the cart FAB shows with items', () => {
   assert.match(html, /id="tab-order-label" class="tabbar-center-label"/);
   assert.match(app, /setText\('tab-order-label', 'tabOrder'\)/);
-  assert.match(css, /body:not\(\.admin\) #cart-fab, body:not\(\.admin\) \.cart-fab \{ display: none !important; \}/);
+  assert.doesNotMatch(css, /body:not\(\.admin\) #cart-fab, body:not\(\.admin\) \.cart-fab \{ display: none !important; \}/, 'no FAB retirement rule');
   assert.match(css, /\.tabbar-center-label \{[\s\S]*?display: block;/);
-  assert.match(app, /fab\.hidden = true;/);
+  assert.match(app, /fab\.hidden = !show;/);
 });
 
 test('modal bodies scroll internally and the tabbar leaves and returns', () => {
@@ -80,7 +80,7 @@ for (const scenario of [
       assert.ok(state.label.length > 0, JSON.stringify(state));
       assert.ok(state.labelWidth > 10 && state.labelHeight > 8, JSON.stringify(state));
       assert.notEqual(state.labelDisplay, 'none');
-      assert.equal(state.fabDisplay, 'none');
+      assert.equal(state.fabDisplay, 'none', 'empty cart: FAB hidden');
       assert.ok(state.overflow <= 1, 'horizontal overflow ' + state.overflow);
       assert.equal(state.dir, scenario.lang === 'ar' ? 'rtl' : 'ltr');
       assert.ok(state.tabbarBottom <= state.viewport + 1, JSON.stringify(state));
