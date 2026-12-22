@@ -47,11 +47,11 @@ test('emerald 26.0: silk waves, serif display, pill tab bar, reduced motion', ()
 });
 
 test('emerald 26.0: version pins move together', () => {
-  assert.equal(require('../version.json').version, '29.3.1');
-  assert.equal(require('../package.json').version, '29.3.1');
-  assert.match(read('sw.js'), /const VERSION = '29\.3\.1'/);
-  assert.match(read('js/app.js'), /const VERSION = '29\.3\.1'/);
-  assert.match(read('platform/api.js'), /const VERSION = '29\.3\.1'/);
+  assert.equal(require('../version.json').version, '29.3.2');
+  assert.equal(require('../package.json').version, '29.3.2');
+  assert.match(read('sw.js'), /const VERSION = '29\.3\.2'/);
+  assert.match(read('js/app.js'), /const VERSION = '29\.3\.2'/);
+  assert.match(read('platform/api.js'), /const VERSION = '29\.3\.2'/);
 });
 
 const NO_CHROME = !chromeBinary();
