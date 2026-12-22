@@ -1,0 +1,123 @@
+// Round 26.1.1 (Instinct): two defects in my own 26.1 work, both at 390.
+// 1. The console header controls wrapped into a ragged stack: the language label
+//    sat above its select, "Staff view" stretched across half the row, and the
+//    profile card's Delete button landed inside the description paragraph.
+// 2. In dark the category tiles were #161513 / #2a2113 on a #070707 page with a
+//    #322a1e border, so the rail read as an empty band.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { chromeBinary, startServer, openBrowser } = require('./helpers/browser.js');
+
+const NO_CHROME = !chromeBinary();
+
+async function pageWith(width, height, theme) {
+  const page = await openBrowser({ width, height });
+  await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `try{localStorage.setItem('menu.v1.theme', JSON.stringify({schemaVersion:1,value:'${theme}'}));}catch(e){}`,
+  });
+  return page;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('26.1.1: the console header stacks cleanly at 390 in both themes', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  try {
+    for (const theme of ['light', 'dark']) {
+      const page = await pageWith(390, 844, theme);
+      try {
+        await page.goto(server.origin + '/admin.html?lang=en', 2400);
+        const box = await page.evaluate(`(() => {
+          const r = (el) => { const b = el.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right), w: Math.round(b.width) }; };
+          const lang = document.getElementById('console-lang');
+          const label = lang.closest('label').querySelector('span');
+          const row = document.querySelector('.admin-bar .row-actions');
+          return {
+            langLabel: r(label), langSelect: r(lang),
+            role: r(document.getElementById('role-switch')),
+            view: r(document.getElementById('view-menu')),
+            save: r(document.getElementById('save-button')),
+            row: r(row),
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+          };
+        })()`);
+        const center = (b) => (b.top + b.bottom) / 2;
+        assert.ok(Math.abs(center(box.langLabel) - center(box.langSelect)) < 8,
+          theme + ': the Language label sits on the same line as its select');
+        assert.ok(box.langSelect.left > box.langLabel.right, theme + ': the select follows the label');
+        assert.equal(box.role.top, box.view.top, theme + ': Staff view and View menu share a row');
+        assert.ok(Math.abs(box.role.w - box.view.w) <= 2, theme + ': the two secondary buttons are equal width');
+        assert.ok(box.save.top >= box.role.bottom, theme + ': Save changes starts its own row');
+        assert.ok(Math.abs(box.save.w - box.row.w) <= 2, theme + ': Save changes fills the row');
+        assert.equal(box.overflow, 0, theme + ': the console does not scroll sideways at 390');
+      } finally { await page.close(); }
+    }
+  } finally { await server.close(); }
+});
+
+test('26.1.1: the profile card is a clean grid at 390, description below the actions', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  try {
+    for (const theme of ['light', 'dark']) {
+      const page = await pageWith(390, 844, theme);
+      try {
+        await page.goto(server.origin + '/admin.html?lang=en', 2400);
+        const info = await page.evaluate(`(() => {
+          const bar = document.getElementById('profile-bar');
+          const btns = Array.from(bar.querySelectorAll('.btn')).map((b) => {
+            const r = b.getBoundingClientRect();
+            return { t: b.textContent.trim(), top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), w: Math.round(r.width) };
+          });
+          const note = bar.querySelector('.profile-note').getBoundingClientRect();
+          const sel = bar.querySelector('select').getBoundingClientRect();
+          return { btns, noteTop: Math.round(note.top), noteLeft: Math.round(note.left), selBottom: Math.round(sel.bottom), barW: Math.round(bar.getBoundingClientRect().width) };
+        })()`);
+        assert.equal(info.btns.length, 4, theme + ': four profile actions');
+        const tops = [...new Set(info.btns.map((b) => b.top))];
+        assert.equal(tops.length, 2, theme + ': the four actions form two rows');
+        assert.equal(info.btns[0].top, info.btns[1].top, theme + ': New and Rename share row one');
+        assert.equal(info.btns[2].top, info.btns[3].top, theme + ': Duplicate and Delete share row two');
+        for (const b of info.btns) assert.ok(b.w > info.barW * 0.4, theme + ': ' + b.t + ' is a full cell, not a squeezed pill');
+        assert.ok(info.noteTop >= Math.max(...info.btns.map((b) => b.bottom)), theme + ': the description starts below every action');
+        assert.ok(info.noteTop > info.selBottom, theme + ': the description is not inside the select row');
+      } finally { await page.close(); }
+    }
+  } finally { await server.close(); }
+});
+
+test('26.1.1: the dark category rail reads against the black page', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  const page = await pageWith(390, 844, 'dark');
+  try {
+    await page.goto(server.origin + '/?lang=fr', 1800);
+    await page.evaluate(`document.querySelector('[data-tab="menu"]').click()`);
+    await sleep(900);
+    const r = await page.evaluate(`(() => {
+      const lum = (c) => {
+        const m = c.match(/[\\d.]+/g).map(Number).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+        return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2];
+      };
+      const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+      const pageBg = getComputedStyle(document.body).backgroundColor;
+      const tiles = Array.from(document.querySelectorAll('.rail-tile')).slice(0, 4).map((tile) => {
+        const ico = tile.querySelector('.rail-icon, .rail-photo');
+        const lab = tile.querySelector('.rail-label');
+        const cs = getComputedStyle(ico);
+        return {
+          iconBg: cs.backgroundColor, iconImage: cs.backgroundImage.slice(0, 40), border: cs.borderTopColor,
+          label: lab ? getComputedStyle(lab).color : null,
+          iconVsPage: ratio(cs.backgroundColor === 'rgba(0, 0, 0, 0)' ? cs.borderTopColor : cs.backgroundColor, pageBg),
+          labelVsIcon: lab ? ratio(getComputedStyle(lab).color, cs.backgroundColor === 'rgba(0, 0, 0, 0)' ? pageBg : cs.backgroundColor) : 0,
+        };
+      });
+      return { pageBg, tiles };
+    })()`);
+    assert.equal(r.tiles.length > 0, true, 'the rail rendered');
+    for (const tile of r.tiles) {
+      assert.ok(tile.iconVsPage >= 1.6, 'the tile surface separates from the page (' + tile.iconVsPage.toFixed(2) + ')');
+      assert.ok(tile.labelVsIcon >= 4.5, 'the rail label meets AA on its tile (' + tile.labelVsIcon.toFixed(2) + ')');
+    }
+  } finally { await page.close(); await server.close(); }
+});

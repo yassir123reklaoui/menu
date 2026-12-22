@@ -6208,3 +6208,60 @@ html body:not(.admin) .dish-badges .dish-badge {
   max-inline-size: 100%;
   overflow-wrap: anywhere;
 }
+
+/* =======================================================================
+   26.1.1 — Round 26 follow-up (Instinct)
+   1. The owner console's controls at 390 were a ragged wrap: the language
+      label sat above its select, "Staff view" stretched across half the
+      row, and the profile card's Delete button sat inside the paragraph.
+   2. In dark the category tiles were #161513 / #2a2113 on a #070707 page
+      with a #322a1e border, so the rail read as an empty band until the
+      thumb moved. The tiles now carry a gold-tinted ring and a lifted
+      shadow in dark, and their labels step up one contrast level.
+   ======================================================================= */
+
+@media (max-width: 620px) {
+  html body.admin .admin-bar { display: block; }
+  html body.admin .admin-bar > div:first-child { margin-block-end: 10px; }
+  html body.admin .admin-bar .row-actions {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px; width: 100%; justify-content: stretch;
+  }
+  html body.admin .admin-bar .row-actions .field-inline {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 10px;
+    font-size: var(--t-xs); white-space: nowrap;
+  }
+  html body.admin .admin-bar .row-actions .field-inline select { flex: 1 1 auto; width: auto; min-width: 0; }
+  html body.admin .admin-bar .row-actions .btn {
+    width: 100%; min-height: 44px; justify-content: center; text-align: center;
+  }
+  html body.admin .admin-bar .row-actions .btn.primary { grid-column: 1 / -1; }
+
+  html body.admin .profile-bar {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px; align-items: center;
+  }
+  html body.admin .profile-bar .profile-label,
+  html body.admin .profile-bar select,
+  html body.admin .profile-bar .profile-note { grid-column: 1 / -1; }
+  html body.admin .profile-bar .profile-note { flex: none; margin-block-start: 4px; }
+  html body.admin .profile-bar .btn {
+    width: 100%; min-height: 44px; justify-content: center; text-align: center;
+  }
+}
+
+/* Dark: the rail has to read as a rail, not as a gap. */
+html[data-theme="dark"] body:not(.admin) .rail-photo,
+html[data-theme="dark"] body:not(.admin) .rail-icon {
+  background: linear-gradient(160deg, #2a2419, #1b1712);
+  border-color: rgba(217, 180, 92, .34);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .04);
+}
+html[data-theme="dark"] body:not(.admin) .rail-tile { opacity: 1; }
+html[data-theme="dark"] body:not(.admin) .rail-label { color: #efe4c9; }
+html[data-theme="dark"] body:not(.admin) .rail-tile[aria-pressed="true"] .rail-photo,
+html[data-theme="dark"] body:not(.admin) .rail-tile[aria-pressed="true"] .rail-icon {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 55%, transparent), 0 12px 26px rgba(0, 0, 0, .6);
+}
+html[data-theme="dark"] body:not(.admin) .rail-tile[aria-pressed="true"] .rail-label { color: var(--gold); }
