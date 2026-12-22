@@ -2005,3 +2005,77 @@ No new user-visible strings; EN/AR/FR/ES untouched. Screenshots checked at
 390 and 1280, light/dark, EN/AR/FR; every sheet/drawer opened and closed
 with scroll-lock, in-panel scroll, scroll restoration and pill-nav return
 asserted in tests.
+
+---
+
+# I have done this ... (Instinct, round 28, v27.1.0)
+
+Owner instruction (22 Dec 2026, Telegram 217825037): "I want you to focuse on
+admin (UI, FUNCTIONALITIES ...)". This round is the admin console — what each
+of its 25 tabs shows and what it actually does. The guest site is untouched.
+
+Audit first, in Chrome at 390 and 1280, light and dark, EN and AR, with every
+control driven by script: **the console rated 5.5/10 as found** — shell 5, tab
+ownership 5, floor 5, items 6, phone layout 4, save state 4, control naming 7.
+Every defect is in `BUGS.md` under "Round 28" with its evidence, and all seven
+are fixed here. The five big tasks:
+
+1. **The shell: a tab is a place, and the save state tells the truth.** A tab
+   change kept the scroll offset — scrolled 1400px down Items, Orders opened
+   222px into its own content with its heading off-screen. The new panel now
+   opens under the sticky strip (the load call does not scroll, so the console
+   still opens on the header). And the header's primary button was a no-op: every
+   field commits as it is edited, yet the button always read "Save changes",
+   always enabled, and `docIsSaved()` was false on load because the renderers
+   wrote `closures: []`, `specialHours: {}` and `recipe: []` onto the working
+   copy while drawing. Rendering no longer edits the document, both sides are
+   compared through one normalisation, and the button reads "Saved" and is
+   disabled when the copy matches storage, "Save changes" and enabled only when
+   a refused write left it ahead.
+2. **The debug block is gone and its tools have homes.** `admin.html` ended with
+   a `#r24-console` section, so an 806px "Round 24 systems" block — with the
+   line "Branches: 2/2 · Delivery states: placed → preparing → …" — rendered
+   under all 25 tabs, outside any tab, carrying the menu import and a driver
+   field. The import is now a card in Import / export, drivers a card in Orders
+   beside the kitchen board, and the branches a real list (name, city, open) in
+   Restaurant beside the address.
+3. **The floor board says what it is.** Each table row rendered three bare
+   controls reading `4  [blank]  2`; seats, zone and party size existed only in
+   `aria-label`, so the blank middle one was unguessable. Every field now has a
+   visible label, the table name and state sit on their own line, and the row is
+   a grid that holds one line at 1280 and stacks its actions at 390.
+4. **Items can be found.** The tab listed every dish as a collapsed card in menu
+   order, with no search, no category filter and no count. A filter card now
+   searches every language a dish carries plus its id, narrows by category and
+   by state (sold out / unavailable / stock not tracked), and keeps "Showing 3
+   of 9 dishes" on screen so an empty result reads as "nothing matches" instead
+   of a missing menu.
+5. **The phone layout: no field is cut off, in either direction.** At 390 an
+   opened item card measured 544px and a category card 482px inside a 366px
+   panel: the Français/Spanish fields, the price, half the allergen boxes and the
+   photo strip were painted past the edge and unreachable, because the page clips
+   sideways. `.grid` tracks kept `min-width:auto` and the panel's implicit grid
+   track was sized by its widest child. Tracks may now shrink; measured after,
+   nothing in any of the 25 panels leaves the viewport at 390 in EN or AR.
+
+Also fixed here, from the same audit: a configured restaurant was asked for its
+name on "Step 1 of 5" above every tab (a restaurant with a name, a map point,
+hours and a menu is now recorded as set up on first open; a fresh install still
+gets the five steps).
+
+Version 27.1.0 in `version.json`, `package.json`, `sw.js`, `js/app.js`,
+`platform/api.js` and every test pin. No new shell file, so the `sw.js` precache
+list is unchanged. New strings in EN/AR/FR/ES (`admin.items.*`,
+`admin.savedNote`, `admin.unsavedNote`, `r24.branchesNote`), i18n parity green.
+`tests/round28-admin.test.js` holds the seven fixes in seven browser tests; each
+one fails on the 27.0.0 code.
+
+One inherited red is fixed here too: `tests/round26-followup.test.js` test 6 (the
+phone strip's fade) was failing on main before this round, because Muse's 26.2.0
+console layer ended the file with a physical `mask-image: linear-gradient(90deg)`
+at the same specificity as the 26.1.3 logical fade. Behind it was a real Arabic
+bug: the `.at-end` rule that clears the fade ties on specificity with the RTL
+rule and loses to it, so in Arabic the fade never came off at the end of the
+strip. Both fixed; test 6 green. The one red still on main is
+`round25-stage3` "on desktop the controls share the name line", which is Muse's
+round-27 cart line and the owner's call; this round does not touch it.

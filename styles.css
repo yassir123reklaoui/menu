@@ -6937,13 +6937,17 @@ html body.admin dialog, html body.admin .modal, html body.admin .sheet, html bod
   border-radius: 28px; box-shadow: var(--shadow-lift);
 }
 @media (max-width: 899px) {
+  /* 27.1: this layer is the last word on the strip's fade, and it had replaced
+     the logical `to right` with a physical `90deg` (270deg in RTL), which
+     re-introduced a physical direction in a stylesheet whose round-18 guard
+     exists to keep direction logical. Same picture, logical wording. */
   html body.admin .tabs {
-    mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent 100%);
-    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent 100%);
   }
   html[dir="rtl"] body.admin .tabs {
-    mask-image: linear-gradient(270deg, #000 calc(100% - 34px), transparent 100%);
-    -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 34px), transparent 100%);
+    mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent 100%);
   }
 }
 @media (max-width: 620px) {
@@ -6955,4 +6959,98 @@ html body.admin dialog, html body.admin .modal, html body.admin .sheet, html bod
   html body:not(.admin) #sheet, html body:not(.admin) #cart,
   html body:not(.admin) .overlay, html body.admin .status-line { display: none !important; }
   html body.admin table { box-shadow: none; }
+}
+
+/* =======================================================================
+   27.1 — the admin console at 390px, the floor row, and the save state
+   (Instinct, round 28)
+
+   1. Field grids that fit a phone. `.grid` asked for `minmax(150px, 1fr)`
+      tracks, but every track kept `min-width: auto`, so an input's intrinsic
+      width won: an opened item card measured 544px inside a 390px viewport and
+      a category card 482px, with the Français/Spanish fields and half the
+      allergen boxes painted past the edge and unreachable — the page clips
+      sideways, so they could not be scrolled to. Tracks may now shrink below
+      their content, and no control is wider than its cell.
+   2. The floor row: three bare inputs (seats, zone, party size) now carry a
+      visible label each, and the row is a grid that stacks on a phone.
+   3. The save button tells the truth: "Saved" and disabled when the working
+      copy matches storage, "Save changes" only when a write was refused.
+   ======================================================================= */
+html body.admin .card { min-width: 0; }
+/* The panel is a grid, so its single implicit track was sized by the widest
+   child's max-content: one 544px item card stretched every card in the tab to
+   544px inside a 366px panel. The track may now shrink. */
+html body.admin .panel, html body.admin .panel.is-active { grid-template-columns: minmax(0, 1fr); }
+html body.admin .grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+html body.admin .grid.locales { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
+html body.admin .grid > *, html body.admin .field-inline, html body.admin .field { min-width: 0; }
+html body.admin .panel input, html body.admin .panel select, html body.admin .panel textarea {
+  max-width: 100%; min-width: 0;
+}
+html body.admin .panel textarea { width: 100%; }
+html body.admin .card, html body.admin .order-row, html body.admin .order-row > * { min-width: 0; }
+
+/* The floor board: who is at the table, then the three labelled fields, then
+   the actions. At 390 the fields keep one row (72 + 110 + 64 + gaps fits) and
+   the actions wrap under them instead of squeezing the name. */
+html body.admin .floor-row {
+  display: grid; gap: var(--s3) var(--s4);
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+}
+html body.admin .floor-who { min-width: 0; }
+html body.admin .floor-name { margin: 0; font-weight: 800; }
+html body.admin .floor-who .small { margin: 2px 0 0; }
+html body.admin .floor-fields { display: flex; gap: var(--s2); align-items: end; }
+html body.admin .floor-field { display: grid; gap: 4px; font-size: var(--t-xs); color: var(--muted); font-weight: 700; }
+html body.admin .floor-field input { width: 100%; }
+html body.admin .floor-actions { margin: 0; }
+@media (max-width: 720px) {
+  html body.admin .floor-row { grid-template-columns: minmax(0, 1fr); }
+  html body.admin .floor-fields { flex-wrap: wrap; }
+  html body.admin .floor-field { flex: 1 1 88px; }
+  html body.admin .floor-actions { justify-content: flex-start; }
+  html body.admin .floor-actions .btn { flex: 1 1 auto; }
+}
+
+/* The Items filter: search, category, state, and the count under them. */
+html body.admin .item-filter .grid { margin-block-end: var(--s2); }
+@media (max-width: 620px) {
+  /* The search field takes the whole row: a 160px box for a dish name is not
+     a search, it is a guess. Category and state share the next rows. */
+  html body.admin .item-filter .field-inline:first-child { grid-column: 1 / -1; }
+}
+html body.admin .item-filter p[role="status"] { margin: 0; }
+html body.admin .item-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+html body.admin .item-list > * { min-width: 0; }
+html body.admin .item-card { min-width: 0; max-width: 100%; }
+html body.admin .item-list:empty { display: none; }
+
+/* A branch in the Restaurant tab: name on one line, city and state under it. */
+html body.admin .branch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+html body.admin .branch-list li {
+  display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: space-between;
+  padding: var(--s2) var(--s3); border-radius: var(--r-md);
+  background: var(--accent-soft); border: 1px solid var(--line); font-weight: 700;
+}
+html body.admin .r24-mount { display: grid; gap: var(--s4); }
+
+/* The save button is a state, not an invitation. */
+html body.admin #save-button[disabled], html body.admin #save-button.is-saved {
+  opacity: .62; cursor: default; transform: none; box-shadow: none;
+  background: var(--accent-soft); color: var(--muted); border-color: var(--line);
+}
+html body.admin #save-button.is-saved:hover { transform: none; box-shadow: none; }
+
+/* 27.1: in Arabic the strip's fade never came off at the end. The `.at-end`
+   rule that clears it (3 classes, 2 elements) and the RTL rule that sets the
+   mirrored fade have the same specificity, and the RTL one sits later in the
+   file, so `mask-image: none` lost in RTL only: the last tab kept a fade that
+   promised more tabs to the left. This pair is later still and names .at-end in
+   both directions. */
+html body.admin .tabs.at-end,
+html[dir="rtl"] body.admin .tabs.at-end,
+html:not([dir="ltr"]) body.admin .tabs.at-end {
+  -webkit-mask-image: none; mask-image: none;
 }

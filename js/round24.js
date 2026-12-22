@@ -106,25 +106,36 @@
   if (actions) actions.insertBefore(toggle, actions.firstChild); else document.body.append(toggle);
   document.body.append(nav);
  }
- function consolePanel() {
-  const host = $('r24-console'); if (!host || !window.MenuImport) return;
-  host.innerHTML = '';
-  const h = document.createElement('h2'); h.textContent = t('r24.consoleTitle'); host.appendChild(h);
-  const branches = window.MenuBranches.stats(store.get('branches', DEFAULT_BRANCHES), window.MenuMenu ? window.MenuMenu.getMenu().items : []);
-  const summary = document.createElement('p');
-  summary.textContent = t('r24.branches') + ': ' + branches.active + '/' + branches.branches
-   + ' · ' + t('r24.deliveryStates') + ': ' + window.MenuDelivery.STATES.join(' → ');
-  host.appendChild(summary);
-  const label = document.createElement('label'); label.textContent = t('r24.importTitle');
-  const area = document.createElement('textarea'); area.id = 'r24-import-text'; area.rows = 8;
-  area.placeholder = t('r24.importHint'); label.appendChild(area); host.appendChild(label);
+ // 27.1: these three tools used to render into a #r24-console section pinned to
+ // the bottom of the page, under every tab: an 800px block headed "Round 24
+ // systems" that listed "Branches: 2/2 · Delivery states: placed → preparing →"
+ // — an internal release note, not a console surface — and carried the menu
+ // import and a driver field outside any tab. They are console cards now, in
+ // the tabs whose data they touch: the import in Import / export, drivers in
+ // Orders beside the kitchen board, the branches in Restaurant beside the
+ // address.
+ function card(host, title, note) {
+  const wrap = document.createElement('div'); wrap.className = 'card';
+  const h = document.createElement('h2'); h.textContent = title; wrap.appendChild(h);
+  if (note) { const p = document.createElement('p'); p.className = 'small muted'; p.textContent = note; wrap.appendChild(p); }
+  host.appendChild(wrap);
+  return wrap;
+ }
+ function importCard(host) {
+  if (!window.MenuImport) return;
+  const wrap = card(host, t('r24.importTitle'), t('r24.importHint'));
+  const area = document.createElement('textarea');
+  area.id = 'r24-import-text'; area.rows = 8; area.dir = 'ltr';
+  area.setAttribute('aria-label', t('r24.importTitle'));
+  wrap.appendChild(area);
+  const actions = document.createElement('div'); actions.className = 'row-actions';
   const previewBtn = document.createElement('button'); previewBtn.type = 'button'; previewBtn.className = 'btn';
   previewBtn.textContent = t('r24.importPreview');
   const applyBtn = document.createElement('button'); applyBtn.type = 'button'; applyBtn.className = 'btn primary';
   applyBtn.textContent = t('r24.importApply'); applyBtn.disabled = true;
   const rollbackBtn = document.createElement('button'); rollbackBtn.type = 'button'; rollbackBtn.className = 'btn';
   rollbackBtn.textContent = t('r24.importRollback'); rollbackBtn.disabled = !store.get('importRollbackDoc', null);
-  const out = document.createElement('div'); out.className = 'r24-import-out'; out.setAttribute('role', 'status');
+  const out = document.createElement('div'); out.className = 'r24-import-out small'; out.setAttribute('role', 'status');
   let current = null;
   previewBtn.addEventListener('click', () => {
    const doc = window.MenuMenu.getMenu();
@@ -155,26 +166,59 @@
     else out.textContent = t('r24.importFailed') + ': ' + saved.errors.join('; ');
    }
   });
-  const driverLabel = document.createElement('label'); driverLabel.textContent = t('r24.driverName');
-  const driverInput = document.createElement('input'); driverInput.type = 'text'; driverInput.id = 'r24-driver-name';
-  driverLabel.appendChild(driverInput);
-  const addDriver = document.createElement('button'); addDriver.type = 'button'; addDriver.className = 'btn';
-  addDriver.textContent = t('r24.addDriver');
-  const driverList = document.createElement('p'); driverList.className = 'small muted'; driverList.setAttribute('role', 'status');
-  const paintDrivers = () => {
+  actions.append(previewBtn, applyBtn, rollbackBtn);
+  wrap.append(actions, out);
+ }
+ function driversCard(host) {
+  if (!window.MenuDelivery) return;
+  const wrap = card(host, t('r24.drivers'), t('r24.deliveryStates') + ': ' + window.MenuDelivery.STATES.join(' → '));
+  const list = document.createElement('p'); list.className = 'small muted'; list.setAttribute('role', 'status');
+  const paint = () => {
    const drivers = window.MenuDelivery.cleanDrivers(store.get('deliveryDrivers', []));
-   driverList.textContent = t('r24.drivers') + ': ' + (drivers.length ? drivers.map((d) => d.name).join(', ') : t('r24.noDriver'));
+   list.textContent = drivers.length ? drivers.map((d) => d.name).join(', ') : t('r24.noDriver');
   };
-  addDriver.addEventListener('click', () => {
-   const name = driverInput.value.trim(); if (!name) return;
+  const row = document.createElement('div'); row.className = 'row-actions';
+  const field = document.createElement('label'); field.className = 'field-inline';
+  const label = document.createElement('span'); label.textContent = t('r24.driverName');
+  const input = document.createElement('input'); input.type = 'text'; input.id = 'r24-driver-name';
+  field.append(label, input);
+  const add = document.createElement('button'); add.type = 'button'; add.className = 'btn';
+  add.textContent = t('r24.addDriver');
+  add.addEventListener('click', () => {
+   const name = input.value.trim(); if (!name) return;
    const drivers = window.MenuDelivery.cleanDrivers(store.get('deliveryDrivers', []));
    drivers.push({ id: 'driver-' + Date.now().toString(36), name, active: true, capacity: 3 });
-   store.set('deliveryDrivers', drivers); driverInput.value = ''; paintDrivers();
+   store.set('deliveryDrivers', drivers); input.value = ''; paint();
   });
-  paintDrivers();
-  host.append(driverLabel, addDriver, driverList, previewBtn, applyBtn, rollbackBtn, out);
+  row.append(field, add);
+  wrap.append(row, list);
+  paint();
  }
- function init() { guestPanel(); if ($('r24-guest')) sideMenu(); consolePanel(); }
+ function branchesCard(host) {
+  if (!window.MenuBranches) return;
+  const branches = store.get('branches', DEFAULT_BRANCHES);
+  const stats = window.MenuBranches.stats(branches, window.MenuMenu ? window.MenuMenu.getMenu().items : []);
+  const wrap = card(host, t('r24.branches'), t('r24.branchesNote', { active: stats.active, total: stats.branches }));
+  const list = document.createElement('ul'); list.className = 'branch-list';
+  for (const branch of branches) {
+   const item = document.createElement('li');
+   const name = document.createElement('span'); name.textContent = branch.name;
+   const meta = document.createElement('span'); meta.className = 'small muted';
+   meta.textContent = (branch.city || '') + ' · ' + (branch.active === false ? t('r24.branchClosed') : t('r24.branchOpen'));
+   item.append(name, meta);
+   list.appendChild(item);
+  }
+  wrap.appendChild(list);
+ }
+ window.MenuRound24Console = {
+  mount(panel, host) {
+   if (!host) return;
+   if (panel === 'data') importCard(host);
+   if (panel === 'orders') driversCard(host);
+   if (panel === 'settings') branchesCard(host);
+  },
+ };
+ function init() { guestPanel(); if ($('r24-guest')) sideMenu(); }
  window.addEventListener('menu:loyalty-change', guestPanel);
  window.addEventListener('storage', (event) => {
   if (event.key && event.key.indexOf('loyaltyLedger') !== -1) guestPanel();
