@@ -237,3 +237,65 @@ test('26.1: dark is matte black and gold, not deep-emerald dark, on guest and co
     }
   } finally { await server.close(); }
 });
+
+test('26.1: the five-label pill nav fits at 390 in EN, FR, ES and AR', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  try {
+    for (const lang of ['en', 'fr', 'es', 'ar']) {
+      const page = await pageWith(390, 844, 'light');
+      try {
+        await page.goto(server.origin + '/?lang=' + lang, 1700);
+        const nav = await page.waitFor(`(() => {
+          const bar = document.getElementById('tabbar');
+          if (!bar) return null;
+          const items = Array.from(bar.querySelectorAll('.tabbar-item, .tabbar-center'));
+          const rows = items.map((el) => {
+            const label = el.querySelector('.tabbar-center-label') || el.querySelector('span:last-child');
+            const box = label ? label.getBoundingClientRect() : null;
+            return {
+              text: label ? label.textContent.trim() : '',
+              left: box ? box.left : 0, right: box ? box.right : 0,
+              scrollW: label ? label.scrollWidth : 0, clientW: label ? label.clientWidth : 0,
+            };
+          }).filter((row) => row.text);
+          const overlaps = [];
+          for (let i = 0; i < rows.length; i += 1) {
+            for (let j = i + 1; j < rows.length; j += 1) {
+              if (rows[i].right > rows[j].left + 0.5 && rows[j].right > rows[i].left + 0.5) {
+                overlaps.push(rows[i].text + ' / ' + rows[j].text);
+              }
+            }
+          }
+          const clipped = rows.filter((row) => row.scrollW > row.clientW + 1).map((row) => row.text);
+          return { overlaps, clipped, labels: rows.map((row) => row.text) };
+        })()`, 6000);
+        assert.ok(nav, lang + ': the pill nav rendered');
+        assert.equal(nav.labels.length, 5, lang + ': five labels');
+        assert.deepEqual(nav.overlaps, [], lang + ': no two labels overlap');
+        assert.deepEqual(nav.clipped, [], lang + ': no label is cut mid-word');
+      } finally { await page.close(); }
+    }
+  } finally { await server.close(); }
+});
+
+test('26.1: the floating pill nav is emerald in light and black in dark, on the home too', async (t) => {
+  if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
+  const server = await startServer();
+  try {
+    for (const [theme, want] of [['light', /rgb\(10, 77, 54\)/], ['dark', /rgb\(23, 20, 16\)|rgb\(10, 9, 8\)/]]) {
+      const page = await pageWith(390, 844, theme);
+      try {
+        await page.goto(server.origin + '/?lang=fr', 1700);
+        const bar = await page.waitFor(`(() => {
+          const el = document.getElementById('tabbar');
+          if (!el) return null;
+          return { background: getComputedStyle(el).backgroundImage, isHome: document.body.classList.contains('is-home') };
+        })()`, 6000);
+        assert.ok(bar, theme + ': the pill nav rendered');
+        assert.equal(bar.isHome, true, theme + ': this is the discovery page, where the old cream rule lived');
+        assert.match(bar.background, want, theme + ': the pill keeps its system colour on the home');
+      } finally { await page.close(); }
+    }
+  } finally { await server.close(); }
+});

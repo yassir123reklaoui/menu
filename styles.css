@@ -6019,11 +6019,6 @@ body:not(.admin) {
 }
 /* The console's own cream block and the home tabbar/card hard-coded the old
    palette; point them at the tokens so both themes follow. */
-html body.is-home .tabbar {
-  background: color-mix(in srgb, var(--card) 92%, transparent);
-  border-block-start: 1px solid var(--line);
-  box-shadow: 0 -12px 32px color-mix(in srgb, var(--bg) 70%, transparent);
-}
 html body.is-home .restaurant-card {
   background: var(--card); border: 1px solid var(--line);
   box-shadow: var(--shadow-soft); color: var(--ink);
@@ -6099,6 +6094,25 @@ html body.admin textarea:focus-visible, html body.admin button:focus-visible {
   outline: 3px solid var(--gold); outline-offset: 2px;
 }
 
+/* The floating pill nav is emerald in light and matte black in dark, per the
+   approved system. The old `body.is-home .tabbar` cream rule is retired here
+   so the discovery page wears the same pill as the rest of the app. */
+html body.is-home .tabbar {
+  background: linear-gradient(120deg, var(--emerald), var(--emerald-deep));
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  box-shadow: var(--shadow-lift);
+}
+html[data-theme="dark"] body.is-home .tabbar {
+  background: linear-gradient(120deg, #171410, #0a0908);
+  border-color: color-mix(in srgb, var(--gold) 65%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) body.is-home .tabbar {
+    background: linear-gradient(120deg, #171410, #0a0908);
+    border-color: color-mix(in srgb, var(--gold) 65%, transparent);
+  }
+}
+
 /* ---- 3. Category rail: labels stay on one line, the ring is round ------- */
 html body:not(.admin) .rail-tile[aria-pressed="true"] {
   background: transparent; box-shadow: none;
@@ -6155,3 +6169,27 @@ html body.admin .auth-title {
   color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, .45);
 }
 html[dir="rtl"] body.admin .auth-title { font-family: inherit; }
+
+/* ---- 6. Bottom pill nav: five labels fit at 390 in every language ------ */
+/* French is the tight one: "Commander" (centre) and "Commandes" (fourth) met
+   in the middle at 390 and drew over each other. The items may shrink, the
+   labels stay on one line, and the type scales with the viewport instead of
+   overflowing the pill. */
+html body:not(.admin) .tabbar { justify-content: space-between; gap: 2px; }
+html body:not(.admin) .tabbar-item,
+html body:not(.admin) .tabbar-center { flex: 1 1 auto; min-width: 0; }
+html body:not(.admin) .tabbar-item > span,
+html body:not(.admin) .tabbar-center-label {
+  max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: clamp(.56rem, 2.4vw, .78rem); line-height: 1.2; letter-spacing: -.01em;
+  padding-inline: 1px;
+}
+/* Below 340px there is no honest room for five words: the pill goes
+   icon-only rather than clipping a label mid-word. The buttons keep their
+   44px targets and their accessible names. */
+@media (max-width: 340px) {
+  html body:not(.admin) .tabbar-item > span,
+  html body:not(.admin) .tabbar-center-label,
+  html body:not(.admin) #tab-order-label { display: none; }
+  html body:not(.admin) .tabbar-item { min-height: 48px; }
+}
