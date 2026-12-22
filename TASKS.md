@@ -1936,6 +1936,17 @@ meant to trust the file. Every machine-text block now declares `dir="ltr"`
 `direction: ltr; text-align: left; unicode-bidi: isolate`; labels and headings
 stay RTL. Chrome's own "Choose File" control is untouched.
 `tests/round26-followup.test.js` test 7 holds it at 390 and 1280.
+
+## 26.1.5 — the wrapped desktop strip, same day
+
+Once the tabs wrapped at 900px and up, the last row could hold a single active
+pill against the card's bottom edge, and its glow painted over the border into
+the gap below: at 1280 in Arabic the pill read as hanging outside the card. The
+desktop strip now has padding on every side (10px 14px), centres its rows, and
+clips its own overflow so no glow leaves the card; the pill's shadow is scoped
+inside. Measured at 1024 and 1280 in EN and AR, light and dark: every pill
+inside the padding box, the active pill in the flow, the card height covering
+all three rows. `tests/round26-followup.test.js` test 8 holds it.
 ---
 
 # I have done this ... (Muse, round 27, v26.2.0)
