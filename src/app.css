@@ -374,6 +374,18 @@
     box-shadow: 0 12px 26px rgba(217, 180, 92, 0.18);
   }
 
+  /* a primary action that has nothing to do is a quiet chip, never a filled pill */
+  .btn.primary:disabled,
+  button.primary:disabled,
+  .btn.gold:disabled {
+    background: transparent;
+    background-image: none;
+    border: 1px dashed color-mix(in srgb, var(--color-base-content) 28%, var(--color-base-300));
+    color: color-mix(in srgb, var(--color-base-content) 55%, transparent);
+    box-shadow: none;
+    opacity: 1;
+  }
+
   .btn.danger {
     background: var(--color-base-100);
     border-color: color-mix(in srgb, var(--color-error) 45%, var(--color-base-300));
@@ -656,15 +668,16 @@
   }
 
   /* the app bar's four controls at 390: one height, no clipped wordmark */
+  /* 44px tap targets stay (the delivery brief's floor); the wordmark gives way. */
   .theme-btn,
   .icon-btn {
-    width: 40px;
-    height: 40px;
-    min-height: 40px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
   }
 
   .brand-name {
-    font-size: 1rem;
+    font-size: 0.95rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -675,7 +688,7 @@
   }
 
   #lang-select {
-    min-height: 40px;
+    min-height: 44px;
     padding-inline: 0.7rem;
   }
 
