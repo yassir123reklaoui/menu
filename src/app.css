@@ -1535,4 +1535,12 @@
   html body:not(.admin) .rail-tile .rail-icon:not(:has(img, svg)) {
     display: none;
   }
+  /* the chosen chip is the same pill, just filled: no scale bump, no disc */
+  html body:not(.admin) .rail-tile[aria-pressed="true"] {
+    transform: none;
+  }
+  html body:not(.admin) .rail-tile[aria-pressed="true"] .rail-icon,
+  html body:not(.admin) .rail-tile.is-active .rail-icon {
+    display: none;
+  }
 }
