@@ -145,6 +145,27 @@
   html body:not(.admin) #tabbar .tabbar-center-label {
     color: var(--color-base-content) !important;
   }
+  /* the sheet's primary action and its accent, in the owner palette */
+  html body:not(.admin) .sheet-foot .primary,
+  html body:not(.admin) .sheet .btn.primary,
+  html body:not(.admin) .drawer .btn.primary,
+  html body:not(.admin) .sheet-foot button.primary {
+    background: var(--color-primary) !important;
+    background-image: none !important;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 70%, var(--color-accent)) !important;
+    color: var(--color-primary-content) !important;
+    border-radius: 999px !important;
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--color-primary) 22%, transparent) !important;
+  }
+
+  html[data-theme="dark"] body:not(.admin) .sheet-foot .primary,
+  html[data-theme="dark"] body:not(.admin) .sheet .btn.primary,
+  html[data-theme="dark"] body:not(.admin) .drawer .btn.primary,
+  html[data-theme="dark"] body:not(.admin) .sheet-foot button.primary {
+    background: linear-gradient(120deg, #e9c877, var(--color-primary)) !important;
+    color: var(--color-primary-content) !important;
+  }
+
 }
 
 @theme {
@@ -918,6 +939,91 @@
     border-block-start: 1px solid var(--color-base-300);
     color: var(--color-base-content);
     font-weight: 700;
+  }
+
+
+  /* the dish sheet's own vocabulary: head, option rows, stepper, footer */
+  .sheet-head {
+    border-block-end: 1px solid var(--color-base-300);
+    background: var(--color-base-100);
+  }
+
+  .sheet-grip {
+    background: color-mix(in srgb, var(--color-base-content) 22%, transparent);
+  }
+
+  .sheet-head h2,
+  .sheet-body h2 {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--color-base-content);
+  }
+
+  .sheet-body .muted,
+  .prep-estimate {
+    color: color-mix(in srgb, var(--color-base-content) 62%, transparent);
+  }
+
+  .option-group h3 {
+    font-family: var(--font-display);
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--color-base-content);
+  }
+
+  .option-choice {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: 12px;
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    font-weight: 600;
+  }
+
+  .option-choice:has(input:checked) {
+    border-color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 7%, var(--color-base-100));
+  }
+
+  .option-choice input[type="radio"],
+  .option-choice input[type="checkbox"],
+  .field input[type="radio"],
+  .field input[type="checkbox"] {
+    accent-color: var(--color-primary);
+  }
+
+  .delta {
+    color: var(--gold-text, var(--color-accent));
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: 12px;
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+  }
+
+  .stepper button {
+    color: var(--color-base-content);
+    background: transparent;
+    border: 0;
+    min-width: 36px;
+    min-height: 40px;
+    font-size: 1.05rem;
+  }
+
+  .sheet-foot {
+    border-block-start: 1px solid var(--color-base-300);
+    background: var(--color-base-100);
   }
 
   /* ==========================================================================
