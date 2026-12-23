@@ -172,9 +172,9 @@ test('30.7 the guest side drawer has a header, a close button, icons and a scrim
 
 test('30.8 the version pins agree', () => {
   const v = JSON.parse(read('version.json')).version;
-  assert.equal(v, '30.2.1');
-  assert.equal(JSON.parse(read('package.json')).version, '30.2.1');
-  assert.match(read('sw.js'), /const VERSION = '30\.2\.1'/);
-  assert.match(read('js/app.js'), /const VERSION = '30\.2\.1'/);
-  assert.match(read('platform/api.js'), /const VERSION = '30\.2\.1'/);
+  assert.equal(v, '30.2.2');
+  assert.equal(JSON.parse(read('package.json')).version, '30.2.2');
+  assert.match(read('sw.js'), /const VERSION = '30\.2\.2'/);
+  assert.match(read('js/app.js'), /const VERSION = '30\.2\.2'/);
+  assert.match(read('platform/api.js'), /const VERSION = '30\.2\.2'/);
 });
