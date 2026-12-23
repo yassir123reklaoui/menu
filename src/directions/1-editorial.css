@@ -1,80 +1,63 @@
-/* 01 — EDITORIAL. A restaurant magazine: serif masthead, hairline rules,
-   single-column list, photography as wide strips, no cards, no chrome. */
-:root, html[data-theme="light"], body {
-  --color-base-100:#fbf7ee; --color-base-200:#f5efe2; --color-base-300:#e2d8c4;
-  --color-base-content:#1d1a15; --color-primary:#1d1a15; --color-primary-content:#fbf7ee;
-  --color-accent:#8c6b2f; --color-accent-content:#fbf7ee;
-  --gold-text:#8c6b2f; --dl-accent:#1d1a15; --dl-accent-ink:#fbf7ee;
-}
-body, body:not(.admin) { background:#f5efe2 !important; font-family: Georgia, "Times New Roman", serif !important; }
-.appbar { background:transparent !important; backdrop-filter:none !important; border:0 !important; padding-block:14px 10px !important; }
-.appbar::after { content:""; display:block; height:1px; background:#1d1a15; }
-.brand-mark { background:transparent !important; color:#1d1a15 !important; box-shadow:none !important; border-radius:0 !important; }
-.brand-name { font-size:1.5rem !important; letter-spacing:-.02em; }
-.theme-btn, .icon-btn, #lang-select { border:0 !important; background:transparent !important; border-radius:0 !important; padding-inline:6px !important; font-size:.72rem !important; letter-spacing:.14em; text-transform:uppercase; }
-.search-shell { margin-block:14px 6px; }
-.search-field { border:0 !important; border-block-end:1px solid #1d1a15 !important; border-radius:0 !important; background:transparent !important; padding-inline:0 !important; }
-.search-field input { font-family:Georgia, serif; font-size:1rem; }
-.filter-btn { border:0 !important; border-block-end:1px solid #1d1a15 !important; border-radius:0 !important; background:transparent !important; font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; }
-#cat-nav, .rail { gap:22px !important; border-block-end:1px solid #cbbfa6; padding-block-end:10px !important; }
-.rail-tile { border:0 !important; background:transparent !important; border-radius:0 !important; padding:0 !important; min-width:0 !important; }
-.rail-tile img, .rail-tile svg, .rail-icon { display:none !important; }
-.rail-label { font-family:Georgia, serif !important; font-size:.74rem !important; letter-spacing:.16em; text-transform:uppercase; color:#4a4335 !important; white-space:nowrap; }
-.rail-tile[aria-pressed="true"] .rail-label, .rail-tile.is-active .rail-label { color:#1d1a15 !important; border-block-end:2px solid #8c6b2f; padding-block-end:3px; }
-.section-head { border-block-end:1px solid #1d1a15; padding-block-end:6px; margin-block:18px 10px; }
-.section-head h2, #specials-title { font-size:1.15rem !important; letter-spacing:.02em; font-weight:400 !important; }
-.specials-track { display:block !important; }
-.item { display:block !important; border:0 !important; border-block-end:1px solid #cbbfa6 !important; border-radius:0 !important; background:transparent !important; margin:0 !important; box-shadow:none !important; }
-.specials .item, #specials .item { margin-block-end:22px; }
-.item-main { display:block !important; }
-.item-media, .item-photo { width:100% !important; height:auto !important; aspect-ratio:16/10; object-fit:cover; }
-.item-body { padding:12px 0 16px !important; }
-.item-body h3, .item h3 { font-family:Georgia, serif !important; font-size:1.22rem !important; font-weight:400 !important; letter-spacing:-.01em; }
-.item-body p { font-family:Georgia, serif !important; font-size:.86rem !important; color:#5a5244 !important; }
-.item-meta { display:flex !important; justify-content:space-between; align-items:baseline; border-block-start:1px solid #cbbfa6; margin-block-start:8px; padding-block-start:8px; padding-inline-end:0 !important; }
-.item-meta .price, .price { font-family:Georgia, serif !important; font-size:.95rem !important; color:#1d1a15 !important; letter-spacing:.04em; }
-.item .add-hint { position:static !important; width:auto !important; height:auto !important; background:transparent !important; color:#8c6b2f !important; box-shadow:none !important; font-size:.72rem !important; letter-spacing:.14em; text-transform:uppercase; }
-.item .add-hint::before { content:"+ add"; color:#8c6b2f !important; font-size:.72rem !important; letter-spacing:.14em; }
-.dish-badge, .dish-badges { display:none !important; }
-.item .fav-btn { border:0 !important; background:transparent !important; width:auto; height:auto; }
-#menu { display:block !important; }
-#tabbar { background:#f5efe2 !important; border:0 !important; border-block-start:1px solid #1d1a15 !important; border-radius:0 !important; box-shadow:none !important; backdrop-filter:none !important; padding:6px 4px !important; }
-#tabbar .tabbar-item, #tabbar .tabbar-center { color:#4a4335 !important; }
-#tabbar .tabbar-item span, #tabbar .tabbar-center-label { font-size:.6rem !important; letter-spacing:.14em; text-transform:uppercase; }
-#tabbar svg { display:none !important; }
-#tabbar .tabbar-center-btn { background:transparent !important; border:0 !important; box-shadow:none !important; width:auto !important; height:auto !important; margin:0 !important; }
-#tabbar .tabbar-center-btn svg { display:block !important; }
-#tabbar .tabbar-item.is-active { color:#8c6b2f !important; }
+@layer critical {
 
-/* ---- shared fixes: the menu screen only, no doubled add word, solid bar ---- */
-.hero, #hero { display:none !important; }
-.item .add-hint { font-size:0 !important; line-height:0 !important; }
-.item .add-hint::before { display:block; }
+:root, html[data-theme="light"], body {--color-base-100:#fbf7ee;--color-base-200:#f5efe2;--color-base-300:#e2d8c4;--color-base-content:#1d1a15;--color-primary:#1d1a15;--color-primary-content:#fbf7ee;--color-accent:#8c6b2f;--color-accent-content:#fbf7ee;--gold-text:#8c6b2f;--dl-accent:#1d1a15;--dl-accent-ink:#fbf7ee;}
+body, body:not(.admin) {background:#f5efe2 !important;font-family: Georgia, "Times New Roman", serif !important;}
+html body:not(.admin) .appbar {background:transparent !important;backdrop-filter:none !important;border:0 !important;padding-block:14px 10px !important;}
+html body:not(.admin) .appbar::after {content:"" !important;display:block !important;height:1px !important;background:#1d1a15 !important;}
+html body:not(.admin) .brand-mark {background:transparent !important;color:#1d1a15 !important;box-shadow:none !important;border-radius:0 !important;}
+html body:not(.admin) .brand-name {font-size:1.5rem !important;letter-spacing:-.02em !important;}
+html body:not(.admin) .theme-btn, html body:not(.admin) .icon-btn, html body:not(.admin) #lang-select {border:0 !important;background:transparent !important;border-radius:0 !important;padding-inline:6px !important;font-size:.72rem !important;letter-spacing:.14em !important;text-transform:uppercase !important;}
+html body:not(.admin) .search-shell {margin-block:14px 6px !important;}
+html body:not(.admin) .search-field {border:0 !important;border-block-end:1px solid #1d1a15 !important;border-radius:0 !important;background:transparent !important;padding-inline:0 !important;}
+html body:not(.admin) .search-field input {font-family:Georgia, serif !important;font-size:1rem !important;}
+html body:not(.admin) .filter-btn {border:0 !important;border-block-end:1px solid #1d1a15 !important;border-radius:0 !important;background:transparent !important;font-size:.7rem !important;letter-spacing:.14em !important;text-transform:uppercase !important;}
+html body:not(.admin) #cat-nav, html body:not(.admin) .rail {gap:22px !important;border-block-end:1px solid #cbbfa6 !important;padding-block-end:10px !important;}
+html body:not(.admin) .rail-tile {border:0 !important;background:transparent !important;border-radius:0 !important;padding:0 !important;min-width:0 !important;}
+html body:not(.admin) .rail-tile img, html body:not(.admin) .rail-tile svg, html body:not(.admin) .rail-icon {display:none !important;}
+html body:not(.admin) .rail-label {font-family:Georgia, serif !important;font-size:.74rem !important;letter-spacing:.16em !important;text-transform:uppercase !important;color:#4a4335 !important;white-space:nowrap !important;}
+html body:not(.admin) .rail-tile[aria-pressed="true"] .rail-label, html body:not(.admin) .rail-tile.is-active .rail-label {color:#1d1a15 !important;border-block-end:2px solid #8c6b2f !important;padding-block-end:3px !important;}
+html body:not(.admin) .section-head {border-block-end:1px solid #1d1a15 !important;padding-block-end:6px !important;margin-block:18px 10px !important;}
+html body:not(.admin) .section-head h2, html body:not(.admin) #specials-title {font-size:1.15rem !important;letter-spacing:.02em !important;font-weight:400 !important;}
+html body:not(.admin) .specials-track {display:block !important;}
+html body:not(.admin) .item {display:block !important;border:0 !important;border-block-end:1px solid #cbbfa6 !important;border-radius:0 !important;background:transparent !important;margin:0 !important;box-shadow:none !important;}
+html body:not(.admin) .specials .item, html body:not(.admin) #specials .item {margin-block-end:22px !important;}
+html body:not(.admin) .item-main {display:block !important;}
+html body:not(.admin) .item-media, html body:not(.admin) .item-photo {width:100% !important;height:auto !important;aspect-ratio:16/10 !important;object-fit:cover !important;}
+html body:not(.admin) .item-body {padding:12px 0 16px !important;}
+html body:not(.admin) .item-body h3, html body:not(.admin) .item h3 {font-family:Georgia, serif !important;font-size:1.22rem !important;font-weight:400 !important;letter-spacing:-.01em !important;}
+html body:not(.admin) .item-body p {font-family:Georgia, serif !important;font-size:.86rem !important;color:#5a5244 !important;}
+html body:not(.admin) .item-meta {display:flex !important;justify-content:space-between !important;align-items:baseline !important;border-block-start:1px solid #cbbfa6 !important;margin-block-start:8px !important;padding-block-start:8px !important;padding-inline-end:0 !important;}
+html body:not(.admin) .item-meta .price, html body:not(.admin) .price {font-family:Georgia, serif !important;font-size:.95rem !important;color:#1d1a15 !important;letter-spacing:.04em !important;}
+html body:not(.admin) .item .add-hint {position:static !important;width:auto !important;height:auto !important;background:transparent !important;color:#8c6b2f !important;box-shadow:none !important;font-size:.72rem !important;letter-spacing:.14em !important;text-transform:uppercase !important;}
+html body:not(.admin) .item .add-hint::before {content:"+ add" !important;color:#8c6b2f !important;font-size:.72rem !important;letter-spacing:.14em !important;}
+html body:not(.admin) .dish-badge, html body:not(.admin) .dish-badges {display:none !important;}
+html body:not(.admin) .item .fav-btn {border:0 !important;background:transparent !important;width:auto !important;height:auto !important;}
+html body:not(.admin) #menu {display:block !important;}
+html body:not(.admin) #tabbar {background:#f5efe2 !important;border:0 !important;border-block-start:1px solid #1d1a15 !important;border-radius:0 !important;box-shadow:none !important;backdrop-filter:none !important;padding:6px 4px !important;}
+html body:not(.admin) #tabbar .tabbar-item, html body:not(.admin) #tabbar .tabbar-center {color:#4a4335 !important;}
+html body:not(.admin) #tabbar .tabbar-item span, html body:not(.admin) #tabbar .tabbar-center-label {font-size:.6rem !important;letter-spacing:.14em !important;text-transform:uppercase !important;}
+html body:not(.admin) #tabbar svg {display:none !important;}
+html body:not(.admin) #tabbar .tabbar-center-btn {background:transparent !important;border:0 !important;box-shadow:none !important;width:auto !important;height:auto !important;margin:0 !important;}
+html body:not(.admin) #tabbar .tabbar-center-btn svg {display:block !important;}
+html body:not(.admin) #tabbar .tabbar-item.is-active {color:#8c6b2f !important;}
 
-#menu, #menu > section { display:block !important; grid-template-columns:1fr !important; gap:0 !important; }
-#menu .item, #menu > section .item { margin-block-end:14px; }
 
-.appbar { background:#f5efe2 !important; }
+html body:not(.admin) .hero, html body:not(.admin) #hero {display:none !important;}
+html body:not(.admin) .item .add-hint {font-size:0 !important;line-height:0 !important;}
+html body:not(.admin) .item .add-hint::before {display:block !important;}
+
+html body:not(.admin) #menu, html body:not(.admin) #menu > section {display:block !important;grid-template-columns:1fr !important;gap:0 !important;}
+html body:not(.admin) #menu .item, html body:not(.admin) #menu > section .item {margin-block-end:14px !important;}
+
+html body:not(.admin) .appbar {background:#f5efe2 !important;}
 
 @layer critical {
-  .item .add-hint {
-    position:static !important; display:inline-block !important;
-    width:auto !important; height:auto !important; min-height:0 !important;
-    background:transparent !important; background-image:none !important;
-    color:#8c6b2f !important; box-shadow:none !important; padding:0 !important;
-  }
-  .item .add-hint::before {
-    content:"+ add to order" !important; color:#8c6b2f !important;
-    font-family:Georgia, serif !important; font-size:.7rem !important;
-    letter-spacing:.16em !important; text-transform:uppercase !important;
-  }
-  .allergen-tag {
-    background:none !important; border:0 !important; padding:0 !important;
-    color:#6b6252 !important; font-size:.66rem !important;
-    letter-spacing:.12em !important; text-transform:uppercase !important;
-  }
-}
+  html body:not(.admin) .item .add-hint {position:static !important;display:inline-block !important;width:auto !important;height:auto !important;min-height:0 !important;background:transparent !important;background-image:none !important;color:#8c6b2f !important;box-shadow:none !important;padding:0 !important;}
+  html body:not(.admin) .item .add-hint::before {content:"+ add to order" !important;color:#8c6b2f !important;font-family:Georgia, serif !important;font-size:.7rem !important;letter-spacing:.16em !important;text-transform:uppercase !important;}
+  html body:not(.admin) .allergen-tag {background:none !important;border:0 !important;padding:0 !important;color:#6b6252 !important;font-size:.66rem !important;letter-spacing:.12em !important;text-transform:uppercase !important;}}
 
 @layer critical {
-  .item .add-hint { border:0 !important; border-radius:0 !important; }
+  html body:not(.admin) .item .add-hint {border:0 !important;border-radius:0 !important;}}html body:not(.admin) #menu > section > h2 { font-family:Georgia,"Times New Roman",serif !important; font-size:1.3rem !important; font-weight:400 !important; letter-spacing:-.01em !important; text-transform:none !important; color:#1d1a15 !important; background:transparent !important; padding:0 0 8px !important; margin:26px 0 10px !important; border-block-end:1px solid #1d1a15 !important; }
+html body:not(.admin) .brand-name { font-size:1.12rem !important; letter-spacing:-.01em !important; }
+html body:not(.admin) .theme-btn, html body:not(.admin) .icon-btn { width:32px !important; height:32px !important; padding:0 !important; }
 }

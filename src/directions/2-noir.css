@@ -1,69 +1,65 @@
-/* 02 — NOIR GALLERY. Dark, edge-to-edge photography, captions on the image,
-   gold hairlines, no card chrome. The picture is the interface. */
-:root, body, html[data-theme="dark"] {
-  --color-base-100:#0b0b0b; --color-base-200:#000; --color-base-300:#2a2723;
-  --color-base-content:#f2ece0; --color-primary:#d9b45c; --color-primary-content:#12100c;
-  --color-accent:#d9b45c; --gold-text:#e9c877; --dl-accent:#d9b45c; --dl-accent-ink:#12100c;
-}
-html, body, body:not(.admin) { background:#000 !important; color:#f2ece0 !important; }
-body:not(.admin) { padding-inline:0 !important; max-width:none !important; }
-.appbar { position:absolute !important; inset-block-start:0; inset-inline:0; z-index:20; background:linear-gradient(180deg, rgba(0,0,0,.75), transparent) !important; border:0 !important; backdrop-filter:none !important; padding:12px 14px !important; }
-.brand-mark { background:transparent !important; box-shadow:none !important; border:1px solid rgba(217,180,92,.7); border-radius:0 !important; }
-.brand-name { color:#fff !important; font-size:1.05rem !important; letter-spacing:.06em; }
-.theme-btn, .icon-btn, #lang-select { background:transparent !important; border-color:rgba(255,255,255,.35) !important; color:#fff !important; }
-.search-shell { margin:0 !important; padding:8px 14px !important; background:#000 !important; }
-.search-field { background:transparent !important; border:0 !important; border-block-end:1px solid rgba(217,180,92,.5) !important; border-radius:0 !important; }
-.search-field input { color:#fff !important; }
-.search-icon { color:#d9b45c !important; }
-.filter-btn { background:transparent !important; border:1px solid rgba(217,180,92,.5) !important; border-radius:0 !important; color:#d9b45c !important; }
-#cat-nav, .rail { gap:0 !important; padding:0 14px !important; border-block:1px solid rgba(255,255,255,.12); }
-.rail-tile { border:0 !important; background:transparent !important; border-radius:0 !important; padding:10px 12px !important; min-width:0 !important; }
-.rail-tile img, .rail-tile svg, .rail-icon { display:none !important; }
-.rail-label { font-size:.66rem !important; letter-spacing:.2em; text-transform:uppercase; color:rgba(255,255,255,.55) !important; white-space:nowrap; }
-.rail-tile[aria-pressed="true"] .rail-label, .rail-tile.is-active .rail-label { color:#d9b45c !important; }
-.section-head { padding:18px 14px 6px !important; }
-.section-head h2, #specials-title { color:#fff !important; font-size:1.05rem !important; letter-spacing:.02em; font-weight:400 !important; }
-.section-head .muted, #specials-hint { color:rgba(255,255,255,.4) !important; font-size:.62rem !important; letter-spacing:.16em; text-transform:uppercase; }
-#menu, #specials-track { display:grid !important; grid-template-columns:1fr 1fr !important; gap:2px !important; padding:0 !important; }
-.specials-track { grid-template-columns:1fr !important; }
-.item { border:0 !important; border-radius:0 !important; background:#111 !important; box-shadow:none !important; position:relative; }
-.item-media { position:relative; }
-.item-photo { aspect-ratio:1/1; height:auto !important; width:100% !important; object-fit:cover; filter:saturate(1.05) contrast(1.03); }
-.item-main { position:relative; display:block !important; }
-.item-body { position:absolute !important; inset-block-end:0; inset-inline:0; padding:26px 10px 10px !important; background:linear-gradient(0deg, rgba(0,0,0,.92), rgba(0,0,0,.55) 55%, transparent) !important; }
-.item-body h3, .item h3 { color:#fff !important; font-family:Georgia, serif !important; font-size:.95rem !important; font-weight:400 !important; }
-.item-body p { display:none !important; }
-.item-meta { padding:0 !important; margin:0 !important; border:0 !important; }
-.item-meta .price, .price { color:#d9b45c !important; font-size:.8rem !important; letter-spacing:.08em; }
-.item .add-hint { width:26px !important; height:26px !important; background:#d9b45c !important; color:#12100c !important; inset-block-end:8px !important; inset-inline-end:8px !important; }
-.item .add-hint::before { color:#12100c !important; font-size:15px !important; }
-.item .fav-btn { background:rgba(0,0,0,.45) !important; border:1px solid rgba(255,255,255,.3) !important; color:#fff !important; width:28px; height:28px; }
-.dish-badges { position:absolute; inset-block-start:8px; inset-inline-start:8px; }
-.dish-badge { background:rgba(0,0,0,.7) !important; color:#d9b45c !important; border:1px solid rgba(217,180,92,.5); font-size:.55rem !important; letter-spacing:.12em; }
-#tabbar { background:rgba(10,10,10,.92) !important; border:1px solid rgba(217,180,92,.35) !important; border-radius:999px !important; inset-inline:14px !important; inset-block-end:10px !important; box-shadow:0 14px 40px rgba(0,0,0,.8) !important; padding:6px 8px !important; }
-#tabbar .tabbar-item, #tabbar .tabbar-center-label { color:rgba(255,255,255,.55) !important; font-size:.58rem !important; letter-spacing:.1em; text-transform:uppercase; }
-#tabbar .tabbar-item.is-active { color:#d9b45c !important; }
-#tabbar .tabbar-center-btn { background:#d9b45c !important; color:#12100c !important; border:0 !important; box-shadow:0 8px 22px rgba(217,180,92,.35) !important; }
+@layer critical {
 
-/* ---- shared fixes: the menu screen only, no doubled add word, solid bar ---- */
-.hero, #hero { display:none !important; }
-.item .add-hint { font-size:0 !important; line-height:0 !important; }
-.item .add-hint::before { display:block; }
+:root, body, html[data-theme="dark"] {--color-base-100:#0b0b0b;--color-base-200:#000;--color-base-300:#2a2723;--color-base-content:#f2ece0;--color-primary:#d9b45c;--color-primary-content:#12100c;--color-accent:#d9b45c;--gold-text:#e9c877;--dl-accent:#d9b45c;--dl-accent-ink:#12100c;}
+html, body, body:not(.admin) {background:#000 !important;color:#f2ece0 !important;}
+body:not(.admin) {padding-inline:0 !important;max-width:none !important;}
+html body:not(.admin) .appbar {position:absolute !important;inset-block-start:0 !important;inset-inline:0 !important;z-index:20 !important;background:linear-gradient(180deg, rgba(0,0,0,.75), transparent) !important;border:0 !important;backdrop-filter:none !important;padding:12px 14px !important;}
+html body:not(.admin) .brand-mark {background:transparent !important;box-shadow:none !important;border:1px solid rgba(217,180,92,.7) !important;border-radius:0 !important;}
+html body:not(.admin) .brand-name {color:#fff !important;font-size:1.05rem !important;letter-spacing:.06em !important;}
+html body:not(.admin) .theme-btn, html body:not(.admin) .icon-btn, html body:not(.admin) #lang-select {background:transparent !important;border-color:rgba(255,255,255,.35) !important;color:#fff !important;}
+html body:not(.admin) .search-shell {margin:0 !important;padding:8px 14px !important;background:#000 !important;}
+html body:not(.admin) .search-field {background:transparent !important;border:0 !important;border-block-end:1px solid rgba(217,180,92,.5) !important;border-radius:0 !important;}
+html body:not(.admin) .search-field input {color:#fff !important;}
+html body:not(.admin) .search-icon {color:#d9b45c !important;}
+html body:not(.admin) .filter-btn {background:transparent !important;border:1px solid rgba(217,180,92,.5) !important;border-radius:0 !important;color:#d9b45c !important;}
+html body:not(.admin) #cat-nav, html body:not(.admin) .rail {gap:0 !important;padding:0 14px !important;border-block:1px solid rgba(255,255,255,.12) !important;}
+html body:not(.admin) .rail-tile {border:0 !important;background:transparent !important;border-radius:0 !important;padding:10px 12px !important;min-width:0 !important;}
+html body:not(.admin) .rail-tile img, html body:not(.admin) .rail-tile svg, html body:not(.admin) .rail-icon {display:none !important;}
+html body:not(.admin) .rail-label {font-size:.66rem !important;letter-spacing:.2em !important;text-transform:uppercase !important;color:rgba(255,255,255,.55) !important;white-space:nowrap !important;}
+html body:not(.admin) .rail-tile[aria-pressed="true"] .rail-label, html body:not(.admin) .rail-tile.is-active .rail-label {color:#d9b45c !important;}
+html body:not(.admin) .section-head {padding:18px 14px 6px !important;}
+html body:not(.admin) .section-head h2, html body:not(.admin) #specials-title {color:#fff !important;font-size:1.05rem !important;letter-spacing:.02em !important;font-weight:400 !important;}
+html body:not(.admin) .section-head .muted, html body:not(.admin) #specials-hint {color:rgba(255,255,255,.4) !important;font-size:.62rem !important;letter-spacing:.16em !important;text-transform:uppercase !important;}
+html body:not(.admin) #menu, html body:not(.admin) #specials-track {display:grid !important;grid-template-columns:1fr 1fr !important;gap:2px !important;padding:0 !important;}
+html body:not(.admin) .specials-track {grid-template-columns:1fr !important;}
+html body:not(.admin) .item {border:0 !important;border-radius:0 !important;background:#111 !important;box-shadow:none !important;position:relative !important;}
+html body:not(.admin) .item-media {position:relative !important;}
+html body:not(.admin) .item-photo {aspect-ratio:1/1 !important;height:auto !important;width:100% !important;object-fit:cover !important;filter:saturate(1.05) contrast(1.03) !important;}
+html body:not(.admin) .item-main {position:relative !important;display:block !important;}
+html body:not(.admin) .item-body {position:absolute !important;inset-block-end:0 !important;inset-inline:0 !important;padding:26px 10px 10px !important;background:linear-gradient(0deg, rgba(0,0,0,.92), rgba(0,0,0,.55) 55%, transparent) !important;}
+html body:not(.admin) .item-body h3, html body:not(.admin) .item h3 {color:#fff !important;font-family:Georgia, serif !important;font-size:.95rem !important;font-weight:400 !important;}
+html body:not(.admin) .item-body p {display:none !important;}
+html body:not(.admin) .item-meta {padding:0 !important;margin:0 !important;border:0 !important;}
+html body:not(.admin) .item-meta .price, html body:not(.admin) .price {color:#d9b45c !important;font-size:.8rem !important;letter-spacing:.08em !important;}
+html body:not(.admin) .item .add-hint {width:26px !important;height:26px !important;background:#d9b45c !important;color:#12100c !important;inset-block-end:8px !important;inset-inline-end:8px !important;}
+html body:not(.admin) .item .add-hint::before {color:#12100c !important;font-size:15px !important;}
+html body:not(.admin) .item .fav-btn {background:rgba(0,0,0,.45) !important;border:1px solid rgba(255,255,255,.3) !important;color:#fff !important;width:28px !important;height:28px !important;}
+html body:not(.admin) .dish-badges {position:absolute !important;inset-block-start:8px !important;inset-inline-start:8px !important;}
+html body:not(.admin) .dish-badge {background:rgba(0,0,0,.7) !important;color:#d9b45c !important;border:1px solid rgba(217,180,92,.5) !important;font-size:.55rem !important;letter-spacing:.12em !important;}
+html body:not(.admin) #tabbar {background:rgba(10,10,10,.92) !important;border:1px solid rgba(217,180,92,.35) !important;border-radius:999px !important;inset-inline:14px !important;inset-block-end:10px !important;box-shadow:0 14px 40px rgba(0,0,0,.8) !important;padding:6px 8px !important;}
+html body:not(.admin) #tabbar .tabbar-item, html body:not(.admin) #tabbar .tabbar-center-label {color:rgba(255,255,255,.55) !important;font-size:.58rem !important;letter-spacing:.1em !important;text-transform:uppercase !important;}
+html body:not(.admin) #tabbar .tabbar-item.is-active {color:#d9b45c !important;}
+html body:not(.admin) #tabbar .tabbar-center-btn {background:#d9b45c !important;color:#12100c !important;border:0 !important;box-shadow:0 8px 22px rgba(217,180,92,.35) !important;}
 
-#menu > section { display:grid !important; grid-template-columns:repeat(2, minmax(0,1fr)) !important; }
 
-.app { background:#000 !important; }
-.item .dish-badges, .item .fav-btn { display:none !important; }
-.section-head h2, #specials-title { color:#f2ece0 !important; }
+html body:not(.admin) .hero, html body:not(.admin) #hero {display:none !important;}
+html body:not(.admin) .item .add-hint {font-size:0 !important;line-height:0 !important;}
+html body:not(.admin) .item .add-hint::before {display:block !important;}
+
+html body:not(.admin) #menu > section {display:grid !important;grid-template-columns:repeat(2, minmax(0,1fr)) !important;}
+
+html body:not(.admin) .app {background:#000 !important;}
+html body:not(.admin) .item .dish-badges, html body:not(.admin) .item .fav-btn {display:none !important;}
+html body:not(.admin) .section-head h2, html body:not(.admin) #specials-title {color:#f2ece0 !important;}
 
 @layer critical {
-  html, body, body:not(.admin), .app { background:#000 !important; }
-}
+  html, body, body:not(.admin), html body:not(.admin) .app {background:#000 !important;}}
 
 @layer critical {
-  .search-shell, #search-bar { background:#000 !important; }
-  .search-field { background:transparent !important; border:0 !important; border-block-end:1px solid rgba(217,180,92,.55) !important; border-radius:0 !important; }
-  .section-head h2, #specials-title, #menu h2, #menu > section h2, #menu > section .section-head h2 { color:#f2ece0 !important; }
-  .section-head .muted, #specials-hint { color:rgba(255,255,255,.45) !important; }
-  .allergen-tag { background:transparent !important; border:1px solid rgba(217,180,92,.45) !important; color:#d9b45c !important; font-size:.6rem !important; letter-spacing:.1em !important; text-transform:uppercase !important; }
+  html body:not(.admin) .search-shell, html body:not(.admin) #search-bar {background:#000 !important;}
+  html body:not(.admin) .search-field {background:transparent !important;border:0 !important;border-block-end:1px solid rgba(217,180,92,.55) !important;border-radius:0 !important;}
+  html body:not(.admin) .section-head h2, html body:not(.admin) #specials-title, html body:not(.admin) #menu h2, html body:not(.admin) #menu > section h2, html body:not(.admin) #menu > section .section-head h2 {color:#f2ece0 !important;}
+  html body:not(.admin) .section-head .muted, html body:not(.admin) #specials-hint {color:rgba(255,255,255,.45) !important;}
+  html body:not(.admin) .allergen-tag {background:transparent !important;border:1px solid rgba(217,180,92,.45) !important;color:#d9b45c !important;font-size:.6rem !important;letter-spacing:.1em !important;text-transform:uppercase !important;}}html body:not(.admin) #menu > section > h2 { font-family:Georgia,serif !important; font-size:.85rem !important; font-weight:400 !important; letter-spacing:.3em !important; text-transform:uppercase !important; color:#e8c07a !important; background:transparent !important; padding:0 0 8px !important; margin:26px 0 12px !important; border-block-end:1px solid rgba(232,192,122,.3) !important; }
+html body:not(.admin) .search-shell { position:sticky !important; top:0 !important; z-index:30 !important; }
 }
