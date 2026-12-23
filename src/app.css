@@ -1,0 +1,1210 @@
+/* ============================================================================
+   Menu — the design system, built with Tailwind CSS v4 + daisyUI 5.
+
+   This file is the source of truth for the app's visual layer. It compiles to
+   dist/app.css, which the two pages load after the legacy stylesheet:
+
+     @layer legacy, theme, base, components, utilities;
+     @import url("styles.css") layer(legacy);
+     @import url("dist/app.css");
+
+   styles.css still carries the module-level layout of surfaces this pass has
+   not migrated yet (print sheets, kitchen board, analytics tables). Everything
+   in this file wins over it, because it lives in a later cascade layer.
+
+   The palette is the owner-approved system (22 Dec 2026): emerald / ivory /
+   gold in light, black & gold in dark. daisyUI themes are named "light" and
+   "dark" so the app's own data-theme attribute selects them directly.
+   ========================================================================== */
+
+/* theme + utilities only: the legacy layer keeps its own resets and layout,
+   so Tailwind's preflight must not sit above it. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "../index.html";
+@source "../admin.html";
+
+/* daisyUI supplies the theme layer (colour tokens, radii, field sizes) and its
+   own component set under a d- prefix, so it can never collide with the app's
+   existing class vocabulary (.drawer, .card, .btn, .tab, .stat, .footer, ...). */
+@plugin "daisyui" {
+  themes: false;
+  logs: false;
+  prefix: "d-";
+}
+
+/* ---- light: emerald, ivory, gold ---------------------------------------- */
+@plugin "daisyui/theme" {
+  name: "light";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: #fffdf7;
+  --color-base-200: #faf5ea;
+  --color-base-300: #ece1cd;
+  --color-base-content: #14251f;
+
+  --color-primary: #0a4d36;
+  --color-primary-content: #fff8e7;
+  --color-secondary: #9dbeac;
+  --color-secondary-content: #10301f;
+  --color-accent: #b98a2f;
+  --color-accent-content: #171204;
+  --color-neutral: #14100a;
+  --color-neutral-content: #f6edda;
+
+  --color-info: #1d6fa5;
+  --color-info-content: #f2f9ff;
+  --color-success: #0d6e3f;
+  --color-success-content: #f0fff6;
+  --color-warning: #8a5a00;
+  --color-warning-content: #fff8ed;
+  --color-error: #a61c1c;
+  --color-error-content: #fff3f2;
+
+  --radius-selector: 999px;
+  --radius-field: 0.75rem;
+  --radius-box: 1.125rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* ---- dark: black & gold ------------------------------------------------- */
+@plugin "daisyui/theme" {
+  name: "dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: #161513;
+  --color-base-200: #070707;
+  --color-base-300: #2f2a22;
+  --color-base-content: #f5edd8;
+
+  --color-primary: #d9b45c;
+  --color-primary-content: #1a1306;
+  --color-secondary: #3a352c;
+  --color-secondary-content: #f0e6cf;
+  --color-accent: #e9c877;
+  --color-accent-content: #1a1306;
+  --color-neutral: #1f1c17;
+  --color-neutral-content: #f5edd8;
+
+  --color-info: #7cc4f0;
+  --color-info-content: #07161f;
+  --color-success: #7fd6a4;
+  --color-success-content: #07160d;
+  --color-warning: #f0c46a;
+  --color-warning-content: #1a1306;
+  --color-error: #ff9d8a;
+  --color-error-content: #1f0a06;
+
+  --radius-selector: 999px;
+  --radius-field: 0.75rem;
+  --radius-box: 1.125rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* ----------------------------------------------------------------------------
+   The compat layer. The last legacy layer forces one sans font on every element
+   with !important ("no serif anywhere on the guest surface"). An !important
+   declaration is only beaten by another !important declaration in an earlier
+   layer, so the display type lives here, in the layer declared before legacy.
+   -------------------------------------------------------------------------- */
+@layer critical {
+  html body :where(h1, h2, h3, h4, .brand-name, .display, .stat-value, .hero-title, .item h3),
+  html body.admin :where(h1, h2, h3, h4, .brand-name, .display, .stat-value, .hero-title, .item h3) {
+    font-family: var(--font-display) !important;
+  }
+
+  /* The guest surface's own !important rules, restated in the owner palette. */
+  html body:not(.admin) .view-toggle button[aria-pressed="true"] {
+    background: var(--color-primary) !important;
+    color: var(--color-primary-content) !important;
+  }
+
+  html body:not(.admin) #tabbar .tabbar-item.is-active,
+  html body:not(.admin) #tabbar .tabbar-item[aria-current="page"] {
+    color: var(--color-primary) !important;
+  }
+
+  html[data-theme="dark"] body:not(.admin) #tabbar .tabbar-item.is-active,
+  html[data-theme="dark"] body:not(.admin) #tabbar .tabbar-item[aria-current="page"] {
+    color: var(--color-accent) !important;
+  }
+
+  html body:not(.admin) #tabbar .tabbar-center-label {
+    color: var(--color-base-content) !important;
+  }
+}
+
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif;
+  --font-display: Georgia, "Iowan Old Style", "Noto Naskh Arabic", "Times New Roman", serif;
+  --font-arabic: "Noto Naskh Arabic", "Geeza Pro", "Segoe UI", Tahoma, system-ui, sans-serif;
+
+  --shadow-soft: 0 10px 28px rgba(6, 54, 38, 0.1);
+  --shadow-card: 0 18px 40px rgba(6, 54, 38, 0.12);
+  --shadow-lift: 0 22px 48px rgba(6, 54, 38, 0.18);
+}
+
+/* ============================================================================
+   Tokens — the legacy stylesheet reads these, so the modules this pass has not
+   migrated inherit the same palette and type scale as the new components.
+   ========================================================================== */
+@layer app {
+  :root,
+  html[data-theme="light"],
+  body,
+  body.admin,
+  html[data-theme="light"] body,
+  html[data-theme="light"] body.admin {
+    --bg: #faf5ea;
+    --card: #fffdf7;
+    --card-2: #f4ecd9;
+    --surface-2: #f1e9d6;
+    --ink: #14251f;
+    --muted: #55675c;
+    --line: #e4d9bf;
+    --accent: #0a4d36;
+    --accent-deep: #063626;
+    --accent-ink: #fff8e7;
+    --accent-soft: #e0eee2;
+    --gold: #b98a2f;
+    --gold-ink: #7a5a12;
+    --gold-text: #7a5a12;
+    --on-gold: #241a05;
+    --nav-gold: #d9b45c;
+    --nav-plum: #0a4d36;
+    --nav-cream: #fff8ec;
+    --sage: #9dbeac;
+    --emerald: #0a4d36;
+    --emerald-deep: #063626;
+    --ok: #0d6e3f;
+    --ok-soft: #e2f2e4;
+    --warn: #8a5a00;
+    --warn-soft: #fbf0d3;
+    --danger: #a61c1c;
+    --danger-soft: #fbeceb;
+    --radius: 18px;
+    --shadow: 0 18px 40px rgba(6, 54, 38, 0.12);
+    --shadow-soft: 0 10px 28px rgba(6, 54, 38, 0.09);
+    --shadow-lift: 0 22px 48px rgba(6, 54, 38, 0.16);
+    --glow: rgba(185, 138, 47, 0.3);
+    --glow-strong: rgba(185, 138, 47, 0.5);
+    --plum: #0a4d36;
+    --plum-deep: #063626;
+    --cream: #fff8ec;
+    --display: Georgia, "Iowan Old Style", "Noto Naskh Arabic", "Times New Roman", serif;
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif;
+    --font-display: Georgia, "Iowan Old Style", "Noto Naskh Arabic", "Times New Roman", serif;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    /* the guest "design language" tokens the last legacy layer reads */
+    --dl-bg: #faf5ea;
+    --dl-surface: #fffdf7;
+    --dl-line: #e8ddc6;
+    --dl-ink: #14251f;
+    --dl-muted: #5c6b60;
+    --dl-accent: #0a4d36;
+    --dl-accent-ink: #fff8e7;
+    --dl-radius: 18px;
+    --dl-shadow: 0 10px 28px rgba(6, 54, 38, 0.09);
+    --dl-font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
+  }
+
+  html[data-theme="dark"],
+  html[data-theme="dark"] body,
+  html[data-theme="dark"] body.admin {
+    --bg: #070707;
+    --card: #161513;
+    --card-2: #1e1b16;
+    --surface-2: #211d17;
+    --ink: #f5edd8;
+    --muted: #bdb096;
+    --line: #322a1e;
+    --accent: #d9b45c;
+    --accent-deep: #b98a2f;
+    --accent-ink: #1a1306;
+    --accent-soft: #2a2113;
+    --gold: #d9b45c;
+    --gold-ink: #e9c877;
+    --gold-text: #e9c877;
+    --on-gold: #1a1306;
+    --nav-gold: #d9b45c;
+    --nav-plum: #100e0c;
+    --nav-cream: #f5edd8;
+    --sage: #8a7c5c;
+    --emerald: #d9b45c;
+    --emerald-deep: #100e0c;
+    --ok: #7fd6a4;
+    --ok-soft: #17301f;
+    --warn: #f0c46a;
+    --warn-soft: #33270f;
+    --danger: #ff9d8a;
+    --danger-soft: #2b1512;
+    --shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+    --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --shadow-lift: 0 24px 54px rgba(0, 0, 0, 0.6);
+    --glow: rgba(217, 180, 92, 0.3);
+    --glow-strong: rgba(217, 180, 92, 0.55);
+    --plum: #161513;
+    --plum-deep: #0b0a09;
+    --cream: #f5edd8;
+    --dl-bg: #070707;
+    --dl-surface: #161513;
+    --dl-line: #322a1e;
+    --dl-ink: #f5edd8;
+    --dl-muted: #bdb096;
+    --dl-accent: #d9b45c;
+    --dl-accent-ink: #1a1306;
+    --dl-radius: 18px;
+    --dl-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  /* ---- ground, type ----------------------------------------------------- */
+  html {
+    background: var(--color-base-200);
+  }
+
+  body {
+    background: var(--color-base-200);
+    color: var(--color-base-content);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html[dir="rtl"] body {
+    font-family: var(--font-arabic);
+  }
+
+  h1,
+  h2,
+  h3,
+  .brand-name,
+  .display {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  html[dir="rtl"] h1,
+  html[dir="rtl"] h2,
+  html[dir="rtl"] h3 {
+    font-family: var(--font-arabic);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  /* ==========================================================================
+     Controls
+     ======================================================================== */
+
+  /* one button: 44px, pill, quiet surface, one accent fill */
+  .btn,
+  button.btn,
+  .btn.role-switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding-inline: 1.1rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-base-300);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    font-size: 0.9rem;
+    font-weight: 650;
+    line-height: 1;
+    box-shadow: none;
+    transition: transform 0.18s var(--ease-out), background-color 0.18s var(--ease-out),
+      box-shadow 0.18s var(--ease-out);
+  }
+
+  .btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-base-100) 70%, var(--color-base-300));
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  .btn.primary,
+  button.primary,
+  .btn.gold {
+    background: var(--color-primary);
+    border-color: color-mix(in srgb, var(--color-primary) 70%, var(--color-accent));
+    color: var(--color-primary-content);
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--color-primary) 22%, transparent);
+  }
+
+  .btn.primary:hover:not(:disabled),
+  button.primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-primary) 88%, black);
+  }
+
+  html[data-theme="dark"] .btn.primary,
+  html[data-theme="dark"] button.primary,
+  html[data-theme="dark"] .btn.gold {
+    background: linear-gradient(120deg, #e9c877, var(--color-primary));
+    border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+    color: var(--color-primary-content);
+    box-shadow: 0 12px 26px rgba(217, 180, 92, 0.18);
+  }
+
+  .btn.danger {
+    background: var(--color-base-100);
+    border-color: color-mix(in srgb, var(--color-error) 45%, var(--color-base-300));
+    color: var(--color-error);
+  }
+
+  .btn.danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-error) 8%, var(--color-base-100));
+  }
+
+  .icon-btn,
+  .theme-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 999px;
+    border: 1px solid var(--color-base-300);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    box-shadow: none;
+  }
+
+  .icon-btn:hover,
+  .theme-btn:hover {
+    background: color-mix(in srgb, var(--color-base-100) 70%, var(--color-base-300));
+  }
+
+  /* chips: the app's pill vocabulary (categories, filters, quick actions) */
+  .chip,
+  .chips .chip,
+  .city-chips .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 38px;
+    padding-inline: 0.95rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-base-300);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    font-size: 0.82rem;
+    font-weight: 650;
+    box-shadow: none;
+    transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out);
+  }
+
+  .chip[aria-pressed="true"],
+  .chip.is-active,
+  .chips .chip[aria-pressed="true"] {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-primary-content);
+  }
+
+  html[data-theme="dark"] .chip[aria-pressed="true"],
+  html[data-theme="dark"] .chip.is-active,
+  html[data-theme="dark"] .chips .chip[aria-pressed="true"] {
+    background: linear-gradient(120deg, #e9c877, var(--color-primary));
+    border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+    color: var(--color-primary-content);
+  }
+
+  /* form controls: 44px, soft radius, one focus ring */
+  .field-inline,
+  .field,
+  .field-label,
+  label.field-label {
+    color: var(--color-base-content);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .field-inline {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  select,
+  input[type="text"],
+  input[type="url"],
+  input[type="number"],
+  input[type="search"],
+  input[type="date"],
+  input[type="email"],
+  input[type="password"],
+  input[type="tel"],
+  textarea {
+    min-height: 44px;
+    padding: 0.55rem 0.85rem;
+    border-radius: 12px;
+    border: 1px solid var(--color-base-300);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    font-size: 0.92rem;
+    box-shadow: none;
+  }
+
+  select:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    border-color: var(--color-primary);
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+    outline-offset: 1px;
+  }
+
+  .radio,
+  .field-check,
+  .switch-row,
+  .choice-row {
+    color: var(--color-base-content);
+  }
+
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block: 0.45rem;
+    border-block-end: 1px solid color-mix(in srgb, var(--color-base-300) 60%, transparent);
+  }
+
+  .switch-row:last-child {
+    border-block-end: 0;
+  }
+
+  .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+  }
+
+  /* ==========================================================================
+     Surfaces
+     ======================================================================== */
+  .card,
+  .console-card,
+  .r24-panel {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--radius-box, 18px);
+    box-shadow: none;
+    padding: 1rem;
+    color: var(--color-base-content);
+  }
+
+  .card h2,
+  .console-card h2,
+  .r24-panel h2,
+  .section-head h2 {
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--color-base-content);
+  }
+
+  .card-hint,
+  .muted {
+    color: var(--color-base-content);
+    opacity: 0.62;
+  }
+
+  .small {
+    font-size: 0.82rem;
+  }
+
+  .banner {
+    border-radius: 14px;
+    border: 1px solid var(--color-base-300);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    padding: 0.6rem 0.9rem;
+    font-size: 0.85rem;
+    box-shadow: none;
+  }
+
+  .banner.warn {
+    background: color-mix(in srgb, var(--color-warning) 12%, var(--color-base-100));
+    border-color: color-mix(in srgb, var(--color-warning) 40%, var(--color-base-300));
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .badge.is-open {
+    background: color-mix(in srgb, var(--color-success) 14%, var(--color-base-100));
+    color: var(--color-success);
+  }
+
+  .badge.is-closed {
+    background: color-mix(in srgb, var(--color-warning) 14%, var(--color-base-100));
+    color: var(--color-warning);
+  }
+
+  .empty-state {
+    border: 1px dashed color-mix(in srgb, var(--color-base-300) 90%, var(--color-base-content));
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--color-base-100) 60%, transparent);
+    padding: 1.4rem 1rem;
+    text-align: center;
+    color: var(--color-base-content);
+  }
+
+  .empty-state h2 {
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+    margin-block: 0.35rem;
+  }
+
+  .price,
+  .item .price,
+  .item-meta .price,
+  .hero-price {
+    color: var(--gold-text, var(--color-accent));
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+  }
+
+  /* ==========================================================================
+     Guest app bar
+     ======================================================================== */
+  .appbar {
+    background: color-mix(in srgb, var(--color-base-200) 88%, transparent);
+    backdrop-filter: blur(14px);
+    border-block-end: 1px solid color-mix(in srgb, var(--color-base-300) 70%, transparent);
+  }
+
+  .brand-mark {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--color-primary);
+    color: var(--color-primary-content);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
+  }
+
+  html[data-theme="dark"] .brand-mark {
+    background: linear-gradient(140deg, #e9c877, var(--color-primary));
+    color: #1a1306;
+  }
+
+  .brand-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--color-base-content);
+  }
+
+  #lang-select,
+  .appbar select {
+    min-height: 42px;
+    border-radius: 999px;
+    padding-inline: 0.85rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+
+
+  /* the card's price and its add disc share the bottom row */
+  .item-body {
+    padding-block-end: 0.9rem;
+  }
+
+  .item-meta {
+    padding-inline-end: 2.9rem;
+  }
+
+  /* the app bar's four controls at 390: one height, no clipped wordmark */
+  .theme-btn,
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .brand-name {
+    font-size: 1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand {
+    min-width: 0;
+  }
+
+  #lang-select {
+    min-height: 40px;
+    padding-inline: 0.7rem;
+  }
+
+  /* ==========================================================================
+     Guest: search, categories, dish cards
+     ======================================================================== */
+  .search-field {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    border-radius: 999px;
+    box-shadow: none;
+  }
+
+  .search-field input {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    padding-inline: 0;
+    font-size: 0.92rem;
+  }
+
+  .search-field {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding-inline: 0.95rem;
+  }
+
+  /* the heart on a restaurant card and a dish card is one control */
+  .fav-btn,
+  .card-fav {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    border: 1px solid var(--color-base-300);
+    background: color-mix(in srgb, var(--color-base-100) 92%, transparent);
+    color: var(--color-primary);
+    box-shadow: none;
+  }
+
+  .fav-btn[aria-pressed="true"],
+  .card-fav[aria-pressed="true"] {
+    color: var(--gold-text, var(--color-accent));
+    border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-base-300));
+  }
+
+  .search-field input:focus-visible {
+    outline: none;
+  }
+
+  .search-icon {
+    color: var(--color-primary);
+  }
+
+  .filter-btn,
+  .near-btn {
+    min-height: 48px;
+    border-radius: 999px;
+    border: 1px solid var(--color-base-300);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    font-weight: 650;
+    font-size: 0.85rem;
+  }
+
+  .filter-count {
+    background: var(--color-primary);
+    color: var(--color-primary-content);
+  }
+
+  /* the category rail: round tiles, the chosen one ringed in gold */
+  .cat-nav,
+  .rail {
+    gap: 0.6rem;
+  }
+
+  .rail-tile {
+    border-radius: 16px;
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    color: var(--color-base-content);
+    box-shadow: none;
+  }
+
+  .rail-tile[aria-pressed="true"],
+  .rail-tile.is-active {
+    background: var(--color-primary);
+    border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-primary));
+    color: var(--color-primary-content);
+  }
+
+  .rail-icon {
+    background: color-mix(in srgb, var(--color-base-200) 70%, var(--color-base-100));
+    color: var(--color-primary);
+    border-radius: 999px;
+  }
+
+  .rail-tile[aria-pressed="true"] .rail-icon,
+  .rail-tile.is-active .rail-icon {
+    background: color-mix(in srgb, var(--color-primary-content) 18%, transparent);
+    color: var(--color-primary-content);
+  }
+
+  .rail-label {
+    font-size: 0.72rem;
+    font-weight: 650;
+  }
+
+  /* dish card: photograph first, serif name, gold price, one add disc */
+  .item {
+    position: relative;
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: none;
+  }
+
+  .item-body h3,
+  .item .item-body h3 {
+    font-family: var(--font-display);
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--color-base-content);
+  }
+
+  html[dir="rtl"] .item-body h3 {
+    font-family: var(--font-arabic);
+  }
+
+  .item-body p {
+    color: color-mix(in srgb, var(--color-base-content) 62%, transparent);
+    font-size: 0.78rem;
+  }
+
+  .item-meta .price {
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: var(--gold-text, var(--color-accent));
+  }
+
+  .item .add-hint {
+    background: var(--color-primary) !important;
+    background-image: none !important;
+    color: var(--color-primary-content) !important;
+    box-shadow: none !important;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+  }
+
+  html[data-theme="dark"] .item .add-hint {
+    background: linear-gradient(140deg, #e9c877, var(--color-primary)) !important;
+    color: var(--color-primary-content) !important;
+  }
+
+  .item .add-hint::before {
+    color: var(--color-primary-content) !important;
+  }
+
+  .item .fav-btn {
+    background: color-mix(in srgb, var(--color-base-100) 90%, transparent);
+    border: 1px solid var(--color-base-300);
+    color: var(--color-primary);
+  }
+
+  .item .fav-btn[aria-pressed="true"] {
+    color: var(--gold-text, var(--color-accent));
+  }
+
+  .dish-badge,
+  .dish-badges .dish-badge {
+    border-radius: 999px;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: color-mix(in srgb, var(--color-accent) 90%, black);
+    color: var(--color-accent-content);
+    border: 0;
+  }
+
+  .item.unavailable {
+    opacity: 0.55;
+  }
+
+  /* ==========================================================================
+     Guest: sheet, drawer, cart
+     ======================================================================== */
+  .sheet,
+  .drawer {
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    border-start-start-radius: 24px;
+    border-start-end-radius: 24px;
+    box-shadow: var(--shadow-lift);
+  }
+
+  .sheet-head,
+  .drawer-head {
+    border-block-end: 1px solid var(--color-base-300);
+  }
+
+  .sheet h2,
+  .drawer h2 {
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+  }
+
+  .overlay {
+    background: color-mix(in srgb, #000 55%, transparent);
+    backdrop-filter: blur(2px);
+  }
+
+  .line-name {
+    font-weight: 650;
+    color: var(--color-base-content);
+  }
+
+  .total-row {
+    border-block-start: 1px solid var(--color-base-300);
+    color: var(--color-base-content);
+    font-weight: 700;
+  }
+
+  /* ==========================================================================
+     Guest: the floating pill tab bar
+     ======================================================================== */
+  .tabbar {
+    background: color-mix(in srgb, var(--color-base-100) 96%, transparent);
+    border: 1px solid var(--color-base-300);
+    box-shadow: var(--shadow-card);
+    backdrop-filter: blur(12px);
+  }
+
+  .tabbar-item {
+    color: color-mix(in srgb, var(--color-base-content) 70%, transparent);
+    font-size: 0.68rem;
+    font-weight: 650;
+  }
+
+  .tabbar-item.is-active {
+    color: var(--color-primary);
+    background: transparent;
+  }
+
+  .tabbar-item.is-active svg {
+    fill: none;
+    stroke: var(--color-primary);
+  }
+
+  .tabbar-center-btn {
+    background: var(--color-primary);
+    color: var(--color-primary-content);
+    border: 2px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+    box-shadow: 0 12px 26px color-mix(in srgb, var(--color-primary) 30%, transparent);
+  }
+
+  html[data-theme="dark"] .tabbar-center-btn {
+    background: linear-gradient(140deg, #e9c877, var(--color-primary));
+    color: var(--color-primary-content);
+    border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  }
+
+  .tabbar-count {
+    background: var(--color-accent);
+    color: var(--color-accent-content);
+    font-weight: 800;
+  }
+
+  .tabbar-center-label {
+    color: var(--color-base-content);
+    font-size: 0.68rem;
+    font-weight: 650;
+  }
+
+  /* ==========================================================================
+     Console
+     ======================================================================== */
+  body.admin {
+    background: var(--color-base-200);
+  }
+
+  .admin-bar {
+    background: color-mix(in srgb, var(--color-base-100) 92%, transparent);
+    backdrop-filter: blur(14px);
+    border-block-end: 1px solid var(--color-base-300);
+  }
+
+  .admin-bar h1,
+  #console-title {
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  /* quicknav: one row of destinations, the open one filled */
+  .console-quicknav {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    border-radius: 18px;
+    box-shadow: none;
+  }
+
+  .quicknav-item {
+    color: color-mix(in srgb, var(--color-base-content) 62%, transparent);
+    border-radius: 14px;
+    font-size: 0.72rem;
+    font-weight: 650;
+    gap: 0.25rem;
+    padding: 0.5rem 0.25rem;
+  }
+
+  .quicknav-item.is-active,
+  .quicknav-item[aria-current="true"],
+  .quicknav-item[aria-selected="true"] {
+    background: var(--accent-soft, #e0eee2);
+    color: var(--color-primary);
+  }
+
+  .quicknav-item.is-active svg,
+  .quicknav-item[aria-current="true"] svg {
+    stroke: var(--color-primary);
+  }
+
+  html[data-theme="dark"] .quicknav-item.is-active,
+  html[data-theme="dark"] .quicknav-item[aria-current="true"] {
+    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+    color: var(--color-accent);
+  }
+
+  .tabs {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+  }
+
+  .tab {
+    color: color-mix(in srgb, var(--color-base-content) 66%, transparent);
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .tab[aria-selected="true"] {
+    background: var(--accent-soft, #e0eee2);
+    color: var(--color-primary);
+    font-weight: 700;
+  }
+
+  html[data-theme="dark"] .tab[aria-selected="true"] {
+    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+    color: var(--color-accent);
+  }
+
+  .panel h2,
+  .panel h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  .panel h2 {
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
+  .panel h3 {
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  /* stats: the console's numbers, calm and tabular */
+  .stat {
+    background: color-mix(in srgb, var(--color-base-200) 55%, var(--color-base-100));
+    border: 1px solid var(--color-base-300);
+    border-radius: 14px;
+    padding: 0.7rem 0.85rem;
+  }
+
+  .stat-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--color-base-content) 55%, transparent);
+  }
+
+  .stat-value {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--color-base-content);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .today-chip {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    border-radius: 14px;
+    box-shadow: none;
+  }
+
+  .health-warning {
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--color-base-300));
+    background: color-mix(in srgb, var(--color-warning) 9%, var(--color-base-100));
+    color: var(--color-base-content);
+  }
+
+  .order-row,
+  .floor-row,
+  .soldout-row,
+  .small-row,
+  .r29-stock-row {
+    border: 1px solid var(--color-base-300);
+    border-radius: 14px;
+    background: var(--color-base-100);
+  }
+
+  .table-card,
+  .ticket-sheet .ticket {
+    border-radius: 14px;
+    border: 1px solid var(--color-base-300);
+  }
+
+  .profile-bar,
+  .onboarding,
+  .today-strip,
+  .backup-reminder,
+  .lock-screen {
+    border-radius: 18px;
+  }
+
+  /* ==========================================================================
+     Discovery: the restaurant home
+     ======================================================================== */
+  .restaurant-card,
+  .restaurant-card-wrap {
+    border-radius: 18px;
+  }
+
+  .restaurant-card {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    box-shadow: none;
+    color: var(--color-base-content);
+  }
+
+  .view-toggle {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    border-radius: 999px;
+  }
+
+  .view-toggle button[aria-pressed="true"] {
+    background: var(--color-primary);
+    color: var(--color-primary-content);
+  }
+
+  .hero {
+    background: var(--color-neutral);
+    border-radius: 22px;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .hero-cta {
+    background: var(--color-primary);
+    color: var(--color-primary-content);
+    border-radius: 999px;
+    font-weight: 700;
+  }
+
+  .specials-track {
+    gap: 0.75rem;
+  }
+
+  .special-card {
+    border-radius: 18px;
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    box-shadow: none;
+  }
+
+  /* ==========================================================================
+     Auth, lock and the platform surfaces
+     ======================================================================== */
+  .auth-field,
+  .auth-input-wrap {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    border-radius: 12px;
+  }
+
+  .auth-input {
+    background: transparent;
+    border: 0;
+  }
+
+  .auth-icon {
+    color: var(--color-primary);
+  }
+
+  .lock-pin {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+  }
+
+  /* ==========================================================================
+     Motion: one curve, and nothing when the guest asks for none
+     ======================================================================== */
+  .reveal,
+  .is-pop {
+    transition-timing-function: var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn,
+    .chip,
+    .quicknav-item,
+    .tab,
+    .tabbar-item,
+    .item {
+      transition: none;
+    }
+  }
+}

@@ -10,7 +10,14 @@
   <meta name="theme-color" content="#0a4d36">
   <link rel="preload" as="image" href="photos/hero-1.webp" type="image/webp">
   <script>try{var t=JSON.parse(localStorage.getItem('menu.v1.theme')||'null');t=t&&t.value?t.value:t;if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
-  <link rel="stylesheet" href="styles.css">
+  <!-- The design system is built with Tailwind + daisyUI (src/app.css -> dist/app.css).
+       styles.css still carries the module layout of the surfaces this pass has not
+       migrated; it sits in the legacy layer so the new system always wins. -->
+  <style>
+    @layer critical, legacy, theme, base, components, utilities, app;
+    @import url("styles.css") layer(legacy);
+    @import url("dist/app.css");
+  </style>
 </head>
 <body>
   <div id="offline-banner" class="banner" role="status" hidden></div>

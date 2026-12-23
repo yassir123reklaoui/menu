@@ -1,6 +1,6 @@
 // SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
 const VERSION = '30.2.2'; const CACHE = 'menu-v' + VERSION;
-const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg',
+const SHELL = ['./','index.html','admin.html','styles.css','dist/app.css','manifest.webmanifest','version.json','icon.svg',
  'photos/hero-1.webp','photos/hero-2.webp','photos/hero-3.webp','platform/order-sync.js','platform/funnel.js','platform/guest-sync.js',
  'platform/live-board.js','platform/kitchen-analytics.js','platform/dish-history.js','platform/round20.js','platform/round22.js',
  'assets/premium-icons/all.svg','assets/premium-icons/burger.svg','assets/premium-icons/pizza.svg',

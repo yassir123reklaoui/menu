@@ -2,3 +2,4 @@
 # local QA runners (never shipped)
 qa-shot*.js
 qa-check.js
+node_modules/
