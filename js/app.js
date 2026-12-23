@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '30.2.1';
+ let slots = [], lastFocus = null; const VERSION = '30.2.2';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -1886,32 +1886,11 @@ function renderMenu() {
   if (!items.length) return;
   setText('specials-title', 'specialsTitle'); setText('specials-hint', 'specialsHint');
   items.forEach((item, index) => {
-   const card = el('article', 'special-card reveal'); card.style.setProperty('--i', String(index));
-   const media = el('div', 'special-media');
-   const photo = photoOf(item, 'card');
-   if (photo) {
-    const img = el('img', 'special-photo'); setPhoto(img, item, 'card', '(max-width: 640px) 80vw, 420px'); img.loading = 'eager'; img.decoding = 'async';
-    img.alt = MenuPhotos.altFor(item, lang); img.style.objectPosition = MenuPhotos.objectPosition(item.focal);
-    img.width = 800; img.height = 600; media.appendChild(img);
-   } else media.appendChild(photoPlaceholder(item));
-   const badges = dishBadges(item);
-   if (badges.length) {
-    const stack = el('span', 'dish-badges');
-    for (const badge of badges) stack.appendChild(el('span', 'dish-badge ' + badge.cls, badge.text));
-    media.appendChild(stack);
-   }
-   const body = el('div', 'special-body');
-   body.appendChild(el('h3', 'special-name', pick(item.name)));
-   const meta = el('div', 'special-meta');
-   meta.appendChild(el('span', 'price', money(item.priceMinor)));
-   body.appendChild(meta);
-   const add = el('button', 'special-add', t('add')); add.type = 'button';
-   add.disabled = !itemStatus(item).available;
-   add.setAttribute('aria-label', t('add') + ' · ' + pick(item.name));
-   add.addEventListener('click', (event) => { ripple(event, add); quickAdd(item, add); });
-   body.appendChild(add);
-   card.append(media, body);
-   card.addEventListener('click', (event) => { if (event.target.closest('button')) return; openSheet(item); });
+   // 30.2.2: the carousel uses the same card as the menu grid; the track is
+   // what makes it scroll, not a second card component.
+   const card = itemCard(item);
+   card.classList.add('special-card');
+   card.style.setProperty('--i', String(index));
    track.appendChild(card);
   });
   observeReveals();

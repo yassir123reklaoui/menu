@@ -1607,6 +1607,20 @@ function activateTab(panel, options) {
   };
   warnBox.innerHTML = '';
   const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) });
+  const fixCount = health.deductions.length + result.warnings.length;
+  if (fixCount) {
+   // 30.2.2: on a phone the pills fold into one row that opens them again;
+   // the desktop layout is untouched.
+   const summary = el('button', { class: 'health-summary', type: 'button', 'aria-expanded': 'false' }, [
+    el('span', { text: TT('Health {score}/100 · {n} to fix', { score: health.score, n: fixCount }) }),
+    el('span', { class: 'health-summary-chevron', 'aria-hidden': 'true', text: '⌄' }),
+   ]);
+   summary.addEventListener('click', () => {
+    const open = warnBox.classList.toggle('is-open');
+    summary.setAttribute('aria-expanded', String(open));
+   });
+   warnBox.appendChild(summary);
+  }
   for (const d of health.deductions) {
    warnBox.appendChild(el('button', { class: 'health-warning', onclick: () => activateTab(d.tab) },
     [el('span', { text: TT('Health −{points} ({key}, {count}{total})',
@@ -8417,7 +8431,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '30.2.1') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '30.2.2') showBanner(); })
   .catch(() => {});
 }
 function renderAll() {
