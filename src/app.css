@@ -1530,4 +1530,9 @@
   html body:not(.admin) .rail-glow {
     display: none;
   }
+  /* a category chip shows its own icon or photo, never an empty disc */
+  html body:not(.admin) .rail-tile .rail-icon:empty,
+  html body:not(.admin) .rail-tile .rail-icon:not(:has(img, svg)) {
+    display: none;
+  }
 }
