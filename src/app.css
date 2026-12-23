@@ -162,7 +162,7 @@
   html[data-theme="dark"] body:not(.admin) .sheet .btn.primary,
   html[data-theme="dark"] body:not(.admin) .drawer .btn.primary,
   html[data-theme="dark"] body:not(.admin) .sheet-foot button.primary {
-    background: linear-gradient(120deg, #e9c877, var(--color-primary)) !important;
+    background: var(--color-primary) !important;
     color: var(--color-primary-content) !important;
   }
 
@@ -389,7 +389,7 @@
   html[data-theme="dark"] .btn.primary,
   html[data-theme="dark"] button.primary,
   html[data-theme="dark"] .btn.gold {
-    background: linear-gradient(120deg, #e9c877, var(--color-primary));
+    background: var(--color-primary);
     border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
     color: var(--color-primary-content);
     box-shadow: 0 12px 26px rgba(217, 180, 92, 0.18);
@@ -465,7 +465,7 @@
   html[data-theme="dark"] .chip[aria-pressed="true"],
   html[data-theme="dark"] .chip.is-active,
   html[data-theme="dark"] .chips .chip[aria-pressed="true"] {
-    background: linear-gradient(120deg, #e9c877, var(--color-primary));
+    background: var(--color-primary);
     border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
     color: var(--color-primary-content);
   }
@@ -666,7 +666,7 @@
   }
 
   html[data-theme="dark"] .brand-mark {
-    background: linear-gradient(140deg, #e9c877, var(--color-primary));
+    background: var(--color-primary);
     color: #1a1306;
   }
 
@@ -892,7 +892,7 @@
   }
 
   html[data-theme="dark"] .item .add-hint {
-    background: linear-gradient(140deg, #e9c877, var(--color-primary)) !important;
+    background: var(--color-primary) !important;
     color: var(--color-primary-content) !important;
   }
 
@@ -1097,7 +1097,7 @@
   }
 
   html[data-theme="dark"] .tabbar-center-btn {
-    background: linear-gradient(140deg, #e9c877, var(--color-primary));
+    background: var(--color-primary);
     color: var(--color-primary-content);
     border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
   }
@@ -1525,5 +1525,9 @@
   html body:not(.admin) .rail-tile[aria-pressed="true"],
   html body:not(.admin) .rail-tile.is-active {
     background-image: none;
+  }
+  /* the last gold gradient and the rail's glow do not belong to this direction */
+  html body:not(.admin) .rail-glow {
+    display: none;
   }
 }
