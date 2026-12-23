@@ -41,17 +41,17 @@
   prefersdark: false;
   color-scheme: light;
 
-  --color-base-100: #fffdf7;
-  --color-base-200: #faf5ea;
-  --color-base-300: #ece1cd;
-  --color-base-content: #14251f;
+  --color-base-100: #ffffff;
+  --color-base-200: #f2f5f1;
+  --color-base-300: #e2e8e0;
+  --color-base-content: #1b2620;
 
-  --color-primary: #0a4d36;
-  --color-primary-content: #fff8e7;
-  --color-secondary: #9dbeac;
-  --color-secondary-content: #10301f;
-  --color-accent: #b98a2f;
-  --color-accent-content: #171204;
+  --color-primary: #2f6b52;
+  --color-primary-content: #ffffff;
+  --color-secondary: #8fa88f;
+  --color-secondary-content: #f4f8f4;
+  --color-accent: #a98d5f;
+  --color-accent-content: #241d10;
   --color-neutral: #14100a;
   --color-neutral-content: #f6edda;
 
@@ -65,8 +65,8 @@
   --color-error-content: #fff3f2;
 
   --radius-selector: 999px;
-  --radius-field: 0.75rem;
-  --radius-box: 1.125rem;
+  --radius-field: 1.125rem;
+  --radius-box: 1.5rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
   --border: 1px;
@@ -81,17 +81,17 @@
   prefersdark: true;
   color-scheme: dark;
 
-  --color-base-100: #161513;
-  --color-base-200: #070707;
-  --color-base-300: #2f2a22;
-  --color-base-content: #f5edd8;
+  --color-base-100: #171b18;
+  --color-base-200: #0d110f;
+  --color-base-300: #2a332d;
+  --color-base-content: #eaf0eb;
 
-  --color-primary: #d9b45c;
-  --color-primary-content: #1a1306;
-  --color-secondary: #3a352c;
-  --color-secondary-content: #f0e6cf;
-  --color-accent: #e9c877;
-  --color-accent-content: #1a1306;
+  --color-primary: #7fbf9b;
+  --color-primary-content: #0b1a12;
+  --color-secondary: #33463b;
+  --color-secondary-content: #e6efe8;
+  --color-accent: #b8a37a;
+  --color-accent-content: #1a1509;
   --color-neutral: #1f1c17;
   --color-neutral-content: #f5edd8;
 
@@ -105,8 +105,8 @@
   --color-error-content: #1f0a06;
 
   --radius-selector: 999px;
-  --radius-field: 0.75rem;
-  --radius-box: 1.125rem;
+  --radius-field: 1.125rem;
+  --radius-box: 1.5rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
   --border: 1px;
@@ -170,7 +170,7 @@
 
 @theme {
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif;
-  --font-display: Georgia, "Iowan Old Style", "Noto Naskh Arabic", "Times New Roman", serif;
+  --font-display: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif;
   --font-arabic: "Noto Naskh Arabic", "Geeza Pro", "Segoe UI", Tahoma, system-ui, sans-serif;
 
   --shadow-soft: 0 10px 28px rgba(6, 54, 38, 0.1);
@@ -189,34 +189,34 @@
   body.admin,
   html[data-theme="light"] body,
   html[data-theme="light"] body.admin {
-    --bg: #faf5ea;
-    --card: #fffdf7;
-    --card-2: #f4ecd9;
-    --surface-2: #f1e9d6;
-    --ink: #14251f;
-    --muted: #55675c;
-    --line: #e4d9bf;
-    --accent: #0a4d36;
-    --accent-deep: #063626;
-    --accent-ink: #fff8e7;
-    --accent-soft: #e0eee2;
-    --gold: #b98a2f;
-    --gold-ink: #7a5a12;
-    --gold-text: #7a5a12;
+    --bg: #f2f5f1;
+    --card: #ffffff;
+    --card-2: #eef2ee;
+    --surface-2: #e9efea;
+    --ink: #1b2620;
+    --muted: #68786f;
+    --line: #e2e8e0;
+    --accent: #2f6b52;
+    --accent-deep: #24543f;
+    --accent-ink: #ffffff;
+    --accent-soft: #e8f0ea;
+    --gold: #a98d5f;
+    --gold-ink: #6d5836;
+    --gold-text: #6d5836;
     --on-gold: #241a05;
     --nav-gold: #d9b45c;
     --nav-plum: #0a4d36;
     --nav-cream: #fff8ec;
-    --sage: #9dbeac;
-    --emerald: #0a4d36;
-    --emerald-deep: #063626;
+    --sage: #8fa88f;
+    --emerald: #2f6b52;
+    --emerald-deep: #24543f;
     --ok: #0d6e3f;
     --ok-soft: #e2f2e4;
     --warn: #8a5a00;
     --warn-soft: #fbf0d3;
     --danger: #a61c1c;
     --danger-soft: #fbeceb;
-    --radius: 18px;
+    --radius: 24px;
     --shadow: 0 18px 40px rgba(6, 54, 38, 0.12);
     --shadow-soft: 0 10px 28px rgba(6, 54, 38, 0.09);
     --shadow-lift: 0 22px 48px rgba(6, 54, 38, 0.16);
@@ -225,19 +225,19 @@
     --plum: #0a4d36;
     --plum-deep: #063626;
     --cream: #fff8ec;
-    --display: Georgia, "Iowan Old Style", "Noto Naskh Arabic", "Times New Roman", serif;
+    --display: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif;
     --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif;
-    --font-display: Georgia, "Iowan Old Style", "Noto Naskh Arabic", "Times New Roman", serif;
+    --font-display: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif;
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     /* the guest "design language" tokens the last legacy layer reads */
-    --dl-bg: #faf5ea;
-    --dl-surface: #fffdf7;
-    --dl-line: #e8ddc6;
-    --dl-ink: #14251f;
-    --dl-muted: #5c6b60;
-    --dl-accent: #0a4d36;
-    --dl-accent-ink: #fff8e7;
-    --dl-radius: 18px;
+    --dl-bg: #f2f5f1;
+    --dl-surface: #ffffff;
+    --dl-line: #e2e8e0;
+    --dl-ink: #1b2620;
+    --dl-muted: #68786f;
+    --dl-accent: #2f6b52;
+    --dl-accent-ink: #ffffff;
+    --dl-radius: 24px;
     --dl-shadow: 0 10px 28px rgba(6, 54, 38, 0.09);
     --dl-font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
   }
@@ -245,20 +245,20 @@
   html[data-theme="dark"],
   html[data-theme="dark"] body,
   html[data-theme="dark"] body.admin {
-    --bg: #070707;
-    --card: #161513;
+    --bg: #0d110f;
+    --card: #171b18;
     --card-2: #1e1b16;
     --surface-2: #211d17;
-    --ink: #f5edd8;
+    --ink: #eaf0eb;
     --muted: #bdb096;
-    --line: #322a1e;
-    --accent: #d9b45c;
+    --line: #2a332d;
+    --accent: #7fbf9b;
     --accent-deep: #b98a2f;
-    --accent-ink: #1a1306;
+    --accent-ink: #0b1a12;
     --accent-soft: #2a2113;
     --gold: #d9b45c;
     --gold-ink: #e9c877;
-    --gold-text: #e9c877;
+    --gold-text: #b8a37a;
     --on-gold: #1a1306;
     --nav-gold: #d9b45c;
     --nav-plum: #100e0c;
@@ -280,14 +280,14 @@
     --plum: #161513;
     --plum-deep: #0b0a09;
     --cream: #f5edd8;
-    --dl-bg: #070707;
-    --dl-surface: #161513;
-    --dl-line: #322a1e;
-    --dl-ink: #f5edd8;
+    --dl-bg: #0d110f;
+    --dl-surface: #171b18;
+    --dl-line: #2a332d;
+    --dl-ink: #eaf0eb;
     --dl-muted: #bdb096;
-    --dl-accent: #d9b45c;
-    --dl-accent-ink: #1a1306;
-    --dl-radius: 18px;
+    --dl-accent: #7fbf9b;
+    --dl-accent-ink: #0b1a12;
+    --dl-radius: 24px;
     --dl-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   }
 
@@ -559,11 +559,13 @@
   .console-card h2,
   .r24-panel h2,
   .section-head h2 {
-    font-family: var(--font-display);
+
+    font-family: var(--font-sans);
     font-size: 1.05rem;
-    font-weight: 700;
+    font-weight: 750;
     letter-spacing: -0.01em;
     color: var(--color-base-content);
+
   }
 
   .card-hint,
@@ -642,20 +644,25 @@
      Guest app bar
      ======================================================================== */
   .appbar {
-    background: color-mix(in srgb, var(--color-base-200) 88%, transparent);
-    backdrop-filter: blur(14px);
-    border-block-end: 1px solid color-mix(in srgb, var(--color-base-300) 70%, transparent);
+
+    background: var(--color-base-200);
+    backdrop-filter: none;
+    border-block-end: 0;
+    padding-block: 0.7rem 0.2rem;
+
   }
 
   .brand-mark {
+
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: 12px;
+    width: 40px;
+    height: 40px;
+    border-radius: 16px;
     background: var(--color-primary);
     color: var(--color-primary-content);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
+    box-shadow: none;
+
   }
 
   html[data-theme="dark"] .brand-mark {
@@ -717,10 +724,13 @@
      Guest: search, categories, dish cards
      ======================================================================== */
   .search-field {
+
     background: var(--color-base-100);
     border: 1px solid var(--color-base-300);
-    border-radius: 999px;
-    box-shadow: none;
+    border-radius: 18px;
+    box-shadow: 0 4px 14px rgba(27, 38, 32, 0.06);
+    min-height: 52px;
+
   }
 
   .search-field input {
@@ -771,13 +781,15 @@
 
   .filter-btn,
   .near-btn {
-    min-height: 48px;
-    border-radius: 999px;
-    border: 1px solid var(--color-base-300);
-    background: var(--color-base-100);
-    color: var(--color-base-content);
+
+    min-height: 52px;
+    border-radius: 18px;
+    border: 1px solid var(--color-primary);
+    background: var(--color-primary);
+    color: var(--color-primary-content);
     font-weight: 650;
     font-size: 0.85rem;
+
   }
 
   .filter-count {
@@ -792,18 +804,24 @@
   }
 
   .rail-tile {
-    border-radius: 16px;
+
+    border-radius: 18px;
     background: var(--color-base-100);
     border: 1px solid var(--color-base-300);
     color: var(--color-base-content);
-    box-shadow: none;
+    box-shadow: 0 2px 6px rgba(27, 38, 32, 0.05);
+    min-width: 76px;
+    padding: 8px 10px;
+
   }
 
   .rail-tile[aria-pressed="true"],
   .rail-tile.is-active {
+
     background: var(--color-primary);
-    border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-primary));
+    border-color: var(--color-primary);
     color: var(--color-primary-content);
+
   }
 
   .rail-icon {
@@ -825,20 +843,24 @@
 
   /* dish card: photograph first, serif name, gold price, one add disc */
   .item {
+
     position: relative;
     background: var(--color-base-100);
     border: 1px solid var(--color-base-300);
-    border-radius: 18px;
+    border-radius: 24px;
     overflow: hidden;
-    box-shadow: none;
+    box-shadow: 0 6px 18px rgba(27, 38, 32, 0.06);
+
   }
 
   .item-body h3,
   .item .item-body h3 {
-    font-family: var(--font-display);
-    font-size: 0.98rem;
+
+    font-family: var(--font-sans);
+    font-size: 1rem;
     font-weight: 700;
     color: var(--color-base-content);
+
   }
 
   html[dir="rtl"] .item-body h3 {
@@ -857,13 +879,16 @@
   }
 
   .item .add-hint {
+
     background: var(--color-primary) !important;
     background-image: none !important;
     color: var(--color-primary-content) !important;
     box-shadow: none !important;
-    width: 40px;
-    height: 40px;
+    width: auto;
+    height: 36px;
+    padding-inline: 0.85rem;
     border-radius: 999px;
+
   }
 
   html[data-theme="dark"] .item .add-hint {
@@ -887,15 +912,17 @@
 
   .dish-badge,
   .dish-badges .dish-badge {
-    border-radius: 999px;
-    padding: 0.2rem 0.55rem;
-    font-size: 0.68rem;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    background: color-mix(in srgb, var(--color-accent) 90%, black);
-    color: var(--color-accent-content);
+
+    border-radius: 8px;
+    padding: 0.18rem 0.5rem;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    background: color-mix(in srgb, var(--color-primary) 12%, var(--color-base-100));
+    color: color-mix(in srgb, var(--color-primary) 88%, black);
     border: 0;
+
   }
 
   .item.unavailable {
@@ -1030,10 +1057,18 @@
      Guest: the floating pill tab bar
      ======================================================================== */
   .tabbar {
-    background: color-mix(in srgb, var(--color-base-100) 96%, transparent);
+
+    background: var(--color-base-100);
     border: 1px solid var(--color-base-300);
-    box-shadow: var(--shadow-card);
-    backdrop-filter: blur(12px);
+    box-shadow: 0 12px 30px rgba(27, 38, 32, 0.12);
+    backdrop-filter: none;
+    width: auto;
+    max-width: none;
+    inset-inline: 16px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 10px;
+    border-radius: 999px;
+
   }
 
   .tabbar-item {
@@ -1053,10 +1088,12 @@
   }
 
   .tabbar-center-btn {
+
     background: var(--color-primary);
     color: var(--color-primary-content);
-    border: 2px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
-    box-shadow: 0 12px 26px color-mix(in srgb, var(--color-primary) 30%, transparent);
+    border: 0;
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--color-primary) 30%, transparent);
+
   }
 
   html[data-theme="dark"] .tabbar-center-btn {
@@ -1325,5 +1362,168 @@
     .item {
       transition: none;
     }
+  }
+
+  /* ==========================================================================
+     Direction: soft product. The owner's pick, 23 Dec 2026.
+     Rounded 24px surfaces, sage and cream, one column of dish rows with a
+     thumbnail, and a floating pill navigation. Replaces the card grid.
+     ======================================================================== */
+  html body:not(.admin) #menu,
+  html body:not(.admin) #menu > section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  html body:not(.admin) #menu > section > h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.7rem;
+    margin-block: 1.1rem 0.3rem;
+    font-family: var(--font-sans);
+    font-size: 1.05rem;
+    font-weight: 750;
+    letter-spacing: -0.01em;
+  }
+
+  /* the heading's trailing hairline, and no leading rule */
+  html body:not(.admin) #menu > section > h2::before {
+    content: none;
+  }
+
+  html body:not(.admin) #menu > section > h2::after {
+    content: "";
+    flex: 1 1 auto;
+    height: 1px;
+    background: color-mix(in srgb, var(--color-base-content) 14%, transparent);
+  }
+
+  /* the dish row: 84px thumbnail, text, Add pill pinned to the trailing edge */
+  html body:not(.admin) .item-main,
+  html body:not(.admin) .item-main.has-photo {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    height: auto;
+    padding: 10px;
+  }
+
+  html body:not(.admin) .item-media {
+    flex: 0 0 84px;
+    width: 84px;
+    height: 84px;
+    aspect-ratio: auto;
+    border-radius: 18px;
+    overflow: hidden;
+    align-self: center;
+  }
+
+  html body:not(.admin) .item-photo {
+    width: 84px;
+    height: 84px;
+    border-radius: 18px;
+    object-fit: cover;
+  }
+
+  html body:not(.admin) .item-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    padding-inline-end: 4.4rem;
+  }
+
+  html body:not(.admin) .item-body p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+    font-size: 0.78rem;
+  }
+
+  html body:not(.admin) .item-meta {
+    padding-inline-end: 0;
+    margin-block-start: 0.35rem;
+  }
+
+  html body:not(.admin) .item .add-hint {
+    position: absolute;
+    inset-inline-end: 10px;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0;
+    line-height: 0;
+  }
+
+  html body:not(.admin) .item .add-hint::before {
+    content: "Add";
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  html[dir="rtl"] body:not(.admin) .item .add-hint::before {
+    content: "أضف";
+  }
+
+  /* ---- the two overlap defects ------------------------------------------ */
+  /* the search bar is sticky, so it is opaque and the scroll offset knows it */
+  html body:not(.admin) .search-shell {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--color-base-200);
+    padding-block: 0.45rem 0.6rem;
+  }
+
+  html {
+    scroll-padding-block-start: 78px;
+  }
+
+  /* the floating tab bar must never sit on the last row */
+  html body:not(.admin) {
+    padding-block-end: calc(104px + env(safe-area-inset-bottom, 0px));
+  }
+  /* the row keeps one action: the Add pill. The save star and the photo tag
+     live in the dish sheet, where there is room for them. */
+  html body:not(.admin) #menu .item .fav-btn,
+  html body:not(.admin) #menu .item .dish-badges {
+    display: none;
+  }
+
+  html body:not(.admin) .item-meta .price,
+  html body:not(.admin) .item .price {
+    color: var(--color-primary);
+  }
+
+  /* one pinned bar, not two: the app bar scrolls away, the search stays */
+  html body:not(.admin) .appbar {
+    position: relative;
+  }
+  /* the home hero is a soft card, not a dark slab */
+  html body:not(.admin) .hero,
+  html body:not(.admin) #hero {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    border-radius: 24px;
+    box-shadow: 0 6px 18px rgba(27, 38, 32, 0.06);
+    overflow: hidden;
+  }
+
+  html body:not(.admin) .hero-meta .chip,
+  html body:not(.admin) .hero-meta .table-chip,
+  html body:not(.admin) .hero-meta .badge {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    color: var(--color-base-content);
+  }
+  /* the active category is a flat sage pill, no gradient overlay */
+  html body:not(.admin) .rail-tile,
+  html body:not(.admin) .rail-tile[aria-pressed="true"],
+  html body:not(.admin) .rail-tile.is-active {
+    background-image: none;
   }
 }
