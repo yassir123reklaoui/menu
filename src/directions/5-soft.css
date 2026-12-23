@@ -1,0 +1,57 @@
+/* 05 — SOFT PRODUCT. Rounded 24px surfaces, sage and cream, thumbnail rows with
+   a text Add pill, segmented categories, a floating pill navigation. */
+:root, body, html[data-theme="light"] {
+  --color-base-100:#ffffff; --color-base-200:#f2f5f1; --color-base-300:#e2e8e0;
+  --color-base-content:#1b2620; --color-primary:#2f6b52; --color-primary-content:#ffffff;
+  --color-accent:#8fa88f; --gold-text:#2f6b52; --dl-accent:#2f6b52; --dl-accent-ink:#ffffff;
+}
+html, body, body:not(.admin) { background:#f2f5f1 !important; color:#1b2620 !important; font-family:system-ui,-apple-system,"Segoe UI",sans-serif !important; }
+.appbar { background:#f2f5f1 !important; border:0 !important; padding:12px 14px 6px !important; backdrop-filter:none !important; }
+.brand-mark { background:#2f6b52 !important; border-radius:16px !important; box-shadow:none !important; }
+.brand-name { font-size:1.05rem !important; font-weight:700 !important; }
+.theme-btn, .icon-btn, #lang-select { background:#fff !important; border:1px solid #e2e8e0 !important; border-radius:16px !important; box-shadow:0 2px 6px rgba(27,38,32,.05); }
+.search-field { background:#fff !important; border:1px solid #e2e8e0 !important; border-radius:18px !important; box-shadow:0 4px 14px rgba(27,38,32,.06); height:52px; }
+.filter-btn { background:#2f6b52 !important; border:0 !important; color:#fff !important; border-radius:18px !important; }
+#cat-nav, .rail { gap:8px !important; }
+.rail-tile { background:#fff !important; border:1px solid #e2e8e0 !important; border-radius:18px !important; padding:8px 10px !important; min-width:76px !important; }
+.rail-tile img, .rail-tile svg, .rail-icon { border-radius:14px !important; }
+.rail-label { font-size:.72rem !important; font-weight:600; color:#3d4f45 !important; }
+.rail-tile[aria-pressed="true"], .rail-tile.is-active { background:#2f6b52 !important; border-color:#2f6b52 !important; }
+.rail-tile[aria-pressed="true"] .rail-label, .rail-tile.is-active .rail-label { color:#fff !important; }
+.section-head h2, #specials-title { font-size:1.1rem !important; font-weight:750 !important; letter-spacing:-.01em; }
+.item { background:#fff !important; border:1px solid #e8ede8 !important; border-radius:24px !important; box-shadow:0 6px 18px rgba(27,38,32,.06) !important; }
+#menu { display:block !important; }
+#menu .item { margin-block-end:10px; }
+.item-main { display:flex !important; flex-direction:row !important; align-items:center; gap:12px; padding:10px !important; }
+.item-media { flex:0 0 84px; border-radius:18px; overflow:hidden; }
+.item-photo { width:84px !important; height:84px !important; object-fit:cover; border-radius:18px; }
+.item-body { padding:0 !important; flex:1 1 auto; }
+.item-body h3, .item h3 { font-family:system-ui !important; font-size:1rem !important; font-weight:700 !important; }
+.item-body p { font-size:.78rem !important; color:#68786f !important; -webkit-line-clamp:1 !important; }
+.item-meta { padding:0 !important; margin-block-start:6px !important; }
+.item-meta .price, .price { color:#2f6b52 !important; font-size:.9rem !important; font-weight:800 !important; }
+.item .add-hint { position:static !important; width:auto !important; height:36px !important; padding-inline:14px !important; border-radius:999px !important; background:#2f6b52 !important; color:#fff !important; box-shadow:none !important; margin-inline-start:auto; }
+.item .add-hint::before { content:"Add"; color:#fff !important; font-size:.78rem !important; font-weight:700; }
+.dish-badge { background:#eef4ef !important; color:#2f6b52 !important; border-radius:8px; font-size:.6rem !important; letter-spacing:.02em; text-transform:none; }
+.item .fav-btn { background:#fff !important; border:1px solid #e2e8e0 !important; color:#8fa88f !important; }
+#tabbar { background:#fff !important; border:1px solid #e8ede8 !important; border-radius:999px !important; inset-inline:16px !important; inset-block-end:12px !important; box-shadow:0 12px 30px rgba(27,38,32,.12) !important; padding:8px 10px !important; }
+#tabbar .tabbar-item, #tabbar .tabbar-center-label { color:#68786f !important; font-size:.62rem !important; font-weight:600; }
+#tabbar .tabbar-item.is-active { color:#2f6b52 !important; }
+#tabbar .tabbar-center-btn { background:#2f6b52 !important; color:#fff !important; border:0 !important; box-shadow:0 8px 20px rgba(47,107,82,.3) !important; }
+
+/* ---- shared fixes: the menu screen only, no doubled add word, solid bar ---- */
+.hero, #hero { display:none !important; }
+.item .add-hint { font-size:0 !important; line-height:0 !important; }
+.item .add-hint::before { display:block; }
+
+#menu, #menu > section { display:block !important; grid-template-columns:1fr !important; gap:0 !important; }
+#menu .item, #menu > section .item { margin-block-end:14px; }
+
+.appbar { background:#f2f5f1 !important; }
+.item .dish-badges, .item .fav-btn { display:none !important; }
+.item-body { min-width:0 !important; }
+.item-body p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+@layer critical {
+  .item .add-hint { background:#2f6b52 !important; color:#fff !important; }
+}
