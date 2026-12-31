@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '31.3.0';
+ let slots = [], lastFocus = null; const VERSION = '31.4.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -403,7 +403,7 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
   setText('filter-empty', 'filterEmpty');
   // Round 17 nav (owner reference): Home · Menu · [raised order] · Orders · Profile
   setText('tab-home-label', 'tabHome'); setText('tab-menu-label', 'tabMenu');
-  setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabInfo'); setText('tab-order-label', 'tabOrder');
+  setText('tab-orders-label', 'tabOrders'); setText('tab-info-label', 'tabProfile'); setText('info-btn', 'infoTitle'); setText('tab-order-label', 'tabOrder');
   const centre = $('tab-order');
   if (centre) centre.setAttribute('aria-label', t('tabOrder'));
   $('tabbar').setAttribute('aria-label', t('sections'));
@@ -480,13 +480,16 @@ let serverMenuPending = null, ordersRefreshError = '', accountSyncing = false, a
  }
  function renderDiet() {
   const bar = $('diet-bar'); const chips = $('diet-chips');
-  const available = MenuMenu.DIETARY.filter((tag) => menu.items.some((item) => (item.diet || []).indexOf(tag) !== -1));
-  if (!available.length) { bar.hidden = true; return; }
+  const available = MenuMenu.DIETARY;
   bar.hidden = false; setText('diet-label', 'filterDiet');
   chips.innerHTML = '';
   for (const tag of available) {
    const chip = el('button', 'chip', t('diet.' + tag)); chip.type = 'button';
    chip.setAttribute('aria-pressed', dietFilters.has(tag) ? 'true' : 'false');
+   const count = menu.items.filter((item) => (item.diet || []).indexOf(tag) !== -1).length;
+   chip.disabled = count === 0;
+   chip.textContent = t('diet.' + tag) + ' (' + count + ')';
+   if (!count) chip.title = t('filterDietNone');
    chip.addEventListener('click', () => {
     if (dietFilters.has(tag)) dietFilters.delete(tag); else dietFilters.add(tag);
     renderDiet(); renderMenu();
@@ -587,7 +590,12 @@ function itemCard(item) {
  }
  body.append(title, desc, meta);
  // One unavailable message only: the pill below carries the reason.
- const hint = el('span', 'add-hint'); hint.textContent = state.available ? t('add') : reasonText(state);
+ const hint = el('button', 'add-hint'); hint.type = 'button';
+ const reason = state.available ? '' : reasonText(state);
+ hint.textContent = state.available ? t('add') : reason;
+ hint.disabled = !state.available;
+ hint.setAttribute('aria-label', state.available ? t('add') + ': ' + pick(item.name) : reason);
+ hint.addEventListener('click', () => quickAdd(item, hint));
  const media = el('span', 'item-media');
  const photo = photoOf(item, 'card');
  if (photo) {
@@ -604,13 +612,13 @@ function itemCard(item) {
   for (const badge of badges) stack.appendChild(el('span', 'dish-badge ' + badge.cls, badge.text));
   media.appendChild(stack);
  }
- main.append(media, body, hint); main.addEventListener('click', () => openSheet(item));
+ main.append(media, body); main.addEventListener('click', () => openSheet(item));
  const star = el('button', 'fav-btn', MenuFavourites.has(favourites, item.id) ? '★' : '☆');
  star.type = 'button';
  star.setAttribute('aria-pressed', String(MenuFavourites.has(favourites, item.id)));
  star.setAttribute('aria-label', t(MenuFavourites.has(favourites, item.id) ? 'favouriteRemove' : 'favouriteAdd', { name: pick(item.name) }));
  star.addEventListener('click', () => toggleFavourite(item));
- card.append(main, star);
+ card.append(main, hint, star);
  return card;
 }
 function renderMenu() {
@@ -681,6 +689,7 @@ function renderMenu() {
   }
   const clear = $('allergen-clear'); clear.hidden = filters.size === 0 && !query && !activeCat && dietFilters.size === 0;
   clear.textContent = t('clear') + (hiddenCount ? ' · ' + t('hiddenCount', { n: hiddenCount }) : '');
+  renderSpecials();
   return shownCount;
  }
  function renderSheetFav() {
@@ -863,7 +872,7 @@ function renderMenu() {
    const offer = priced.codeOffer || {}; note.textContent = t('codeBelowMin', { amount: money(offer.minSubtotalMinor || 0) });
   } else if (priced.codeStatus) note.textContent = t(offerCodeKey(priced.codeStatus));
   else if (priced.offer) note.textContent = t('offerApplied', { name });
-  else note.textContent = '';
+  else note.textContent = date ? new Intl.DateTimeFormat(lang, { dateStyle: 'full', numberingSystem: 'latn', timeZone: restaurantTz() }).format(bookingSlots[0].atMs) : '';
   note.className = 'small ' + (priced.codeStatus && priced.codeStatus !== 'ok' && !priced.offer ? 'offer-warn' : 'muted');
  }
  function guestProblemText(problem) {
@@ -890,6 +899,10 @@ function renderMenu() {
   $('address-box').hidden = !(enabled && guest.mode === 'delivery');
   const check = guestCheck();
   const note = $('guest-note');
+  const phoneBad = !check.ok && check.problems[0].field === 'phone';
+  phoneInput.setAttribute('aria-invalid', String(phoneBad));
+  phoneInput.setAttribute('aria-describedby', 'guest-note');
+  phoneInput.classList.toggle('invalid-field', phoneBad);
   if (!check.ok) note.textContent = guestProblemText(check.problems[0]);
   else if (enabled && guest.mode === 'delivery' && priced && priced.fee && priced.fee.freeOverMinor > 0 && !priced.fee.waived) {
    note.textContent = t('deliveryFree', { amount: money(priced.fee.freeOverMinor) });
@@ -1052,7 +1065,7 @@ function renderMenu() {
     : t('closedNotice', { when: state.nextOpenMs ? MenuHours.formatDayTime(restaurantTz(), state.nextOpenMs, lang) : '' }))
    : deliveryBlocked ? (priced.deliveryQuote.reason === 'below-minimum'
       ? t('r24.belowMin', { amount: money(priced.deliveryQuote.missingMinor || 0) }) : t('r24.outside'))
-   : !details.ok ? guestProblemText(details.problems[0])
+   : !details.ok ? ''
    // 30.1: a missing WhatsApp number no longer stops the order. The order is
    // written to the log as queued-unsent, which is the state the console
    // already models, and the guest is told the truth instead of being sent to
@@ -1448,7 +1461,10 @@ function renderMenu() {
   setText('status-device-note', platformConfigured() ? 'statusDeviceNote' : '');
   const list = $('my-orders-list'); list.innerHTML = '';
   const refreshBtn = $('my-orders-refresh');
-  if (refreshBtn) { refreshBtn.textContent = t('ordersRefresh'); refreshBtn.disabled = !platformConfigured() || ordersRefreshing; }
+  if (refreshBtn) { refreshBtn.textContent = t('ordersRefresh'); refreshBtn.disabled = !platformConfigured() || ordersRefreshing;
+   refreshBtn.title = !platformConfigured() ? t('ordersRefreshLocal') : ''; }
+  const refreshNote = $('my-orders-refreshed');
+  if (refreshNote && !platformConfigured() && !ordersRefreshing) refreshNote.textContent = t('ordersRefreshLocal');
   // Round 22: checking is a wait and a failure is a failure: the list keeps
   // what this device has, and the state line says which one is happening.
   const stateBox = $('my-orders-state');
@@ -1489,7 +1505,7 @@ function renderMenu() {
    // Round 25 stage 2: the sentence is its own block, the actions its own row.
    // Bare text nodes next to buttons let a short order pull its actions onto the
    // sentence line, which reads as a jumble at 390 in Arabic.
-   const li = el('li');
+   const li = el('li', 'order');
    li.appendChild(el('p', 'order-line', when + (o.table ? ' · ' + t('table') + ' ' + isolateText(o.table) : '') +
     ' · ' + MenuMoney.formatMoney(o.totalMinor, o.currency, lang) + ' · ' + t(o.status === 'queued' ? 'orderQueued' : 'orderSent') + ' · ' + t('status.' + kitchenStatusOf(o)) +
     (o.platformUpdatedAtMs ? ' · ' + t('trackingLastUpdated', { time: isolateText(formatWhen(o.platformUpdatedAtMs)) }) : '') +
@@ -1542,7 +1558,7 @@ function renderMenu() {
   for (const b of items) {
    const when = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn', timeZone: restaurantTz() }).format(b.atMs);
    const statusKey = b.status === 'confirmed' ? 'bookingConfirmed' : b.status === 'declined' ? 'bookingDeclined' : 'bookingPending';
-   list.appendChild(el('li', '', when + ' · ' + b.party + ' · ' + b.name + ' · ' + t(statusKey)));
+   list.appendChild(el('li', 'order', when + ' · ' + t('partySize') + ': ' + b.party + ' · ' + b.name + ' · ' + t(statusKey)));
   }
  }
  let bookingSlots = [];
@@ -1557,15 +1573,18 @@ function renderMenu() {
  }
  function renderBookingSlots() {
   const date = $('booking-date').value;
-  const select = $('booking-time'); select.innerHTML = '';
+  const select = $('booking-time'); const previous = select.value; select.innerHTML = '';
   const result = date ? MenuBookings.slotsFor(menu.restaurant, date, Date.now(), restaurantTz())
    : { slots: [], closed: false };
   bookingSlots = result.slots || [];
   for (const slot of bookingSlots) {
    const option = el('option'); option.value = String(slot.atMs);
-   option.textContent = MenuHours.formatTime(restaurantTz(), slot.atMs, lang);
+   const slotDay = MenuClosures.dayKey(slot.atMs, restaurantTz());
+   option.textContent = MenuHours.formatTime(restaurantTz(), slot.atMs, lang)
+    + (slotDay !== date ? ' · ' + new Intl.DateTimeFormat(lang, { dateStyle: 'medium', numberingSystem: 'latn', timeZone: restaurantTz() }).format(slot.atMs) : '');
    select.appendChild(option);
   }
+  if (previous && bookingSlots.some((slot) => String(slot.atMs) === previous)) select.value = previous;
   select.disabled = !bookingSlots.length;
   const note = $('booking-slot-note');
   if (result.closed) {
@@ -1876,7 +1895,10 @@ function renderMenu() {
   const available = view.items.filter((item) => itemStatus(item).available);
   const flagged = available.filter((item) => item.special === true);
   const pool = flagged.length ? flagged : available.filter((item) => !!photoOf(item));
-  return pool.slice(0, 6);
+  const selection = MenuFilters.select({ ...menu, items: pool, categories: view.categories }, {
+   query, lang, allergens: filters, diet: dietFilters, favourites, category: activeCat,
+  });
+  return selection.sections.flatMap((section) => section.items).slice(0, 6);
  }
  function renderSpecials() {
   const section = $('specials'); const track = $('specials-track'); if (!section || !track) return;
@@ -2083,6 +2105,7 @@ function showSlide(index) {
    const head = panel.querySelector('.sheet-head'); if (!head) continue;
    let startY = null, dy = 0;
    head.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('button, a, input, select, textarea')) return;
     startY = event.clientY; dy = 0; panel.classList.add('is-dragging');
     head.setPointerCapture(event.pointerId);
    });
@@ -2121,12 +2144,16 @@ function showSlide(index) {
   }
   card.appendChild(list);
   body.appendChild(card);
-  const contact = el('div', 'info-block');
-  contact.appendChild(el('h3', '', t('infoContact')));
   const number = String(menu.restaurant.whatsapp || '').replace(/[^0-9]/g, '');
-  if (number) contact.appendChild(el('p', '', '+' + number));
-  if (menu.restaurant.address) contact.appendChild(el('p', '', String(menu.restaurant.address)));
-  body.appendChild(contact);
+  const address = typeof menu.restaurant.address === 'object'
+   ? pick(menu.restaurant.address) : String(menu.restaurant.address || '');
+  if (number || address) {
+   const contact = el('div', 'info-block');
+   contact.appendChild(el('h3', '', t('infoContact')));
+   if (number) contact.appendChild(el('p', '', '+' + number));
+   if (address) contact.appendChild(el('p', '', address));
+   body.appendChild(contact);
+  }
   const allergies = el('div', 'info-block');
   allergies.appendChild(el('h3', '', t('infoAllergens')));
   allergies.appendChild(el('p', 'small muted', t('infoAllergensNote')));
@@ -2269,6 +2296,14 @@ function showSlide(index) {
   renderMyOrders(); renderMyBookings(); scrollToId('my-orders');
   refreshOrderStatuses(false).catch(() => {});
  }
+ function showProfile() {
+  closeAnyPanel();
+  if (homeMode) { homeMode = false; renderAll(); }
+  const box = $('my-orders'); box.hidden = false;
+  $('my-orders-btn').setAttribute('aria-expanded', 'true');
+  renderMyOrders(); renderMyBookings(); renderAccountBox();
+  scrollToId('account-box');
+ }
  function setActiveTab(which) {
   document.body.dataset.tab = which;
   document.querySelectorAll('#tabbar [data-tab]').forEach((node) => {
@@ -2295,13 +2330,15 @@ function showSlide(index) {
    if (which === 'home') { closeAnyPanel(); openHome(); return; }
    if (which === 'menu') { closeAnyPanel(); if (homeMode) { homeMode = false; renderAll(); } scrollToId('menu'); return; }
    if (which === 'orders') { showMyOrders(); return; }
-   if (which === 'info') { renderInfo(); openPanel('info'); }
+   if (which === 'profile' || which === 'info') { showProfile(); }
   });
   $('filter-btn').addEventListener('click', openFilter);
   $('filter-close').addEventListener('click', closeFilter);
   $('filter-overlay').addEventListener('click', closeFilter);
   $('filter-done').addEventListener('click', () => { closeFilter(); renderMenu(); });
   $('info-close').addEventListener('click', () => closePanel('info'));
+  const infoBtn = $('info-btn');
+  if (infoBtn) infoBtn.addEventListener('click', () => { renderInfo(); openPanel('info'); });
   $('info-overlay').addEventListener('click', () => closePanel('info'));
   $('hero-cta').addEventListener('click', () => {
    const item = heroSpecialItem();

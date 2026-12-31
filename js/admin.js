@@ -846,6 +846,7 @@ function initQuickNav() {
  if (closeBtn) closeBtn.addEventListener('click', () => { setOpen(false); if (more) more.focus(); });
  tabs.addEventListener('click', (event) => { if (event.target.closest('.tab') && isPhone()) setOpen(false); });
  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && tabs.classList.contains('is-open')) { setOpen(false); if (more) more.focus(); } });
+ document.addEventListener('click', (event) => { if (tabs.classList.contains('is-open') && isPhone() && !event.target.closest('#tabs,#quicknav')) setOpen(false); });
  const observer = new MutationObserver(sync);
  observer.observe(tabs, { subtree: true, attributes: true, attributeFilter: ['aria-selected'] });
  window.addEventListener('resize', () => { if (!isPhone()) setOpen(false); });
@@ -1566,7 +1567,7 @@ function activateTab(panel, options) {
    chip('Queued unsent', String(strip.queued), 'orders'),
    chip('Service waiting', String(MenuService.waitingToday(MenuService.loadLog().requests,
     { profileId: activeId(), nowMs: Date.now(), tz })), 'service'),
-   chip('Menu health', MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) }).score + ' / 100', 'costs'),
+   chip(TT('Menu health'), MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) }).score + ' / 100', 'costs'),
    chip('Inbox unread', String(MenuInbox.unreadCount(inboxModel().items)), 'inbox'),
    chip('Running offers', String(strip.runningOffers), 'offers'),
    chip('Last revision', strip.lastRevisionAtMs
@@ -1607,12 +1608,13 @@ function activateTab(panel, options) {
   };
   warnBox.innerHTML = '';
   const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) });
-  const fixCount = health.deductions.length + result.warnings.length;
-  if (fixCount) {
+  const fixCount = health.deductions.length;
+  const warningCount = result.warnings.length;
+  if (fixCount || warningCount) {
    // 31.3.0: on a phone the pills fold into one row that opens them again;
    // the desktop layout is untouched.
    const summary = el('button', { class: 'health-summary', type: 'button', 'aria-expanded': 'false' }, [
-    el('span', { text: TT('Health {score}/100 · {n} to fix', { score: health.score, n: fixCount }) }),
+    el('span', { text: TT('Health {score}/100 · {n} to fix', { score: health.score, n: fixCount }) + (warningCount ? ' · ' + TT('{n} warnings', { n: warningCount }) : '') }),
     el('span', { class: 'health-summary-chevron', 'aria-hidden': 'true', text: '⌄' }),
    ]);
    summary.addEventListener('click', () => {
@@ -8443,7 +8445,7 @@ function registerAdminServiceWorker() {
      }
      if ('caches' in window) {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== 'menu-v' + (targetVersion || '31.3.0')).map((k) => caches.delete(k)));
+      await Promise.all(keys.filter((k) => k !== 'menu-v' + (targetVersion || '31.4.0')).map((k) => caches.delete(k)));
      }
     } catch (e) { /* versioned assets still bust on reload */ }
     location.reload();
@@ -8468,7 +8470,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '31.3.0') { targetVersion = data.version; showBanner(); } })
+  .then((data) => { if (data && data.version && data.version !== '31.4.0') { targetVersion = data.version; showBanner(); } })
   .catch(() => {});
 }
 function renderAll() {
