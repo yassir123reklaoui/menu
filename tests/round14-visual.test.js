@@ -17,7 +17,7 @@ test('owner QA: drawer foot scrolls internally, hero is one clean card',()=>{
  assert.match(css,/\.drawer-foot,\.sheet-foot\{[^}]*env\(safe-area-inset-bottom\)/);
  assert.match(css,/\.hero\{position:relative;display:grid;gap:0\}/);
  assert.match(css,/\.hero-track\{[^}]*overflow:hidden;border-radius:28px 28px 0 0/);
- assert.match(css,/\.hero-photo\{position:absolute;inset:0;width:100%;height:100%;object-fit:cover\}/);
+ assert.match(css,/\.hero-slide>\.hero-photo\{position:absolute;inset:0;width:100%;height:100%;object-fit:cover/);
  assert.match(css,/\.tabbar\{position:fixed;z-index:75/);
  assert.match(css,/\.tabbar-item\.is-active/);
 });

@@ -36,7 +36,7 @@ test('round22: every control the audit measured is overridden in that block', ()
   [/\.save-btn\{[^}]*width:44px;height:44px/, 'the saved-restaurant button'],
   [/\.stepper button\{width:44px;height:44px/, 'the quantity steppers'],
   [/\.special-add\{[^}]*min-height:46px/, 'the special add button'],
-  [/\.add-hint,\.special-add\{width:44px;height:44px/, 'the dish add disc'],
+  [/\.add-hint\{justify-self:end;[^}]*min-height:44px/, 'the dish add pill'],
   [/\.search-field\{[^}]*min-height:56px/, 'the search field a thumb taps into'],
   [/\.radio\{[^}]*min-height:44px/, 'the radio rows'],
   [/\.btn\{[^}]*min-height:48px/, 'the shared button'],

@@ -82,7 +82,7 @@ test('the hero pills sit on their own line, clear of the divider and the tab bar
  // under the photo track, and the page pads clear of the fixed tab bar.
  assert.match(css, /\.hero-meta\{display:flex;flex-wrap:wrap/);
  assert.match(css, /\.hero \.chip\{[^}]*border-radius:var\(--pill\)/);
- assert.match(css, /body:not\(\.admin\)\{padding-block-end:110px\}/);
+ assert.match(css, /body:not\(\.admin\)\{padding-block-end:150px\}/);
  assert.match(css, /@media \(max-width:720px\)[\s\S]{0,900}\.hero-track,\.hero-copy\{min-height:290px\}/);
 });
 
@@ -92,7 +92,7 @@ test('desktop uses the width: multi-column discovery, wider hero, roomier menu',
  // .menu-grid rule exists but renderMenu never applies it; gap noted.)
  assert.match(css, /--content:1440px/);
  assert.match(css, /\.app\{width:min\(var\(--content\),calc\(100% - 2\*var\(--gutter\)\)\)/);
- assert.match(css, /\.restaurant-list\{display:grid;gap:20px;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(360px,100%\),560px\)\)\}/);
+ assert.match(css, /\.restaurant-list\{display:grid;gap:20px;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(360px,100%\),1fr\)\)\}/);
  assert.match(css, /\.menu-grid,\.items-grid\{display:grid;gap:18px;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(300px,100%\),1fr\)\)\}/);
  assert.match(css, /\.hero-track\{[^}]*min-height:320px/);
  assert.match(css, /html\{background:var\(--bg\);scroll-behavior:smooth\}/);

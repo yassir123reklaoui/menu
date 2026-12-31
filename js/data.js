@@ -64,7 +64,7 @@
      { id: 'large', name: L('Large','كبير','Grand','Grande'), priceDeltaMinor: 1000 },
     ] },
    ] },
-  { id: 'mint-tea', categoryId: 'drinks', priceMinor: 1500, allergens: [], available: true, photoUrl: 'photos/categories/coffee.webp',
+  { id: 'mint-tea', categoryId: 'drinks', priceMinor: 1500, allergens: [], available: true, photoUrl: 'photos/dish-mint-tea.webp',
    name: L('Mint Tea','أتاي بالنعناع','Thé à la menthe','Té de menta'), desc: L('Fresh mint, poured high.','نعناع طازج، يُصب من علو.','Menthe fraîche, versé de haut.','Menta fresca, servido desde lo alto.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [

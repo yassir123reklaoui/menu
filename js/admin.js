@@ -1609,7 +1609,7 @@ function activateTab(panel, options) {
   const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) });
   const fixCount = health.deductions.length + result.warnings.length;
   if (fixCount) {
-   // 31.1.0: on a phone the pills fold into one row that opens them again;
+   // 31.2.0: on a phone the pills fold into one row that opens them again;
    // the desktop layout is untouched.
    const summary = el('button', { class: 'health-summary', type: 'button', 'aria-expanded': 'false' }, [
     el('span', { text: TT('Health {score}/100 · {n} to fix', { score: health.score, n: fixCount }) }),
@@ -8436,7 +8436,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '31.1.0') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '31.2.0') showBanner(); })
   .catch(() => {});
 }
 function renderAll() {
