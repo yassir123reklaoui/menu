@@ -8338,3 +8338,121 @@ html body:not(.admin), html body:not(.admin) .app { overflow-x: clip; }
 /* 30.2.3: one card per view in the carousel — no neighbour sliver at the page edge */
 html body:not(.admin) .specials-track { gap: 0; }
 html body:not(.admin) .specials-track { padding-inline: 0; }
+
+/* ---- 30.3 motion polish: vanilla adaptations of Affect UI / NumberFlow /
+   Magic UI / Liquid Glass / dnd kit / Bezier Easing / Motion / React Bits /
+   Animate UI patterns. No dependencies; cohesive with the v30.2 language
+   (white surfaces, one orange accent, bold sans). ---- */
+:root {
+  --ease-spring: cubic-bezier(.34, 1.4, .64, 1);
+  --ease-out-soft: cubic-bezier(.22, .9, .28, 1);
+  --ease-in-out-soft: cubic-bezier(.65, 0, .35, 1);
+  --dur-press: 140ms; --dur-ui: 240ms; --dur-sheet: 380ms;
+}
+/* Liquid Glass: translucent blurred nav, cart bar, sheets and drawers.
+   Solid fallback first for browsers without backdrop-filter; text keeps
+   full contrast on the tinted surface in both themes. */
+html body:not(.admin) .tabbar, html body:not(.admin) #cart-fab,
+html body:not(.admin) .sheet, html body:not(.admin) .drawer,
+html body.admin .admin-bar {
+  background-color: var(--card);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  html body:not(.admin) .tabbar, html body:not(.admin) .sheet,
+  html body:not(.admin) .drawer, html body.admin .admin-bar {
+    background-color: color-mix(in srgb, var(--card) 82%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 12px 32px rgba(0,0,0,.14);
+  }
+  html body:not(.admin) #cart-fab {
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    backdrop-filter: blur(14px) saturate(1.4);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 14px 34px rgba(0,0,0,.22);
+  }
+}
+/* Motion / Animate UI micro-interactions: spring press, hover lift. */
+html body .btn, html body button, html body .chip, html body .tabbar-item {
+  transition: transform var(--dur-press) var(--ease-spring),
+    background-color var(--dur-ui) var(--ease-out-soft),
+    border-color var(--dur-ui) var(--ease-out-soft),
+    box-shadow var(--dur-ui) var(--ease-out-soft);
+}
+html body .btn:active, html body .chip:active, html body .tabbar-item:active {
+  transform: scale(.96);
+}
+@media (hover: hover) {
+  html body:not(.admin) .item, html body:not(.admin) .restaurant-card,
+  html body.admin .card {
+    transition: transform var(--dur-ui) var(--ease-out-soft),
+      box-shadow var(--dur-ui) var(--ease-out-soft);
+  }
+  html body:not(.admin) .item:hover, html body:not(.admin) .restaurant-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 36px rgba(0,0,0,.13);
+  }
+}
+/* Sheets/drawers ride the spring curve. */
+html body .sheet, html body .drawer {
+  transition: transform var(--dur-sheet) var(--ease-spring), visibility 0s linear var(--dur-sheet);
+}
+/* Magic UI: animated gradient border + shimmer on specials and primary CTA. */
+@keyframes magic-border { to { background-position: 200% 50%; } }
+html body:not(.admin) .special-card, html body:not(.admin) .hero-slide {
+  position: relative;
+}
+html body:not(.admin) .special-card::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px;
+  background: linear-gradient(110deg, transparent 30%, var(--dl-accent, #c7331a) 50%, transparent 70%);
+  background-size: 200% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: magic-border 3.2s linear infinite; pointer-events: none;
+}
+@keyframes magic-shimmer { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+html body:not(.admin) #checkout-btn, html body.admin #save-button:not([disabled]) {
+  background-image: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%);
+  background-size: 220% 100%;
+  animation: magic-shimmer 2.8s var(--ease-in-out-soft) infinite;
+}
+/* NumberFlow: rolling totals stay tabular, slight rise while rolling. */
+#cart-total, #cart-fab-total { font-variant-numeric: tabular-nums; display: inline-block; }
+.nf-rolling { animation: nf-rise .42s var(--ease-spring); }
+@keyframes nf-rise { 0% { transform: translateY(3px); opacity: .65; } 100% { transform: none; opacity: 1; } }
+/* React Bits: word-by-word heading reveal. */
+.rb-word {
+  display: inline-block; opacity: 0; transform: translateY(.45em);
+  animation: rb-rise .55s var(--ease-spring) forwards;
+  animation-delay: calc(var(--rb-i, 0) * 70ms);
+}
+@keyframes rb-rise { to { opacity: 1; transform: none; } }
+/* Affect UI: soft entrance for cards/panels, staggered by DOM order. */
+@keyframes affect-in { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
+html body:not(.admin) .restaurant-card, html body.admin .card {
+  animation: affect-in .45s var(--ease-out-soft) both;
+}
+/* dnd kit: drag states for sortable rows. */
+.dnd-row { cursor: grab; }
+.dnd-row:active { cursor: grabbing; }
+.dnd-row.is-dragging { opacity: .45; transform: scale(.99); }
+.dnd-row.is-drop-target { outline: 2px dashed var(--dl-accent, #c7331a); outline-offset: -2px; }
+/* Focus stays visible through every effect (AA). */
+html body :focus-visible { outline: 3px solid var(--dl-accent, #c7331a); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .rb-word, .nf-rolling, html body:not(.admin) .restaurant-card, html body.admin .card {
+    animation: none !important; opacity: 1 !important; transform: none !important;
+  }
+  html body:not(.admin) .special-card::after,
+  html body:not(.admin) #checkout-btn, html body.admin #save-button {
+    animation: none !important;
+  }
+  html body .btn, html body button, html body .chip, html body .tabbar-item,
+  html body .sheet, html body .drawer, html body:not(.admin) .item {
+    transition: none !important;
+  }
+  html body .btn:active, html body .chip:active { transform: none !important; }
+}
+@media print {
+  html body:not(.admin) .special-card::after { display: none; }
+  .rb-word { opacity: 1; transform: none; animation: none; }
+}

@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '30.2.2';
+ let slots = [], lastFocus = null; const VERSION = '30.3.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -897,7 +897,7 @@ function renderMenu() {
  }
  function refreshCheckout() {
   const subtotal = cartSubtotalMinor(), priced = priceCart(subtotal);
-  renderOffer(subtotal, priced); $('cart-total').textContent = money(priced.totalMinor); renderCheckout(priced);
+  renderOffer(subtotal, priced); MenuMotion.flowMoney($('cart-total'), priced.totalMinor, money); renderCheckout(priced);
   return priced;
  }
  function renderCart() {
@@ -972,7 +972,7 @@ function renderMenu() {
    side.append(stepper, amount); li.append(left, side); list.appendChild(li);
   }
   const subtotal = cartSubtotalMinor(), priced = priceCart(subtotal);
-  renderOffer(subtotal, priced); $('cart-total').textContent = money(priced.totalMinor);
+  renderOffer(subtotal, priced); MenuMotion.flowMoney($('cart-total'), priced.totalMinor, money);
   const prepLine = $('prep-estimate'); const prepLabel = count ? prepText(cartPrep()) : '';
   prepLine.hidden = !prepLabel; prepLine.textContent = prepLabel;
   renderTiming(); renderCheckout(priced);
@@ -1678,7 +1678,7 @@ function renderMenu() {
   $('cart-fab-count').textContent = count;
   setText('cart-fab-label', 'cart');
   const fabTotal = $('cart-fab-total');
-  if (fabTotal) fabTotal.textContent = money(cartSubtotalMinor());
+  if (fabTotal) MenuMotion.flowMoney(fabTotal, cartSubtotalMinor(), money);
   const show = count > 0 && document.body.dataset.tab !== 'orders';
   fab.hidden = !show;
   // styles.css retires the FAB with display:none !important; the inline
@@ -1886,7 +1886,7 @@ function renderMenu() {
   if (!items.length) return;
   setText('specials-title', 'specialsTitle'); setText('specials-hint', 'specialsHint');
   items.forEach((item, index) => {
-   // 30.2.2: the carousel uses the same card as the menu grid; the track is
+   // 30.3.0: the carousel uses the same card as the menu grid; the track is
    // what makes it scroll, not a second card component.
    const card = itemCard(item);
    card.classList.add('special-card');
@@ -2617,7 +2617,7 @@ function showSlide(index) {
   if (homeBtn) homeBtn.hidden = homeMode;
   if (!homeMode) return;
   setText('discovery-kicker', 'homeKicker');
-  $('discovery-title').textContent = t('homeTitle');
+  if ($('discovery-title').dataset.rbText !== t('homeTitle')) { $('discovery-title').dataset.rbText = t('homeTitle'); MenuMotion.revealWords($('discovery-title'), t('homeTitle')); }
   $('discovery-sub').textContent = t('homeSubtitle');
   setText('restaurant-search-label', 'searchRestaurants');
   const search = $('restaurant-search');
