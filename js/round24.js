@@ -94,6 +94,16 @@
   if (branches.length) host.appendChild(label);
   const branchNote = document.createElement('p'); branchNote.className = 'small muted'; branchNote.textContent = t('r24.branchApplied');
   if (branches.length) host.appendChild(branchNote);
+  else {
+   const doc = window.MenuMenu ? window.MenuMenu.getMenu() : null;
+   const rest = doc && doc.restaurant ? doc.restaurant : {};
+   const nm = rest.name && typeof rest.name === 'object' ? (rest.name[lang()] || rest.name.en || '') : String(rest.name || '');
+   if (nm) {
+    const info = document.createElement('p'); info.className = 'r24-branch-info';
+    info.textContent = t('r24.branch') + ': ' + nm + (rest.city ? ' · ' + rest.city : '');
+    host.appendChild(info);
+   }
+  }
   const row = document.createElement('div'); row.className = 'r24-row';
   const kmLabel = document.createElement('label'); kmLabel.textContent = t('r24.distanceKm');
   const km = document.createElement('input'); km.type = 'number'; km.min = '0'; km.step = '0.1'; km.value = '2'; km.id = 'r24-km';

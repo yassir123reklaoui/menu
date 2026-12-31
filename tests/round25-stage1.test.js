@@ -11,8 +11,8 @@ const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 
 test('round25 stage1: the card, the rail and the sheet are one system in the stylesheet', () => {
   // 31.0: the photo is the card's top at 16/10; Add is a deep-green circle.
-  assert.match(css, /\.item-media\{position:relative;display:block;overflow:hidden;aspect-ratio:16\/10;max-height:240px;background:var\(--cream\)\}/);
-  assert.match(css, /\.add-hint,\.special-add\{width:44px;height:44px;[^}]*border-radius:50%;background:var\(--green\);color:#fff/);
+  assert.match(css, /\.item-media\{position:relative;display:block;overflow:hidden;aspect-ratio:16\/10;max-height:240px/);
+  assert.match(css, /\.add-hint\{justify-self:end;[^}]*border-radius:var\(--pill\);background:var\(--green\);color:#fff/);
   // No dead card foot: the card itself carries no padding.
   assert.match(css, /\.item\{position:relative;display:grid;overflow:hidden;[^}]*padding:0;/);
   // The rail is a nowrap pill scroller; the chosen tile is deep green, and

@@ -68,6 +68,6 @@ test('round24 i18n exact in four languages; 31.0 CSS both themes', () => {
  assert.match(css, /Menu 31\.0 — complete redesign, one consolidated system/);
  assert.match(css, /--bg:#F7F3EA; --card:#FFFFFF/);
  assert.match(css, /html\[data-theme="dark"\]\{\s*--bg:#0D1712; --card:#16241C/);
- assert.match(css, /\.rail-photo,\.rail-icon\{width:26px;height:26px;border-radius:50%/);
+ assert.match(css, /\.rail-icon svg\{width:20px;height:20px/);
  assert.match(css, /\.r24-side\{position:fixed;z-index:95/);
 });

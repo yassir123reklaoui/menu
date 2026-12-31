@@ -33,7 +33,7 @@
    tags: ['briouat', 'dessert', 'pastry', 'بريوات'] },
   { id: 'chebakia', src: 'photos/dish-chebakia.webp', prompt: 'Chebakia sesame cookies, honey glaze, ramadan table',
    tags: ['chebakia', 'dessert', 'cookie', 'شباكية'] },
-  { id: 'mint-tea', src: 'photos/categories/coffee.webp', prompt: 'Moroccan mint tea poured from a silver teapot into a gilded glass',
+  { id: 'mint-tea', src: 'photos/dish-mint-tea.webp', prompt: 'Moroccan mint tea poured from a silver teapot into a gilded glass',
    tags: ['tea', 'drinks', 'mint', 'شاي'] },
   { id: 'orange-juice', src: 'photos/categories/drinks.webp', prompt: 'Fresh orange juice in a tall glass, oranges, morning light',
    tags: ['juice', 'drinks', 'orange', 'عصير'] },

@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '31.1.0';
+ let slots = [], lastFocus = null; const VERSION = '31.2.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -1886,7 +1886,7 @@ function renderMenu() {
   if (!items.length) return;
   setText('specials-title', 'specialsTitle'); setText('specials-hint', 'specialsHint');
   items.forEach((item, index) => {
-   // 31.1.0: the carousel uses the same card as the menu grid; the track is
+   // 31.2.0: the carousel uses the same card as the menu grid; the track is
    // what makes it scroll, not a second card component.
    const card = itemCard(item);
    card.classList.add('special-card');
@@ -2071,7 +2071,7 @@ function showSlide(index) {
      ticking = false;
      const shift = Math.min(window.scrollY * 0.12, 64);
      const photo = document.querySelector('.hero-slide.is-active .hero-photo');
-     if (photo) photo.style.transform = 'translate3d(0,' + shift.toFixed(1) + 'px,0) scale(1.04)';
+     if (photo) photo.style.transform = 'translate3d(0,' + (shift*0.35).toFixed(1) + 'px,0) scale(1.14)';
     });
    }, { passive: true });
   }

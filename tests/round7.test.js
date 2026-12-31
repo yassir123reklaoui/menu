@@ -139,7 +139,7 @@ test('every design pair is WCAG AA, including the sold-out pill that used to fai
   assert.match(css, /\.status-pill\.is-closed,\.badge\.is-closed,\.dish-badge\.is-closed\{background:var\(--danger-soft\);color:var\(--danger\)\}/);
   assert.match(css, /\.btn\[disabled\], \.btn\[aria-disabled="true"\] \{[^}]*background:var\(--cream\);color:var\(--muted\)/);
   // 31.0 dims an unavailable card as a whole (opacity) — no muted add-hint.
-  assert.match(css, /\.item\.unavailable\{opacity:\.6\}/);
+  assert.match(css, /\.item\.unavailable \.item-media\{filter:grayscale/);
 });
 
 test('the elevation layer is one system: hero, rhythm, cards, empty states, timeline', () => {
