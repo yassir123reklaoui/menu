@@ -77,13 +77,13 @@ test('Z-report text carries the close figures', () => {
   assert.match(text, /2 × Tagine/);
 });
 
-test('i18n parity at 1474 keys and 31.0 consolidated layer present', () => {
+test('i18n parity at 1488 keys and 31.0 consolidated layer present', () => {
   const keys = Object.keys(i18n.STRINGS.en);
   // 213 after round 6; round 7 added 44 keys in all four languages (tracking,
   // prep, empty states, the missing booking title, the weekly digest).
   // Round 13 keeps the count in step: 525 at round 12, 774 after the account
   // box, the read-only server menu, the re-order flags and the platform panel.
-  assert.equal(keys.length, 1474);
+  assert.equal(keys.length, 1488);
   for (const lang of i18n.LOCALES) {
     assert.deepEqual(keys.filter((k) => !i18n.STRINGS[lang][k]), [], lang + ' complete');
   }

@@ -142,7 +142,7 @@ test('31.0 opaque bottom nav with raised centre cart count', () => {
   // Round 17 replaced the bar with the owner's reference: five slots, the
   // centre one a raised cream circle with a gold ring and the order count.
   const order = ['data-tab="home"', 'data-tab="menu"', 'id="tab-order"',
-    'id="tab-order-count"', 'data-tab="orders"', 'data-tab="info"'];
+    'id="tab-order-count"', 'data-tab="orders"', 'data-tab="profile"'];
   let at = -1;
   for (const marker of order) {
     const next = html.indexOf(marker);

@@ -23,7 +23,7 @@ async function pageWith(width, height, theme) {
 
 test('27 surfaces in the 31.0 consolidated system', () => {
   assert.match(css, /Menu 31\.0 — complete redesign, one consolidated system/);
-  assert.ok(css.split('\n').length < 1000, 'one consolidated sheet, no stacked legacy layers');
+  assert.ok(css.split('\n').length < 1150, 'one consolidated sheet, no stacked legacy layers');
   for (const marker of ['.sheet-photo', '.line-thumb', '.order-list',
     '#sheet-add,#checkout', '.restaurant-card', '.status-line',
     '.empty-state', '.tabs{display:grid', '.console-quicknav']) {

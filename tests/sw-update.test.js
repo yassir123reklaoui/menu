@@ -5,7 +5,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const V=JSON.parse(read('version.json')).version;
 
 test('31.3 assets cache-busted with version in both pages',()=>{
-  assert.equal(V,'31.3.0');
+  assert.equal(V,'31.4.0');
   for(const page of ['index.html','admin.html']){
     const html=read(page);
     assert.ok(html.includes(`styles.css?v=${V}`),page+' css bust');

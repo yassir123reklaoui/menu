@@ -136,7 +136,10 @@
  }
  function sideMenu() {
   if ($('r24-side')) return;
+  const scrim = document.createElement('div'); scrim.className = 'r24-scrim'; scrim.hidden = true;
   const nav = document.createElement('nav'); nav.id = 'r24-side'; nav.className = 'r24-side'; nav.hidden = true;
+  const closeSide = () => { nav.hidden = true; scrim.hidden = true; document.body.classList.remove('has-side-menu'); if (toggleEl) toggleEl.setAttribute('aria-expanded', 'false'); };
+  scrim.addEventListener('click', closeSide);
   nav.setAttribute('aria-label', t('r24.menuBtn'));
   // 29.3.1: the drawer was a bare list of four words on a hard-coded ivory
   // panel — a white slab on the black app in dark mode — with no header, no
@@ -165,7 +168,7 @@
    a.innerHTML = icon(paths);
    const label = document.createElement('span'); label.textContent = t(key);
    a.appendChild(label);
-   a.addEventListener('click', () => { setCurrent(a); nav.hidden = true; if (toggleEl) toggleEl.setAttribute('aria-expanded', 'false'); });
+   a.addEventListener('click', () => { setCurrent(a); closeSide(); });
    nav.appendChild(a);
   }
   const close = document.createElement('button');
@@ -173,7 +176,7 @@
   close.innerHTML = '&times;';
   close.setAttribute('aria-label', t('close'));
   head.appendChild(close);
-  close.addEventListener('click', () => { nav.hidden = true; if (toggleEl) { toggleEl.setAttribute('aria-expanded', 'false'); toggleEl.focus(); } });
+  close.addEventListener('click', () => { closeSide(); if (toggleEl) toggleEl.focus(); });
   const toggleEl = document.createElement('button');
   // Round 25: the toggle lives in the app bar. Floating it over the hero put a
   // gold circle on the special's photo and, when a sheet was open, on the
@@ -182,12 +185,18 @@
   toggleEl.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
   toggleEl.setAttribute('aria-label', t('r24.menuBtn')); toggleEl.setAttribute('aria-expanded', 'false');
   toggleEl.addEventListener('click', () => {
-   nav.hidden = !nav.hidden; toggleEl.setAttribute('aria-expanded', String(!nav.hidden));
-   if (!nav.hidden) { const first = nav.querySelector('a'); if (first) first.focus(); }
+   const open = nav.hidden;
+   nav.hidden = !open; scrim.hidden = !open;
+   document.body.classList.toggle('has-side-menu', open);
+   toggleEl.setAttribute('aria-expanded', String(open));
+   if (open) { const first = nav.querySelector('a'); if (first) first.focus(); }
+  });
+  document.addEventListener('keydown', (event) => {
+   if (event.key === 'Escape' && !nav.hidden) { closeSide(); toggleEl.focus(); }
   });
   const actions = document.querySelector('.appbar-actions');
   if (actions) actions.insertBefore(toggleEl, actions.firstChild); else document.body.append(toggleEl);
-  document.body.append(nav);
+  document.body.append(scrim, nav);
  }
  // 27.1: these three tools used to render into a #r24-console section pinned to
  // the bottom of the page, under every tab: an 800px block headed "Round 24
@@ -362,6 +371,15 @@
   },
  };
  function init() { guestPanel(); if ($('r24-guest')) sideMenu(); }
+ let lastLang = lang();
+ new MutationObserver(() => {
+  if (lang() === lastLang) return;
+  lastLang = lang(); guestPanel();
+  const old = $('r24-side'); if (old) old.remove();
+  document.querySelectorAll('.r24-scrim,.r24-side-toggle').forEach((node) => node.remove());
+  document.body.classList.remove('has-side-menu');
+  if ($('r24-guest')) sideMenu();
+ }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
  window.addEventListener('menu:loyalty-change', guestPanel);
  window.addEventListener('storage', (event) => {
   if (event.key && /loyaltyLedger|branches|deliveryZones|deliveryDistanceKm|branchId/.test(event.key)) guestPanel();

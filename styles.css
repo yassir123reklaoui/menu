@@ -974,6 +974,103 @@ body.console-locked .console-shell,body.console-locked .admin-bar{visibility:hid
   .matrix-legend{color:#555;font-size:.85rem}
 }
 
+
+/* ---- 31.4 mobile QA (explicit 390px) ---- */
+.order-list,.account-conflicts-list{list-style:none;margin:0;padding:0}
+.sheet-head .fav-btn{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:1.25rem}
+.sheet-head .fav-btn[aria-pressed="true"]{background:var(--amber);color:var(--on-amber)}
+.drawer-head,.sheet-head{position:relative;z-index:2;flex:none;background:var(--card)}
+.drawer-head .icon-btn,.sheet-head .icon-btn{width:48px;height:48px;flex:0 0 48px;font-size:1.5rem;line-height:1}
+.drawer,.sheet{max-height:100dvh}
+.drawer-foot,.sheet-foot{flex:none}
+.r24-scrim{position:fixed;inset:0;z-index:94;background:rgba(13,23,18,.52);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.r24-side{width:min(320px,86vw)}
+@media (max-width:999px){
+  body.has-nav-drawer::after{content:"";position:fixed;inset:0;z-index:94;background:rgba(13,23,18,.52)}
+  body.has-nav-drawer .tabs{z-index:95}
+  .tabs{width:min(320px,86vw)}
+  .console-quicknav{inset-inline:8px}
+  .board{grid-template-columns:minmax(0,1fr)}
+  .today-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .today-chip{justify-content:space-between;min-width:0}
+  .digest-tiles,.bundled-strip,.r17-tile-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .health-warnings:not(.is-open) .health-warning{display:none}
+  .health-summary{min-height:52px;padding:12px 16px;border-radius:var(--radius-sm);background:var(--warn-soft);color:var(--warn);border:1px solid var(--line)}
+}
+@media (max-width:480px){
+  :root{--gutter:12px;--topbar-h:58px;--topbar-gap:8px}
+  body:not(.admin){padding-block-end:calc(196px + env(safe-area-inset-bottom))}
+  body.admin{padding-block-end:calc(112px + env(safe-area-inset-bottom))}
+  html{scroll-padding-block-end:calc(196px + env(safe-area-inset-bottom));scroll-padding-block-start:84px}
+  .app{width:calc(100% - 24px);gap:12px}
+  .appbar{inset-block-start:max(8px,env(safe-area-inset-top));padding:7px 8px;gap:6px}
+  .brand{gap:7px;flex:1 1 auto;overflow:hidden}
+  .brand-mark{width:38px;height:38px;flex-basis:38px}
+  .brand-name{max-width:24vw;font-size:.95rem}
+  .appbar-actions{gap:5px}
+  .theme-btn{width:42px;height:42px;flex-basis:42px}
+  #lang-select{height:42px;min-height:42px;max-width:76px;padding-inline:9px 22px}
+  .search-field::after{display:none}
+  .discovery-search,.search-shell{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-block:8px}
+  .search-field{min-height:52px;padding-inline:14px 8px}
+  .near-btn,.filter-btn{min-height:52px;padding-inline:14px}
+  .filter-btn #filter-btn-label{display:none}
+  .hero-track{height:330px;min-height:330px}
+  .discovery-head{height:300px;min-height:300px;padding:24px 20px}
+  .hero-copy{padding:24px 20px 58px}
+  .hero-scrim,.discovery-head::after{background:linear-gradient(180deg,rgba(15,43,30,.18),rgba(15,43,30,.72) 58%,rgba(15,43,30,.96))}
+  .hero-dots{inset-block-end:58px;inset-inline-end:10px;background:rgba(15,43,30,.55);border-radius:var(--pill);padding:0 4px}
+  .hero-dot{width:44px;height:44px}
+  .hero-meta{gap:4px;padding:8px}
+  .hero-meta>*{padding:6px 8px}
+  .hero-meta .chip{min-height:44px;padding-inline:12px}
+  .tabbar{inset-block-end:0;width:100%;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .tabbar-item{min-height:52px}
+  .cart-fab{inset-block-end:calc(92px + env(safe-area-inset-bottom));inset-inline:12px;justify-content:center;max-width:none;min-height:56px}
+  .sheet{width:100vw;max-height:94dvh;border-radius:24px 24px 0 0}
+  .drawer{width:100vw;border-radius:0}
+  .drawer-head,.sheet-head{padding:14px 16px 10px}
+  .drawer-body,.sheet-body{padding:6px 16px calc(24px + env(safe-area-inset-bottom))}
+  .drawer-foot,.sheet-foot{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .sheet-photo{height:min(34dvh,280px);aspect-ratio:auto;object-fit:cover}
+  .sheet-foot{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
+  .guest-grid{grid-template-columns:minmax(0,1fr)}
+  .offer-row{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .offer-row .btn{width:100%}
+  .cart-lines li{gap:10px}
+  .line-side{flex:none}
+  .order-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .order-actions .btn{width:100%;padding-inline:10px}
+  #my-orders,#account-box{scroll-margin-block-start:84px;scroll-margin-block-end:196px}
+  .booking-box .field{margin-block:8px}
+  .booking-box input,.booking-box select,.booking-box textarea{font-size:16px;min-width:0}
+  .allergen-bar .chips{flex-wrap:wrap;overflow:visible}
+  .map-svg{height:320px}
+  .map-canvas{max-height:320px;overflow:hidden}
+  .specials-track{grid-auto-columns:minmax(248px,86vw)}
+  .menu section,.menu-grid,.items-grid{grid-template-columns:minmax(0,1fr)}
+  .admin-bar{width:calc(100% - 16px);padding:14px}
+  .admin-bar .row-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .admin-bar .btn,.admin-bar .field-inline{width:100%;justify-content:center}
+  .console-shell,.status-line{width:calc(100% - 16px)}
+  .console-grid,.grid{grid-template-columns:minmax(0,1fr)}
+  .console-grid:has(>.stat-card),.grid:has(>.stat-card),.console-grid:has(>.stat),.grid:has(>.stat){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .today-strip{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px}
+  .today-chip{flex-direction:column;align-items:flex-start;gap:2px;border-radius:16px;padding:10px 12px;min-height:64px}
+  .digest-tiles,.bundled-strip,.r17-tile-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .board{grid-template-columns:minmax(0,1fr)}
+  .item-card summary{display:flex;align-items:center;gap:10px;min-height:56px;cursor:pointer}
+  .item-card summary>span:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere}
+  .field-inline{flex-wrap:wrap}
+  .field-inline>span{flex:1 1 100%}
+  .field-inline select,.field-inline input{max-width:100%}
+  label.radio,label.consent-row,.switch-row{min-height:48px}
+  input[type="checkbox"],input[type="radio"]{width:24px;height:24px}
+  label:has(>input[type="checkbox"]),label:has(>input[type="radio"]){min-height:44px}
+  .r29-pick{width:28px;height:28px;flex:none}
+  .data-table td,.funnel-table td{grid-template-columns:minmax(96px,38%) minmax(0,1fr)}
+}
+
 /* ---- reduced motion ---- */
 @media (prefers-reduced-motion: reduce){
   html{scroll-behavior:auto}

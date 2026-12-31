@@ -2215,3 +2215,12 @@ border + CTA shimmer, Animate UI/Affect UI micro-interactions and card
 entrance, dnd-kit drag reorder for admin categories (up/down buttons
 remain keyboard fallback). Reduced-motion, print and focus-visible
 handled; cohesive with v30.2 language. Tests: tests/motion-polish.test.js.
+
+# I have done this ... (Muse, mobile QA, v31.4.0)
+Explicit 390px guest+admin fixes: dialog close/drag trap, Profile tab,
+cart/tabbar clearance, sticky header, quick-add pill, specials respect
+search/category/filters, raw i18n keys + Arabic delivery/platform
+rerender, logo/hero/dots, dish sheet, cart footer/fields/phone error,
+orders/bookings, More scrim, Ctrl-K hidden, map height, diet options,
+restaurant contact, admin bottom nav/drawer/KPI/board/items/checkbox/
+health. Tests: tests/mobile31-4.test.js (browser 390 skips without Chrome).
