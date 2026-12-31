@@ -6,7 +6,7 @@ const path = require('node:path');
 const Motion = require('../js/motion.js');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const css = read('styles.css');
-const layer = css.slice(css.indexOf('30.4 — Aviro-style'));
+const layer = css.slice(css.indexOf('Menu 31.0'));
 
 function lum(hex) {
   const c = hex.replace('#', '');
@@ -42,15 +42,15 @@ test('component layer covers sidebar, topbar, KPI, hero, pills, charts, nav', ()
   for (const token of ['#F7F3EA', '#173B2A', '#E3A82B', '#F1EBDD', '#0D1712', '#16241C']) {
     assert.ok(layer.includes(token), token);
   }
-  for (const sel of ['#tabs .tab.is-active', '.appbar', '.search-field::after',
+  for (const sel of ['.tab.is-active', '.appbar', '.search-field::after',
     '.stat-card', '.hero-cta', '.hero-meta', '.status-pill', '.view-toggle',
     'input[type="checkbox"][role="switch"]', '.r29-hour-bar', '.console-quicknav',
-    '.console-drawer-head::before', '#tabbar .tabbar-item.is-active::after',
+    '.console-drawer-head::before', '.tabbar-item.is-active::after',
     '.restaurant-card', '.bar-fill', 'backdrop-filter']) {
     assert.ok(layer.includes(sel), sel);
   }
   assert.ok(!/#c7331a|#ff6a3d/i.test(layer), 'old orange accent retired in layer');
-  assert.ok(layer.includes('@media (prefers-reduced-motion:reduce)'));
+  assert.ok(layer.includes('@media (prefers-reduced-motion: reduce)'));
   assert.ok(css.includes('--ease-spring'), '30.3 motion retained');
 });
 
@@ -82,10 +82,10 @@ test('search shortcut focuses the pill search (Ctrl+K and /)', () => {
   assert.equal(document.activeElement.id, 's');
 });
 
-test('version pins at 30.4.0, no dependencies or CDN added', () => {
-  assert.equal(require('../version.json').version, '30.4.0');
+test('version pins at 31.0.0, no dependencies or CDN added', () => {
+  assert.equal(require('../version.json').version, '31.0.0');
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '30.4.0');
+  assert.equal(pkg.version, '31.0.0');
   assert.deepEqual(Object.keys(pkg.dependencies || {}), []);
   assert.ok(!/cdn|unpkg|jsdelivr/i.test(read('index.html') + read('admin.html')));
 });

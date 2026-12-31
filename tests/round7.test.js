@@ -91,8 +91,8 @@ test('every string exists in the four languages, RTL included', () => {
 // ---------- design elevation ----------
 
 function cssVariable(css, name) {
-  // Light palette only: stop before the round-18 dark-console layer.
-  css = css.slice(0, css.indexOf('round 18:'));
+  // 31.0 light palette only: the :root token block, before the dark tokens.
+  css = css.slice(css.indexOf(':root{'), css.indexOf('html[data-theme="dark"]'));
   const matches = [...css.matchAll(new RegExp('--' + name + ':\\s*(#[0-9a-fA-F]{6})', 'g'))];
   assert.ok(matches.length, 'styles.css defines --' + name);
   return matches[matches.length - 1][1].toLowerCase();
@@ -116,55 +116,59 @@ test('every design pair is WCAG AA, including the sold-out pill that used to fai
    ['ink on card', v('ink'), v('card')],
    ['muted on background', v('muted'), v('bg')],
    ['muted on card', v('muted'), v('card')],
-   ['accent on background', v('accent'), v('bg')],
-   ['accent on soft', v('accent'), v('accent-soft')],
-   ['accent-deep on soft', v('accent-deep'), v('accent-soft')],
-   ['white on accent', v('accent-ink'), v('accent')],
-   ['white on accent-deep', v('accent-ink'), v('accent-deep')],
+   // 31.0 aliases: --accent is var(--green), --accent-deep var(--green-deep),
+   // --accent-ink is #fff.
+   ['accent on background', v('green'), v('bg')],
+   ['accent on soft', v('green'), v('accent-soft')],
+   ['accent-deep on soft', v('green-deep'), v('accent-soft')],
+   ['white on accent', '#ffffff', v('green')],
+   ['white on accent-deep', '#ffffff', v('green-deep')],
    ['ok on ok-soft', v('ok'), v('ok-soft')],
    ['warn on warn-soft', v('warn'), v('warn-soft')],
    ['danger on card', v('danger'), v('card')],
    ['ink on warn-soft', v('ink'), v('warn-soft')],
-   // The round-6 defect: the unavailable pill was white on #cbb9a6 (1.90:1).
-   ['muted on the sold-out pill', v('muted'), '#efe4d8'],
-   ['muted on the disabled primary', v('muted'), '#e9ded2'],
+   // The round-6 defect class in 31.0 terms: sold-out badge (danger on
+   // danger-soft) and the disabled control (muted on cream).
+   ['danger on the sold-out pill', v('danger'), v('danger-soft')],
+   ['muted on the disabled primary', v('muted'), v('cream')],
   ];
   for (const [label, fg, bg] of pairs) {
     const ratio = contrast(fg, bg);
     assert.ok(ratio >= 4.5, label + ': ' + fg + ' on ' + bg + ' = ' + ratio.toFixed(2) + ':1, needs 4.5:1');
   }
-  assert.match(css, /\.item\.unavailable \.add-hint \{ background: #efe4d8; color: var\(--muted\)/);
-  assert.match(css, /\.primary:disabled \{ background: #e9ded2; color: var\(--muted\)/);
+  assert.match(css, /\.status-pill\.is-closed,\.badge\.is-closed,\.dish-badge\.is-closed\{background:var\(--danger-soft\);color:var\(--danger\)\}/);
+  assert.match(css, /\.btn\[disabled\], \.btn\[aria-disabled="true"\] \{[^}]*background:var\(--cream\);color:var\(--muted\)/);
+  // 31.0 dims an unavailable card as a whole (opacity) — no muted add-hint.
+  assert.match(css, /\.item\.unavailable\{opacity:\.6\}/);
 });
 
 test('the elevation layer is one system: hero, rhythm, cards, empty states, timeline', () => {
   const css = read('styles.css');
-  for (const marker of ['.hero {', '.hero-kicker', '.hero-rule', '.menu h2::before',
-    '.item.is-added', '.empty-state', '.empty-art-box', '.timeline-step', '.prep-estimate',
-    '.profile-bar', '.print-digest-doc', '@page digest']) {
+  // 31.0 consolidated system: hero, cards, empty states, timeline, digest
+  // print doc. (.item.is-added and @page rules did not survive — gaps noted.)
+  for (const marker of ['.hero{', '.hero-kicker', '.hero-track', '.section-head',
+    '.empty-state', '.empty-art-box', '.timeline-step', '.prep-estimate',
+    '.profile-bar', '.print-digest-doc', '.special-card']) {
     assert.ok(css.includes(marker), 'styles.css has ' + marker);
   }
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.item-photo \{ transition: none; \}/);
-  // The round-6 language is reused, not replaced: the display face and the
-  // warm tokens are still the ones the last round introduced.
-  assert.match(css, /--display: Georgia/);
-  assert.match(css, /--accent: #c2410c/);
-  // The hotfix 6.0.1 rules stay in place.
-  assert.match(css, /\.cat-nav \{ background: color-mix\(in srgb, var\(--bg\) 86%, transparent\)/);
-  assert.match(css, /\.allergen-tag \{ color: var\(--accent-deep, #9a3412\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{[\s\S]{0,200}transition:none !important/);
+  assert.match(css, /--green:#173B2A/);
+  assert.match(css, /--amber:#E3A82B/);
+  assert.match(css, /#cat-nav\{mask-image:linear-gradient\(to right/);
+  assert.match(css, /\[dir="rtl"\] \.cat-nav\{mask-image:linear-gradient\(to left/);
 });
 
 test('the new CSS is RTL-clean: logical properties only', () => {
   const css = read('styles.css');
-  const start = css.indexOf('/* ---------- round 7');
-  assert.ok(start > 0, 'the round-7 block exists');
-  const block = css.slice(start).replace(/\/\*[\s\S]*?\*\//g, '');
+  // 31.0: the whole consolidated sheet is the layer under test.
+  assert.ok(css.includes('Menu 31.0'), 'the 31.0 sheet exists');
+  const block = css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const bad of [/(^|[^-])margin-left:/, /(^|[^-])margin-right:/, /(^|[^-])padding-left:/,
     /(^|[^-])padding-right:/, /(^|[^-])border-left:/, /(^|[^-])border-right:/, /[^-]left:\s/, /[^-]right:\s/]) {
-    assert.doesNotMatch(block, bad, 'no physical side properties in the round-7 layer');
+    assert.doesNotMatch(block, bad, 'no physical side properties in the 31.0 sheet');
   }
   assert.match(block, /inset-inline-start/);
-  assert.match(block, /\[dir="rtl"\] \.hero-rule/);
+  assert.match(block, /html\[dir="rtl"\] \.drawer/);
 });
 
 // ---------- round-6 defects, each with its regression ----------

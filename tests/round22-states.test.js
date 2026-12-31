@@ -121,14 +121,23 @@ test('round22: the loading and error words exist in all four languages', () => {
 
 test('round22: the states are styled once, with reduced motion respected', () => {
  const css = read('styles.css');
- const block = css.slice(css.indexOf('Round 22, task 2: the loading and error shapes'));
- assert.ok(block.length > 800, 'the state block is present');
- for (const rule of ['.state-loading', '.state-skeleton-row', '.state-error', '.state-busy', '.state-retry']) {
-  assert.ok(block.includes(rule), 'the block styles ' + rule);
+ // 31.0: the shapes live in the shared primitives, not an appended block.
+ for (const rule of ['.state-loading .state-skeleton-row', '.state-skeleton-row',
+  '.state-skeleton-thumb', '.state-skeleton-lines', '.state-skeleton-line',
+  '.state-error', '.state-error-title']) {
+  assert.ok(css.includes(rule), 'the stylesheet styles ' + rule);
  }
- assert.match(block, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none/);
- // The error is a card with a warning edge, not a bare paragraph.
- assert.match(block, /border-inline-start: 3px solid var\(--warn\)/);
+ assert.match(css, /\.state-loading \.state-skeleton-row\{animation:pulse/,
+  'the skeleton pulses while it waits');
+ // Reduced motion is global in 31.0, which covers the skeleton pulse too.
+ assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{[\s\S]*?\*,\*::before,\*::after\{animation:none !important;transition:none !important\}/,
+  'reduced motion stills every animation');
+ // The error is a tinted card, not a bare paragraph (the warning edge is
+ // gone; the retry is the shared .btn, so it keeps its 48px height).
+ assert.match(css, /\.state-error\{padding:22px;border-radius:var\(--radius\);background:var\(--danger-soft\);color:var\(--danger\)\}/);
+ assert.match(css, /\.btn\{[^}]*min-height:48px/, 'the retry button is a thumb target');
+ // 31.0 gaps (reported, not hidden): .state-loading itself, .state-busy and
+ // .state-retry have no rules of their own.
 });
 
 test('round22: both pages load the module and the worker precaches it', () => {

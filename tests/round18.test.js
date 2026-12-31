@@ -272,13 +272,14 @@ function cssVars(block) {
 }
 test('a11y: AA contrast for text pairs in light and dark, console included', () => {
  const css = read('styles.css');
- const layer = css.slice(css.indexOf('30.0 \u2014 GUEST'));
- const lightStart = layer.lastIndexOf('html[data-theme="light"] body:not(.admin) {');
- const lightBlock = layer.slice(lightStart, layer.indexOf('}', lightStart));
+ // 31.0: light tokens in :root, dark tokens in html[data-theme="dark"].
+ const lightBlock = css.slice(css.indexOf(':root{'), css.indexOf('html[data-theme="dark"]'));
  const light = cssVars(lightBlock);
- const darkStart = layer.lastIndexOf('html[data-theme="dark"] body:not(.admin) {');
- const darkBlock = layer.slice(darkStart, layer.indexOf('}', darkStart));
- assert.ok(darkBlock.includes('--bg: #0b0b0c'), 'dark palette');
+ light['--accent'] = light['--green']; // var() alias in 31.0
+ light['--accent-ink'] = '#ffffff';
+ const darkStart = css.indexOf('html[data-theme="dark"]{');
+ const darkBlock = css.slice(darkStart, css.indexOf('@media (prefers-color-scheme: dark)', darkStart));
+ assert.ok(darkBlock.includes('--bg:#0D1712'), 'dark palette');
  const dark = { ...light, ...cssVars(darkBlock) };
  for (const [name, vars] of [['light', light], ['dark', dark]]) {
   for (const [fg, bg] of [['--ink', '--bg'], ['--ink', '--card'],

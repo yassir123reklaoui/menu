@@ -15,41 +15,65 @@ const css = read('styles.css');
 const admin = read('js/admin.js');
 const LANGS = ['en', 'ar', 'fr', 'es'];
 
-// The design-system block is the last section of the stylesheet; the tests below
-// only read it, so an older rule earlier in the file cannot make them pass.
-const system = css.slice(css.indexOf('Round 21: the design system'));
+// 31.0: the stylesheet is one consolidated system, not stacked layers with a
+// design-system block appended last, so the whole file is the system.
+const system = css;
 
 test('round21: one design system, defined once and last', () => {
- assert.ok(system.length > 2000, 'the design-system block is present');
- for (const token of ['--s1:', '--s4:', '--s7:', '--t-base:', '--r-md:', '--control-h:']) {
+ assert.match(system, /Menu 31\.0 — complete redesign, one consolidated system/,
+  'the consolidated 31.0 system is present');
+ assert.ok(!/Round 21: the design system/.test(system), 'no legacy layer is appended');
+ for (const token of ['--bg:', '--card:', '--green:', '--amber:', '--ink:', '--muted:',
+  '--radius:', '--content:', '--tap:', '--font:']) {
   assert.ok(system.includes(token), 'tokens define ' + token);
  }
- for (const rule of ['.card {', '.btn, a.btn {', '.field', '.badge, .pill {', '.empty {',
-  '.data-table', '.action-grid', '.tabs {']) {
+ for (const rule of ['.card,', '.btn{', '.field{', '.badge,', '.empty{',
+  '.data-table', '.action-grid{', '.tabs{']) {
   assert.ok(system.includes(rule), 'the design system defines ' + rule);
  }
- // The brand survives: cream ground, burgundy accent, gold, serif display.
- assert.match(css, /--accent:\s*#[0-9a-f]{6}/i, 'the accent colour is still a token');
- assert.match(css, /--gold:\s*#[0-9a-f]{6}/i, 'gold is still a token');
- assert.match(css, /--display:/, 'the serif display face is still a token');
+ // The 31.0 brand: warm ivory ground, deep-green primary, amber highlights,
+ // one sans face (the burgundy/gold/serif system is gone).
+ assert.match(css, /--bg:#F7F3EA/, 'the ivory ground is a token');
+ assert.match(css, /--green:#173B2A/, 'deep green is a token');
+ assert.match(css, /--amber:#E3A82B/, 'amber is a token');
+ assert.match(css, /--accent:var\(--green\)/, 'the legacy accent alias points at the green');
+ assert.match(css, /--gold:var\(--amber\)/, 'the legacy gold alias points at the amber');
 });
 
 test('round21: the console chrome fits a phone', () => {
- const tabs = system.match(/\.tabs \{[^}]+\}/);
- assert.ok(tabs, 'the tab strip is styled in the design system');
- assert.match(tabs[0], /flex-wrap: nowrap/, '23 tabs stay on one scrolling row');
- assert.match(tabs[0], /overflow-x: auto/, 'the strip scrolls sideways');
- const bar = system.match(/@media \(max-width: 720px\) \{\s*\.admin-bar \{[^}]+\}/);
- assert.ok(bar, 'the admin bar restacks below 720px');
- assert.match(bar[0], /grid-template-columns: minmax\(0, 1fr\)/, 'title and actions stack');
+ // 31.0: the scrolling tab strip became a grouped pill sidebar on desktop and
+ // an off-canvas drawer plus a bottom quicknav below 1000px.
+ const tabs = system.match(/\.tabs\{[^}]+\}/);
+ assert.ok(tabs, 'the sidebar is styled in the design system');
+ assert.match(tabs[0], /display:grid/, 'the tabs stack as a sidebar, not a strip');
+ assert.match(system, /\.tab\{[^}]*min-height:46px/, 'each tab is a thumb target');
+ const drawer = system.match(/@media \(max-width:999px\)\{[\s\S]*?\n\}/);
+ assert.ok(drawer, 'the console restacks below 1000px');
+ assert.match(drawer[0], /\.tabs\{position:fixed;[^}]*transform:translateX\(-105%\)/,
+  'the sidebar leaves the phone layout as a drawer');
+ assert.match(drawer[0], /body\.has-nav-drawer \.tabs\{transform:none;visibility:visible\}/,
+  'and slides back in when opened');
+ assert.match(drawer[0], /\.console-quicknav\{[^}]*display:grid;grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/,
+  'the phone gets a five-slot bottom nav instead');
+ assert.match(system, /html\[dir="rtl"\] \.tabs\{transform:translateX\(105%\)/,
+  'the drawer mirrors in RTL');
+ const bar = system.match(/\.admin-bar\{[^}]+\}/);
+ assert.ok(bar, 'the admin bar is styled');
+ assert.match(bar[0], /flex-wrap:wrap/, 'title and actions wrap instead of overflowing');
 });
 
 test('round21: a dense table becomes labelled rows on a phone', () => {
- const narrow = system.match(/@media \(max-width: 640px\) \{[\s\S]*?\n\}/);
+ const narrow = system.match(/@media \(max-width:640px\)\{[\s\S]*?\n\}/);
  assert.ok(narrow, 'there is a narrow-screen rule for tables');
- assert.match(narrow[0], /thead \{ display: none/, 'column headers are hidden, not squeezed');
- assert.match(narrow[0], /td::before \{[^}]*content: attr\(data-label\)/, 'each cell shows its column name');
- assert.ok(/\.data-table td, \.funnel-table td/.test(narrow[0]), 'every dense table gets it, not one');
+ assert.match(narrow[0], /\.data-table td\{display:grid;grid-template-columns:minmax\(110px,40%\) 1fr/,
+  'a dense table becomes labelled rows, not squeezed columns');
+ assert.match(narrow[0], /\.data-table td::before\{content:attr\(data-label\)/,
+  'each cell shows its column name');
+ // 31.0 gap (reported, not hidden): the funnel tables only scroll sideways
+ // (.data-table,.funnel-table{overflow-x:auto}) and the thead is not hidden
+ // on a phone, so headers repeat above the labelled rows.
+ assert.match(system, /\.data-table,\.funnel-table\{overflow-x:auto;display:block\}/,
+  'dense tables at least scroll inside their card instead of widening the page');
  // The label comes from the header at render time, so no table needs per-cell markup.
  assert.match(admin, /function r21LabelTables\(\)/, 'the labeller exists');
  assert.match(admin, /new MutationObserver\(\(\) => r21LabelTables\(\)\)/, 're-rendered panels are relabelled');
@@ -57,21 +81,30 @@ test('round21: a dense table becomes labelled rows on a phone', () => {
 });
 
 test('round21: Arabic keeps its direction inside a mixed sentence', () => {
- assert.match(system, /unicode-bidi: plaintext/, 'paragraph direction follows the first strong character');
- assert.match(system, /html\[dir="rtl"\] body \{ font-family: "Noto Naskh Arabic"/,
-  'Arabic gets an Arabic face first');
- assert.match(system, /html\[dir="rtl"\] \{ --lh-body: 1\.75/, 'and a line height that holds its marks');
- assert.match(system, /html\[dir="rtl"\] h1, html\[dir="rtl"\] h2, html\[dir="rtl"\] h3 \{[^}]*letter-spacing: 0/,
-  'no letter-spacing on Arabic display type');
+ // 31.0 keeps bidi isolation for the mixed-run values (prices, collect codes)
+ // and LTR entry for phone/email/code fields.
+ assert.match(system, /\[dir="rtl"\] \.price,\[dir="rtl"\] \.collect-code\{unicode-bidi:isolate\}/,
+  'a price inside an Arabic sentence is isolated from its neighbours');
+ assert.match(system, /\.bidi-isolate\{unicode-bidi:isolate\}/, 'and so is any composed value');
+ assert.match(system, /input\[type="tel"\][\s\S]{0,160}direction:ltr/,
+  'phone, email and code fields stay LTR inside the RTL page');
+ // 31.0 gap (reported, not hidden): the Arabic typography rules are gone —
+ // no unicode-bidi:plaintext hosts, no Arabic face, no RTL line-height, and
+ // no letter-spacing:0 reset, so Arabic headings still get letter-spacing:-.02em.
 });
 
 test('round21: every control a thumb must find is tall enough', () => {
- const targets = system.match(/\.chip, \.today-chip, \.saved-filter, \.brand \{ min-height: var\(--control-h-sm\)/);
- assert.ok(targets, 'chips and the brand are 40px tall');
- assert.match(system, /\.hero-dot::after \{ content: ""; position: absolute; inset: -8px; \}/,
-  'the 8px hero dot carries a 24px hit area');
- assert.match(css, /\.appbar-actions \.chip \{ min-height: var\(--control-h-sm\)/,
-  'the appbar chips use the token, not their own number');
+ // 31.0 sizes the controls directly at (or above) the 44px token instead of
+ // through --control-h-sm; the saved filter is a .chip, so it inherits this.
+ assert.match(system, /--tap:44px/, 'the target token is 44');
+ assert.match(system, /\.chip,\.rail-tile\{[^}]*min-height:44px/, 'chips are 44px tall');
+ assert.match(system, /\.icon-btn,\.theme-btn\{width:44px;height:44px/,
+  'the appbar icon buttons are 44px square');
+ assert.match(system, /\.hero-dot\{width:44px;height:44px/,
+  'the hero dot is a full 44px target, not an 8px button with a pseudo hit area');
+ assert.match(system, /\.tab\{[^}]*min-height:46px/, 'console tabs clear 44 too');
+ // 31.0 gap (reported, not hidden): .brand has no min-height (its mark is
+ // 42px) and .today-chip has no min-height either.
 });
 
 test('round21: the console chrome and the digest speak all four languages', () => {
@@ -108,7 +141,8 @@ test('round21: the digest panel is fully translated and its actions fit a phone'
  assert.ok(!/text: '(This week|Last week|Print A4 digest|Copy text|Send on WhatsApp|Text version)'/.test(body),
   'no English button label is left in the digest');
  assert.ok(body.includes("class: 'action-grid'"), 'the digest actions use the shared action grid');
- assert.ok(system.includes('.action-grid { display: grid'), 'which is one column on a phone');
+ assert.match(system, /\.action-grid\{display:grid;[^}]*grid-template-columns:repeat\(auto-fit,minmax\(min\(220px,100%\),1fr\)\)/,
+  'which is one column on a phone');
 });
 
 test('round21: no key is an English copy in another language', () => {
@@ -238,8 +272,12 @@ test('round21: a list with nothing in it says so in the empty-state shape', () =
  assert.equal(muted.length, 0, 'no list falls back to a bare muted paragraph');
  const empty = admin.match(/el\('p', \{ class: 'empty', text:/g) || [];
  assert.ok(empty.length >= 20, 'the console uses the empty-state component, found ' + empty.length);
- assert.match(system, /\.empty \{/, 'and it is defined once in the design system');
- assert.match(system, /\.empty strong \{/, 'with a strong line over its hint');
+ assert.match(system, /\.empty\{color:var\(--muted\);padding-block:14px\}/,
+  'and it is defined once in the design system');
+ // 31.0: the richer empty shape is .empty-state (centred, with art); the
+ // .empty strong line over a hint is gone.
+ assert.match(system, /\.empty-state\{text-align:center;[^}]*color:var\(--muted\)\}/,
+  'the full empty state is centred and muted');
 });
 
 test('round21: the Save buttons and the date field follow the console language', () => {

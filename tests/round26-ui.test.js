@@ -17,7 +17,7 @@ const css = read('styles.css');
 const NO_CHROME = !chromeBinary();
 
 const LIGHT = { bg: '#F7F3EA', card: '#FFFFFF', accent: '#173B2A', gold: '#E3A82B', ink: '#14231B' };
-const DARK = { bg: '#0D1712', card: '#16241C', accent: '#2F6B4C', ink: '#F3EFE3' };
+const DARK = { bg: '#0D1712', card: '#16241C', accent: '#7FB894', ink: '#F3EFE3' };
 
 async function pageWith(width, height, theme) {
   const page = await openBrowser({ width, height });
@@ -33,21 +33,22 @@ const tokens = `(() => {
   return { bg: g('--bg'), card: g('--card'), accent: g('--accent'), gold: g('--gold'), ink: g('--ink') };
 })()`;
 
-test('26.1: the approved palette is declared at the selectors that win', () => {
-  const layer = css.slice(css.indexOf('26.1 — Round 26 (Instinct)'));
-  assert.ok(layer.length > 2000, 'the 26.1 layer is in styles.css');
-  assert.match(layer, /html\[data-theme="light"\] body:not\(\.admin\)/);
-  assert.match(layer, /html\[data-theme="dark"\] body:not\(\.admin\)/);
-  assert.match(layer, /body\.admin/);
-  // the legacy aliases follow the approved palette instead of the cream set
-  assert.match(layer, /--own-cream: #f6f6f7/);
-  assert.match(layer, /--muse-card: #ffffff/);
-  // the rail's two-line clamp and the tile's box outline are gone
-  assert.match(layer, /\.rail-label \{[^}]*white-space: nowrap/);
-  assert.match(layer, /\.rail-tile\[aria-pressed="true"\] \{\s*background: transparent; box-shadow: none;/);
+test('31.0: the approved palette is declared once, at the token selectors that win', () => {
+  assert.match(css, /Menu 31\.0 — complete redesign, one consolidated system/);
+  assert.match(css, /:root\{\s*--bg:#F7F3EA; --card:#FFFFFF; --cream:#F1EBDD; --inset:#FBF8F1;\s*--green:#173B2A; --green-2:#1F4D37; --green-deep:#0F2B1E;\s*--amber:#E3A82B;/);
+  assert.match(css, /html\[data-theme="dark"\]\{\s*--bg:#0D1712; --card:#16241C;/);
+  assert.match(css, /@media \(prefers-color-scheme: dark\)\{\s*html:not\(\[data-theme="light"\]\)\{\s*--bg:#0D1712/);
+  // the legacy aliases follow the 31.0 palette, not the old cream set
+  assert.match(css, /--accent:var\(--green\); --accent-deep:var\(--green-deep\);/);
+  assert.match(css, /--gold:var\(--amber\); --gold-ink:var\(--amber-ink\);/);
+  assert.match(css, /--emerald:var\(--green\);/);
+  // rail labels centre and may wrap inside their pill; the chosen tile is
+  // deep green with no box outline
+  assert.match(css, /\.rail-tile \.rail-label\{white-space:normal;text-align:center/);
+  assert.match(css, /\.rail-tile\[aria-pressed="true"\][^{]*\{\s*background:var\(--green\);border-color:var\(--green\);color:#fff\}/);
 });
 
-test('26.1: guest home computes emerald/ivory/gold in light and black/gold in dark', async (t) => {
+test('31.0: guest home computes ivory/deep-green/amber in light and green-black in dark', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {
@@ -66,7 +67,7 @@ test('26.1: guest home computes emerald/ivory/gold in light and black/gold in da
   } finally { await server.close(); }
 });
 
-test('26.1: the owner console wears the same tokens as the guest app', async (t) => {
+test('31.0: the owner console wears the same tokens as the guest app', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {
@@ -88,7 +89,7 @@ test('26.1: the owner console wears the same tokens as the guest app', async (t)
   } finally { await server.close(); }
 });
 
-test('26.1: category labels stay on one line and the rail does not widen the page', async (t) => {
+test('31.0: category labels centre in their pill and the rail does not widen the page', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {
@@ -115,9 +116,9 @@ test('26.1: category labels stay on one line and the rail does not widen the pag
           };
         })()`, 6000);
         assert.ok(rail, lang + ': the rail rendered');
-        assert.equal(rail.whiteSpace, 'nowrap', lang + ': labels do not wrap');
-        assert.ok(rail.height <= rail.lineHeight * 1.6,
-          lang + ': "' + rail.label + '" is one line, got ' + rail.height + 'px over ' + rail.lineHeight + 'px line');
+        assert.equal(rail.whiteSpace, 'normal', lang + ': 31.0 labels centre and may wrap in the pill');
+        assert.ok(rail.height <= rail.lineHeight * 2.6,
+          lang + ': "' + rail.label + '" is at most two lines, got ' + rail.height + 'px over ' + rail.lineHeight + 'px line');
         assert.equal(rail.tileShadow, 'none', lang + ': no box outline around the selected tile');
         assert.ok(rail.overflow <= 0, lang + ': rail does not widen the page, got ' + rail.overflow);
       } finally { await page.close(); }
@@ -125,7 +126,7 @@ test('26.1: category labels stay on one line and the rail does not widen the pag
   } finally { await server.close(); }
 });
 
-test('26.1: the discovery photo fades on its inline side in Arabic, not across the title', async (t) => {
+test('31.0: the discovery scrim gradients over the photo, copy at the inline start', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {
@@ -134,18 +135,14 @@ test('26.1: the discovery photo fades on its inline side in Arabic, not across t
       try {
         await page.goto(server.origin + '/?lang=' + lang, 1700);
         const hero = await page.waitFor(`(() => {
-          const photo = document.querySelector('.discovery-hero-photo');
+          const head = document.querySelector('.discovery-head');
           const title = document.getElementById('discovery-title');
-          if (!photo || !title) return null;
-          const cs = getComputedStyle(photo);
-          const mask = cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : cs.webkitMaskImage;
-          const p = photo.getBoundingClientRect();
+          if (!head || !title) return null;
           const t = title.getBoundingClientRect();
           return {
             dir: document.documentElement.dir,
-            mask: String(mask || ''),
-            photoLeft: Math.round(p.left),
-            photoRight: Math.round(p.right),
+            scrim: getComputedStyle(head, '::after').backgroundImage,
+            spark: getComputedStyle(head.querySelector('.discovery-spark')).display,
             titleLeft: Math.round(t.left),
             titleRight: Math.round(t.right),
             vw: window.innerWidth,
@@ -153,21 +150,19 @@ test('26.1: the discovery photo fades on its inline side in Arabic, not across t
         })()`, 6000);
         assert.ok(hero, lang + ': hero rendered');
         assert.equal(hero.dir, dir, lang + ': direction');
-        assert.match(hero.mask, /linear-gradient/, lang + ': the photo carries a fade');
+        assert.match(hero.scrim, /linear-gradient\(100deg/, lang + ': the deep-green scrim sits over the photo');
+        assert.equal(hero.spark, 'none', lang + ': no spark decoration in 31.0');
         if (dir === 'rtl') {
-          // the photo sits on the left in RTL; the fade runs 90deg, i.e. opaque
-          // at the outer edge and transparent toward the copy on its right
-          assert.match(hero.mask, /90deg/, 'RTL fade runs toward the inline start');
-          assert.ok(!/270deg/.test(hero.mask), 'RTL no longer uses the LTR fade direction');
-          assert.ok(hero.photoLeft < hero.vw / 2, 'RTL photo is on the left');
-          assert.ok(hero.titleRight > hero.vw / 2, 'RTL copy is on the right');
+          assert.ok(hero.titleRight > hero.vw / 2, 'RTL copy sits at the inline start (right)');
+        } else {
+          assert.ok(hero.titleLeft < hero.vw / 2, 'LTR copy sits at the inline start (left)');
         }
       } finally { await page.close(); }
     }
   } finally { await server.close(); }
 });
 
-test('26.1: the auth header is serif with a scrim behind the title, in both themes', async (t) => {
+test('31.0: the auth header is a quiet sans card with unpainted waves, in both themes', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {
@@ -185,20 +180,20 @@ test('26.1: the auth header is serif with a scrim behind the title, in both them
           if (!title || !hero) return null;
           return {
             titleFont: getComputedStyle(title).fontFamily,
-            scrim: getComputedStyle(hero, '::before').backgroundImage,
-            waves: waves ? parseFloat(getComputedStyle(waves).opacity) : 1,
+            heroBg: getComputedStyle(hero).backgroundImage,
+            wavesDisplay: waves ? getComputedStyle(waves).display : 'none',
           };
         })()`, 6000);
         assert.ok(auth, theme + ': the platform card is reachable from the console');
         assert.ok(!/Iowan|Palatino|Georgia/.test(auth.titleFont), theme + ': sans display title');
-        assert.match(auth.scrim, /linear-gradient/, theme + ': a scrim sits under the title');
-        assert.ok(auth.waves < 1, theme + ': the waves are toned down behind the copy');
+        assert.equal(auth.heroBg, 'none', theme + ': no scrim/gradient behind the title in 31.0');
+        assert.equal(auth.wavesDisplay, 'none', theme + ': the waves are not painted');
       } finally { await page.close(); }
     }
   } finally { await server.close(); }
 });
 
-test('26.1: dark is matte black and gold, not deep-emerald dark, on guest and console', async (t) => {
+test('31.0: dark is deep green-black #0D1712, not the old emerald/black sets, on guest and console', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   const emerald = ['rgb(10, 77, 54)', 'rgb(6, 54, 38)', 'rgb(13, 110, 76)', '#0a4d36', '#063626'];
@@ -223,11 +218,11 @@ test('26.1: dark is matte black and gold, not deep-emerald dark, on guest and co
           };
         })()`, 6000);
         const label = where + ' at ' + width;
-        assert.equal(got.bg, '#0b0b0c', label + ': matte black ground');
-        assert.equal(got.card, '#151517', label + ': charcoal cards');
-        assert.equal(got.accent, '#ff6a3d', label + ': accent');
-        assert.equal(got.ink, '#f5f5f7', label + ': text');
-        assert.equal(got.htmlBg, 'rgb(11, 11, 12)', label + ': the page ground is the new black');
+        assert.equal(got.bg, '#0D1712', label + ': deep green-black ground');
+        assert.equal(got.card, '#16241C', label + ': deep green cards');
+        assert.equal(got.accent, '#7FB894', label + ': dark accent');
+        assert.equal(got.ink, '#F3EFE3', label + ': text');
+        assert.equal(got.htmlBg, 'rgb(13, 23, 18)', label + ': the page ground is #0D1712');
         for (const value of [got.bodyBg, got.barBg, got.centreBg, got.emerald]) {
           for (const banned of emerald) {
             assert.ok(!String(value).includes(banned), label + ': no deep-emerald dark surface (' + banned + ' in ' + value + ')');
@@ -238,7 +233,7 @@ test('26.1: dark is matte black and gold, not deep-emerald dark, on guest and co
   } finally { await server.close(); }
 });
 
-test('26.1: the five-label pill nav fits at 390 in EN, FR, ES and AR', async (t) => {
+test('31.0: the five-label bottom nav fits at 390 in EN, FR, ES and AR', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {
@@ -279,7 +274,7 @@ test('26.1: the five-label pill nav fits at 390 in EN, FR, ES and AR', async (t)
   } finally { await server.close(); }
 });
 
-test('26.1: the floating pill nav is emerald in light and black in dark, on the home too', async (t) => {
+test('31.0: the bottom nav is a quiet solid bar in both themes, on the home too', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {
@@ -300,7 +295,7 @@ test('26.1: the floating pill nav is emerald in light and black in dark, on the 
   } finally { await server.close(); }
 });
 
-test("26.1b: a dish badge never runs under the favourite star at 390", async (t) => {
+test("31.0: a dish badge never runs under the favourite star at 390", async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   try {

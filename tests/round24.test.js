@@ -60,13 +60,14 @@ test('menu import: parse headings/csv, preview dedupe, apply + rollback', () => 
  assert.equal(applied.rollback[0].priceMinor, 6000);
  assert.equal(applied.added, 1); // Diavola only; no-price dish skipped
 });
-test('round24 i18n exact in four languages; luxury CSS both themes', () => {
+test('round24 i18n exact in four languages; 31.0 CSS both themes', () => {
  for (const lang of i18n.LOCALES)
   for (const key of Object.keys(i18n.STRINGS.en).filter((k) => k.startsWith('r24.')))
    assert.notEqual(i18n.t(lang, key), key, lang + '.' + key);
  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
- assert.match(css, /Round 24's own additions, kept on top of the round-23\.1 system/);
- assert.match(css, /html\[data-theme="light"\] body:not\(\.admin\)/);
- assert.match(css, /\.rail-icon \{ border-radius: 50%/);
- assert.match(css, /\.r24-side \{/);
+ assert.match(css, /Menu 31\.0 — complete redesign, one consolidated system/);
+ assert.match(css, /--bg:#F7F3EA; --card:#FFFFFF/);
+ assert.match(css, /html\[data-theme="dark"\]\{\s*--bg:#0D1712; --card:#16241C/);
+ assert.match(css, /\.rail-photo,\.rail-icon\{width:26px;height:26px;border-radius:50%/);
+ assert.match(css, /\.r24-side\{position:fixed;z-index:95/);
 });

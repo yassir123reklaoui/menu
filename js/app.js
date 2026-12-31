@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '30.4.0';
+ let slots = [], lastFocus = null; const VERSION = '31.0.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -1886,7 +1886,7 @@ function renderMenu() {
   if (!items.length) return;
   setText('specials-title', 'specialsTitle'); setText('specials-hint', 'specialsHint');
   items.forEach((item, index) => {
-   // 30.4.0: the carousel uses the same card as the menu grid; the track is
+   // 31.0.0: the carousel uses the same card as the menu grid; the track is
    // what makes it scroll, not a second card component.
    const card = itemCard(item);
    card.classList.add('special-card');

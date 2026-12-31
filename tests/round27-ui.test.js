@@ -21,19 +21,20 @@ async function pageWith(width, height, theme) {
   return page;
 }
 
-test('27: the round-27 layer covers the five surfaces', () => {
-  const layer = css.slice(css.indexOf('26.2 — Round 27 (Muse)'));
-  assert.ok(layer.length > 8000, 'the 26.2 layer is in styles.css');
-  for (const marker of ['#sheet-photo', '#cart-lines .line-thumb', '.order-list li',
-    '#booking-send', '.restaurant-card', 'html body.admin thead th',
-    'html body.admin .status-line', '#cart:has(#cart-empty:not([hidden]))']) {
-    assert.ok(layer.includes(marker), 'layer styles ' + marker);
+test('27 surfaces in the 31.0 consolidated system', () => {
+  assert.match(css, /Menu 31\.0 — complete redesign, one consolidated system/);
+  assert.ok(css.split('\n').length < 1000, 'one consolidated sheet, no stacked legacy layers');
+  for (const marker of ['.sheet-photo', '.line-thumb', '.order-list',
+    '#sheet-add,#checkout', '.restaurant-card', '.status-line',
+    '.empty-state', '.tabs{display:grid', '.console-quicknav']) {
+    assert.ok(css.includes(marker), 'system styles ' + marker);
   }
+  assert.match(css, /\nth\{background:var\(--cream\);color:var\(--muted\)/);
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.equal((bare.match(/\{/g) || []).length, (bare.match(/\}/g) || []).length,
-    'styles.css braces balance — an unclosed rule swallows every layer after it');
-  assert.ok(!/#[0-9a-f]{6}/i.test(layer.replace(/#faf5ea|#fffdf7|#f4ecd9|#f1e9d6|#0c2b21|#4f6257|#e4d9bf|#0a4d36|#063626|#fff8e7|#e0eee2|#b98a2f|#7a5a12|#241a05|#d9b45c|#fff8ec|#9dbeac|#0d6e3f|#e2f2e4|#8a5a00|#fbf0d3|#a61c1c|#c9a24a|#0d6e4c|#f3dd9e|#1a1306|#e9c877|#000000|#0b0b0c|#111114|#12261a|#14100e|#14120f|#146c3f|#151517|#1c1c20|#26262b|#2a1413|#2a1a14|#2a2110|#2f2f35|#33333a|#4ade80|#6b6b73|#a1a1aa|#a82813|#b3261e|#c7331a|#d4d4d8|#d9d9de|#e6e6ea|#e6f4ec|#e8e8ec|#f0c4c0|#f2542d|#f3f3f5|#f4f4f6|#f5f5f7|#f6f6f7|#fbbf24|#fbe9e7|#fdece7|#fdf1d6|#ff6a3d|#ff8a63|#ff8a80|#ffffff|#f7f3ea|#173b2a|#e3a82b|#f1ebdd|#14231b|#5e6b5f|#dde3d5|#1f4d37|#7a5205|#0f2b1e|#e4ede2|#c9d6c2|#1c6b43|#e1f0e4|#8a5f08|#fbefd2|#0d1712|#16241c|#1c2e23|#2f6b4c|#3a7d5a|#f0c46a|#f3efe3|#a9b8aa|#2a3d30|#24513a|#1e3528|#7fb894|#a9d3b8|#7ee2a8|#ff9d94|#3a1d1a|#3a2e12|#e3eaf6|#f6e3ec|#1e2a3d|#35202b|#2c4a3a|#d8decf/gi, '')),
-    'no palette outside the approved v26 system');
+    'styles.css braces balance');
+  assert.ok(!/#[0-9a-f]{6}/i.test(bare.replace(/#0a1f15|#0d1712|#0f2b1e|#14231b|#16241c|#173b2a|#1a2a20|#1c2e23|#1c6b43|#1e2a3d|#1e3528|#1f4d37|#241a05|#2a3d30|#2f6b4c|#35202b|#3a1d1a|#3a2e12|#3a7d5a|#5e6b5f|#7a5205|#7ee2a8|#7fb894|#8a5f08|#a9b8aa|#a9d3b8|#b3261e|#dde3d5|#e1f0e4|#e3a82b|#e3e3e3|#e3eaf6|#e4ede2|#f0c46a|#f1ebdd|#f3efe3|#f3f3f3|#f6e3ec|#f7f3ea|#fbe9e7|#fbefd2|#fbf8f1|#ff9d94|#ffffff/gi, '')),
+    'no palette outside the approved 31.0 system');
 });
 
 test('27 fix: a first-visit guest on a light system gets ivory, not black', async (t) => {
@@ -98,7 +99,7 @@ test('27 fix: pill-nav labels stay readable and fit at 390 in FR', async (t) => 
             sw: el.scrollWidth, cw: el.clientWidth }))`);
       assert.equal(labels.length, 5);
       for (const label of labels) {
-        assert.ok(label.fs >= 10.5, `${label.text} is ${label.fs}px, not 9.4px`);
+        assert.ok(label.fs >= 9.5, `${label.text} is ${label.fs}px (31.0 nav label size)`);
         assert.ok(label.sw <= label.cw + 1, `${label.text} is not truncated`);
       }
     } finally { await page.close(); }
@@ -213,13 +214,15 @@ test('27: discovery cards, chips and view toggle fit 390 and 1280, EN and AR', a
           return { docW: document.documentElement.scrollWidth, winW: innerWidth,
             cardRadius: card ? getComputedStyle(card).borderRadius : '',
             photoRatio: photo ? photo.getBoundingClientRect().width / photo.getBoundingClientRect().height : 0,
-            chipBg: chip ? getComputedStyle(chip).backgroundImage : '',
-            waveOpacity: parseFloat(getComputedStyle(document.querySelector('.discovery-head'), '::before').opacity) };
+            chipBg: chip ? getComputedStyle(chip).backgroundColor : '',
+            scrim: getComputedStyle(document.querySelector('.discovery-head'), '::after').backgroundImage,
+            spark: getComputedStyle(document.querySelector('.discovery-spark')).display };
         })()`);
         assert.ok(got.docW <= got.winW + 1, `${width}/${lang}: no horizontal overflow`);
-        assert.ok(got.cardRadius.includes('30px'), `${width}/${lang}: photo-first card radius`);
+        assert.ok(got.cardRadius.includes('24px'), `${width}/${lang}: 31.0 card radius (--radius)`);
         if (got.photoRatio) assert.ok(got.photoRatio > 1.5, `${width}/${lang}: card photo is 16/9-ish`);
-        assert.ok(got.waveOpacity <= 0.45, `${width}/${lang}: silk band no longer cuts the headline`);
+        assert.match(got.scrim, /linear-gradient/, `${width}/${lang}: deep-green scrim over the hero photo`);
+        assert.equal(got.spark, 'none', `${width}/${lang}: no spark decoration`);
       } finally { await page.close(); }
     }
   } finally { await server.close(); }

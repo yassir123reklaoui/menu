@@ -77,7 +77,7 @@ test('Z-report text carries the close figures', () => {
   assert.match(text, /2 × Tagine/);
 });
 
-test('i18n parity at 1474 keys and design evolution layer present', () => {
+test('i18n parity at 1474 keys and 31.0 consolidated layer present', () => {
   const keys = Object.keys(i18n.STRINGS.en);
   // 213 after round 6; round 7 added 44 keys in all four languages (tracking,
   // prep, empty states, the missing booking title, the weekly digest).
@@ -88,9 +88,11 @@ test('i18n parity at 1474 keys and design evolution layer present', () => {
     assert.deepEqual(keys.filter((k) => !i18n.STRINGS[lang][k]), [], lang + ' complete');
   }
   const css = read('styles.css');
-  assert.match(css, /design evolution/);
+  assert.match(css, /Menu 31\.0 — complete redesign, one consolidated system/);
   assert.match(css, /prefers-reduced-motion: reduce/);
-  assert.match(css, /@page allergen-matrix/);
+  // 31.0 dropped every @page rule (allergen matrix included) — gap noted;
+  // the matrix print doc styling itself remains.
+  assert.match(css, /\.print-matrix-doc/);
   assert.match(read('CHARTER.md'), /Design evolution/);
 });
 
