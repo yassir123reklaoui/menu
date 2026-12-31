@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a4d36'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='18' font-weight='700' fill='white' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0a4d36">
-  <link rel="preload" as="image" href="photos/hero-1.webp" type="image/webp">
+  <link rel="preload" as="image" href="photos/dish-tagine.webp" type="image/webp">
   <script>try{var t=JSON.parse(localStorage.getItem('menu.v1.theme')||'null');t=t&&t.value?t.value:t;if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -36,7 +36,7 @@
     </header>
 
     <section id="discovery" class="discovery" hidden aria-labelledby="discovery-title">
-      <div class="discovery-head"><img class="discovery-hero-photo" src="photos/hero-1.webp" alt="" width="1100" height="1466" decoding="async"><span class="discovery-spark" aria-hidden="true">✦</span>
+      <div class="discovery-head"><img class="discovery-hero-photo" src="photos/dish-tagine.webp" alt="" width="800" height="600" decoding="async"><span class="discovery-spark" aria-hidden="true">✦</span>
         <p class="discovery-kicker" id="discovery-kicker"></p>
         <h1 id="discovery-title"></h1>
         <p class="muted" id="discovery-sub"></p>
@@ -87,7 +87,7 @@
     <section class="hero" id="hero" aria-labelledby="restaurant-name">
       <div class="hero-track" id="hero-track">
         <article class="hero-slide is-active" data-slide="0">
-          <img class="hero-photo" id="hero-special-photo" src="photos/hero-1.webp" alt="" width="1100" height="1466" fetchpriority="high" decoding="async">
+          <img class="hero-photo" id="hero-special-photo" src="photos/dish-tagine.webp" alt="" width="800" height="600" fetchpriority="high" decoding="async">
           <div class="hero-scrim" aria-hidden="true"></div>
           <div class="hero-copy">
             <p class="hero-kicker" id="hero-kicker"></p>
@@ -102,7 +102,7 @@
           </div>
         </article>
         <article class="hero-slide" data-slide="1" aria-hidden="true">
-          <img class="hero-photo" data-src="photos/hero-2.webp" alt="" width="1100" height="1466" decoding="async">
+          <img class="hero-photo" data-src="photos/dish-harira.webp" alt="" width="800" height="600" decoding="async">
           <div class="hero-scrim" aria-hidden="true"></div>
           <div class="hero-copy">
             <p class="hero-kicker" id="hero-kicker-2"></p>
@@ -111,7 +111,7 @@
           </div>
         </article>
         <article class="hero-slide" data-slide="2" aria-hidden="true">
-          <img class="hero-photo" data-src="photos/hero-3.webp" alt="" width="1100" height="1466" decoding="async">
+          <img class="hero-photo" data-src="photos/dish-chebakia.webp" alt="" width="800" height="600" decoding="async">
           <div class="hero-scrim" aria-hidden="true"></div>
           <div class="hero-copy">
             <p class="hero-kicker" id="hero-kicker-3"></p>
@@ -348,7 +348,7 @@
     </button>
     <button class="tabbar-center" id="tab-order" type="button">
       <span class="tabbar-center-btn">
-        <img class="premium-cart-icon" src="assets/premium-icons/cart.svg" width="36" height="36" alt="" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 3h2l2.4 12.4a1 1 0 0 0 1 .6h8.9a1 1 0 0 0 1-.8L20 7H6"/></svg>
         <span id="tab-order-count" class="tabbar-count" hidden>0</span>
       </span>
       <span id="tab-order-label" class="tabbar-center-label"></span>

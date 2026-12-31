@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '31.0.0';
+ let slots = [], lastFocus = null; const VERSION = '31.1.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -1854,7 +1854,7 @@ function renderMenu() {
   if (!item) {
    box.hidden = true;
    setText('hero-kicker', 'heroKicker'); setText('hero-cta', 'heroCta');
-   if (photo && !photo.src.endsWith('photos/hero-1.webp')) photo.src = 'photos/hero-1.webp';
+   if (photo && !photo.src.endsWith('photos/dish-tagine.webp')) photo.src = 'photos/dish-tagine.webp';
    return;
   }
   box.hidden = false;
@@ -1864,8 +1864,8 @@ function renderMenu() {
   const rating = feedbackRating(); const pill = $('hero-rating');
   pill.hidden = !rating;
   if (rating) pill.textContent = '★ ' + rating.average.toFixed(1) + ' (' + rating.count + ')';
-  const dishPhoto = photoOf(item, 'hero') || 'photos/hero-1.webp';
-  if (photo && !photo.src.endsWith(dishPhoto)) { if (dishPhoto === 'photos/hero-1.webp') photo.src = dishPhoto; else setPhoto(photo, item, 'hero', '100vw'); }
+  const dishPhoto = photoOf(item, 'hero') || 'photos/dish-tagine.webp';
+  if (photo && !photo.src.endsWith(dishPhoto)) { if (dishPhoto === 'photos/dish-tagine.webp') photo.src = dishPhoto; else setPhoto(photo, item, 'hero', '100vw'); }
   if (photo) {
    photo.alt = MenuPhotos.altFor(item, lang);
    // The tall hero crop reads focalHero (falling back to focal).
@@ -1886,7 +1886,7 @@ function renderMenu() {
   if (!items.length) return;
   setText('specials-title', 'specialsTitle'); setText('specials-hint', 'specialsHint');
   items.forEach((item, index) => {
-   // 31.0.0: the carousel uses the same card as the menu grid; the track is
+   // 31.1.0: the carousel uses the same card as the menu grid; the track is
    // what makes it scroll, not a second card component.
    const card = itemCard(item);
    card.classList.add('special-card');

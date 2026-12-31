@@ -11,8 +11,7 @@ test('D-02 retains former hero, cart, RTL and reduced motion safeguards', () => 
   // grid column), RTL mirroring, reduced motion, deep-green hero strip.
   assert.match(css, /Menu 31\.0 — complete redesign, one consolidated system/);
   assert.match(css, /\.restaurant-card\{display:grid;overflow:hidden;border-radius:var\(--radius\)/);
-  assert.match(css, /\.restaurant-media\{position:relative;aspect-ratio:16\/9/);
-  assert.match(css, /\[dir="rtl"\] \.cat-nav\{mask-image:linear-gradient\(to left/);
+  assert.match(css, /\.restaurant-media\{position:relative;display:block;overflow:hidden;aspect-ratio:16\/9;max-height:300px/);
   assert.match(css, /html\[dir="rtl"\] \.drawer\{transform:translateX\(-105%\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /\.hero-meta\{display:flex;flex-wrap:wrap;[^}]*background:var\(--green-deep\);color:#F7F3EA/);

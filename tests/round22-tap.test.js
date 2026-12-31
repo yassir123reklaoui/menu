@@ -59,7 +59,7 @@ test('round22: the hero dots keep their 8px look and get a 44px target', () => {
  assert.match(block, /\.hero-dot\{[^}]*background:radial-gradient\(circle,var\(--line\) 4\.5px,transparent 5px\)/,
   'the visible dot stays about 9px inside the target');
  assert.ok(!/\.hero-dot::(before|after)/.test(block), 'the old pseudo hit area is gone');
- assert.match(block, /\.hero-dots\{display:flex;gap:0;/, 'the dots own their spacing now');
+ assert.match(block, /\.hero-dots\{position:absolute;[^}]*display:flex;gap:0;/, 'the dots own their spacing now');
 });
 
 test('round22: the bar still fits at 360, so the brand gives way', () => {

@@ -166,7 +166,7 @@ test('images: every rendered image is lazy and async-decoded, never a surprise L
  assert.match(app, /img\.loading = 'lazy'; img\.decoding = 'async'/);
  // The hero is the LCP, so it is deliberately eager: it must carry its own
  // dimensions and async decoding instead, or it would shift the page.
- assert.match(read('index.html'), /class="hero-photo"[^>]*width="1100" height="1466"[^>]*fetchpriority="high"/);
+ assert.match(read('index.html'), /class="hero-photo"[^>]*width="800" height="600"[^>]*fetchpriority="high"/);
  assert.match(read('index.html'), /decoding="async"/);
 });
 

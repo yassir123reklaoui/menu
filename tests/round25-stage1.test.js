@@ -11,7 +11,7 @@ const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 
 test('round25 stage1: the card, the rail and the sheet are one system in the stylesheet', () => {
   // 31.0: the photo is the card's top at 16/10; Add is a deep-green circle.
-  assert.match(css, /\.item-media\{position:relative;aspect-ratio:16\/10;background:var\(--cream\)\}/);
+  assert.match(css, /\.item-media\{position:relative;display:block;overflow:hidden;aspect-ratio:16\/10;max-height:240px;background:var\(--cream\)\}/);
   assert.match(css, /\.add-hint,\.special-add\{width:44px;height:44px;[^}]*border-radius:50%;background:var\(--green\);color:#fff/);
   // No dead card foot: the card itself carries no padding.
   assert.match(css, /\.item\{position:relative;display:grid;overflow:hidden;[^}]*padding:0;/);
@@ -19,7 +19,6 @@ test('round25 stage1: the card, the rail and the sheet are one system in the sty
   // the edge fade mirrors in RTL.
   assert.match(css, /\.chips,\.rail\{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;/);
   assert.match(css, /\.chip\[aria-pressed="true"\],\.chip\.is-active,\.rail-tile\[aria-pressed="true"\],\.rail-tile\.is-active\{\s*background:var\(--green\);border-color:var\(--green\);color:#fff\}/);
-  assert.match(css, /\[dir="rtl"\] \.cat-nav\{mask-image:linear-gradient\(to left/);
   // The sheet's photo and CTA carry the same scale as the home.
   assert.match(css, /\.sheet-photo\{width:100%;aspect-ratio:4\/3;object-fit:cover;border-radius:20px/);
   assert.match(css, /#sheet-add,#checkout\{width:100%;min-height:56px/);

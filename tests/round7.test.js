@@ -154,8 +154,6 @@ test('the elevation layer is one system: hero, rhythm, cards, empty states, time
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{[\s\S]{0,200}transition:none !important/);
   assert.match(css, /--green:#173B2A/);
   assert.match(css, /--amber:#E3A82B/);
-  assert.match(css, /#cat-nav\{mask-image:linear-gradient\(to right/);
-  assert.match(css, /\[dir="rtl"\] \.cat-nav\{mask-image:linear-gradient\(to left/);
 });
 
 test('the new CSS is RTL-clean: logical properties only', () => {

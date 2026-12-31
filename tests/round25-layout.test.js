@@ -23,8 +23,8 @@ test('round25 safeguards in the 31.0 system: strip, controls, badge, hero', () =
   // The closed badge keeps its danger-on-pale pair in both themes.
   assert.match(css, /\.status-pill\.is-closed,\.badge\.is-closed,\.dish-badge\.is-closed\{background:var\(--danger-soft\);color:var\(--danger\)\}/);
   // And the hero is a min-height track, never a fixed box clipping its copy.
-  assert.match(css, /\.hero-track\{position:relative;overflow:hidden;border-radius:28px;min-height:340px/);
-  assert.ok(!/\.hero-track\{[^}]*[^-]height:/.test(css), 'hero track has no fixed height');
+  assert.match(css, /\.hero-track\{position:relative;overflow:hidden;border-radius:28px 28px 0 0/);
+  assert.ok(/\.hero-track\{[^}]*height:clamp/.test(css), 'hero height clamped');
 });
 
 async function geometry(page, server, lang) {
