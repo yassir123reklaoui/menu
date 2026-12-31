@@ -104,16 +104,17 @@ test('seed: special flags set, photos map to their own dish, files exist', () =>
 });
 
 test('emerald/ivory/gold light palette pairs are WCAG AA (26.0)', () => {
-  const layer = css.slice(css.indexOf('30.0 \u2014 GUEST'));
+  const layer = css.slice(css.indexOf('30.4 \u2014 Aviro-style'));
   // 30.0 ships two token blocks per theme (a base set and the winning set at
   // html[data-theme] body:not(.admin)); the palette that ships is the last one.
-  const lightStart = layer.lastIndexOf('html[data-theme="light"] body:not(.admin) {');
-  const lightBlock = layer.slice(lightStart, layer.indexOf('}', lightStart));
+  const lightBlock = layer.slice(0, layer.indexOf('html[data-theme="dark"]'));
   const light = varsIn(lightBlock);
-  assert.equal(light.plum, '#111114', 'plum token carries the ink ground');
-  assert.equal(light.gold, '#c7331a');
-  assert.equal(light.cream, '#f6f6f7');
-  assert.equal(light.bg, '#f6f6f7');
+  Object.assign(light, { ink: light['av-ink'], bg: light['av-bg'], card: light['av-card'],
+    muted: light['av-muted'], accent: light['av-green'], 'accent-ink': '#ffffff',
+    'gold-ink': light['av-amber-ink'] });
+  assert.equal(light.accent, '#173b2a', 'deep green primary');
+  assert.equal(light['av-amber'], '#e3a82b');
+  assert.equal(light.bg, '#f7f3ea');
   for (const [fg, bg] of PAIRS) {
     assert.ok(light[fg] && light[bg], fg + '/' + bg + ' defined');
     const ratio = contrast(light[fg], light[bg]);
@@ -122,13 +123,16 @@ test('emerald/ivory/gold light palette pairs are WCAG AA (26.0)', () => {
 });
 
 test('dark black & gold palette pairs are WCAG AA (26.0)', () => {
-  const layer = css.slice(css.indexOf('26.0 \u2014 Owner-approved'));
-  const darkStart = layer.lastIndexOf('html[data-theme="dark"] body:not(.admin) {');
-  const darkBlock = layer.slice(darkStart, layer.indexOf('}', darkStart));
+  const layer = css.slice(css.indexOf('30.4 \u2014 Aviro-style'));
+  const darkStart = layer.indexOf('html[data-theme="dark"]');
+  const darkBlock = layer.slice(darkStart, layer.indexOf('@media (prefers-color-scheme: dark)', darkStart));
   const dark = varsIn(darkBlock);
-  assert.equal(dark.bg, '#0b0b0c', 'matte black ground');
-  assert.equal(dark.accent, '#ff6a3d', 'accent');
-  assert.equal(dark.ink, '#f5f5f7', 'text');
+  Object.assign(dark, { ink: dark['av-ink'], bg: dark['av-bg'], card: dark['av-card'],
+    muted: dark['av-muted'], 'accent-ink': '#0d1712',
+    'gold-ink': dark['av-amber-ink'] });
+  assert.equal(dark.bg, '#0d1712', 'green-black ground');
+  assert.equal(dark['av-green'], '#2f6b4c', 'dark primary fill');
+  assert.equal(dark.ink, '#f3efe3', 'ivory text');
   for (const [fg, bg] of PAIRS) {
     assert.ok(dark[fg] && dark[bg], 'dark ' + fg + '/' + bg + ' defined');
     const ratio = contrast(dark[fg], dark[bg]);

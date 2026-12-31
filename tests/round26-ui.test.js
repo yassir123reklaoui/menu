@@ -16,8 +16,8 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const css = read('styles.css');
 const NO_CHROME = !chromeBinary();
 
-const LIGHT = { bg: '#f6f6f7', card: '#ffffff', accent: '#c7331a', gold: '#c7331a', ink: '#111114' };
-const DARK = { bg: '#0b0b0c', card: '#151517', accent: '#ff6a3d', ink: '#f5f5f7' };
+const LIGHT = { bg: '#F7F3EA', card: '#FFFFFF', accent: '#173B2A', gold: '#E3A82B', ink: '#14231B' };
+const DARK = { bg: '#0D1712', card: '#16241C', accent: '#2F6B4C', ink: '#F3EFE3' };
 
 async function pageWith(width, height, theme) {
   const page = await openBrowser({ width, height });

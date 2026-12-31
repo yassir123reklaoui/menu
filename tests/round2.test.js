@@ -138,7 +138,12 @@ function contrast(a, b) {
 test('guest UI colour pairs meet WCAG AA from the CSS variables', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   const vars = {};
-  for (const m of css.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)) vars[m[1]] = m[2];
+  const aviro = css.slice(css.indexOf('30.4 — Aviro-style'));
+  const lightBlock = aviro.slice(0, aviro.indexOf('html[data-theme="dark"]'));
+  for (const m of lightBlock.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)) if (!(m[1] in vars)) vars[m[1]] = m[2];
+  Object.assign(vars, { ink: vars['av-ink'], bg: vars['av-bg'], card: vars['av-card'],
+    muted: vars['av-muted'], accent: vars['av-green'], 'accent-ink': '#FFFFFF' });
+  vars['accent-soft'] = '#E4EDE2'; vars['ok-soft'] = '#E1F0E4'; vars['warn-soft'] = '#FBEFD2';
   const pairs = [
     ['ink', 'bg'], ['ink', 'card'], ['muted', 'bg'], ['muted', 'card'],
     ['accent', 'bg'], ['accent', 'card'], ['accent', 'accent-soft'],

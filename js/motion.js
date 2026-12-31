@@ -112,7 +112,79 @@
   });
   return true;
  }
- const api = { bezier, EASE, reducedMotion, animateNumber, flowMoney, revealWords, moveId, makeSortable };
+ // Aviro-style KPI count-up: animate the numeric part of a rendered stat,
+ // preserving its prefix/suffix/decimals; final text is byte-identical.
+ function parseCount(text) {
+  const m = String(text == null ? '' : text).match(/^(.*?)(-?\d[\d\s.,]*)(.*)$/);
+  if (!m) return null;
+  const raw = m[2].replace(/[\s]/g, '');
+  const dec = /[.,](\d+)$/.test(raw) && !/^\d{1,3}([.,]\d{3})+$/.test(raw)
+    ? raw.match(/[.,](\d+)$/)[1].length : 0;
+  const value = Number(dec
+    ? raw.slice(0, raw.length - dec - 1).replace(/[.,]/g, '') + '.' + raw.slice(-dec)
+    : raw.replace(/[.,]/g, ''));
+  if (!Number.isFinite(value)) return null;
+  return { prefix: m[1], suffix: m[3], value, decimals: dec,
+           sep: raw.includes(',') && !dec ? ',' : (raw.includes('.') && !dec ? '.' : '') };
+ }
+ function formatCount(parsed, value) {
+  let num = Math.abs(value).toFixed(parsed.decimals);
+  if (parsed.sep) {
+   const [whole, frac] = num.split('.');
+   num = whole.replace(/\B(?=(\d{3})+(?!\d))/g, parsed.sep) + (frac ? '.' + frac : '');
+  } else if (parsed.decimals && parsed.suffix !== undefined) {
+   num = num; // keep dot decimals as rendered by the app
+  }
+  return parsed.prefix + (value < 0 ? '-' : '') + num + parsed.suffix;
+ }
+ function countUp(el, opts) {
+  if (!el || el.dataset.avCounted) return false;
+  const original = el.textContent;
+  const parsed = parseCount(original);
+  if (!parsed || parsed.value === 0) { if (el.dataset) el.dataset.avCounted = '1'; return false; }
+  el.dataset.avCounted = '1';
+  const o = opts || {};
+  if (o.reduced || reducedMotion(o.win)
+      || typeof (o.raf || global.requestAnimationFrame) !== 'function') {
+   el.textContent = original; return true;
+  }
+  const raf = o.raf || global.requestAnimationFrame.bind(global);
+  const now = o.now || (() => Date.now());
+  const duration = o.duration || 700; const start = now();
+  const frame = () => {
+   const p = Math.min(1, (now() - start) / duration);
+   el.textContent = p >= 1 ? original
+     : formatCount(parsed, parsed.value * EASE.out(p));
+   if (p < 1) raf(frame);
+  };
+  raf(frame); return true;
+ }
+ function initAviro(doc) {
+  const d = doc || global.document;
+  if (!d || !d.querySelectorAll) return false;
+  const scan = () => d.querySelectorAll('.stat-value').forEach((el) => countUp(el));
+  scan();
+  if (typeof global.MutationObserver === 'function' && d.body) {
+   let queued = false;
+   new global.MutationObserver(() => {
+    if (queued) return; queued = true;
+    setTimeout(() => { queued = false; scan(); }, 60);
+   }).observe(d.body, { childList: true, subtree: true });
+  }
+  // Pill-search shortcut chip is real: Ctrl/Cmd+K or "/" focuses search.
+  d.addEventListener('keydown', (e) => {
+   const tag = (e.target && e.target.tagName) || '';
+   const typing = /INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable);
+   if (((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k')
+       || (!typing && e.key === '/')) {
+    const input = d.querySelector('.search-field input, input[type="search"]');
+    if (input) { e.preventDefault(); input.focus(); }
+   }
+  });
+  return true;
+ }
+ const api = { bezier, EASE, reducedMotion, animateNumber, flowMoney, revealWords, moveId, makeSortable, parseCount, formatCount, countUp, initAviro };
  global.MenuMotion = api;
+ if (global.document) { if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', () => initAviro()); else initAviro(); }
  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
