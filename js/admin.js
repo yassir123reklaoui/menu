@@ -8445,7 +8445,7 @@ function registerAdminServiceWorker() {
      }
      if ('caches' in window) {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== 'menu-v' + (targetVersion || '31.4.0')).map((k) => caches.delete(k)));
+      await Promise.all(keys.filter((k) => k !== 'menu-v' + (targetVersion || '31.4.1')).map((k) => caches.delete(k)));
      }
     } catch (e) { /* versioned assets still bust on reload */ }
     location.reload();
@@ -8470,7 +8470,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '31.4.0') { targetVersion = data.version; showBanner(); } })
+  .then((data) => { if (data && data.version && data.version !== '31.4.1') { targetVersion = data.version; showBanner(); } })
   .catch(() => {});
 }
 function renderAll() {

@@ -9,9 +9,9 @@ const app = read('js/app.js');
 const { chromeBinary, startServer, openBrowser } = require('./helpers/browser.js');
 
 test('31.4 version pins', () => {
-  assert.equal(require('../version.json').version, '31.4.0');
-  assert.equal(JSON.parse(read('package.json')).version, '31.4.0');
-  for (const f of ['index.html', 'admin.html']) assert.ok(read(f).includes('styles.css?v=31.4.0'), f);
+  assert.equal(require('../version.json').version, '31.4.1');
+  assert.equal(JSON.parse(read('package.json')).version, '31.4.1');
+  for (const f of ['index.html', 'admin.html']) assert.ok(read(f).includes('styles.css?v=31.4.1'), f);
 });
 
 test('31.4 explicit 390 CSS: dialogs, nav padding, hero, sheet, cart, admin', () => {

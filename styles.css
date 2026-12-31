@@ -462,21 +462,24 @@ html[data-theme="dark"] .restaurant-go{color:#A9D3B8}
 .daypart-note,.readonly-note{color:var(--muted);font-weight:600}
 
 /* overlays, drawer, sheets */
-.overlay{position:fixed;inset:0;z-index:80;background:rgba(13,23,18,.52);
+.overlay{position:fixed;inset:0;z-index:110;pointer-events:auto;background:rgba(13,23,18,.52);
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
-.drawer{position:fixed;z-index:90;inset-block:0;inset-inline-end:0;width:min(460px,100vw);
+.drawer{position:fixed;z-index:120;pointer-events:none;inset-block:0;inset-inline-end:0;width:min(460px,100vw);
   display:flex;flex-direction:column;background:var(--card);
   border-inline-start:1px solid var(--line);border-radius:28px 0 0 28px;
   box-shadow:var(--shadow-lift);transform:translateX(105%);
   transition:transform .38s var(--ease-spring);visibility:hidden}
 html[dir="rtl"] .drawer{transform:translateX(-105%);border-radius:0 28px 28px 0}
-.drawer.is-open{transform:none;visibility:visible}
-.sheet{position:fixed;z-index:90;inset-inline:0;inset-block-end:0;margin-inline:auto;
+.drawer.is-open{transform:translateX(0);visibility:visible;pointer-events:auto}
+/* 31.4.1: html[dir=rtl] .drawer (0,2,1) outranked .drawer.is-open (0,2,0),
+   so in Arabic the cart drawer stayed translated off-screen when opened. */
+html[dir="rtl"] .drawer.is-open{transform:translateX(0)}
+.sheet{position:fixed;z-index:120;pointer-events:none;inset-inline:0;inset-block-end:0;margin-inline:auto;
   width:min(640px,100vw);max-height:92dvh;display:flex;flex-direction:column;
   background:var(--card);border:1px solid var(--line);border-block-end:0;
   border-radius:28px 28px 0 0;box-shadow:var(--shadow-lift);
   transform:translateY(105%);transition:transform .38s var(--ease-spring);visibility:hidden}
-.sheet.is-open{transform:none;visibility:visible}
+.sheet.is-open{transform:translateY(0);visibility:visible;pointer-events:auto}
 .sheet:focus,.drawer:focus{outline:none}
 .drawer-head,.sheet-head{display:flex;align-items:center;gap:12px;padding:18px 22px 12px}
 .drawer-head h2,.sheet-head h2{flex:1;font-size:1.3rem}
@@ -532,7 +535,7 @@ html[dir="rtl"] .drawer{transform:translateX(-105%);border-radius:0 28px 28px 0}
 .split-list{list-style:none;margin:0;padding:0;display:grid}
 .split-line{display:flex;justify-content:space-between;padding-block:8px;
   border-block-end:1px solid var(--line)}
-.cart-fab{position:fixed;z-index:70;inset-block-end:calc(104px + env(safe-area-inset-bottom));
+.cart-fab{position:fixed;z-index:76;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;inset-block-end:calc(104px + env(safe-area-inset-bottom));
   inset-inline-end:max(20px,calc((100vw - var(--content))/2));
   display:inline-flex;align-items:center;gap:12px;min-height:58px;padding-inline:24px;
   border-radius:var(--pill);background:var(--green-deep);color:#F7F3EA;font-weight:800;
@@ -610,7 +613,7 @@ html[dir="rtl"] .r24-side{border-radius:28px 0 0 28px}
 .r24-side a[aria-current="page"]{background:var(--green);color:#fff}
 
 /* bottom nav: opaque ivory, green active, amber indicator, raised centre */
-.tabbar{position:fixed;z-index:75;inset-block-end:14px;inset-inline:0;margin-inline:auto;width:min(760px,calc(100% - 24px));border-radius:28px;border:1px solid var(--line);
+.tabbar{position:fixed;z-index:75;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;inset-block-end:14px;inset-inline:0;margin-inline:auto;width:min(760px,calc(100% - 24px));border-radius:28px;border:1px solid var(--line);
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;
   padding:8px 10px calc(8px + env(safe-area-inset-bottom));
   background:var(--bg);border-block-start:1px solid var(--line);
@@ -1078,4 +1081,14 @@ body.console-locked .console-shell,body.console-locked .admin-bar{visibility:hid
   body::before{opacity:0}
   .reveal,.rb-word{opacity:1;transform:none}
   .drawer,.sheet,.r24-side,.tabs{transition:none}
+}
+
+/* ---- 31.4.1 order modal on phones ---- */
+#tab-order,.tabbar-item,.cart-fab{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#tab-order>*,.tabbar-item>*,.cart-fab>*{pointer-events:none}
+@media (max-width:480px){
+  .drawer{inset-inline:0;width:100vw;max-width:100vw}
+  .drawer.is-open,html[dir="rtl"] .drawer.is-open{transform:translateX(0);visibility:visible;pointer-events:auto}
+  .overlay{z-index:110}
+  .drawer,.sheet{z-index:120}
 }

@@ -82,10 +82,10 @@ test('search shortcut focuses the pill search (Ctrl+K and /)', () => {
   assert.equal(document.activeElement.id, 's');
 });
 
-test('version pins at 31.4.0, no dependencies or CDN added', () => {
-  assert.equal(require('../version.json').version, '31.4.0');
+test('version pins at 31.4.1, no dependencies or CDN added', () => {
+  assert.equal(require('../version.json').version, '31.4.1');
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '31.4.0');
+  assert.equal(pkg.version, '31.4.1');
   assert.deepEqual(Object.keys(pkg.dependencies || {}), []);
   assert.ok(!/cdn|unpkg|jsdelivr/i.test(read('index.html') + read('admin.html')));
 });

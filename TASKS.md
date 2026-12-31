@@ -2224,3 +2224,10 @@ rerender, logo/hero/dots, dish sheet, cart footer/fields/phone error,
 orders/bookings, More scrim, Ctrl-K hidden, map height, diet options,
 restaurant contact, admin bottom nav/drawer/KPI/board/items/checkbox/
 health. Tests: tests/mobile31-4.test.js (browser 390 skips without Chrome).
+
+# I have done this ... (Muse, order modal phone fix, v31.4.1)
+Root cause: html[dir=rtl] .drawer transform outranked .drawer.is-open,
+so the cart drawer stayed off-screen in Arabic. Fixed specificity,
+drawer/sheet z-120 above nav/scrim, pointer-events/touch-action on
+ORDER/cart pill/tabbar, direct ORDER click handler, preventScroll
+focus, 390 drawer inset-inline 0. Tests: tests/order-modal31-4-1.test.js.

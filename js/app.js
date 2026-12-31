@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '31.4.0';
+ let slots = [], lastFocus = null; const VERSION = '31.4.1';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -1734,7 +1734,8 @@ function renderMenu() {
   document.body.classList.add('has-panel');
   lockScroll();
   lastFocus = document.activeElement; $(which + '-overlay').hidden = false;
-  const panel = $(which); panel.classList.add('is-open'); panel.setAttribute('aria-hidden', 'false'); $(which + '-close').focus();
+  const panel = $(which); panel.style.transform = ''; panel.classList.add('is-open'); panel.setAttribute('aria-hidden', 'false');
+  const closeBtn = $(which + '-close'); if (closeBtn) closeBtn.focus({ preventScroll: true });
  }
  function closePanel(which) {
   $(which + '-overlay').hidden = true; const panel = $(which); panel.classList.remove('is-open');
@@ -2320,6 +2321,10 @@ function showSlide(index) {
   // Round 17: the bar always shows where you are — a freshly opened menu is
   // the Menu tab, not five identical muted items.
   setActiveTab(homeMode ? 'home' : 'menu');
+  const orderBtn = $('tab-order');
+  if (orderBtn) orderBtn.addEventListener('click', (event) => {
+   event.stopPropagation(); setActiveTab('order'); renderCart(); openPanel('cart');
+  });
   tab.addEventListener('click', (event) => {
    const item = event.target.closest('[data-tab]');
    const centre = event.target.closest('#tab-order');

@@ -44,9 +44,9 @@ test('the tab bar is above the page and comes back after a close', () => {
  // 31.0 stacking: tab bar 75 under the overlay 80 under drawer/sheet 90, so
  // an open panel dims and covers the bar instead of translating it away.
  assert.match(css, /\.tabbar\{position:fixed;z-index:75/);
- assert.match(css, /\.overlay\{position:fixed;inset:0;z-index:80/);
- assert.match(css, /\.drawer\{position:fixed;z-index:90/);
- assert.match(css, /\.sheet\{position:fixed;z-index:90/);
+ assert.match(css, /\.overlay\{position:fixed;inset:0;z-index:110/);
+ assert.match(css, /\.drawer\{position:fixed;z-index:120/);
+ assert.match(css, /\.sheet\{position:fixed;z-index:120/);
  // Closing the last panel clears the class that hides the bar.
  assert.match(app, /if \(!document\.querySelector\('\.drawer\.is-open, \.sheet\.is-open'\)\) \{[\s\S]{0,80}document\.body\.classList\.remove\('has-panel'\)/);
 });
