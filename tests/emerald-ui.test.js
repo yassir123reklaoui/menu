@@ -51,11 +51,11 @@ test('31.0: loader thread, sans stack, bottom nav, spring sheets, reduced motion
 });
 
 test('31.0: version pins move together', () => {
-  assert.equal(require('../version.json').version, '31.4.0');
-  assert.equal(require('../package.json').version, '31.4.0');
-  assert.match(read('sw.js'), /const VERSION = '31\.4\.0'/);
-  assert.match(read('js/app.js'), /const VERSION = '31\.4\.0'/);
-  assert.match(read('platform/api.js'), /const VERSION = '31\.4\.0'/);
+  assert.equal(require('../version.json').version, '31.4.1');
+  assert.equal(require('../package.json').version, '31.4.1');
+  assert.match(read('sw.js'), /const VERSION = '31\.4\.1'/);
+  assert.match(read('js/app.js'), /const VERSION = '31\.4\.1'/);
+  assert.match(read('platform/api.js'), /const VERSION = '31\.4\.1'/);
 });
 
 const NO_CHROME = !chromeBinary();

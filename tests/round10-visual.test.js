@@ -150,7 +150,7 @@ test('31.0 opaque bottom nav with raised centre cart count', () => {
     at = next;
   }
   // 31.0: full-width opaque ivory bar (not a floating pill), raised centre.
-  assert.match(css, /\.tabbar\{position:fixed;z-index:75;inset-block-end:14px;inset-inline:0/);
+  assert.match(css, /\.tabbar\{position:fixed;z-index:75;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;inset-block-end:14px;inset-inline:0/);
   assert.match(css, /\.tabbar\{[\s\S]{0,500}background:var\(--bg\)/);
   assert.match(css, /\.tabbar\{[\s\S]{0,300}env\(safe-area-inset-bottom\)/);
   assert.match(css, /\.tabbar-center-btn\{[^}]*margin-block-start:-26px/);

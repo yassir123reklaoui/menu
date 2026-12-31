@@ -43,8 +43,8 @@ test('modal bodies scroll internally and the tabbar sits under the overlay stack
   assert.match(css, /\.drawer-body,\.sheet-body\{flex:1;min-height:0;overflow-y:auto;padding:6px 22px 22px;overscroll-behavior:contain\}/);
   // 31.0: the nav stays painted but below overlay (80) and drawer/sheet (90).
   assert.match(css, /body\.has-panel \.tabbar\{z-index:75\}/);
-  assert.match(css, /\.overlay\{position:fixed;inset:0;z-index:80/);
-  assert.match(css, /\.drawer\{position:fixed;z-index:90/);
+  assert.match(css, /\.overlay\{position:fixed;inset:0;z-index:110/);
+  assert.match(css, /\.drawer\{position:fixed;z-index:120/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /@media print/);
 });

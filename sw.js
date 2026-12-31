@@ -1,5 +1,5 @@
 // SW: precache shell for offline reopen. Bump VERSION + version.json per deploy.
-const VERSION = '31.4.0'; const CACHE = 'menu-v' + VERSION;
+const VERSION = '31.4.1'; const CACHE = 'menu-v' + VERSION;
 const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest','version.json','icon.svg',
  'photos/dish-tagine.webp','photos/dish-harira.webp','photos/dish-chebakia.webp','photos/dish-mint-tea.webp','platform/order-sync.js','platform/funnel.js','platform/guest-sync.js',
  'platform/live-board.js','platform/kitchen-analytics.js','platform/dish-history.js','platform/round20.js','platform/round22.js',
@@ -9,7 +9,7 @@ const SHELL = ['./','index.html','admin.html','styles.css','manifest.webmanifest
  .concat(['money','i18n','ui-state','tables','reservations','payments','customers','store','data','tags','options','cart','order','hours','closures','availability','pricing','guest','stock','favourites','offers','search','filters','menu','orders','ticket','analytics','share','today','print','spreadsheet','status','kitchen','bookings','translations','matrix','close','profiles','tracking','prep','digest','illustrations','render-chunks','costs','health','service','feedback','outbox','pantry','split','pin','dayparts','backup','receiving','backupstate','photos','discovery','inbox','platform-client','guest-account','reorder','offline-queue','focus-trap','delivery','loyalty','branches','menu-import','till','waitlist','round24','premium-assets','motion','app','qr','admin29','admin'].map((n) => 'js/' + n + '.js'));
 
 self.addEventListener('install', (e) => {
- // 31.4.0: precache bypassing the HTTP cache (cache:'reload') so a deploy
+ // 31.4.1: precache bypassing the HTTP cache (cache:'reload') so a deploy
  // never fills the new cache with the previous build's files, then activate
  // immediately instead of waiting for every tab to close — that wait was
  // what left returning visitors (and QA) stuck on the old shell + banner.
