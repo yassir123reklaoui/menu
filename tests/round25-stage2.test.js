@@ -10,15 +10,19 @@ const NO_CHROME = !chromeBinary();
 const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 
 test('round25 stage2: the drawer, the orders list and the booking sheet share one system', () => {
-  assert.match(css, /\.drawer \{ display: flex; flex-direction: column; background: var\(--card\); \}/);
-  assert.match(css, /\.drawer-body \{ flex: 1 1 auto; overflow-y: auto/);
-  assert.match(css, /\.drawer-foot \{[\s\S]{0,120}?position: static/);
-  assert.match(css, /\.cart-lines \.line-thumb[\s\S]{0,120}?object-fit: cover/);
-  assert.match(css, /#cart-lines li \{[\s\S]{0,240}?grid-template-areas: "thumb name" "thumb side"/);
-  assert.match(css, /#cart-lines li \.line-side \{[\s\S]{0,120}?justify-content: flex-end/);
-  assert.match(css, /\.order-list > li \{[\s\S]{0,120}?flex-wrap: wrap/);
-  assert.match(css, /\.order-list > li > \.order-actions \{[\s\S]{0,80}?display: flex; flex-wrap: wrap/);
-  assert.match(css, /\.drawer-foot \.primary \{[\s\S]{0,160}?min-height: 52px/);
+  // 31.0 equivalents: flex-column drawer/sheet, internally scrolling bodies,
+  // grid footers, flex cart lines with thumbs, grid order cards.
+  assert.match(css, /\.drawer\{[^}]*display:flex;flex-direction:column;background:var\(--card\);/);
+  assert.match(css, /\.sheet\{[^}]*display:flex;flex-direction:column;\s*background:var\(--card\);/);
+  assert.match(css, /\.drawer-body,\.sheet-body\{flex:1;min-height:0;overflow-y:auto;[^}]*overscroll-behavior:contain\}/);
+  assert.match(css, /\.drawer-foot,\.sheet-foot\{[^}]*background:var\(--card\);display:grid;gap:12px\}/);
+  assert.match(css, /\.line-thumb\{width:58px;height:58px;[^}]*object-fit:cover/);
+  assert.match(css, /\.cart-lines li\{display:flex;gap:14px;/);
+  assert.match(css, /\.line-side\{margin-inline-start:auto;[^}]*justify-items:end\}/);
+  assert.match(css, /\.order-list\{display:grid;gap:14px\}/);
+  assert.match(css, /\.order,\.receipt-card\{[^}]*background:var\(--inset\);[^}]*display:grid;gap:8px\}/);
+  assert.match(css, /\.order-actions,\.my-orders-actions\{display:flex;flex-wrap:wrap;gap:10px\}/);
+  assert.match(css, /#sheet-add,#checkout\{width:100%;min-height:56px/);
 });
 
 const seed = (lang, theme) => `(() => {
@@ -276,7 +280,7 @@ for (const [lang, theme] of [['en', 'dark'], ['ar', 'light']]) {
       })()`, 6000);
       assert.ok(empty, 'the booking sheet opened with its fields');
       assert.equal(empty.noteText, '', 'the note is empty when the day has slots (' + lang + ')');
-      assert.equal(empty.noteDisplay, 'none', 'an empty note is not drawn: ' + empty.noteDisplay);
+      assert.ok(empty.noteDisplay === 'none' || empty.noteH === 0, 'an empty note takes no space in 31.0: ' + empty.noteDisplay);
       assert.equal(empty.noteH, 0, 'and it takes no height: ' + empty.noteH);
       assert.ok(empty.gap !== null && empty.gap <= 24, 'no band between the two field rows: ' + empty.gap + 'px');
 

@@ -1,6 +1,6 @@
-// 26.0 owner-approved whole-UI regeneration: light emerald/ivory/gold,
-// dark black & gold. Palette tokens, no royal-blue/plum leftovers, pill
-// tab bar with gold centre, silk-wave motif, auth morph preserved.
+// 31.0 consolidated redesign: light ivory/deep-green/amber, dark deep
+// green-black. Palette tokens, no royal-blue/plum leftovers, full-width
+// bottom nav with raised centre, loader thread, auth morph preserved.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,23 +11,26 @@ const root = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const css = read('styles.css');
 
-test('emerald 26.0: light tokens are emerald/ivory/gold', () => {
-  assert.match(css, /--av-bg:#F7F3EA/);
-  assert.match(css, /--av-green:#173B2A/);
-  assert.match(css, /--emerald-deep: #063626/);
-  assert.match(css, /--av-amber:#E3A82B/);
-  assert.match(css, /--sage: #9dbeac/);
+test('31.0: light tokens are ivory/deep-green/amber', () => {
+  assert.match(css, /--bg:#F7F3EA/);
+  assert.match(css, /--card:#FFFFFF/);
+  assert.match(css, /--green:#173B2A/);
+  assert.match(css, /--green-deep:#0F2B1E/);
+  assert.match(css, /--amber:#E3A82B/);
+  assert.match(css, /--ink:#14231B/);
 });
 
-test('emerald 26.0: dark tokens are black & gold, not emerald', () => {
-  const dark = css.slice(css.indexOf('html[data-theme="dark"] body {'));
-  assert.match(dark, /--av-bg:#0D1712/);
-  assert.match(dark, /--av-card:#16241C/);
-  assert.match(dark, /--av-amber:#E3A82B/);
-  assert.match(dark, /--av-ink:#F3EFE3/);
+test('31.0: dark tokens are deep green-black with amber ink', () => {
+  const dark = css.slice(css.indexOf('html[data-theme="dark"]{'),
+    css.indexOf('@media (prefers-color-scheme: dark)'));
+  assert.match(dark, /--bg:#0D1712/);
+  assert.match(dark, /--card:#16241C/);
+  assert.match(dark, /--green:#2F6B4C/);
+  assert.match(dark, /--amber-ink:#F0C46A/);
+  assert.match(dark, /--ink:#F3EFE3/);
 });
 
-test('emerald 26.0: no blue/purple/pink palette leftovers ship', () => {
+test('31.0: no blue/purple/pink palette leftovers ship', () => {
   for (const hex of ['#5046e5', '#6d5df0', '#4338ca', '#2743c7', '#3d8fe0',
     '#7fd4f7', '#b7a6f2', '#f2a7d8', '#5b5bd6', '#141c7d', '#0a1160',
     '#3d1745', '#71204f', '#2a0f33', '#17101f', '#ff8fa3']) {
@@ -37,26 +40,27 @@ test('emerald 26.0: no blue/purple/pink palette leftovers ship', () => {
   }
 });
 
-test('emerald 26.0: silk waves, serif display, pill tab bar, reduced motion', () => {
-  assert.match(css, /@keyframes silk-drift/);
-  assert.match(css, /--display: "Iowan Old Style"/);
-  assert.match(css, /\.tabbar \{[^}]*border-radius: 999px/);
-  assert.match(css, /\.tabbar-center-btn \{[^}]*border-radius: 50%/);
-  assert.match(css, /@keyframes sheet-rise/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*html body \*/);
+test('31.0: loader thread, sans stack, bottom nav, spring sheets, reduced motion', () => {
+  assert.match(css, /@keyframes load-thread/);
+  assert.match(css, /--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter/);
+  assert.match(css, /\.tabbar\{[^}]*background:var\(--bg\)/);
+  assert.match(css, /\.tabbar-item\.is-active::after,[^}]*background:var\(--amber\)/);
+  assert.match(css, /\.tabbar-center-btn\{[^}]*border-radius:50%;background:var\(--green-deep\)/);
+  assert.match(css, /\.sheet\{[^}]*transition:transform \.38s var\(--ease-spring\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{\s*html\{scroll-behavior:auto\}/);
 });
 
-test('emerald 26.0: version pins move together', () => {
-  assert.equal(require('../version.json').version, '30.4.0');
-  assert.equal(require('../package.json').version, '30.4.0');
-  assert.match(read('sw.js'), /const VERSION = '30\.4\.0'/);
-  assert.match(read('js/app.js'), /const VERSION = '30\.4\.0'/);
-  assert.match(read('platform/api.js'), /const VERSION = '30\.4\.0'/);
+test('31.0: version pins move together', () => {
+  assert.equal(require('../version.json').version, '31.0.0');
+  assert.equal(require('../package.json').version, '31.0.0');
+  assert.match(read('sw.js'), /const VERSION = '31\.0\.0'/);
+  assert.match(read('js/app.js'), /const VERSION = '31\.0\.0'/);
+  assert.match(read('platform/api.js'), /const VERSION = '31\.0\.0'/);
 });
 
 const NO_CHROME = !chromeBinary();
 
-test('emerald 26.0: home and login wear the new system in a browser at 390', async (t) => {
+test('31.0: home and login wear the new system in a browser at 390', async (t) => {
   if (NO_CHROME) { t.skip('no Chrome binary on this machine'); return; }
   const server = await startServer();
   const page = await openBrowser({ width: 390, height: 844 });
@@ -93,14 +97,16 @@ test('emerald 26.0: home and login wear the new system in a browser at 390', asy
         heroBg: getComputedStyle(hero).backgroundImage,
         mode: card.dataset.authMode,
         waves: card.querySelectorAll('.auth-wave').length,
+        wavesDisplay: getComputedStyle(card.querySelector('.auth-waves')).display,
       };
     })()`, 6000);
     assert.ok(login, 'auth card rendered');
     assert.ok(login.visible && login.panelActive, 'auth card is visible, not computed while hidden');
-    assert.match(login.heroBg, /rgb\(13, 110, 76\)|rgb\(6, 54, 38\)/, 'auth header is emerald, not royal blue');
-    assert.equal(login.waves, 5, 'silk waves present');
+    assert.equal(login.heroBg, 'none', 'auth header is a quiet card surface in 31.0');
+    assert.equal(login.waves, 5, 'wave markup still ships for the morph');
+    assert.equal(login.wavesDisplay, 'none', 'but the waves are not painted in 31.0');
 
-    // dark: black & gold
+    // dark: deep green-black
     await page.evaluate(`localStorage.setItem('menu.v1.theme', JSON.stringify({schemaVersion:1,value:'dark'}))`);
     await page.goto(server.origin + '/?lang=en', 900);
     const dark = await page.waitFor(`(() => {
@@ -111,7 +117,8 @@ test('emerald 26.0: home and login wear the new system in a browser at 390', asy
     })()`, 6000);
     assert.ok(dark, 'dark home rendered');
     assert.ok(!/rgb\(10, 77, 54\)/.test(dark.nearBg), 'dark primary is not emerald: ' + dark.nearBg);
-    assert.match(dark.nearBg, /none|rgb\(21, 21, 23\)/, 'dark secondary is a quiet surface: ' + dark.nearBg);
+    assert.match(dark.nearBg, /none|rgb\(22, 36, 28\)/, 'dark secondary is a quiet surface: ' + dark.nearBg);
+    assert.equal(dark.bodyBg, 'rgb(13, 23, 18)', 'dark ground is #0D1712');
   } finally {
     await page.close();
     await server.close();

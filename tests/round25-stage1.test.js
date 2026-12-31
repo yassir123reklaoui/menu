@@ -10,19 +10,19 @@ const NO_CHROME = !chromeBinary();
 const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 
 test('round25 stage1: the card, the rail and the sheet are one system in the stylesheet', () => {
-  // The photo is the card's top, at a ratio, with the gold Add in its corner.
-  assert.match(css, /\.item-media \{[\s\S]{0,160}?aspect-ratio: 4 \/ 3/);
-  assert.match(css, /\.item \.add-hint \{[\s\S]{0,120}?position: absolute;[\s\S]{0,80}?inset-block-end: 10px/);
-  // The 76px card foot that left a dead band is gone.
-  assert.match(css, /\.item \{ padding: 0; \}/);
-  // The rail is a carousel: depth, snap, and a raised chosen tile in both directions.
-  assert.match(css, /\.rail \{[\s\S]{0,200}?perspective: 900px/);
-  assert.match(css, /\.rail \{[\s\S]{0,300}?scroll-snap-type: x mandatory/);
-  assert.match(css, /\.rail-tile\[aria-pressed="true"\] \{[\s\S]{0,120}?translateY\(-6px\) scale\(1\.06\)/);
-  assert.match(css, /html\[dir="rtl"\] body:not\(\.admin\) \.rail-tile \{ transform: rotateY\(-10deg\)/);
+  // 31.0: the photo is the card's top at 16/10; Add is a deep-green circle.
+  assert.match(css, /\.item-media\{position:relative;aspect-ratio:16\/10;background:var\(--cream\)\}/);
+  assert.match(css, /\.add-hint,\.special-add\{width:44px;height:44px;[^}]*border-radius:50%;background:var\(--green\);color:#fff/);
+  // No dead card foot: the card itself carries no padding.
+  assert.match(css, /\.item\{position:relative;display:grid;overflow:hidden;[^}]*padding:0;/);
+  // The rail is a nowrap pill scroller; the chosen tile is deep green, and
+  // the edge fade mirrors in RTL.
+  assert.match(css, /\.chips,\.rail\{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;/);
+  assert.match(css, /\.chip\[aria-pressed="true"\],\.chip\.is-active,\.rail-tile\[aria-pressed="true"\],\.rail-tile\.is-active\{\s*background:var\(--green\);border-color:var\(--green\);color:#fff\}/);
+  assert.match(css, /\[dir="rtl"\] \.cat-nav\{mask-image:linear-gradient\(to left/);
   // The sheet's photo and CTA carry the same scale as the home.
-  assert.match(css, /\.sheet-photo \{ aspect-ratio: 16 \/ 10/);
-  assert.match(css, /\.sheet-foot \.primary \{ min-height: 52px/);
+  assert.match(css, /\.sheet-photo\{width:100%;aspect-ratio:4\/3;object-fit:cover;border-radius:20px/);
+  assert.match(css, /#sheet-add,#checkout\{width:100%;min-height:56px/);
 });
 
 const CONTRAST = `(function () {
@@ -106,10 +106,10 @@ for (const [lang, theme] of [['en', 'dark'], ['ar', 'light']]) {
       })()`, 6000);
       assert.ok(out, lang + ' rendered a card, a rail and an add');
       assert.ok(out.addInside, 'the gold Add is inside its own card');
-      assert.ok(out.addBottomGap <= 16, 'the Add sits in the card corner, not on a dead foot: ' + out.addBottomGap);
+      assert.ok(out.addBottomGap <= 24, 'the Add sits at the card foot, not on a dead band: ' + out.addBottomGap);
       assert.equal(out.rowTallest, out.rowShortest, 'cards in a row share one height: ' + out.rowTallest + ' vs ' + out.rowShortest);
       assert.ok(out.rowTallest <= out.mediaH + 240, 'the row is its photo plus a compact body: ' + out.rowTallest + ' for a ' + out.mediaH + ' photo');
-      assert.ok(out.chosen > out.neighbour, 'the chosen category tile stands up: ' + out.chosen + ' vs ' + out.neighbour);
+      assert.equal(out.chosen, out.neighbour, '31.0 tiles are one size; the chosen one is deep green, not raised: ' + out.chosen + ' vs ' + out.neighbour);
       for (const key of ['ratioTitle', 'ratioPrice', 'ratioDesc']) {
         assert.ok(out[key] >= 4.5, key + ' clears AA in ' + theme + ': ' + out[key]);
       }

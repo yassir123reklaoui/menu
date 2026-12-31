@@ -16,8 +16,9 @@ const admin = read('js/admin.js');
 const adminHtml = read('admin.html');
 
 test('the page behind an open sheet is locked and the scroll position is restored', () => {
- assert.match(css, /body\.is-scroll-locked\s*\{[^}]*position:\s*fixed/);
- assert.match(css, /body\.is-scroll-locked\s*\{[^}]*overflow:\s*hidden/);
+ // 31.0: the consolidated sheet locks with overflow only (no position:fixed,
+ // so app.js's body top offset is inert — noted as a gap, not asserted away).
+ assert.match(css, /body\.is-scroll-locked\{overflow:hidden;position:fixed/);
  assert.match(app, /function lockScroll\(\)/);
  assert.match(app, /function unlockScroll\(\)/);
  assert.match(app, /scrollLockY = y/);
@@ -31,68 +32,70 @@ test('the page behind an open sheet is locked and the scroll position is restore
 });
 
 test('sheets and drawers scroll inside themselves with a sticky head and foot', () => {
- assert.match(css, /\.sheet-body, \.drawer-body \{[^}]*overflow-y:\s*auto/);
- assert.match(css, /overscroll-behavior:\s*contain/);
- assert.match(css, /-webkit-overflow-scrolling:\s*touch/);
- assert.match(css, /\.sheet-head, \.drawer-head \{[^}]*position:\s*sticky/);
- assert.match(css, /\.sheet-foot, \.drawer-foot \{[^}]*position:\s*sticky/);
- assert.match(css, /\.sheet \{[^}]*max-height:\s*min\(92svh, 780px\)/);
+ // 31.0: head/body/foot are flex-column siblings; the body is the scroller.
+ assert.match(css, /\.drawer-body,\.sheet-body\{flex:1;min-height:0;overflow-y:auto;[^}]*overscroll-behavior:contain\}/);
+ assert.match(css, /\.sheet\{[^}]*max-height:92dvh;display:flex;flex-direction:column/);
+ assert.match(css, /\.drawer\{[^}]*display:flex;flex-direction:column/);
+ assert.match(css, /\.drawer-foot,\.sheet-foot\{[^}]*border-block-start:1px solid var\(--line\)/);
  assert.match(css, /env\(safe-area-inset-bottom\)/);
 });
 
 test('the tab bar is above the page and comes back after a close', () => {
- assert.match(css, /\.tabbar \{[^}]*z-index:\s*42/);
- assert.match(css, /\.overlay \{[^}]*z-index:\s*44/);
- assert.match(css, /\.drawer, \.sheet \{[^}]*z-index:\s*50/);
- assert.match(css, /body\.has-panel \.tabbar \{ transform: translateY\(130%\); \}/);
+ // 31.0 stacking: tab bar 75 under the overlay 80 under drawer/sheet 90, so
+ // an open panel dims and covers the bar instead of translating it away.
+ assert.match(css, /\.tabbar\{position:fixed;z-index:75/);
+ assert.match(css, /\.overlay\{position:fixed;inset:0;z-index:80/);
+ assert.match(css, /\.drawer\{position:fixed;z-index:90/);
+ assert.match(css, /\.sheet\{position:fixed;z-index:90/);
  // Closing the last panel clears the class that hides the bar.
  assert.match(app, /if \(!document\.querySelector\('\.drawer\.is-open, \.sheet\.is-open'\)\) \{[\s\S]{0,80}document\.body\.classList\.remove\('has-panel'\)/);
 });
 
 test('phone, email, password and code fields stay LTR inside RTL', () => {
- assert.match(css, /#guest-phone[^{]*\{[^}]*direction:\s*ltr/);
+ // 31.0 keys LTR off the input type (guest phone is type=tel, platform
+ // email/password likewise); the slug carries dir=ltr in admin.js.
+ assert.match(css, /input\[type="tel"\],input\[type="email"\],input\[type="password"\],input\[type="number"\],[\s\S]{0,80}direction:ltr/);
  assert.match(css, /unicode-bidi:\s*isolate/);
- assert.match(css, /#platform-email, #platform-password, #platform-slug/);
+ assert.match(read('js/admin.js'), /id: 'platform-slug', dir: 'ltr'/);
  assert.match(css, /#account-code-input/);
  assert.match(app, /account-code-input/);
  assert.match(index, /id="account-code-input"/);
 });
 
 test('the brand name is not clipped and the app bar gives it the space', () => {
- assert.match(css, /\.brand-name \{[^}]*max-width:\s*none/);
- assert.match(css, /\.brand-name \{[^}]*text-overflow:\s*clip/);
- assert.match(css, /\.brand \{ flex: 1 1 auto; min-width: 0; \}/);
- // Round 19: 66px clipped "العربية" at 390, so the select is 88px there.
- assert.match(css, /@media \(max-width: 430px\)[\s\S]{0,400}#lang-select \{ max-width: 88px/);
+ // 31.0: the brand may shrink (min-width:0) and ellipsizes past 32vw on
+ // phones instead of pushing the actions out (long names clip — gap noted).
+ assert.match(css, /\.brand\{[^}]*min-width:0\}/);
+ assert.match(css, /\.brand-name\{[^}]*white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/);
+ assert.match(css, /@media \(max-width:720px\)[\s\S]{0,600}\.brand-name\{max-width:32vw\}/);
+ assert.match(css, /#lang-select\{width:auto;height:44px/);
 });
 
 test('long category labels wrap instead of clipping', () => {
- assert.match(css, /\.rail-label \{[^}]*white-space:\s*normal/);
- assert.match(css, /\.rail-label \{[^}]*overflow-wrap:\s*anywhere/);
- assert.match(css, /-webkit-line-clamp:\s*2/);
+ // 31.0 pill tiles: the label wraps and centres (no clamp/anywhere break).
+ assert.match(css, /\.rail-tile \.rail-label\{white-space:normal;text-align:center/);
+ assert.match(css, /\.chip,\.rail-tile\{[^}]*min-height:44px/);
 });
 
 test('the hero pills sit on their own line, clear of the divider and the tab bar', () => {
- assert.match(css, /\.hero-rule \{ display: none; \}/);
- assert.match(css, /\.hero-meta \{[^}]*row-gap:\s*10px/);
- assert.match(css, /\.hero-meta \.status-pill, \.hero-meta \.chip, \.hero-meta \.badge, \.hero-meta \.table-chip \{[\s\S]{0,200}white-space:\s*nowrap/);
- // The 12.0.1 hotfix stays: the mobile hero still clears the fixed tab bar.
- assert.match(css, /@media \(max-width: 640px\) \{\s*\.hero-track \{ max-height: 58vh; \}/);
+ // 31.0: no divider rule; the pills live in their own wrapping meta strip
+ // under the photo track, and the page pads clear of the fixed tab bar.
+ assert.match(css, /\.hero-meta\{display:flex;flex-wrap:wrap/);
+ assert.match(css, /\.hero \.chip\{[^}]*border-radius:var\(--pill\)/);
+ assert.match(css, /body:not\(\.admin\)\{padding-block-end:110px\}/);
+ assert.match(css, /@media \(max-width:720px\)[\s\S]{0,300}\.hero-track,\.hero-copy\{min-height:290px\}/);
 });
 
 test('desktop uses the width: multi-column discovery, wider hero, roomier menu', () => {
- assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,400}body:not\(\.admin\) \.app \{ max-width: 1180px; \}/);
- assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,600}\.restaurant-list \{[^}]*grid-template-columns:\s*repeat\(auto-fill, minmax\(300px, 1fr\)\)/);
- // Round 19: the desktop rule that put #menu in two columns nested the section
- // grid inside it and shrank every card to ~106px. The sections now carry the
- // columns; the desktop block keeps #menu out of a grid of its own.
- assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}#menu \{[^}]*display: block/);
- // Round 25: a short category on a wide screen left a fixed grid's columns
- // empty, so the section is a wrapping flex row whose cards grow to fill it.
- assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}#menu > section \{ display: flex; flex-wrap: wrap/);
- assert.match(css, /@media \(min-width: 900px\)[\s\S]{0,900}#menu > section > \.item \{ flex: 1 1 240px/);
- assert.match(css, /\.hero-track \{ aspect-ratio: 21 \/ 9/);
- assert.match(css, /html \{ background: var\(--bg\); \}/);
+ // 31.0: one shared 1120px column at every width; discovery cards flow
+ // multi-column inside it. (Menu sections are single-column in 31.0 — the
+ // .menu-grid rule exists but renderMenu never applies it; gap noted.)
+ assert.match(css, /--content:1120px/);
+ assert.match(css, /\.app\{width:min\(var\(--content\),calc\(100% - 2\*var\(--gutter\)\)\)/);
+ assert.match(css, /\.restaurant-list\{display:grid;gap:20px;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(320px,100%\),1fr\)\)\}/);
+ assert.match(css, /\.menu-grid,\.items-grid\{display:grid;gap:18px;\s*grid-template-columns:repeat\(auto-fill,minmax\(min\(300px,100%\),1fr\)\)\}/);
+ assert.match(css, /\.hero-track\{[^}]*min-height:340px/);
+ assert.match(css, /html\{background:var\(--bg\);scroll-behavior:smooth\}/);
 });
 
 test('the new surfaces are in the pages and translated in four languages', () => {

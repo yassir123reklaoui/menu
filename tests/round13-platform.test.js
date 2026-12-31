@@ -426,7 +426,9 @@ test('the platform client signs in, refreshes on a 401, publishes and uploads th
   removeItem: (key) => memory.delete(key),
  };
  const client = platformClient.createClient({
-  fetch: fakeFetch, storage, root: {}, location: { protocol: 'https:' },
+  // Same fake clock as the API: signedIn() compares expiresAt to the client
+  // clock, so the real Date.now() made this fail once NOW aged past the TTL.
+  fetch: fakeFetch, storage, root: {}, location: { protocol: 'https:' }, now: () => now,
  });
  storage.setItem(platformClient.CONFIG_KEY, JSON.stringify({ schemaVersion: 1, value: 'https://platform.test' }));
 

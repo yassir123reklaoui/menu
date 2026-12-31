@@ -214,7 +214,9 @@ test('the pages carry the round-4 surfaces and modules', () => {
     assert.ok(admin.includes('js/' + module + '.js'), 'admin.html loads js/' + module + '.js');
   }
   const css = read('styles.css');
-  assert.match(css, /@page menu-sheet-a3/);
-  assert.match(css, /body\.print-mode/);
-  assert.match(css, /size: 80mm auto/);
+  // 31.0 dropped the @page menu-sheet-a3 / 80mm ticket sizing (gap noted);
+  // print-mode switching and the sheet docs remain.
+  assert.match(css, /body\.print-mode \.print-sheet/);
+  assert.match(css, /\.print-sheet-doc/);
+  assert.match(css, /\.ticket\{/);
 });

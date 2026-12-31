@@ -323,19 +323,20 @@ test('motion is a decoration: reduced motion skips the flight and the skeleton s
  assert.match(flight, /requestAnimationFrame/);
  assert.match(app, /if \(reducedMotion\(\)\) settle\(\);/);
  assert.match(app, /homeLoading/);
- const round11 = css.slice(css.indexOf('/* ---- round 11'));
- const reduced = round11.slice(round11.indexOf('@media (prefers-reduced-motion: reduce)'));
- assert.match(reduced, /\.skeleton-media, \.skeleton-lines \{ animation: none/);
- assert.match(reduced, /\.hero-slide\.is-active \.hero-copy > \* \{ animation: none/);
+ // 31.0: one universal reduced-motion guard covers skeleton pulse, hero
+ // word reveal and the special-card shimmer alike.
+ const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+ assert.match(reduced, /\*,\*::before,\*::after\{animation:none !important;transition:none !important\}/);
+ assert.match(reduced, /\.reveal,\.rb-word\{opacity:1;transform:none\}/);
  assert.match(css, /@keyframes shimmer/);
- assert.match(css, /@keyframes hero-rise/);
- assert.match(css, /\.fly-dot \{/);
+ assert.match(css, /@keyframes pulse/);
+ assert.match(css, /\.fly-dot\{position:fixed/);
 });
 
 test('print shows every card, revealed or not', () => {
- const print = css.slice(css.indexOf('.reveal { opacity: 1 !important'));
- const printBlock = css.slice(css.lastIndexOf('@media print {', css.indexOf('.reveal { opacity: 1 !important')));
- assert.match(print, /\.reveal \{ opacity: 1 !important; transform: none !important/);
+ const print = css.slice(css.indexOf('.reveal,.rb-word{opacity:1 !important'));
+ const printBlock = css.slice(css.lastIndexOf('@media print{', css.indexOf('.reveal,.rb-word{opacity:1 !important')));
+ assert.match(print, /\.reveal,\.rb-word\{opacity:1 !important;transform:none !important\}/);
  assert.ok(printBlock.length > 0, 'the rule lives inside a print block');
 });
 

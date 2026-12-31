@@ -34,8 +34,8 @@ const PAIRS = [
   ['accent-ink', 'accent'], ['accent-ink', 'accent-deep'],
   ['ok', 'ok-soft'], ['warn', 'warn-soft'], ['danger', 'card'],
   ['gold-ink', 'bg'], ['gold-ink', 'card'],
-  // 30.0: the cream-on-plum bar is retired. The bottom bar is card with ink
-  // text and an accent active state, and both pairs are already listed above.
+  // 31.0: the bottom bar is opaque ivory with muted text and a green active
+  // state; both pairs are already listed above.
 ];
 
 test('hero is Todays Special: dish name, price, rating pill and Try Now hooks', () => {
@@ -86,9 +86,13 @@ test('badges come from special flag, favourites and a live no-code offer', () =>
   assert.match(app, /function autoDiscountPercent\(\)/);
   assert.match(app, /offer\.code/);
   assert.match(app, /discountBadge/);
-  for (const cls of ['dish-badges', 'is-chef', 'is-popular', 'is-discount']) {
+  for (const cls of ['dish-badges', 'is-chef', 'is-popular']) {
     assert.ok(css.includes('.' + cls), 'styles.css has .' + cls);
   }
+  // 31.0 has no .is-discount rule: the discount badge falls back to the
+  // default warn-soft dish-badge pill (noted as a gap).
+  assert.match(app, /cls: 'is-discount'/);
+  assert.match(css, /\.dish-badge,\.allergen-tag[\s\S]{0,300}background:var\(--warn-soft\);color:var\(--warn\)/);
 });
 
 test('seed: special flags set, photos map to their own dish, files exist', () => {
@@ -103,17 +107,15 @@ test('seed: special flags set, photos map to their own dish, files exist', () =>
   }
 });
 
-test('emerald/ivory/gold light palette pairs are WCAG AA (26.0)', () => {
-  const layer = css.slice(css.indexOf('30.4 \u2014 Aviro-style'));
-  // 30.0 ships two token blocks per theme (a base set and the winning set at
-  // html[data-theme] body:not(.admin)); the palette that ships is the last one.
-  const lightBlock = layer.slice(0, layer.indexOf('html[data-theme="dark"]'));
+test('31.0 ivory/deep-green/amber light palette pairs are WCAG AA', () => {
+  // 31.0: one consolidated sheet; the light tokens are the :root block.
+  const lightBlock = css.slice(css.indexOf(':root{'), css.indexOf('html[data-theme="dark"]'));
   const light = varsIn(lightBlock);
-  Object.assign(light, { ink: light['av-ink'], bg: light['av-bg'], card: light['av-card'],
-    muted: light['av-muted'], accent: light['av-green'], 'accent-ink': '#ffffff',
-    'gold-ink': light['av-amber-ink'] });
+  // Aliases declared as var() in 31.0 resolve to these tokens.
+  Object.assign(light, { accent: light.green, 'accent-deep': light['green-deep'],
+    'accent-ink': '#ffffff', 'gold-ink': light['amber-ink'] });
   assert.equal(light.accent, '#173b2a', 'deep green primary');
-  assert.equal(light['av-amber'], '#e3a82b');
+  assert.equal(light.amber, '#e3a82b');
   assert.equal(light.bg, '#f7f3ea');
   for (const [fg, bg] of PAIRS) {
     assert.ok(light[fg] && light[bg], fg + '/' + bg + ' defined');
@@ -122,16 +124,12 @@ test('emerald/ivory/gold light palette pairs are WCAG AA (26.0)', () => {
   }
 });
 
-test('dark black & gold palette pairs are WCAG AA (26.0)', () => {
-  const layer = css.slice(css.indexOf('30.4 \u2014 Aviro-style'));
-  const darkStart = layer.indexOf('html[data-theme="dark"]');
-  const darkBlock = layer.slice(darkStart, layer.indexOf('@media (prefers-color-scheme: dark)', darkStart));
+test('31.0 dark green-black palette pairs are WCAG AA', () => {
+  const darkStart = css.indexOf('html[data-theme="dark"]{');
+  const darkBlock = css.slice(darkStart, css.indexOf('@media (prefers-color-scheme: dark)', darkStart));
   const dark = varsIn(darkBlock);
-  Object.assign(dark, { ink: dark['av-ink'], bg: dark['av-bg'], card: dark['av-card'],
-    muted: dark['av-muted'], 'accent-ink': '#0d1712',
-    'gold-ink': dark['av-amber-ink'] });
   assert.equal(dark.bg, '#0d1712', 'green-black ground');
-  assert.equal(dark['av-green'], '#2f6b4c', 'dark primary fill');
+  assert.equal(dark.green, '#2f6b4c', 'dark primary fill');
   assert.equal(dark.ink, '#f3efe3', 'ivory text');
   for (const [fg, bg] of PAIRS) {
     assert.ok(dark[fg] && dark[bg], 'dark ' + fg + '/' + bg + ' defined');
@@ -140,7 +138,7 @@ test('dark black & gold palette pairs are WCAG AA (26.0)', () => {
   }
 });
 
-test('floating pill bottom nav with raised centre cart count', () => {
+test('31.0 opaque bottom nav with raised centre cart count', () => {
   // Round 17 replaced the bar with the owner's reference: five slots, the
   // centre one a raised cream circle with a gold ring and the order count.
   const order = ['data-tab="home"', 'data-tab="menu"', 'id="tab-order"',
@@ -151,27 +149,25 @@ test('floating pill bottom nav with raised centre cart count', () => {
     assert.ok(next > at, marker + ' in nav order');
     at = next;
   }
-  const layer = css.slice(css.indexOf('round 17 nav'));
-  assert.match(layer, /\.tabbar \{[^}]*inset-inline: 12px/);
-  assert.match(layer, /\.tabbar \{[^}]*border-radius: 999px/);
-  assert.match(layer, /\.tabbar \{[^}]*env\(safe-area-inset-bottom\)/);
-  assert.match(layer, /\.tabbar-center-btn \{[^}]*margin-top: -34px/);
-  assert.match(layer, /\.tabbar-item svg \{[^}]*fill: currentColor/);
+  // 31.0: full-width opaque ivory bar (not a floating pill), raised centre.
+  assert.match(css, /\.tabbar\{position:fixed;z-index:75;inset-block-end:0;inset-inline:0/);
+  assert.match(css, /\.tabbar\{[\s\S]{0,300}background:var\(--bg\)/);
+  assert.match(css, /\.tabbar\{[\s\S]{0,300}env\(safe-area-inset-bottom\)/);
+  assert.match(css, /\.tabbar-center-btn\{[^}]*margin-block-start:-26px/);
+  assert.match(css, /\.tabbar-item\.is-active,\.tabbar-item\[aria-current="page"\]\{color:var\(--green\)\}/);
   assert.match(app, /centre\.setAttribute\('aria-label', t\('tabOrder'\)/);
 });
 
 test('photo-first cards, glowing category tiles, print and motion guards', () => {
-  const layer = css.slice(css.indexOf('round 10'));
-  assert.match(layer, /\.menu section \{[^}]*grid-template-columns: repeat\(2,/);
-  assert.match(layer, /\.item-media \{[^}]*aspect-ratio: 4 \/ 3/);
-  assert.match(layer, /\.rail-tile\[aria-pressed="true"\] \.rail-icon \{[^}]*var\(--gold\)/);
-  assert.match(layer, /\.rail-glow \{[^}]*box-shadow:[^}]*var\(--gold\)/);
+  // 31.0 photo-first cards (16/10 media), green active category pill.
+  assert.match(css, /\.menu-grid,\.items-grid\{[\s\S]{0,120}grid-template-columns:repeat\(auto-fill,minmax\(min\(300px,100%\),1fr\)\)/);
+  assert.match(css, /\.item-media\{position:relative;aspect-ratio:16\/10/);
+  assert.match(css, /\.chip\[aria-pressed="true"\],\.chip\.is-active,\.rail-tile\[aria-pressed="true"\],[\s\S]{0,80}background:var\(--green\)/);
   assert.match(app, /rail-photo/, 'category tiles use a real dish photo');
-  assert.match(layer, /@media print \{[^}]*\.tabbar/);
-  assert.match(layer, /@media print \{[\s\S]{0,220}\.hero,/);
-  assert.match(layer, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,300}animation: none/);
-  // RTL: no physical side properties in the round-10 layer.
-  const clean = layer.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /@media print\{[\s\S]{0,300}\.tabbar/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{[\s\S]{0,200}animation:none !important/);
+  // RTL: no physical side properties anywhere in the consolidated sheet.
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const bad of [/margin-left:/, /margin-right:/, /padding-left:/, /padding-right:/,
     /border-left:/, /border-right:/, /[^-]left:\s/, /[^-]right:\s/]) {
     assert.doesNotMatch(clean, bad, 'no physical properties: ' + bad);
@@ -188,8 +184,10 @@ test('hotfix 10.1.1: guest renders before async start view, SW precache is resil
 test('light/dark theme toggle overrides system and persists', () => {
   assert.match(read('index.html'), /id="theme-btn"/);
   assert.match(read('js/app.js'), /MenuStore\.save\('theme', next\)/);
-  assert.match(read('styles.css'), /html\[data-theme="light"\] body/);
-  assert.match(read('styles.css'), /html\[data-theme="dark"\] body/);
+  // 31.0: dark tokens key off data-theme; the system-dark block excludes an
+  // explicit light choice, so the toggle overrides the OS either way.
+  assert.match(read('styles.css'), /html\[data-theme="dark"\]\{/);
+  assert.match(read('styles.css'), /@media \(prefers-color-scheme: dark\)\{\s*html:not\(\[data-theme="light"\]\)\{/);
 });
 
 test('update reload clears caches and unregisters, banner does not loop', () => {

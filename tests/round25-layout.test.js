@@ -12,15 +12,19 @@ const { chromeBinary, startServer, openBrowser, sleep } = require('./helpers/bro
 const NO_CHROME = !chromeBinary();
 const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 
-test('round25: the round-23.1 fixes round 24 deleted are back', () => {
-  // The strip is a six-column grid, so it cannot wrap and push the chips down.
-  assert.match(css, /\.hero-meta \{\s*display: grid; grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/);
-  // Radios and checkboxes are drawn from the tokens with an inner mark.
-  assert.match(css, /body:not\(\.admin\) input\[type="radio"\][\s\S]{0,400}?::after/);
-  // The closed badge keeps its red-on-pale light-mode pair.
-  assert.match(css, /html\[data-theme="light"\] body:not\(\.admin\) \.hero-meta \.badge\.is-closed/);
-  // And the hero is never a fixed box that clips its own copy.
-  assert.match(css, /@media \(min-height: 701px\)[\s\S]{0,400}?\.hero-track \{ height: auto;/);
+test('round25 safeguards in the 31.0 system: strip, controls, badge, hero', () => {
+  // The strip is a wrapping deep-green flex bar under the hero track.
+  assert.match(css, /\.hero-meta\{display:flex;flex-wrap:wrap;[^}]*background:var\(--green-deep\);color:#F7F3EA/);
+  // Radios and checkboxes take the green accent; switches paint amber with
+  // an inner thumb mark, mirrored in RTL.
+  assert.match(css, /input\[type="checkbox"\],input\[type="radio"\]\{accent-color:var\(--green\)/);
+  assert.match(css, /input\[type="checkbox"\]\[role="switch"\]:checked\{background:var\(--amber\)\}/);
+  assert.match(css, /html\[dir="rtl"\] \.switch input\[type="checkbox"\]:checked::after/);
+  // The closed badge keeps its danger-on-pale pair in both themes.
+  assert.match(css, /\.status-pill\.is-closed,\.badge\.is-closed,\.dish-badge\.is-closed\{background:var\(--danger-soft\);color:var\(--danger\)\}/);
+  // And the hero is a min-height track, never a fixed box clipping its copy.
+  assert.match(css, /\.hero-track\{position:relative;overflow:hidden;border-radius:28px;min-height:340px/);
+  assert.ok(!/\.hero-track\{[^}]*[^-]height:/.test(css), 'hero track has no fixed height');
 });
 
 async function geometry(page, server, lang) {

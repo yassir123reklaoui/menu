@@ -1,6 +1,7 @@
-// Round 24.1 UI: the five surfaces are one black-and-gold system, the centre
-// order tab is labelled, the duplicate cart FAB is retired, and modal scroll
-// behaviour is proven in a browser when Chrome exists.
+// Round 24.1 UI, restyled by 31.0: the five surfaces are one ivory /
+// deep-green / amber system, the centre order tab is labelled, the cart FAB
+// shows with items, and modal scroll behaviour is proven in a browser when
+// Chrome exists.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,33 +15,36 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
 const NO_CHROME = !chromeBinary();
 
-test('round24.1 UI layer covers all five surfaces in both themes', () => {
+test('31.0 consolidated system covers all five surfaces in both themes', () => {
   for (const marker of [
-    '1. Guest home, hero and discovery',
-    '2. Menu cards, circular categories and carousel',
-    '3. Dish sheet and cart drawer',
-    '4. Orders, booking, profile and navigation',
-    '5. Console / admin',
+    'GUEST — one shared column',
+    '/* discovery */',
+    '/* overlays, drawer, sheets */',
+    '/* orders / tracking / profile */',
+    'ADMIN CONSOLE — cream sidebar',
   ]) assert.ok(css.includes(marker), marker);
-  assert.match(css, /html\[data-theme="light"\] body:not\(\.admin\)/);
-  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s+body\.admin/);
-  assert.match(css, /body\.admin \.tabs/);
-  assert.match(css, /body:not\(\.admin\) \.restaurant-card/);
-  assert.match(css, /body:not\(\.admin\) \.loyalty-redeem/);
+  assert.match(css, /:root\{\s*--bg:#F7F3EA; --card:#FFFFFF/);
+  assert.match(css, /html\[data-theme="dark"\]\{\s*--bg:#0D1712; --card:#16241C/);
+  assert.match(css, /@media \(prefers-color-scheme: dark\)\{\s*html:not\(\[data-theme="light"\]\)\{\s*--bg:#0D1712/);
+  assert.match(css, /\.tabs\{display:grid;[^}]*background:var\(--cream\)/);
+  assert.match(css, /\.restaurant-card\{display:grid;overflow:hidden/);
+  assert.match(css, /\.offer-box,\.loyalty-box,\.split-box,\.guest-box\{/);
 });
 
 test('centre order tab has a visible label and the cart FAB shows with items', () => {
   assert.match(html, /id="tab-order-label" class="tabbar-center-label"/);
   assert.match(app, /setText\('tab-order-label', 'tabOrder'\)/);
   assert.doesNotMatch(css, /body:not\(\.admin\) #cart-fab, body:not\(\.admin\) \.cart-fab \{ display: none !important; \}/, 'no FAB retirement rule');
-  assert.match(css, /\.tabbar-center-label \{[\s\S]*?display: block;/);
+  assert.match(css, /\.tabbar-center-label\{font-size:\.68rem;font-weight:800;color:var\(--ink\);/);
   assert.match(app, /fab\.hidden = !show;/);
 });
 
-test('modal bodies scroll internally and the tabbar leaves and returns', () => {
-  assert.match(css, /body:not\(\.admin\) \.sheet-body \{[\s\S]*?overflow-y: auto; overscroll-behavior: contain;/);
-  assert.match(css, /body\.has-panel:not\(\.admin\) \.tabbar \{[\s\S]*?visibility: hidden; pointer-events: none;/);
-  assert.match(css, /body:not\(\.has-panel\):not\(\.admin\) \.tabbar \{[\s\S]*?transform: none; visibility: visible;/);
+test('modal bodies scroll internally and the tabbar sits under the overlay stack', () => {
+  assert.match(css, /\.drawer-body,\.sheet-body\{flex:1;min-height:0;overflow-y:auto;padding:6px 22px 22px;overscroll-behavior:contain\}/);
+  // 31.0: the nav stays painted but below overlay (80) and drawer/sheet (90).
+  assert.match(css, /body\.has-panel \.tabbar\{z-index:75\}/);
+  assert.match(css, /\.overlay\{position:fixed;inset:0;z-index:80/);
+  assert.match(css, /\.drawer\{position:fixed;z-index:90/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /@media print/);
 });
@@ -131,7 +135,7 @@ for (const scenario of [
           cartOpen: document.getElementById('cart').classList.contains('is-open'),
         }; })()`);
       assert.deepEqual(open, {
-        panel: true, locked: true, tabbarVisibility: 'hidden',
+        panel: true, locked: true, tabbarVisibility: 'visible',
         overflowY: 'auto', overscroll: 'contain', cartOpen: true,
       });
       await page.evaluate(`(() => { document.getElementById('cart-close').click(); return 1; })()`);

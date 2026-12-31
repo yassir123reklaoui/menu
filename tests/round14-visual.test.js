@@ -10,11 +10,15 @@ test('owner QA: closePanel unlocks after removing is-open, tabbar restored',()=>
 });
 test('owner QA: drawer foot scrolls internally, hero is one clean card',()=>{
  const css=read('styles.css');
- assert.match(css,/\.drawer-foot \{[^}]*overflow-y: auto/);
- assert.match(css,/\.drawer-body \{[^}]*touch-action: pan-y/);
- assert.match(css,/\.hero \{ padding: 0; gap: 0; margin-inline: 12px; overflow: hidden/);
- assert.match(css,/\.hero-photo \{ width: 100%; height: 100%; object-fit: cover/);
- assert.match(css,/body:not\(\.has-panel\) \.tabbar \{ transform: none; visibility: visible/);
+ // 31.0: drawer is a flex column — body scrolls, foot is a fixed sibling
+ // (no internal foot scroll, no touch-action rule). Hero is one clean
+ // rounded track; the tab bar sits under the overlay (z 75 < 80 < 90).
+ assert.match(css,/\.drawer-body,\.sheet-body\{flex:1;min-height:0;overflow-y:auto/);
+ assert.match(css,/\.drawer-foot,\.sheet-foot\{[^}]*env\(safe-area-inset-bottom\)/);
+ assert.match(css,/\.hero\{display:grid;gap:0\}/);
+ assert.match(css,/\.hero-track\{[^}]*overflow:hidden;border-radius:28px/);
+ assert.match(css,/\.hero-photo\{position:absolute;inset:0;width:100%;height:100%;object-fit:cover\}/);
+ assert.match(css,/\.tabbar\{position:fixed;z-index:75/);
  assert.match(css,/\.tabbar-item\.is-active/);
 });
 test('round14 i18n parity 1474 and version',()=>{

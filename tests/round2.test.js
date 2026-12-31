@@ -138,12 +138,11 @@ function contrast(a, b) {
 test('guest UI colour pairs meet WCAG AA from the CSS variables', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   const vars = {};
-  const aviro = css.slice(css.indexOf('30.4 — Aviro-style'));
-  const lightBlock = aviro.slice(0, aviro.indexOf('html[data-theme="dark"]'));
+  // 31.0 light tokens live in the :root block of the consolidated sheet.
+  const lightBlock = css.slice(css.indexOf(':root{'), css.indexOf('html[data-theme="dark"]'));
   for (const m of lightBlock.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)) if (!(m[1] in vars)) vars[m[1]] = m[2];
-  Object.assign(vars, { ink: vars['av-ink'], bg: vars['av-bg'], card: vars['av-card'],
-    muted: vars['av-muted'], accent: vars['av-green'], 'accent-ink': '#FFFFFF' });
-  vars['accent-soft'] = '#E4EDE2'; vars['ok-soft'] = '#E1F0E4'; vars['warn-soft'] = '#FBEFD2';
+  // --accent is var(--green) and --accent-ink is #fff in 31.0.
+  Object.assign(vars, { accent: vars.green, 'accent-ink': '#FFFFFF' });
   const pairs = [
     ['ink', 'bg'], ['ink', 'card'], ['muted', 'bg'], ['muted', 'card'],
     ['accent', 'bg'], ['accent', 'card'], ['accent', 'accent-soft'],

@@ -56,8 +56,8 @@ test('30.2 the bottom nav draws one icon set', { skip: NO_CHROME }, async () => 
     const glyphs = icons.filter((i) => i.tag === 'svg');
     assert.equal(glyphs.length, 4);
     for (const glyph of glyphs) {
-      assert.equal(glyph.w, 24);
-      assert.equal(glyph.h, 24);
+      assert.equal(glyph.w, 23);
+      assert.equal(glyph.h, 23);
       assert.equal(glyph.stroke, '1.8', 'the items are stroked at 1.8, not filled at another weight');
     }
     const cart = icons.find((i) => i.tag === 'img');
@@ -78,23 +78,27 @@ test('30.3 the dish sheet footer fits 390 and nothing sits on the stepper', { sk
       const label = document.querySelector('#sheet-add-label');
       const lr = label.getBoundingClientRect();
       const price = document.querySelector('#sheet-price').getBoundingClientRect();
-      return { stepperRight: st.right, labelLeft: lr.left, priceRight: price.right, addRight: add.right,
+      return { stepperRight: st.right, stepperBottom: st.bottom, labelLeft: lr.left, labelTop: lr.top,
+        priceRight: price.right, addRight: add.right, addTop: add.top,
         truncated: label.scrollWidth > label.clientWidth + 1, vw: window.innerWidth };
     })()`);
-    assert.ok(m.labelLeft >= m.stepperRight, 'the CTA label starts after the stepper, not under its +');
+    assert.ok(m.addTop >= m.stepperBottom - 1, '31.0 stacks the CTA under the stepper, not under its +');
     assert.ok(m.priceRight <= m.vw, 'the price pill stays inside the viewport (was x=396 at 390)');
     assert.ok(m.priceRight <= m.addRight, 'the price sits inside the button');
     assert.equal(m.truncated, false, 'the CTA label is not ellipsised at 390');
   } finally { await page.close(); }
 });
 
-test('30.4 the hero kicker is a chip, not a gold band, at 1280', { skip: NO_CHROME }, async () => {
+test('30.4 the hero kicker is amber eyebrow text, not a gold band, at 1280', { skip: NO_CHROME }, async () => {
   const page = await pageAt(1280, 900);
   try {
     await page.goto(server.origin + '/index.html?view=menu&lang=en', 1600);
-    const w = await page.evaluate(`(() => { const el = document.querySelector('.hero-copy .hero-kicker'); return el ? el.getBoundingClientRect().width : -1; })()`);
-    assert.ok(w > 0, 'the kicker is on the page');
-    assert.ok(w < 260, 'the kicker is a chip, not a full-width band (was 604px)');
+    const k = await page.evaluate(`(() => { const el = document.querySelector('.hero-copy .hero-kicker');
+      return el ? { w: el.getBoundingClientRect().width, bg: getComputedStyle(el).backgroundColor,
+        color: getComputedStyle(el).color } : null; })()`);
+    assert.ok(k && k.w > 0, 'the kicker is on the page');
+    assert.equal(k.bg, 'rgba(0, 0, 0, 0)', 'the kicker paints no band behind the eyebrow text');
+    assert.equal(k.color, 'rgb(227, 168, 43)', 'the kicker is amber #E3A82B');
   } finally { await page.close(); }
 });
 
@@ -125,7 +129,7 @@ test('30.5 the console nav is reachable at 390 and its tabs never overlap at 128
   } finally { await wide.close(); }
 });
 
-test('30.6 the console header actions are 44px, and "Saved" is quiet', { skip: NO_CHROME }, async () => {
+test('30.6 the console header actions are one height (48px), and "Saved" is quiet', { skip: NO_CHROME }, async () => {
   const page = await pageAt(1280, 900);
   try {
     await page.goto(server.origin + '/admin.html?lang=en', 1800);
@@ -134,10 +138,11 @@ test('30.6 the console header actions are 44px, and "Saved" is quiet', { skip: N
       const save = getComputedStyle(document.getElementById('save-button'));
       return { role: h('role-switch'), menu: h('view-menu'), save: h('save-button'), saveBg: save.backgroundColor, saveBorder: save.borderTopStyle };
     })()`);
-    assert.equal(m.role, 44, 'Staff view is 44px (was 69)');
-    assert.equal(m.menu, 44, 'View menu is 44px (was 69)');
-    assert.equal(m.save, 44, 'Save is 44px (was 69)');
-    assert.equal(m.saveBorder, 'dashed', 'the saved state reads as a quiet chip, not a filled pill');
+    assert.equal(m.role, 48, 'Staff view is the 31.0 button height');
+    assert.equal(m.menu, 48, 'View menu is the 31.0 button height');
+    assert.equal(m.save, 48, 'Save is the 31.0 button height');
+    assert.equal(m.saveBorder, 'solid', '31.0 saved state is a solid cream disabled pill');
+    assert.equal(m.saveBg, 'rgb(241, 235, 221)', 'saved pill is cream #F1EBDD, not deep green');
   } finally { await page.close(); }
 });
 
@@ -172,9 +177,9 @@ test('30.7 the guest side drawer has a header, a close button, icons and a scrim
 
 test('30.8 the version pins agree', () => {
   const v = JSON.parse(read('version.json')).version;
-  assert.equal(v, '30.4.0');
-  assert.equal(JSON.parse(read('package.json')).version, '30.4.0');
-  assert.match(read('sw.js'), /const VERSION = '30\.4\.0'/);
-  assert.match(read('js/app.js'), /const VERSION = '30\.4\.0'/);
-  assert.match(read('platform/api.js'), /const VERSION = '30\.4\.0'/);
+  assert.equal(v, '31.0.0');
+  assert.equal(JSON.parse(read('package.json')).version, '31.0.0');
+  assert.match(read('sw.js'), /const VERSION = '31\.0\.0'/);
+  assert.match(read('js/app.js'), /const VERSION = '31\.0\.0'/);
+  assert.match(read('platform/api.js'), /const VERSION = '31\.0\.0'/);
 });

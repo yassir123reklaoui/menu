@@ -16,13 +16,16 @@ const css = read('styles.css');
 const admin = read('js/admin.js');
 
 test('round22: muted text on the plum photo tile is legible', () => {
- const block = css.slice(css.indexOf('Round 22, task 3: accessibility'));
- assert.ok(block.length > 200, 'the accessibility block is present');
- assert.match(block, /\.focal-preview \.muted, \.focal-preview \.small\.muted, \.focal-preview \.small \{/);
- assert.match(block, /color: var\(--cream\)/);
- // --muted on --plum is 2.2:1; --cream on --plum clears AA by a wide margin.
- const plum = css.match(/--plum: (#[0-9a-f]{6})/i)[1];
- const cream = css.match(/--cream: (#[0-9a-f]{6})/i)[1];
+ // 31.0: the plum tile is gone. The focal preview sits on cream now, and the
+ // dark photo tiles (discovery/hero) carry near-ivory muted text instead of
+ // the 2.2:1 grey-on-plum this test was written for.
+ assert.match(css, /\.r17-cat-preview,\.focal-preview\{[^}]*background:var\(--cream\)/,
+  'the focal preview ground is cream');
+ assert.match(css, /\.discovery-head \.muted\{color:rgba\(247,243,234,\.88\)/,
+  'muted text on the dark discovery tile is near-ivory');
+ assert.match(css, /\.hero-sub\{color:rgba\(247,243,234,\.88\)/,
+  'and so is the hero sub-line');
+ const token = (name) => css.match(new RegExp(name + ':(#[0-9a-f]{6})', 'i'))[1];
  const lum = (hex) => {
   const ch = [1, 3, 5].map((i) => {
    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -30,8 +33,16 @@ test('round22: muted text on the plum photo tile is legible', () => {
   });
   return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
  };
- const ratio = (lum(cream) + 0.05) / (lum(plum) + 0.05);
- assert.ok(ratio >= 4.5, 'cream on plum is ' + ratio.toFixed(2));
+ const ratio = (a, b) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+ };
+ assert.ok(ratio(token('--muted'), token('--cream')) >= 4.5,
+  'muted on the cream focal tile is ' + ratio(token('--muted'), token('--cream')).toFixed(2));
+ assert.ok(ratio(token('--muted'), token('--bg')) >= 4.5,
+  'muted on the ivory ground is ' + ratio(token('--muted'), token('--bg')).toFixed(2));
+ assert.ok(ratio('#F7F3EA', token('--green-deep')) >= 4.5,
+  'ivory on the deep-green tile is ' + ratio('#F7F3EA', token('--green-deep')).toFixed(2));
 });
 
 test('round22: no console control is left without a name', () => {
@@ -74,7 +85,8 @@ test('round22: the new names are translated, not English in the Arabic console',
 test('round22: the focus ring and the keyboard path are still in place', () => {
  // Round 18 and 21 built these; the round-22 audit confirmed them rather than
  // rebuilding them, so the tests below are the guard that they survive.
- assert.match(css, /:focus-visible \{ outline: 3px solid var\(--accent\); outline-offset: 2px; \}/);
+ // 31.0 recolours the ring amber; it stays 3px with a 2px offset everywhere.
+ assert.match(css, /:focus-visible\{outline:3px solid var\(--green\);outline-offset:2px/);
  assert.match(admin, /\$\('tabs'\)\.addEventListener\('keydown'/);
  assert.match(admin, /MenuFocusTrap\.nextIndex\(tabs\.length, current, event\.key/);
  // The guest side: every icon-only control is named at runtime (round 22 task 2)

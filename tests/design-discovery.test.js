@@ -7,12 +7,15 @@ const path = require('node:path');
 const { chromeBinary, startServer, openBrowser } = require('./helpers/browser.js');
 const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 test('D-02 retains former hero, cart, RTL and reduced motion safeguards', () => {
-  assert.match(css, /Design AI D-02: photo-first restaurant discovery/);
-  assert.match(css, /body\.is-home \.restaurant-card \{\s*grid-template-columns: minmax\(0, 1fr\)/);
-  assert.match(css, /grid-template-areas: "media" "body"/);
-  assert.match(css, /\[dir="rtl"\] body\.is-home \.discovery-hero-photo/);
+  // 31.0 consolidated equivalents: photo-first card (media over body in one
+  // grid column), RTL mirroring, reduced motion, deep-green hero strip.
+  assert.match(css, /Menu 31\.0 — complete redesign, one consolidated system/);
+  assert.match(css, /\.restaurant-card\{display:grid;overflow:hidden;border-radius:var\(--radius\)/);
+  assert.match(css, /\.restaurant-media\{position:relative;aspect-ratio:16\/9/);
+  assert.match(css, /\[dir="rtl"\] \.cat-nav\{mask-image:linear-gradient\(to left/);
+  assert.match(css, /html\[dir="rtl"\] \.drawer\{transform:translateX\(-105%\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(css, /\.hero-meta \{\s*display: grid; grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.hero-meta\{display:flex;flex-wrap:wrap;[^}]*background:var\(--green-deep\);color:#F7F3EA/);
 });
 test('D-02 restaurant cards have photo-first layout without mobile overflow', async (t) => {
   if (!chromeBinary()) { t.skip('Chrome unavailable; visual browser QA required before release'); return; }

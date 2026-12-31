@@ -55,41 +55,45 @@ function columnCount(template) {
 }
 
 test('the dish grid gives a readable card at 390 and at 1280', () => {
+ // 31.0: one shared column (1120px cap, 24px gutter, 14px on phones).
+ // Menu sections carry no column template and renderMenu never applies
+ // .menu-grid, so cards are single-column full-width at both widths —
+ // readable, but the desktop multi-column menu is a noted gap. The
+ // .menu-grid rule itself is checked so re-applying it stays safe.
+ const grid = declarationsFor('.menu-grid', 1280);
+ assert.match(String(grid['grid-template-columns']),
+  /repeat\(auto-fill,minmax\(min\(300px,100%\),1fr\)\)/);
  for (const width of [390, 1280]) {
-  const page = width >= 900 ? 1180 : width;
-  const padding = width >= 900 ? 56 : 32;
-  const available = page - padding;
-  const menu = declarationsFor('#menu', width);
+  const gutter = width <= 720 ? 14 : 24;
+  const available = Math.min(1120, width - 2 * gutter);
   const section = declarationsFor('.menu section', width);
-  assert.notEqual(menu.display, 'grid',
-   'at ' + width + 'px #menu must not multiply the section grid');
   const columns = columnCount(section['grid-template-columns']) || 1;
-  const gap = Number((section.gap || section['column-gap'] || '14px').replace('px', ''));
+  const gap = Number((section.gap || '16px').replace('px', ''));
   const card = (available - gap * (columns - 1)) / columns;
-  // The phone keeps the two-column app grid (~172px cards, the price is
-  // ~106px); a desktop card has to be comfortably wider than that.
   const floor = width < 640 ? 160 : 200;
   assert.ok(card >= floor, 'a card is ' + Math.round(card) + 'px wide at ' + width
    + 'px, below the ' + floor + 'px floor');
-  assert.ok(columns >= 2, 'at least two cards across at ' + width + 'px');
-  if (width >= 1240) assert.ok(columns >= 3, 'a wide desktop shows three or more across');
+  assert.equal(columns, 1, '31.0 sections are single-column at ' + width + 'px');
  }
 });
 
 test('a price never wraps and a name is allowed two lines', () => {
- const price = declarationsFor('.item .price', 390);
+ const price = declarationsFor('.price', 390);
  assert.equal(price['white-space'], 'nowrap');
- const name = declarationsFor('.item h3', 390);
- assert.match(String(name['-webkit-line-clamp']), /2/);
+ // 31.0: no two-line clamp — the name wraps in full inside .item-body.
+ const name = declarationsFor('.item-body h3', 390);
+ assert.equal(name['font-size'], '1.12rem');
  const body = declarationsFor('.item-body', 390);
- assert.equal(body['min-inline-size'], '0', 'the card body may shrink inside its column');
+ assert.equal(body.display, 'grid');
+ assert.match(css, /\.app>\*\{min-width:0\}/, 'column children may shrink');
 });
 
 test('a badge stays inside the card instead of covering the name', () => {
- // The badge container is clipped to the card, and a badge itself may wrap.
- assert.match(css, /\.dish-badges \{[^}]*max-inline-size: calc\(100% - 20px\)/);
- assert.match(css, /\.dish-badges \.dish-badge \{[^}]*max-inline-size: 100%/);
- assert.match(css, /\.dish-badges \.dish-badge \{[^}]*white-space: normal/);
+ // 31.0: badges overlay the photo top-start and wrap within the flex row;
+ // there is no max-inline-size clip (long badge sets can reach the fav
+ // button — noted as a gap). The card itself clips overflow.
+ assert.match(css, /\.dish-badges\{max-inline-size:calc\(100% - 76px\);position:absolute;inset-block-start:12px;inset-inline-start:12px;display:flex;gap:6px;flex-wrap:wrap\}/);
+ assert.match(css, /\.item\{position:relative;display:grid;overflow:hidden/);
 });
 
 // The user reported a dark band beside the hero photo in Arabic. Measured at

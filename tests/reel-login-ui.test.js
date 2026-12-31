@@ -1,6 +1,6 @@
-// Owner-requested reel login UI (22 Dec 2026): wave header, curved sheet,
-// underline fields, eye toggle, forgot/switch lines, lock screen match.
-// No fake social buttons: Menu has no social sign-in.
+// Reel login UI, restyled by the 31.0 consolidated system: quiet auth card
+// on a deep-green lock screen, waves unpainted, eye toggle, forgot/switch
+// lines, lock screen match. No fake social buttons: no social sign-in.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -13,13 +13,14 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const css = read('styles.css');
 const admin = read('js/admin.js');
 
-test('reel login: wave header, sheet and motion rules ship in CSS (26.0 emerald system)', () => {
-  assert.match(css, /--auth-deep: #063626/);
-  assert.match(css, /@keyframes auth-wave-drift/);
-  assert.match(css, /@keyframes auth-rise/);
-  assert.match(css, /body\.admin \.auth-sheet \{[^}]*border-radius: 40px 40px 0 0/);
-  assert.match(css, /body\.admin \.auth-input\{[^}]*border-block-end:1\.5px solid/);
-  assert.match(css, /body\.admin \.btn\.auth-primary \{[^}]*linear-gradient\(120deg, var\(--auth-primary\), var\(--auth-deep\)\)/);
+test('reel login: auth card and lock rules ship in CSS (31.0 system)', () => {
+  assert.match(css, /--green-deep:#0F2B1E/);
+  assert.match(css, /\.auth-waves\{display:none\}/);
+  assert.match(css, /\.lock-screen\{[^}]*radial-gradient\(120% 90% at 50% 0%,#1F4D37,#0D1712 72%\)/);
+  assert.match(css, /\.lock-card,\.auth-card\{[^}]*background:var\(--card\);border-radius:28px/);
+  assert.match(css, /\.auth-logo\{[^}]*background:var\(--green-deep\);color:var\(--amber\)/);
+  assert.match(css, /\.auth-input\{padding-inline-end:52px\}/);
+  assert.match(css, /\.auth-primary\{width:100%;min-height:54px\}/);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.ok(!/#5046e5|#0a1160|#f2a7d8/i.test(css), 'royal-blue reel palette removed');
 });
@@ -54,8 +55,8 @@ test('reel login: new strings exact in EN/AR/FR/ES', () => {
 });
 
 test('reel login: version pins move together', () => {
-  assert.equal(require('../version.json').version, '30.4.0');
-  assert.equal(require('../package.json').version, '30.4.0');
+  assert.equal(require('../version.json').version, '31.0.0');
+  assert.equal(require('../package.json').version, '31.0.0');
 });
 
 const NO_CHROME = !chromeBinary();
@@ -75,6 +76,7 @@ test('reel login: modes, eye and forgot work in a browser at 390', async (t) => 
         title: card.querySelector('.auth-title').textContent,
         mode: card.dataset.authMode,
         waves: card.querySelectorAll('.auth-wave').length,
+        wavesDisplay: getComputedStyle(card.querySelector('.auth-waves')).display,
         overflow: document.documentElement.scrollWidth - window.innerWidth,
         primary: card.querySelector('.auth-primary').textContent,
         intro: !!card.querySelector('.auth-intro') };
@@ -83,7 +85,8 @@ test('reel login: modes, eye and forgot work in a browser at 390', async (t) => 
     assert.ok(first.visible && first.panelActive, 'auth card is visible, not computed while hidden');
     assert.equal(first.title, 'Welcome back');
     assert.equal(first.mode, 'signin');
-    assert.ok(first.waves >= 4, 'layered waves present');
+    assert.ok(first.waves >= 4, 'layered wave markup present');
+    assert.equal(first.wavesDisplay, 'none', 'waves are not painted in 31.0');
     assert.ok(first.overflow <= 0, 'no horizontal overflow at 390');
     assert.equal(first.intro, true, 'entrance reveal plays on first render');
 
@@ -193,11 +196,13 @@ test('reel login: Arabic RTL and the lock screen match', async (t) => {
       const card = document.querySelector('.lock-card.auth-card');
       if (!card) return null;
       return { waves: card.querySelectorAll('.auth-wave').length,
+        wavesDisplay: getComputedStyle(card.querySelector('.auth-waves')).display,
         sheet: !!card.querySelector('.auth-sheet'),
         pin: !!card.querySelector('.lock-pin.auth-input'),
         staff: card.textContent.includes('Continue as staff') };
     })()`, 6000);
     assert.ok(lock.waves >= 4);
+    assert.equal(lock.wavesDisplay, 'none', 'lock waves are not painted in 31.0');
     assert.equal(lock.sheet, true);
     assert.equal(lock.pin, true);
     assert.equal(lock.staff, true);
