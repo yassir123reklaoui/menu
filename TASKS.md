@@ -2205,3 +2205,13 @@ delivery (order.timeTable/timeDelivery keys exist in all four
 languages if specific labels are wanted later); delivery rewind after
 pickup is blocked with a message rather than executed, by design.
 Browser rendering not screenshot-verified (no Chrome here).
+
+# I have done this ... (Muse, motion polish, v30.3.0)
+Vanilla adaptations of 9 UI libraries, no dependencies/CDN/React:
+Bezier Easing solver + Motion spring tokens (js/motion.js), NumberFlow
+rolling cart/FAB totals, React Bits word reveal on discovery title,
+Liquid Glass blurred nav/sheets/drawers/cart bar, Magic UI gradient
+border + CTA shimmer, Animate UI/Affect UI micro-interactions and card
+entrance, dnd-kit drag reorder for admin categories (up/down buttons
+remain keyboard fallback). Reduced-motion, print and focus-visible
+handled; cohesive with v30.2 language. Tests: tests/motion-polish.test.js.

@@ -215,6 +215,16 @@
   const swap = rows[i]; rows[i] = rows[j]; rows[j] = swap;
   return { categories: renumber(rows), moved: true };
  }
+ // Drag reorder (dnd-kit pattern): move a category to an absolute index.
+ function moveCategoryTo(categories, id, toIndex) {
+  const rows = sortedCategories(categories);
+  const from = rows.findIndex((c) => String(c.id) === String(id));
+  if (from === -1) return { categories: renumber(rows), moved: false };
+  const to = Math.max(0, Math.min(rows.length - 1, Math.trunc(toIndex) || 0));
+  if (to === from) return { categories: renumber(rows), moved: false };
+  const [row] = rows.splice(from, 1); rows.splice(to, 0, row);
+  return { categories: renumber(rows), moved: true };
+ }
  function renameCategory(categories, id, name, lang) {
   const text = String(name || '').trim();
   if (!text) return { categories: clone(categories || []), renamed: false };
@@ -548,7 +558,7 @@
 
  const api = { BOARD_COLUMNS, DELIVERY_STATES, DAYS, kitchenStatus, nextStatus, backStatus,
   advanceTarget, elapsedMinutes, orderMode, boardFilter, boardColumns, bulkAdvance, summarizeBulk, createInFlightGuard, freshNewIds, isVoid, VOID,
-  bulkEditItems, sortedCategories, reorderCategory, renameCategory, mergeCategory,
+  bulkEditItems, sortedCategories, reorderCategory, moveCategoryTo, renameCategory, mergeCategory,
   deleteCategoryWithMove, report, reportCSV, dayKey, hourOf, isCancelled,
   cleanBranch, upsertBranch, deleteBranch, copyHoursToDays, qrLink,
   tracked, stockState, lowStockList, adjustStock, cleanHistory, pushHistory, MAX_STOCK };

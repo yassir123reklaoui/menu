@@ -1609,7 +1609,7 @@ function activateTab(panel, options) {
   const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) });
   const fixCount = health.deductions.length + result.warnings.length;
   if (fixCount) {
-   // 30.2.2: on a phone the pills fold into one row that opens them again;
+   // 30.3.0: on a phone the pills fold into one row that opens them again;
    // the desktop layout is untouched.
    const summary = el('button', { class: 'health-summary', type: 'button', 'aria-expanded': 'false' }, [
     el('span', { text: TT('Health {score}/100 · {n} to fix', { score: health.score, n: fixCount }) }),
@@ -1837,6 +1837,7 @@ function activateTab(panel, options) {
    el('h2', { text: T('admin.r29.catManager') }),
    el('p', { class: 'small muted', text: T('admin.r29.catHint') }),
   ]);
+  const catRows = [];
   cats.forEach((category, index) => {
    const name = MenuI18n.pickName(category.name, consoleLang) || category.id;
    const count = doc.items.filter((item) => item.categoryId === category.id).length;
@@ -1858,7 +1859,7 @@ function activateTab(panel, options) {
     if (!commit(message)) { doc.categories = beforeCats; doc.items = beforeItems; }
     renderCategories(); renderItems();
    };
-   card.appendChild(el('div', { class: 'r29-cat-row' }, [
+   const catRow = el('div', { class: 'r29-cat-row' }, [
     el('div', { class: 'r29-cat-who' }, [
      el('strong', { text: name }),
      el('span', { class: 'small muted', text: T('admin.r29.dishesCount', { n: count }) }),
@@ -1893,7 +1894,11 @@ function activateTab(panel, options) {
      el('button', { class: 'btn', text: T('admin.r29.merge'), onclick: () => applyMerge('merge') }),
      el('button', { class: 'btn danger', text: T('admin.r29.deleteMove'), onclick: () => applyMerge('delete') }),
     ]),
-   ]));
+   ]); catRows.push(catRow); card.appendChild(catRow);
+  });
+  if (window.MenuMotion) MenuMotion.makeSortable(catRows, (from, to) => {
+   const result = MenuAdmin29.moveCategoryTo(doc.categories, cats[from].id, to);
+   if (result.moved) { doc.categories = result.categories; if (commit()) { renderCategories(); renderItems(); } }
   });
   return card;
  }
@@ -8431,7 +8436,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '30.2.2') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '30.3.0') showBanner(); })
   .catch(() => {});
 }
 function renderAll() {
