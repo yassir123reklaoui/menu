@@ -12,19 +12,19 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const css = read('styles.css');
 
 test('emerald 26.0: light tokens are emerald/ivory/gold', () => {
-  assert.match(css, /--bg: #f6f6f7/);
-  assert.match(css, /--accent: #c7331a/);
+  assert.match(css, /--av-bg:#F7F3EA/);
+  assert.match(css, /--av-green:#173B2A/);
   assert.match(css, /--emerald-deep: #063626/);
-  assert.match(css, /--gold: #c7331a/);
+  assert.match(css, /--av-amber:#E3A82B/);
   assert.match(css, /--sage: #9dbeac/);
 });
 
 test('emerald 26.0: dark tokens are black & gold, not emerald', () => {
   const dark = css.slice(css.indexOf('html[data-theme="dark"] body {'));
-  assert.match(dark, /--bg: #0b0b0c/);
-  assert.match(dark, /--card: #151517/);
-  assert.match(dark, /--accent: #ff6a3d/);
-  assert.match(dark, /--ink: #f5f5f7/);
+  assert.match(dark, /--av-bg:#0D1712/);
+  assert.match(dark, /--av-card:#16241C/);
+  assert.match(dark, /--av-amber:#E3A82B/);
+  assert.match(dark, /--av-ink:#F3EFE3/);
 });
 
 test('emerald 26.0: no blue/purple/pink palette leftovers ship', () => {
@@ -47,11 +47,11 @@ test('emerald 26.0: silk waves, serif display, pill tab bar, reduced motion', ()
 });
 
 test('emerald 26.0: version pins move together', () => {
-  assert.equal(require('../version.json').version, '30.3.0');
-  assert.equal(require('../package.json').version, '30.3.0');
-  assert.match(read('sw.js'), /const VERSION = '30\.3\.0'/);
-  assert.match(read('js/app.js'), /const VERSION = '30\.3\.0'/);
-  assert.match(read('platform/api.js'), /const VERSION = '30\.3\.0'/);
+  assert.equal(require('../version.json').version, '30.4.0');
+  assert.equal(require('../package.json').version, '30.4.0');
+  assert.match(read('sw.js'), /const VERSION = '30\.4\.0'/);
+  assert.match(read('js/app.js'), /const VERSION = '30\.4\.0'/);
+  assert.match(read('platform/api.js'), /const VERSION = '30\.4\.0'/);
 });
 
 const NO_CHROME = !chromeBinary();
