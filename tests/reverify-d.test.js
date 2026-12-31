@@ -92,7 +92,7 @@ test('60 QR svg has a <title> and aria-label, escaped; callers pass titles', () 
 
 test('60 update banner is not dismissed or hidden before the reload', () => {
   const app = read('js/app.js');
-  const start = app.indexOf("$('update-reload').addEventListener('click'");
+  const start = app.indexOf('async function activateUpdateAndReload()');
   const handler = app.slice(start, app.indexOf('location.reload();', start));
   assert.ok(start !== -1 && handler.length > 0);
   assert.doesNotMatch(handler, /update-banner'\)\.hidden = true/,

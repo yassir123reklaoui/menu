@@ -78,6 +78,6 @@ test('no dependencies added; motion wired and precached; version pins', () => {
   const css = read('styles.css');
   assert.ok(css.includes('--ease-spring') && css.includes('backdrop-filter'));
   assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'));
-  assert.equal(require('../version.json').version, '31.2.0');
-  assert.equal(pkg.version, '31.2.0');
+  assert.equal(require('../version.json').version, '31.3.0');
+  assert.equal(pkg.version, '31.3.0');
 });

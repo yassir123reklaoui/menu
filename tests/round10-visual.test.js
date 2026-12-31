@@ -190,9 +190,10 @@ test('light/dark theme toggle overrides system and persists', () => {
   assert.match(read('styles.css'), /@media \(prefers-color-scheme: dark\)\{\s*html:not\(\[data-theme="light"\]\)\{/);
 });
 
-test('update reload clears caches and unregisters, banner does not loop', () => {
+test('update reload activates waiting worker, clears old caches, banner does not loop', () => {
   const app = read('js/app.js');
   assert.match(app, /caches\.delete\(k\)/);
-  assert.match(app, /swReg\.unregister\(\)/);
+  assert.match(app, /postMessage\('skip-waiting'\)/);
+  assert.doesNotMatch(app, /unregister\(\)/);
   assert.match(app, /menu\.updateDismissed/);
 });

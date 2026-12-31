@@ -34,7 +34,7 @@ test('sw shell: every script the guest and console pages load is precached', () 
   }
   assert.ok(scripts.size > 50, 'both pages load their modules: ' + scripts.size);
   const missing = [...scripts].filter((src) => {
-    const name = src.replace(/^\.\//, '');
+    const name = src.replace(/^\.\//, '').split('?')[0]; // ?v= cache-bust
     return !entries.has(name) && !entries.has('js/' + name.replace(/^js\//, ''));
   });
   assert.deepEqual(missing, [], 'every script the page loads is in the shell: ' + missing.join(', '));

@@ -203,7 +203,7 @@ test('index.html: discovery tools, sync note, client loads before app.js', () =>
   'view-map-btn', 'saved-filter', 'restaurant-map', 'discovery-notice', 'sync-note']) {
   assert.ok(html.includes('id="' + id + '"') || html.includes('class="' + id + '"'), id + ' container exists');
  }
- const order = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+ const order = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1].split('?')[0]);
  assert.ok(order.indexOf('js/platform-client.js') !== -1, 'platform client is loaded');
  assert.ok(order.indexOf('js/platform-client.js') < order.indexOf('js/app.js'),
   'platform client loads before app.js');

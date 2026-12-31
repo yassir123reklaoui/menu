@@ -93,7 +93,7 @@ test('desktop uses the width: multi-column discovery, wider hero, roomier menu',
  assert.match(css, /--content:1440px/);
  assert.match(css, /\.app\{width:min\(var\(--content\),calc\(100% - 2\*var\(--gutter\)\)\)/);
  assert.match(css, /\.restaurant-list\{display:grid;gap:20px;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(360px,100%\),1fr\)\)\}/);
- assert.match(css, /\.menu-grid,\.items-grid\{display:grid;gap:18px;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(300px,100%\),1fr\)\)\}/);
+ assert.match(css, /\.menu-grid,\.items-grid\{display:grid;gap:18px;width:100%;max-width:none;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(300px,100%\),1fr\)\)\}/);
  assert.match(css, /\.hero-track\{[^}]*min-height:320px/);
  assert.match(css, /html\{background:var\(--bg\);scroll-behavior:smooth\}/);
 });
@@ -132,9 +132,9 @@ test('every module the guest page loads is precached, and no runtime CDN is used
   const body = read(file);
   assert.equal(/https?:\/\/(fonts|cdn|unpkg|jsdelivr|cdnjs)/i.test(body), false, file + ' has no runtime CDN');
  }
- assert.match(index, /<script src="platform\/funnel\.js"><\/script>/);
- assert.match(index, /<script src="js\/guest-account\.js"><\/script>/);
- assert.match(index, /<script src="js\/reorder\.js"><\/script>/);
+ assert.match(index, /<script src="platform\/funnel\.js(?:\?v=[^"]+)?"><\/script>/);
+ assert.match(index, /<script src="js\/guest-account\.js(?:\?v=[^"]+)?"><\/script>/);
+ assert.match(index, /<script src="js\/reorder\.js(?:\?v=[^"]+)?"><\/script>/);
 });
 
 test('the guest page still works from file://: no absolute API calls at load', () => {

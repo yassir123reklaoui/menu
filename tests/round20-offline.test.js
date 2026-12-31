@@ -39,10 +39,12 @@ test('sw: install precaches the shell, activate drops old caches', () => {
  for (const mod of ["'offline-queue'", "'app'", "'cart'", "'options'", "'store'"]) {
   assert.ok(shell.includes(mod), 'shell precaches js/' + mod.replace(/'/g, '') + '.js');
  }
- assert.match(sw, /self\.addEventListener\('install', \(e\) => \{\s*e\.waitUntil\(caches\.open\(CACHE\)/,
+ assert.match(sw, /self\.addEventListener\('install', \(e\) => \{[\s\S]*?e\.waitUntil\(caches\.open\(CACHE\)/,
   'install opens the versioned cache');
- assert.match(sw, /Promise\.allSettled\(SHELL\.map\(\(u\) => c\.add\(u\)\)\)/,
-  'each shell entry is added; one failure does not sink the install');
+ assert.match(sw, /Promise\.allSettled\(SHELL\.map\(async \(u\) => \{/,
+  'each shell entry is fetched; one failure does not sink the install');
+ assert.match(sw, /fetch\(u, \{ cache: 'reload' \}\)/, 'precache bypasses HTTP cache');
+ assert.match(sw, /self\.skipWaiting\(\)/, 'install activates immediately');
  assert.match(sw, /keys\.filter\(\(k\) => k !== CACHE\)\.map\(\(k\) => caches\.delete\(k\)\)/,
   'activate deletes superseded caches');
  assert.match(sw, /self\.clients\.claim\(\)/, 'activate claims open clients');
@@ -54,7 +56,7 @@ test('sw: fetch is network-first with a navigation fallback to the shell', () =>
  assert.match(sw, /e\.request\.method !== 'GET'/, 'non-GET requests are left alone');
  assert.match(sw, /url\.pathname\.endsWith\('version\.json'\)/,
   'the version probe is never served from cache');
- assert.match(sw, /e\.respondWith\(fetch\(e\.request\)\.then/,
+ assert.match(sw, /e\.respondWith\(fetch\(e\.request, \{ cache: 'no-cache' \}\)\.then/,
   'network first, so a live visit sees fresh content');
  assert.match(sw, /caches\.match\(e\.request, \{ ignoreSearch: true \}\)/,
   'a failed fetch falls back to the cached copy');
