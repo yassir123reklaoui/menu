@@ -21,9 +21,9 @@
  // The bundled set: every photo in photos/ with the prompt it came from and the
  // words that make it a suggestion for a dish.
  const BUNDLED = Object.freeze([
-  { id: 'tagine', src: 'photos/dish-tagine.webp', prompt: 'Moroccan chicken tagine, saffron, olives, preserved lemon, overhead, warm daylight',
+  { id: 'tagine', src: 'photos/categories/tagine.webp', prompt: 'Moroccan chicken tagine, saffron, olives, preserved lemon, overhead, warm daylight',
    tags: ['tagine', 'mains', 'chicken', 'طاجين', 'plat'] },
-  { id: 'couscous', src: 'photos/dish-couscous.webp', prompt: 'Beef couscous with seven vegetables, ceramic plate, soft window light',
+  { id: 'couscous', src: 'photos/dish-tagine.webp', prompt: 'Beef couscous with seven vegetables, ceramic plate, soft window light',
    tags: ['couscous', 'mains', 'beef', 'كسكس'] },
   { id: 'harira', src: 'photos/dish-harira.webp', prompt: 'Harira soup in a glazed bowl, coriander, lemon wedge, dark table',
    tags: ['harira', 'soup', 'starter', 'حريرة'] },
@@ -33,15 +33,15 @@
    tags: ['briouat', 'dessert', 'pastry', 'بريوات'] },
   { id: 'chebakia', src: 'photos/dish-chebakia.webp', prompt: 'Chebakia sesame cookies, honey glaze, ramadan table',
    tags: ['chebakia', 'dessert', 'cookie', 'شباكية'] },
-  { id: 'mint-tea', src: 'photos/dish-mint-tea.webp', prompt: 'Moroccan mint tea poured from a silver teapot into a gilded glass',
+  { id: 'mint-tea', src: 'photos/categories/coffee.webp', prompt: 'Moroccan mint tea poured from a silver teapot into a gilded glass',
    tags: ['tea', 'drinks', 'mint', 'شاي'] },
-  { id: 'orange-juice', src: 'photos/dish-orange-juice.webp', prompt: 'Fresh orange juice in a tall glass, oranges, morning light',
+  { id: 'orange-juice', src: 'photos/categories/drinks.webp', prompt: 'Fresh orange juice in a tall glass, oranges, morning light',
    tags: ['juice', 'drinks', 'orange', 'عصير'] },
-  { id: 'hero-1', src: 'photos/hero-1.webp', prompt: 'Warm restaurant hero: tagine and couscous on a dark table, shallow depth',
+  { id: 'hero-1', src: 'photos/dish-tagine.webp', prompt: 'Warm restaurant hero: tagine and couscous on a dark table, shallow depth',
    tags: ['hero', 'tagine', 'mains'] },
-  { id: 'hero-2', src: 'photos/hero-2.webp', prompt: 'Café interior hero: mint tea, brass tray, afternoon light',
+  { id: 'hero-2', src: 'photos/dish-harira.webp', prompt: 'Café interior hero: mint tea, brass tray, afternoon light',
    tags: ['hero', 'drinks', 'tea'] },
-  { id: 'hero-3', src: 'photos/hero-3.webp', prompt: 'Dessert hero: briouat and chebakia on a brass tray, gold accents',
+  { id: 'hero-3', src: 'photos/dish-chebakia.webp', prompt: 'Dessert hero: briouat and chebakia on a brass tray, gold accents',
    tags: ['hero', 'dessert'] },
  ]);
  const LOCALES = ['en', 'ar', 'fr', 'es'];

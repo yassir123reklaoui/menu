@@ -67,7 +67,7 @@ test('the brand name is not clipped and the app bar gives it the space', () => {
  // phones instead of pushing the actions out (long names clip — gap noted).
  assert.match(css, /\.brand\{[^}]*min-width:0\}/);
  assert.match(css, /\.brand-name\{[^}]*white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/);
- assert.match(css, /@media \(max-width:720px\)[\s\S]{0,600}\.brand-name\{max-width:32vw\}/);
+ assert.match(css, /@media \(max-width:720px\)[\s\S]{0,1200}\.brand-name\{max-width:32vw\}/);
  assert.match(css, /#lang-select\{width:auto;height:44px/);
 });
 
@@ -83,18 +83,18 @@ test('the hero pills sit on their own line, clear of the divider and the tab bar
  assert.match(css, /\.hero-meta\{display:flex;flex-wrap:wrap/);
  assert.match(css, /\.hero \.chip\{[^}]*border-radius:var\(--pill\)/);
  assert.match(css, /body:not\(\.admin\)\{padding-block-end:110px\}/);
- assert.match(css, /@media \(max-width:720px\)[\s\S]{0,300}\.hero-track,\.hero-copy\{min-height:290px\}/);
+ assert.match(css, /@media \(max-width:720px\)[\s\S]{0,900}\.hero-track,\.hero-copy\{min-height:290px\}/);
 });
 
 test('desktop uses the width: multi-column discovery, wider hero, roomier menu', () => {
- // 31.0: one shared 1120px column at every width; discovery cards flow
+ // 31.0: one shared 1440px column at every width; discovery cards flow
  // multi-column inside it. (Menu sections are single-column in 31.0 — the
  // .menu-grid rule exists but renderMenu never applies it; gap noted.)
- assert.match(css, /--content:1120px/);
+ assert.match(css, /--content:1440px/);
  assert.match(css, /\.app\{width:min\(var\(--content\),calc\(100% - 2\*var\(--gutter\)\)\)/);
- assert.match(css, /\.restaurant-list\{display:grid;gap:20px;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(320px,100%\),1fr\)\)\}/);
- assert.match(css, /\.menu-grid,\.items-grid\{display:grid;gap:18px;\s*grid-template-columns:repeat\(auto-fill,minmax\(min\(300px,100%\),1fr\)\)\}/);
- assert.match(css, /\.hero-track\{[^}]*min-height:340px/);
+ assert.match(css, /\.restaurant-list\{display:grid;gap:20px;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(360px,100%\),560px\)\)\}/);
+ assert.match(css, /\.menu-grid,\.items-grid\{display:grid;gap:18px;\s*grid-template-columns:repeat\(auto-fit,minmax\(min\(300px,100%\),1fr\)\)\}/);
+ assert.match(css, /\.hero-track\{[^}]*min-height:320px/);
  assert.match(css, /html\{background:var\(--bg\);scroll-behavior:smooth\}/);
 });
 

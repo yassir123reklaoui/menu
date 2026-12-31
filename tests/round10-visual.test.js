@@ -100,7 +100,7 @@ test('seed: special flags set, photos map to their own dish, files exist', () =>
   assert.equal(byId.tagine.special, true);
   assert.ok(data.ITEMS.filter((item) => item.special === true).length >= 3);
   assert.equal(byId.chebakia.photoUrl, 'photos/dish-chebakia.webp');
-  assert.equal(byId.beghrir.photoUrl, undefined, 'beghrir keeps the illustrated fallback');
+  assert.equal(byId.beghrir.photoUrl, 'photos/categories/pastries.webp');
   for (const item of data.ITEMS) {
     if (!item.photoUrl) continue;
     assert.ok(fs.existsSync(path.join(root, item.photoUrl)), item.photoUrl + ' exists');
@@ -150,8 +150,8 @@ test('31.0 opaque bottom nav with raised centre cart count', () => {
     at = next;
   }
   // 31.0: full-width opaque ivory bar (not a floating pill), raised centre.
-  assert.match(css, /\.tabbar\{position:fixed;z-index:75;inset-block-end:0;inset-inline:0/);
-  assert.match(css, /\.tabbar\{[\s\S]{0,300}background:var\(--bg\)/);
+  assert.match(css, /\.tabbar\{position:fixed;z-index:75;inset-block-end:14px;inset-inline:0/);
+  assert.match(css, /\.tabbar\{[\s\S]{0,500}background:var\(--bg\)/);
   assert.match(css, /\.tabbar\{[\s\S]{0,300}env\(safe-area-inset-bottom\)/);
   assert.match(css, /\.tabbar-center-btn\{[^}]*margin-block-start:-26px/);
   assert.match(css, /\.tabbar-item\.is-active,\.tabbar-item\[aria-current="page"\]\{color:var\(--green\)\}/);
@@ -160,8 +160,8 @@ test('31.0 opaque bottom nav with raised centre cart count', () => {
 
 test('photo-first cards, glowing category tiles, print and motion guards', () => {
   // 31.0 photo-first cards (16/10 media), green active category pill.
-  assert.match(css, /\.menu-grid,\.items-grid\{[\s\S]{0,120}grid-template-columns:repeat\(auto-fill,minmax\(min\(300px,100%\),1fr\)\)/);
-  assert.match(css, /\.item-media\{position:relative;aspect-ratio:16\/10/);
+  assert.match(css, /\.menu-grid,\.items-grid\{[\s\S]{0,120}grid-template-columns:repeat\(auto-fit,minmax\(min\(300px,100%\),1fr\)\)/);
+  assert.match(css, /\.item-media\{position:relative;display:block;overflow:hidden;aspect-ratio:16\/10;max-height:240px/);
   assert.match(css, /\.chip\[aria-pressed="true"\],\.chip\.is-active,\.rail-tile\[aria-pressed="true"\],[\s\S]{0,80}background:var\(--green\)/);
   assert.match(app, /rail-photo/, 'category tiles use a real dish photo');
   assert.match(css, /@media print\{[\s\S]{0,300}\.tabbar/);

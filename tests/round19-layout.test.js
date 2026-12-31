@@ -55,14 +55,14 @@ function columnCount(template) {
 }
 
 test('the dish grid gives a readable card at 390 and at 1280', () => {
- // 31.0: one shared column (1120px cap, 24px gutter, 14px on phones).
+ // 31.0: one shared column (1440px cap, 24px gutter, 14px on phones).
  // Menu sections carry no column template and renderMenu never applies
  // .menu-grid, so cards are single-column full-width at both widths —
  // readable, but the desktop multi-column menu is a noted gap. The
  // .menu-grid rule itself is checked so re-applying it stays safe.
  const grid = declarationsFor('.menu-grid', 1280);
  assert.match(String(grid['grid-template-columns']),
-  /repeat\(auto-fill,minmax\(min\(300px,100%\),1fr\)\)/);
+  /repeat\(auto-fit,minmax\(min\(300px,100%\),1fr\)\)/);
  for (const width of [390, 1280]) {
   const gutter = width <= 720 ? 14 : 24;
   const available = Math.min(1120, width - 2 * gutter);

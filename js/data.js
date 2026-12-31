@@ -4,7 +4,7 @@
   id: 'demo', name: L('Café Atlas','مقهى الأطلس','Café Atlas','Café Atlas'), whatsapp: '', currency: 'MAD',
   // Round 11: where the restaurant is, for the discovery home. A real owner
   // sets this in the console; the seed sits in Tétouan's medina.
-  city: 'Tétouan', country: 'MA', lat: 35.5785, lng: -5.3684, photo: 'photos/hero-1.webp',
+  city: 'Tétouan', country: 'MA', lat: 35.5785, lng: -5.3684, photo: 'photos/categories/tagine.webp',
   cuisines: ['moroccan', 'cafe'], slug: 'cafe-atlas',
   locales: ['en', 'ar', 'fr', 'es'], timezone: 'Africa/Casablanca', baseUrl: '', tables: ['1', '2', '3', '4', '5', '6', '7', '8'],
   hours: { mon: [], tue: H, wed: H, thu: H, fri: H,
@@ -34,10 +34,10 @@
      { id: 'double', name: L('Double','مزدوج','Double','Doble'), priceDeltaMinor: 1200 },
     ] },
    ] },
-  { id: 'beghrir', categoryId: 'breakfast', priceMinor: 2200, allergens: ['gluten', 'eggs', 'dairy'], available: true,
+  { id: 'beghrir', categoryId: 'breakfast', priceMinor: 2200, allergens: ['gluten', 'eggs', 'dairy'], available: true, photoUrl: 'photos/categories/pastries.webp',
    name: L('Beghrir','بغرير','Beghrir','Beghrir'), desc: L('Thousand-hole pancakes with honey.','رقائق بالعسل.','Crêpes mille trous au miel.','Tortitas con miel.'),
    options: [] },
-  { id: 'tagine', categoryId: 'mains', priceMinor: 6500, allergens: [], available: true, special: true, photoUrl: 'photos/dish-tagine.webp',
+  { id: 'tagine', categoryId: 'mains', priceMinor: 6500, allergens: [], available: true, special: true, photoUrl: 'photos/categories/tagine.webp',
    name: L('Chicken Tagine','طاجين الدجاج','Tajine de poulet','Tajín de pollo'), desc: L('Preserved lemon, olives, saffron.','ليمون مخلل وزيتون وزعفران.','Citron confit, olives, safran.','Limón en conserva, aceitunas, azafrán.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
@@ -48,7 +48,7 @@
      { id: 'hot', name: L('Hot','حار','Fort','Picante'), priceDeltaMinor: 0 },
     ] },
    ] },
-  { id: 'couscous', categoryId: 'mains', priceMinor: 7000, allergens: ['gluten'], available: true, special: true, photoUrl: 'photos/dish-couscous.webp',
+  { id: 'couscous', categoryId: 'mains', priceMinor: 7000, allergens: ['gluten'], available: true, special: true, photoUrl: 'photos/dish-tagine.webp',
    name: L('Beef Couscous','كسكس باللحم','Couscous au bœuf','Cuscús de ternera'), desc: L('Seven vegetables, chickpeas.','سبع خضار وحمص.','Sept légumes, pois chiches.','Siete verduras, garbanzos.'),
    options: [
     { id: 'portion', required: true, name: L('Portion','الحصة','Portion','Ración'), choices: [
@@ -64,7 +64,7 @@
      { id: 'large', name: L('Large','كبير','Grand','Grande'), priceDeltaMinor: 1000 },
     ] },
    ] },
-  { id: 'mint-tea', categoryId: 'drinks', priceMinor: 1500, allergens: [], available: true, photoUrl: 'photos/dish-mint-tea.webp',
+  { id: 'mint-tea', categoryId: 'drinks', priceMinor: 1500, allergens: [], available: true, photoUrl: 'photos/categories/coffee.webp',
    name: L('Mint Tea','أتاي بالنعناع','Thé à la menthe','Té de menta'), desc: L('Fresh mint, poured high.','نعناع طازج، يُصب من علو.','Menthe fraîche, versé de haut.','Menta fresca, servido desde lo alto.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
@@ -76,7 +76,7 @@
      { id: 'normal', name: L('Normal','عادي','Normal','Normal'), priceDeltaMinor: 0 },
     ] },
    ] },
-  { id: 'orange-juice', categoryId: 'drinks', priceMinor: 2000, allergens: [], available: true, photoUrl: 'photos/dish-orange-juice.webp',
+  { id: 'orange-juice', categoryId: 'drinks', priceMinor: 2000, allergens: [], available: true, photoUrl: 'photos/categories/drinks.webp',
    name: L('Orange Juice','عصير البرتقال','Jus d\'orange','Zumo de naranja'), desc: L('Freshly squeezed.','معصور طازجاً.','Pressé frais.','Recién exprimido.'),
    options: [
     { id: 'size', required: true, name: L('Size','الحجم','Taille','Tamaño'), choices: [
