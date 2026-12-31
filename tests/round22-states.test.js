@@ -142,7 +142,7 @@ test('round22: the states are styled once, with reduced motion respected', () =>
 
 test('round22: both pages load the module and the worker precaches it', () => {
  for (const page of ['index.html', 'admin.html']) {
-  assert.ok(read(page).includes('<script src="js/ui-state.js"></script>'), page + ' loads it');
+  assert.ok(read(page).includes('<script src="js/ui-state.js?v=31.3.0\"></script>'), page + ' loads it');
  }
  assert.ok(read('sw.js').includes("'ui-state'"), 'the shell precaches it');
 });

@@ -140,6 +140,6 @@ test('a disabled control never looks like a primary action (CSS contract)', () =
 
 test('the board script is loaded by the console page', () => {
  const html = read('admin.html');
- assert.match(html, /<script src="js\/kitchen\.js"><\/script>/);
+ assert.match(html, /<script src="js\/kitchen\.js(?:\?v=[^"]+)?"><\/script>/);
  assert.ok(html.indexOf('js/kitchen.js') > html.indexOf('js/status.js'), 'after status.js');
 });

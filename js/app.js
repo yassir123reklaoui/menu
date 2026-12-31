@@ -25,7 +25,7 @@
  let useLoyalty = MenuStore.load('loyaltyRedeem', false) === true;
  let dietFilters = new Set(); let guest = loadGuest();
  let pendingReorder = null;
- let slots = [], lastFocus = null; const VERSION = '31.2.0';
+ let slots = [], lastFocus = null; const VERSION = '31.3.0';
  // Round 19: the chunked menu fill, so a re-render can cancel the previous one.
  let menuRenderHandle = null;
  // Round 9: the guest document for this moment (daypart pricing and hiding),
@@ -1886,7 +1886,7 @@ function renderMenu() {
   if (!items.length) return;
   setText('specials-title', 'specialsTitle'); setText('specials-hint', 'specialsHint');
   items.forEach((item, index) => {
-   // 31.2.0: the carousel uses the same card as the menu grid; the track is
+   // 31.3.0: the carousel uses the same card as the menu grid; the track is
    // what makes it scroll, not a second card component.
    const card = itemCard(item);
    card.classList.add('special-card');
@@ -3793,27 +3793,39 @@ $('lang-select').addEventListener('change', (event) => {
   updateOnline(); renderOfflineQueueNote();
  });
  let swReg = null;
- $('update-reload').addEventListener('click', async () => {
-  // Bug 60: the banner was hidden and the update marked dismissed BEFORE
-  // the reload ran, so a reload that served the old build again (or never
-  // happened) left no way back to the update. Keep the banner up while the
-  // caches clear; a successful reload lands on the new VERSION and the
-  // banner simply does not return, a failed one shows it again.
+ let updateTargetVersion = '';
+ async function activateUpdateAndReload() {
+  // 31.3.0: actually activate the waiting worker and wait for control to
+  // change before reloading; keep the (new) worker registered so its
+  // no-cache fetch handler revalidates the HTML instead of the browser
+  // serving the previous shell from HTTP cache. Clearing caches alone
+  // (the old flow) left the waiting worker waiting and the banner back.
   const reloadButton = $('update-reload');
   if (reloadButton) reloadButton.disabled = true;
   try {
-   if (swReg && swReg.waiting) swReg.waiting.postMessage('skip-waiting');
+   const reg = swReg || (('serviceWorker' in navigator) ? await navigator.serviceWorker.getRegistration() : null);
+   if (reg) { await reg.update().catch(() => {}); }
+   const waiting = reg && (reg.waiting || reg.installing);
+   if (waiting) {
+    const controlled = new Promise((resolve) => {
+     const timer = setTimeout(resolve, 3000);
+     navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+    waiting.postMessage('skip-waiting');
+    await controlled;
+   }
    if ('caches' in window) {
     const keys = await caches.keys();
-    await Promise.all(keys.map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k !== 'menu-v' + (updateTargetVersion || VERSION)).map((k) => caches.delete(k)));
    }
-   if (swReg) await swReg.unregister();
-  } catch (e) {
-   if (reloadButton) reloadButton.disabled = false;
-   $('update-banner').hidden = false;
-   return;
-  }
+  } catch (e) { /* fall through to reload: versioned assets still bust */ }
   location.reload();
+ }
+ $('update-reload').addEventListener('click', activateUpdateAndReload);
+ const dismissButton = $('update-dismiss');
+ if (dismissButton) dismissButton.addEventListener('click', () => {
+  try { sessionStorage.setItem('menu.updateDismissed', updateTargetVersion || VERSION); } catch (e) {}
+  $('update-banner').hidden = true;
  }); if (/^https?:$/.test(location.protocol)) {
   if ('serviceWorker' in navigator) {
    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { swReg = reg; reg.update().catch(() => {});
@@ -3828,7 +3840,7 @@ $('lang-select').addEventListener('change', (event) => {
   fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((v) => {
    let dismissed = '';
    try { dismissed = sessionStorage.getItem('menu.updateDismissed') || ''; } catch (e) {}
-   if (v && v.version && v.version !== VERSION && dismissed !== v.version) {
+   if (v && v.version && v.version !== VERSION && dismissed !== v.version) { updateTargetVersion = v.version;
     $('update-banner').hidden = false;
    }
   }).catch(() => {});

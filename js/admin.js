@@ -1609,7 +1609,7 @@ function activateTab(panel, options) {
   const health = MenuHealth.score(doc, { day: MenuOrders.dayKey(Date.now(), tz) });
   const fixCount = health.deductions.length + result.warnings.length;
   if (fixCount) {
-   // 31.2.0: on a phone the pills fold into one row that opens them again;
+   // 31.3.0: on a phone the pills fold into one row that opens them again;
    // the desktop layout is untouched.
    const summary = el('button', { class: 'health-summary', type: 'button', 'aria-expanded': 'false' }, [
     el('span', { text: TT('Health {score}/100 · {n} to fix', { score: health.score, n: fixCount }) }),
@@ -8413,19 +8413,51 @@ if (typeof MutationObserver === 'function') {
 function registerAdminServiceWorker() {
  if (!/^https?:$/.test(location.protocol)) return;
  const banner = document.getElementById('update-banner');
+ let targetVersion = '';
  const showBanner = () => {
   if (!banner) return;
+  let dismissed = '';
+  try { dismissed = sessionStorage.getItem('menu.updateDismissed') || ''; } catch (e) {}
+  if (targetVersion && dismissed === targetVersion) return;
   banner.hidden = false;
   const text = banner.querySelector('[data-update-text]');
   if (text) text.textContent = T('updateReady');
   const button = banner.querySelector('[data-update-reload]');
   if (button) {
    button.textContent = T('reload');
-   button.onclick = () => location.reload();
+   button.onclick = async () => {
+    // 31.3.0: same activation flow as guest — a plain reload kept the
+    // waiting worker waiting and the old shell (and banner) in place.
+    button.disabled = true;
+    try {
+     const reg = ('serviceWorker' in navigator) ? await navigator.serviceWorker.getRegistration() : null;
+     if (reg) await reg.update().catch(() => {});
+     const waiting = reg && (reg.waiting || reg.installing);
+     if (waiting) {
+      const controlled = new Promise((resolve) => {
+       const timer = setTimeout(resolve, 3000);
+       navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      waiting.postMessage('skip-waiting');
+      await controlled;
+     }
+     if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== 'menu-v' + (targetVersion || '31.3.0')).map((k) => caches.delete(k)));
+     }
+    } catch (e) { /* versioned assets still bust on reload */ }
+    location.reload();
+   };
   }
+  const dismiss = banner.querySelector('[data-update-dismiss]');
+  if (dismiss) dismiss.onclick = () => {
+   try { sessionStorage.setItem('menu.updateDismissed', targetVersion || '31.3.0'); } catch (e) {}
+   banner.hidden = true;
+  };
  };
  if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then((registration) => {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((registration) => {
+   registration.update().catch(() => {});
    if (registration.waiting) showBanner();
    registration.addEventListener('updatefound', () => {
     const worker = registration.installing;
@@ -8436,7 +8468,7 @@ function registerAdminServiceWorker() {
   }).catch(() => {});
  }
  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((data) => { if (data && data.version && data.version !== '31.2.0') showBanner(); })
+  .then((data) => { if (data && data.version && data.version !== '31.3.0') { targetVersion = data.version; showBanner(); } })
   .catch(() => {});
 }
 function renderAll() {

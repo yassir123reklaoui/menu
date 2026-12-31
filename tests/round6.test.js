@@ -134,7 +134,7 @@ test('guest address cannot inject message lines; csv cells cannot be formulas', 
 
 test('hotfix 6.0.1: service worker is network-first and bypasses HTTP cache on update', () => {
   const sw = read('sw.js'); const app = read('js/app.js');
-  assert.match(sw, /respondWith\(fetch\(e\.request\)/);
+  assert.match(sw, /respondWith\(fetch\(e\.request, \{ cache: 'no-cache' \}\)/);
   assert.doesNotMatch(sw, /return hit \|\| network/);
   assert.match(app, /updateViaCache: 'none'/);
   assert.match(app, /reg\.update\(\)/);

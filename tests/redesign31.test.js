@@ -19,9 +19,9 @@ test('shared column + opaque sticky stack + single pill',()=>{
 test('guest + admin components all styled',()=>{
   for(const s of ['.appbar','.discovery-head','.restaurant-card','.hero-track','.item','.drawer','.sheet','.tabbar-center-btn','.tabs','.tab.is-active','.today-strip','.stat-value','.board-col','.console-quicknav','.lock-screen','.auth-card','[hidden]{display:none !important}','@media print','prefers-reduced-motion'])assert.ok(css.includes(s),s);
 });
-test('version pins 31.2.0',()=>{
-  assert.equal(require('../version.json').version,'31.2.0');
-  assert.equal(JSON.parse(read('package.json')).version,'31.2.0');
+test('version pins 31.3.0',()=>{
+  assert.equal(require('../version.json').version,'31.3.0');
+  assert.equal(JSON.parse(read('package.json')).version,'31.3.0');
 });
 test('31.1 visual QA: capped media, constrained nav, correct photos',()=>{
   assert.ok(/\.restaurant-media\{[^}]*display:block[^}]*max-height:300px/.test(css));

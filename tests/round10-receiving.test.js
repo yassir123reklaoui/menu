@@ -216,7 +216,7 @@ test('restore diff: identical device shows no added or removed', () => {
 
 test('receiving and backupstate load in admin.html after the modules they sit beside', () => {
  const html = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
- const order = [...html.matchAll(/<script src="js\/([a-z0-9-]+)\.js"><\/script>/g)].map((m) => m[1]);
+ const order = [...html.matchAll(/<script src="js\/([a-z0-9-]+)\.js(?:\?v=[^"]+)?"><\/script>/g)].map((m) => m[1]);
  assert.ok(order.indexOf('pantry') < order.indexOf('receiving'));
  assert.ok(order.indexOf('backup') < order.indexOf('backupstate'));
  assert.ok(order.indexOf('receiving') < order.indexOf('admin'));
